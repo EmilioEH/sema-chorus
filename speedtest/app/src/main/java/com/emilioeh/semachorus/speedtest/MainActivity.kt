@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.res.Configuration
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.os.BatteryManager
 import android.os.Build
@@ -16,6 +17,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
@@ -28,6 +30,8 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import kotlin.concurrent.thread
 
@@ -37,41 +41,39 @@ class MainActivity : Activity() {
     private val downloads by lazy { getSystemService(DownloadManager::class.java) }
     private val engine by lazy { Engine(applicationContext) }
 
+    private lateinit var headline: TextView
     private lateinit var status: TextView
     private lateinit var bar: ProgressBar
     private lateinit var actions: LinearLayout
     private lateinit var output: LinearLayout
-    private lateinit var picker: RadioGroup
+    private lateinit var more: LinearLayout
     private lateinit var scroll: ScrollView
 
     @Volatile private var running = false
-    private var results: Results? = null
-    private var model = MODELS[0]
+    @Volatile private var checking = false
+    @Volatile private var leftTheApp = false
+    private var pace = Pace()
+    private var note = "" // what happened just before, like a stopped test
+    private var pickerOpen = false
+    @Volatile private var stop = false
+    private val models = if (BuildConfig.EMULATOR) listOf(PRACTICE) + MODELS else MODELS
+    private var model = models[0]
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        model = MODELS.firstOrNull { it.id == prefs.getString("model", null) } ?: MODELS[0]
+        model = models.firstOrNull { it.id == prefs.getString("model", null) } ?: models[0]
+        if (prefs.getBoolean("testing", false)) {
+            prefs.edit().remove("testing").apply()
+            note = "The last test was cut off because the app was closed. Nothing is broken. Run it again and leave the screen open."
+        }
         val page = column().apply { setPadding(dp(20), dp(20), dp(20), dp(40)) }
         page.addView(label("Sema Speed Test", 28f, bold = true))
-        page.addView(label("How fast can this phone run Sema, and on which chip?", 16f, dim = true))
-        page.addView(label("1. Pick a model", 20f, bold = true, top = 28))
-        picker = RadioGroup(this)
-        for (m in MODELS) picker.addView(RadioButton(this).apply {
-            id = View.generateViewId()
-            text = "${m.title}\n${m.note}"
-            textSize = 16f
-            minHeight = dp(56)
-            isChecked = m == model
-            setOnClickListener { model = m; prefs.edit().putString("model", m.id).apply(); refresh() }
-        })
-        page.addView(picker)
-        page.addView(label("2. Get it and run the test", 20f, bold = true, top = 28))
-        status = label("", 16f)
-        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000 }
-        actions = column()
-        page.addView(status); page.addView(bar); page.addView(actions)
-        output = column()
-        page.addView(output)
+        page.addView(label("Finds out how fast this phone can run Sema, and on which chip.", 16f, dim = true))
+        headline = label("", 22f, bold = true, top = 28)
+        status = label("", 17f)
+        bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; setPadding(0, dp(12), 0, dp(4)) }
+        actions = column(); output = column(); more = column()
+        for (v in listOf(headline, status, bar, actions, output, more)) page.addView(v)
 
         val wide = LinearLayout(this).apply { gravity = Gravity.CENTER_HORIZONTAL }
         wide.addView(page, LinearLayout.LayoutParams(minOf(resources.displayMetrics.widthPixels, dp(640)), -2))
@@ -95,98 +97,176 @@ class MainActivity : Activity() {
     }
 
     override fun onResume() { super.onResume(); refresh() }
+    override fun onStop() { super.onStop(); if (running) leftTheApp = true }
     override fun onDestroy() { super.onDestroy(); main.removeCallbacksAndMessages(null); if (isFinishing) engine.cancel() }
 
     // ---------- the model file ----------
 
-    private fun fileOf(m: Model) = File(getExternalFilesDir(null), m.file)
-    private fun ready(m: Model) = fileOf(m).length() == m.bytes
+    /** The real name is only given to a file that arrived whole and was checked. See Download.kt. */
+    private fun fileOf(m: Model) = File(getExternalFilesDir(null), "checked-${m.file}")
+    private fun partOf(m: Model) = File(getExternalFilesDir(null), "${m.file}.part")
 
-    /** (state, bytes so far, reason) of the running download, or null. */
-    private fun download(m: Model): Triple<Int, Long, Int>? {
-        val id = prefs.getLong("download-${m.id}", -1).takeIf { it >= 0 } ?: return null
+    private fun stateOf(m: Model): ModelState {
+        if (fileOf(m).exists()) return ModelState.Ready
+        val bad = prefs.getBoolean("bad-${m.id}", false)
+        val id = prefs.getLong("download-${m.id}", -1).takeIf { it >= 0 } ?: return modelState(false, null, 0, bad)
         downloads.query(DownloadManager.Query().setFilterById(id)).use { c ->
-            if (!c.moveToFirst()) return null
-            return Triple(c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS)),
-                c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)),
-                c.getInt(c.getColumnIndexOrThrow(DownloadManager.COLUMN_REASON)))
+            if (!c.moveToFirst()) return modelState(false, Net.GONE, 0, bad)
+            fun int(name: String) = c.getInt(c.getColumnIndexOrThrow(name))
+            val reason = int(DownloadManager.COLUMN_REASON)
+            val net = when (int(DownloadManager.COLUMN_STATUS)) {
+                DownloadManager.STATUS_SUCCESSFUL -> Net.SUCCEEDED
+                DownloadManager.STATUS_FAILED -> Net.FAILED
+                DownloadManager.STATUS_RUNNING -> Net.RUNNING
+                DownloadManager.STATUS_PAUSED -> if (reason == DownloadManager.PAUSED_WAITING_TO_RETRY) Net.RETRYING else Net.WAITING_FOR_WIFI
+                else -> Net.WAITING_TO_START
+            }
+            val bytes = c.getLong(c.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)).coerceAtLeast(0)
+            return modelState(false, net, bytes, bad, reason)
         }
     }
 
     private fun startDownload(m: Model) {
-        stopDownload(m)
-        fileOf(m).delete()
+        remove(m)
         val space = getExternalFilesDir(null)!!.usableSpace
-        if (space < m.bytes + 1_000_000_000) { say("There isn't enough free space. It needs ${gb(m.bytes + 1_000_000_000)}, and ${gb(space)} is free."); return }
+        if (space < m.bytes + 1_000_000_000) {
+            note = "There isn't enough free space. It needs ${gb(m.bytes + 1_000_000_000)}, and ${gb(space)} is free. Free some up, then tap Download again."
+            refresh(); return
+        }
         val id = downloads.enqueue(DownloadManager.Request(android.net.Uri.parse(m.url))
-            .setTitle(m.title).setAllowedOverMetered(false)
+            .setTitle("Sema Speed Test: the AI model").setAllowedOverMetered(BuildConfig.EMULATOR)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
-            .setDestinationInExternalFilesDir(this, null, m.file))
+            .setDestinationInExternalFilesDir(this, null, partOf(m).name))
         prefs.edit().putLong("download-${m.id}", id).apply()
+        pace = Pace(); note = ""
         refresh()
     }
 
-    private fun stopDownload(m: Model) {
+    /** Forgets the download and deletes the file, finished or not. */
+    private fun remove(m: Model) {
         prefs.getLong("download-${m.id}", -1).takeIf { it >= 0 }?.let { downloads.remove(it) }
-        prefs.edit().remove("download-${m.id}").apply()
+        prefs.edit().remove("download-${m.id}").remove("bad-${m.id}").apply()
+        partOf(m).delete(); fileOf(m).delete()
+    }
+
+    private fun check(m: Model) {
+        if (checking) return
+        checking = true
+        thread {
+            val part = partOf(m)
+            val good = runCatching { part.length() == m.bytes && sha256(part) == m.sha256 && part.renameTo(fileOf(m)) }.getOrDefault(false)
+            main.post {
+                checking = false
+                if (!good) { remove(m); prefs.edit().putBoolean("bad-${m.id}", true).apply() }
+                if (!isDestroyed) refresh()
+            }
+        }
     }
 
     // ---------- the screen ----------
 
+    /** One thing to do at a time: get the model, run the test, send the results. */
     private fun refresh() {
         main.removeCallbacksAndMessages("tick")
-        for (i in 0 until picker.childCount) picker.getChildAt(i).isEnabled = !running
         if (running) return
-        actions.removeAllViews()
+        actions.removeAllViews(); output.removeAllViews(); more.removeAllViews()
+        bar.visibility = View.GONE
+        bar.isIndeterminate = false
         val m = model
-        val d = if (ready(m)) null else download(m)
-        when {
-            ready(m) -> {
-                bar.visibility = View.GONE
-                say("Ready. The test takes about 10 minutes. Close other apps, unplug the phone and keep this screen open.")
-                button("Run the test") { run(m, heat = false) }
-                button("Run it with 10 more minutes of steady work") { run(m, heat = true) }
-                button("Delete this model") { stopDownload(m); fileOf(m).delete(); refresh() }
+        val state = stateOf(m)
+        val before = if (note.isEmpty()) "" else "$note\n\n"
+        when (state) {
+            ModelState.Missing -> {
+                say("Step 1 of 3: get the AI model", before + "The test needs a ${gb(m.bytes)} file. Use Wi-Fi. It can take a while, and you can leave the app meanwhile.")
+                button(actions, "Download ${gb(m.bytes)}") { startDownload(m) }
+                modelPicker()
             }
-            d != null && d.first != DownloadManager.STATUS_FAILED && d.first != DownloadManager.STATUS_SUCCESSFUL -> {
+            is ModelState.Broken -> {
+                say("The download didn't work", before + state.why)
+                button(actions, "Download it again") { startDownload(m) }
+                modelPicker()
+            }
+            is ModelState.Downloading -> {
+                say("Step 1 of 3: downloading", downloadText(state, m.bytes, pace.secondsLeft(SystemClock.elapsedRealtime(), state.bytes, m.bytes)) +
+                    "\n\nThere's nothing to do yet. The test button shows up here when the download is finished.")
                 bar.visibility = View.VISIBLE
-                bar.progress = (d.second * 1000 / m.bytes).toInt()
-                say(if (d.first == DownloadManager.STATUS_PAUSED) "Waiting for Wi-Fi. ${gb(d.second)} of ${gb(m.bytes)} so far."
-                    else "Downloading: ${gb(d.second)} of ${gb(m.bytes)}. You can leave this screen.")
-                button("Stop the download") { stopDownload(m); refresh() }
+                bar.progress = (state.bytes * 1000 / m.bytes).toInt()
+                button(actions, "Cancel the download") { remove(m); note = "You cancelled the download."; refresh() }
                 main.postDelayed({ refresh() }, "tick", 1000)
             }
-            else -> {
-                bar.visibility = View.GONE
-                say(when {
-                    d?.first == DownloadManager.STATUS_FAILED -> "The download stopped (reason ${d.third}). Please try again."
-                    d?.first == DownloadManager.STATUS_SUCCESSFUL -> "The file came out the wrong size. Please download it again."
-                    else -> "The model downloads once, over Wi-Fi. It stays on your phone until you delete it or this app."
-                })
-                button("Download ${gb(m.bytes)}") { startDownload(m) }
+            ModelState.Checking -> {
+                say("Step 1 of 3: checking the file", "The download is finished. Making sure it arrived whole. This takes a few seconds.")
+                bar.visibility = View.VISIBLE
+                bar.isIndeterminate = true
+                check(m)
+            }
+            ModelState.Ready -> {
+                val last = lastResults()
+                if (last == null) {
+                    say("Step 2 of 3: run the test", before + "The model is on your phone. The test takes about 10 minutes.\n\nFirst unplug the phone and close other apps. Then leave this screen open until it's finished.")
+                    button(actions, "Run the test") { run(m, heat = false) }
+                    link(more, "Delete the model") { remove(m); note = ""; refresh() }
+                } else showEnd(m, last)
             }
         }
     }
 
-    private fun show(r: Results) {
-        output.removeAllViews()
-        output.addView(label("3. Results", 20f, bold = true, top = 28))
-        for ((title, text) in plainLines(r)) {
+    private fun showEnd(m: Model, last: Saved) {
+        say("Step 3 of 3: send the results", "${last.headline}. ${last.next}")
+        val copy = button(actions, "Copy the results") {}
+        copy.setOnClickListener {
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Sema Speed Test", last.share))
+            copy.text = "Copied. Now paste it into your Sema chat"
+        }
+        button(actions, "Share them another way") {
+            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, last.share), null))
+        }
+        output.addView(label("Results", 20f, bold = true, top = 28))
+        for ((title, text) in last.lines) {
             output.addView(label(title, 14f, dim = true, top = 14))
             output.addView(label(text, 18f))
         }
-        if (r.problems.isNotEmpty()) {
-            output.addView(label("Didn't finish", 14f, dim = true, top = 14))
-            output.addView(label(r.problems.keys.joinToString("\n"), 18f))
-        }
-        if (!running) {
-            val text = shareText(r, "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}", BuildConfig.ENGINE)
-            output.addView(Button(this).apply { this.text = "Copy the results"; setOnClickListener {
-                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Sema Speed Test", text)) } })
-            output.addView(Button(this).apply { this.text = "Share the results"; setOnClickListener {
-                startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)) } })
-        }
+        more.addView(label("More", 20f, bold = true, top = 28))
+        link(more, "Run the test again") { run(m, heat = false) }
+        link(more, "Run it with 10 more minutes of steady work") { run(m, heat = true) }
+        link(more, "Delete the model from this phone") { remove(m); note = ""; refresh() }
+        modelPicker()
     }
+
+    /** Most people never need this, so it stays closed until it is tapped. */
+    private fun modelPicker() {
+        if (!pickerOpen) { link(more, "Use a different model") { pickerOpen = true; refresh() }; return }
+        val group = RadioGroup(this)
+        for (m in models) group.addView(RadioButton(this).apply {
+            id = View.generateViewId()
+            text = "${m.title}\n${m.note}"
+            textSize = 16f
+            minHeight = dp(56)
+            isChecked = m == model
+            setOnClickListener { model = m; note = ""; saved.delete(); pickerOpen = false; prefs.edit().putString("model", m.id).apply(); refresh() }
+        })
+        more.addView(group)
+    }
+
+    // ---------- the last results, kept so that closing the app doesn't lose them ----------
+
+    private class Saved(val headline: String, val next: String, val share: String, val lines: List<Pair<String, String>>)
+    private val saved by lazy { File(filesDir, "last-results.json") }
+
+    private fun save(r: Results) {
+        val (headline, next) = ending(r, leftTheApp)
+        val lines = plainLines(r) + if (r.problems.isEmpty()) emptyList() else listOf("Didn't work" to r.problems.keys.joinToString("\n"))
+        val phone = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, app ${BuildConfig.VERSION_NAME}" + if (leftTheApp) ", left the app during the test" else ""
+        saved.writeText(JSONObject().put("headline", headline).put("next", next).put("share", shareText(r, phone, BuildConfig.ENGINE))
+            .put("lines", JSONArray(lines.map { JSONArray(listOf(it.first, it.second)) })).toString())
+    }
+
+    private fun lastResults(): Saved? = runCatching {
+        val j = JSONObject(saved.readText())
+        val lines = j.getJSONArray("lines")
+        Saved(j.getString("headline"), j.getString("next"), j.getString("share"),
+            (0 until lines.length()).map { lines.getJSONArray(it).getString(0) to lines.getJSONArray(it).getString(1) })
+    }.getOrNull()
 
     // ---------- the test ----------
 
@@ -197,14 +277,21 @@ class MainActivity : Activity() {
 
     private fun run(m: Model, heat: Boolean) {
         running = true
+        leftTheApp = false
+        note = ""
+        saved.delete()
         engine.reset()
+        main.removeCallbacksAndMessages("tick")
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        output.removeAllViews()
-        actions.removeAllViews()
-        refresh()
-        var stop = false
-        button("Stop") { stop = true; say("Stopping."); thread { engine.cancel() } }
+        // Nothing but the progress while it runs. Half a result would only confuse.
+        for (v in listOf(actions, output, more)) v.removeAllViews()
+        scroll.scrollTo(0, 0)
+        stop = false
+        prefs.edit().putBoolean("testing", true).apply()
+        val keep = "Leave this screen open. It tells you when it's finished."
+        button(actions, "Stop the test") { stop = true; say("Stopping the test", "One moment."); actions.removeAllViews(); thread { engine.cancel() } }
         bar.visibility = View.VISIBLE
+        bar.progress = 0
         thread {
             val prompt = File(cacheDir, "prompt.txt").apply { writeText(factPrompt()) }
             var r = Results(m.title, batteryStart = batteryHeat())
@@ -214,11 +301,16 @@ class MainActivity : Activity() {
             while (i < steps.size && !stop) {
                 val step = steps[i]
                 if (warmth() >= PowerManager.THERMAL_STATUS_SEVERE) {
-                    ui { say("The phone is hot. Waiting for it to cool down.") }
+                    ui { if (!stop) say("Step 2 of 3: letting the phone cool down", "The phone is hot, so the test is taking a break. It carries on by itself.") }
                     while (!stop && warmth() >= PowerManager.THERMAL_STATUS_MODERATE) Thread.sleep(3000)
                     if (stop) break
                 }
-                ui { bar.progress = i * 1000 / maxOf(11, steps.size); say(if (i == 0) step.title else "${step.title} ($i of ${steps.size - 1})") }
+                val part = i
+                val parts = steps.size - 1
+                ui { if (!stop) {
+                    bar.progress = part * 1000 / maxOf(11, parts + 1)
+                    say("Step 2 of 3: testing", if (part == 0) "${step.title}.\n\n$keep" else "Part $part of $parts. ${step.title}.\n\n$keep")
+                } }
                 val before = freeMb()
                 var lowest = before
                 var warmest = r.warmest
@@ -247,20 +339,16 @@ class MainActivity : Activity() {
                     val best = listOf(Chip.AI, Chip.GRAPHICS).firstOrNull { r.read(it, 512) != null }
                     if (best != null) steps += heatStep(fileOf(m).path, best, names.getValue(best))
                 }
-                val now = r
-                ui { show(now) }
                 i++
                 if (i < steps.size) Thread.sleep(4000) // a short rest between steps
             }
-            val last = r
+            if (stop) note = STOPPED else save(r)
+            prefs.edit().remove("testing").apply()
+            running = false
             ui {
-                running = false
                 window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                results = last
                 refresh()
-                show(last)
-                if (!stop) say("Done. Your results are below.")
-                scroll.post { scroll.smoothScrollTo(0, output.top) }
+                scroll.scrollTo(0, 0)
             }
         }
     }
@@ -268,12 +356,16 @@ class MainActivity : Activity() {
     // ---------- small helpers ----------
 
     private fun ui(block: () -> Unit) = main.post { if (!isDestroyed) block() }
-    private fun say(text: String) { status.text = text }
-    private fun gb(bytes: Long) = "%.1f GB".format(java.util.Locale.US, bytes / 1e9)
+    private fun say(title: String, text: String) { headline.text = title; status.text = text }
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-    private fun button(text: String, click: () -> Unit) = actions.addView(Button(this).apply {
-        this.text = text; isAllCaps = false; textSize = 16f; minHeight = dp(52); setOnClickListener { click() } })
+    private fun button(where: LinearLayout, text: String, click: () -> Unit) = Button(this).apply {
+        this.text = text; isAllCaps = false; textSize = 17f; minHeight = dp(56); setOnClickListener { click() }
+        where.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }) }
+    private fun link(where: LinearLayout, text: String, click: () -> Unit) = TextView(this).apply {
+        this.text = text; textSize = 16f; minHeight = dp(48); gravity = Gravity.CENTER_VERTICAL
+        paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG; isClickable = true; setOnClickListener { click() }
+        where.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
     private fun label(text: String, size: Float, bold: Boolean = false, dim: Boolean = false, top: Int = 6) = TextView(this).apply {
         this.text = text; textSize = size; if (bold) typeface = Typeface.DEFAULT_BOLD; if (dim) alpha = 0.7f; setPadding(0, dp(top), 0, dp(4)) }
 }

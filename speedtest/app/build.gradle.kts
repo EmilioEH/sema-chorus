@@ -17,6 +17,10 @@ android {
             abiFilters += "arm64-v8a"
             if (providers.gradleProperty("emulator").isPresent) abiFilters += "x86_64" // only to test the screens
         }
+        // The emulator build gets its "model" from a slow little server on the build machine. See try-on-emulator.sh.
+        val emulator = providers.gradleProperty("emulator").isPresent
+        buildConfigField("boolean", "EMULATOR", "$emulator")
+        manifestPlaceholders["plainHttp"] = "$emulator"
         buildConfigField("String", "ENGINE", "\"${System.getenv("LLAMA") ?: "local"}\"")
     }
     buildFeatures { buildConfig = true }

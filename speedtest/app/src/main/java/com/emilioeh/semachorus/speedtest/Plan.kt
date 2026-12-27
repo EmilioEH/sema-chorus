@@ -1,18 +1,25 @@
 package com.emilioeh.semachorus.speedtest
 
-/** A model to download. Sizes are the exact file sizes on Hugging Face. */
-data class Model(val id: String, val title: String, val note: String, val file: String, val url: String, val bytes: Long)
+/** A model to download. The size and the SHA-256 checksum are the ones Hugging Face lists for the file. */
+data class Model(val id: String, val title: String, val note: String, val file: String, val url: String, val bytes: Long, val sha256: String)
 
 private fun hf(repo: String, file: String) = "https://huggingface.co/$repo/resolve/main/$file"
 
 val MODELS = listOf(
     Model("4b-q4_0", "Qwen3.5 4B, made for the AI chip", "2.6 GB. Start with this one.",
-        "Qwen3.5-4B-Q4_0.gguf", hf("unsloth/Qwen3.5-4B-GGUF", "Qwen3.5-4B-Q4_0.gguf"), 2_583_221_408),
+        "Qwen3.5-4B-Q4_0.gguf", hf("unsloth/Qwen3.5-4B-GGUF", "Qwen3.5-4B-Q4_0.gguf"), 2_583_221_408,
+        "298fcb5fe7a77ccc79745ae24751560c5ac56874caff4bb39b1f2055bd72b8bb"),
     Model("4b-q4_k_m", "Qwen3.5 4B, the one in the design", "2.7 GB",
-        "Qwen3.5-4B-Q4_K_M.gguf", hf("unsloth/Qwen3.5-4B-GGUF", "Qwen3.5-4B-Q4_K_M.gguf"), 2_740_937_888),
+        "Qwen3.5-4B-Q4_K_M.gguf", hf("unsloth/Qwen3.5-4B-GGUF", "Qwen3.5-4B-Q4_K_M.gguf"), 2_740_937_888,
+        "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"),
     Model("9b-q4_0", "Qwen3.5 9B, made for the AI chip", "5.4 GB. Smarter, slower, fills most of the memory.",
-        "Qwen3.5-9B-Q4_0.gguf", hf("unsloth/Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q4_0.gguf"), 5_379_417_312),
+        "Qwen3.5-9B-Q4_0.gguf", hf("unsloth/Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q4_0.gguf"), 5_379_417_312,
+        "17670346b4260ddcb0173965145155885024f3c9a4a24389a3370751edbcde24"),
 )
+
+/** Stands in for the model on the emulator: 40 MB of the letter A. */
+val PRACTICE = Model("practice", "Practice file", "40 MB", "practice.bin", "http://10.0.2.2:8123/practice.bin", 40_000_000,
+    "a02e0e0f5fea9e65c7694576f7c4b43c2b2802fbd63e6c21ee82071c486c8b55")
 
 enum class Chip(val title: String) { AI("AI chip"), GRAPHICS("Graphics chip"), PROCESSOR("Processor") }
 

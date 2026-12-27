@@ -14,11 +14,11 @@ The engine is llama.cpp's official Snapdragon build (MIT license, included in th
 
 ## How to use it
 
-1. Download `sema-speed-test.apk` and open it to install.
-2. Open **Sema Speed Test** and tap **Download 2.6 GB** (over Wi-Fi).
-3. When it says Ready, unplug the phone, close other apps and tap **Run the test**. It takes about 10 minutes. Keep the screen open.
-4. Tap **Share the results**.
+1. Install the app and open **Sema Speed Test**. If an older version is installed, uninstall it first.
+2. Tap **Download 2.6 GB** (over Wi-Fi). The app shows how far it is and how long is left. The test button appears when the whole file has arrived and was checked.
+3. Unplug the phone, close other apps and tap **Run the test**. It takes about 10 minutes. Leave the screen open.
+4. Tap **Copy the results**.
 
-Afterwards, **Delete this model** gives the space back.
+**Delete the model from this phone** gives the space back.
 
-It has only been run on an emulator, where the engine can't work. This is its first time on a real phone, so a step may fail. The results then say which one and why.
+The engine can't run on an emulator, so the checks here cover the screens, a slow download, a damaged download, and stopping or closing the app during a test. The speeds only come from a real phone.

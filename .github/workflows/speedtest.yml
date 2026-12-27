@@ -25,26 +25,29 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: speedtest/get-engine.sh
+      - name: Check that the models are still the same files
+        working-directory: speedtest
+        run: python3 check-models.py
       - name: Test and build
         working-directory: speedtest
-        run: gradle --no-daemon testDebugUnitTest assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk sema-speed-test.apk
+        run: gradle --no-daemon testDebugUnitTest assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk "sema-speed-test-$GITHUB_RUN_NUMBER.apk"
       - name: Look inside the app
         working-directory: speedtest
         run: |
-          unzip -l sema-speed-test.apk | grep -E "lib/|assets/"
+          unzip -l sema-speed-test-*.apk | grep -E "lib/|assets/"
           a=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
-          "$a/aapt2" dump badging sema-speed-test.apk | head -5
-          "$a/aapt2" dump xmltree --file AndroidManifest.xml sema-speed-test.apk | grep -A3 -E "uses-native-library|extractNativeLibs"
+          "$a/aapt2" dump badging sema-speed-test-*.apk | head -5
+          "$a/aapt2" dump xmltree --file AndroidManifest.xml sema-speed-test-*.apk | grep -A3 -E "uses-native-library|extractNativeLibs"
       - name: Build the emulator version
         working-directory: speedtest
         run: gradle --no-daemon assembleDebug -Pemulator=1 && cp app/build/outputs/apk/debug/app-debug.apk emulator.apk
       - uses: actions/upload-artifact@v4
-        with:
-          name: apk
-          path: |
-            speedtest/sema-speed-test.apk
-            speedtest/emulator.apk
+        with: { name: emulator, path: speedtest/emulator.apk }
+      # Not zipped, so a phone can download it and open it right away.
+      - uses: actions/upload-artifact@v7
+        with: { path: "speedtest/sema-speed-test-*.apk", archive: false }
 
+  # The page's app is only worth installing when this job is green too.
   screens:
     needs: build
     runs-on: ubuntu-latest
@@ -53,7 +56,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: apk, path: speedtest }
+        with: { name: emulator, path: speedtest }
       - name: Let the emulator use the fast mode
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

@@ -13,3 +13,6 @@ speedtest/app/src/main/jniLibs/
 speedtest/app/src/main/assets/
 speedtest/shots/
 speedtest/ui.xml
+speedtest/server.log
+speedtest/broken
+speedtest/*.apk

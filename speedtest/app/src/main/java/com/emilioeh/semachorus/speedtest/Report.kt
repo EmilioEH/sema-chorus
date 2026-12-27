@@ -36,7 +36,7 @@ fun plainLines(r: Results): List<Pair<String, String>> {
         aiRead != null && r.answers[Chip.AI] == true -> "It works from a normal app, and its answer was right."
         aiRead != null && r.answers[Chip.AI] == false -> "It runs, but its answer was wrong. It can't be trusted yet."
         aiRead != null -> "It runs from a normal app."
-        Chip.AI in r.found -> "The app can see it, but it stopped before it finished."
+        Chip.AI in r.found -> "The app can see it, but the test on it didn't work."
         else -> "This app can't reach it on this phone."
     }
     val reads = Chip.entries.mapNotNull { c -> r.read(c, LONG_PROMPT)?.let { c to it } }.sortedByDescending { it.second }
@@ -84,3 +84,19 @@ fun shareText(r: Results, phone: String, build: String): String = buildString {
         for ((step, why) in r.problems) appendLine("$step: $why")
     }
 }
+
+/** The headline and what to do next, once a test has ended by itself. */
+fun ending(r: Results, leftTheApp: Boolean): Pair<String, String> {
+    val send = "Tap Copy the results, then paste them into your Sema chat."
+    val missing = r.problems.size
+    val left = if (leftTheApp) " You left the app during the test, so the speeds may look slower than they are." else ""
+    return when {
+        r.readings.isEmpty() && r.answers.isEmpty() ->
+            "The test didn't work" to "No chip could run the model. That's a problem in this app, not something you did. $send"
+        missing > 0 -> "Finished, but ${if (missing == 1) "1 part" else "$missing parts"} didn't work" to
+            "That's useful to know too, and there's no need to run it again.$left $send"
+        else -> "Finished" to "Everything ran.$left $send"
+    }
+}
+
+const val STOPPED = "You stopped the test, so there are no results. Nothing is broken. You can run it again, and it starts from the beginning."
