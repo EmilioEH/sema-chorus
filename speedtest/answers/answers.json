@@ -1,0 +1,94 @@
+{
+ "version": 1,
+ "about": "The answer test. The app loads this file from the repo when it starts, so the questions and settings can change without a new install. It can only ask questions and switch the engine's own settings.",
+ "questions": [
+  {
+   "id": "password",
+   "title": "The password question from the first test",
+   "words": 12,
+   "prompt": "Notes from the workshop.\n\nThe password for the green box is PERSIMMON.\n\n{NOTES}\nQuestion: What is the password for the green box?\nAnswer: The password for the green box is",
+   "checks": [
+    [
+     "persimmon"
+    ]
+   ]
+  },
+  {
+   "id": "six",
+   "title": "Six questions about a long text",
+   "words": 90,
+   "prompt": "<|im_start|>user\nNotes from the workshop.\n\nThe password for the green box is PERSIMMON.\n\n{NOTES}\nAnswer these six questions. Write one short numbered line for each.\n1. What is the password for the green box?\n2. How many screws did we sort on day 20?\n3. On which day did we sort 10 screws?\n4. What is 17 times 23?\n5. What is the capital of Japan?\n6. Which number comes next: 2, 4, 8, 16?<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+   "checks": [
+    [
+     "persimmon"
+    ],
+    [
+     "136"
+    ],
+    [
+     "day 2",
+     "3. 2",
+     "3. day two"
+    ],
+    [
+     "391"
+    ],
+    [
+     "tokyo"
+    ],
+    [
+     "32"
+    ]
+   ]
+  },
+  {
+   "id": "code",
+   "title": "Write a bit of code",
+   "words": 140,
+   "prompt": "<|im_start|>user\nWrite one Kotlin function: fun totalWithTip(prices: List<Double>, tipPercent: Int): Double. It adds up the prices and adds the tip. Write only the code, with no explanation.<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+   "checks": [
+    [
+     "fun totalwithtip"
+    ],
+    [
+     "sum"
+    ],
+    [
+     "tippercent"
+    ],
+    [
+     "return",
+     "= prices"
+    ],
+    [
+     "}"
+    ]
+   ]
+  }
+ ],
+ "settings": [
+  {
+   "id": "cpu",
+   "title": "Processor",
+   "chip": "PROCESSOR"
+  },
+  {
+   "id": "ai-old",
+   "title": "AI chip, as in the first test",
+   "chip": "AI"
+  },
+  {
+   "id": "ai-hostbuf",
+   "title": "AI chip, shared memory off",
+   "chip": "AI",
+   "env": {
+    "GGML_HEXAGON_HOSTBUF": "0"
+   }
+  },
+  {
+   "id": "gpu",
+   "title": "Graphics chip",
+   "chip": "GRAPHICS"
+  }
+ ]
+}

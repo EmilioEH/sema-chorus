@@ -1,0 +1,46 @@
+name: Answer test on a computer
+
+# The phone's chips are checked against this: same engine version, same model file, same questions.
+on:
+  push:
+    paths: ["speedtest/answers/**", ".github/workflows/answers.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  LLAMA: b13729
+  FILE: Qwen3.5-4B-Q4_0.gguf
+  SUM: 298fcb5fe7a77ccc79745ae24751560c5ac56874caff4bb39b1f2055bd72b8bb
+
+jobs:
+  answers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: cache
+        with: { path: model, key: "model-Qwen3.5-4B-Q4_0.gguf" }
+      - name: Download the model once
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p model
+          curl -fL --retry 5 --retry-all-errors -o "model/$FILE" "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/$FILE"
+      - run: echo "$SUM  model/$FILE" | sha256sum -c
+      - name: Get llama.cpp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$LLAMA" -R ggml-org/llama.cpp --json publishedAt,targetCommitish
+          gh release download "$LLAMA" -R ggml-org/llama.cpp -p "llama-$LLAMA-bin-ubuntu-x64.tar.gz" -D llama
+          tar xzf llama/*.tar.gz -C llama
+      - name: Is the known AI chip fault still open?
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh issue view 32994 -R ggml-org/llama.cpp --json state,closedAt,comments -q '.state,.closedAt,(.comments[]|"\(.createdAt) \(.author.login): \(.body)")'
+          gh pr view 33496 -R ggml-org/llama.cpp --json state,mergedAt,comments,reviews -q '.state,.mergedAt,(.comments[]|"\(.createdAt) \(.author.login): \(.body)")'
+      - name: Ask the questions
+        run: python3 speedtest/answers/check.py --engine "$(find llama -name llama-completion -type f | head -1)" --model "model/$FILE"
