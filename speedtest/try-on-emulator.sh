@@ -29,10 +29,10 @@ tap "Run the test"
 for i in $(seq 60); do
   sleep 3
   adb exec-out uiautomator dump /dev/tty > ui.xml 2>/dev/null || true
-  grep -q 'Done. Your results' ui.xml && break
+  grep -q 'Share the results' ui.xml && break
 done
 sleep 1; shot 3-results
 adb logcat -d | grep -E "AndroidRuntime|FATAL" > $shots/crash.txt || true
 grep -o 'text="[^"]*"' ui.xml | grep -v 'text=""' > $shots/words.txt; cat $shots/words.txt
-grep -q 'Done. Your results' ui.xml
+grep -q 'Share the results' ui.xml
 ! grep -q "Process: $app, PID" $shots/crash.txt
