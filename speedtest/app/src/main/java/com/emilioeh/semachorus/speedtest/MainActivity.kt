@@ -340,7 +340,10 @@ class MainActivity : Activity() {
         val plan = answerPlan(test, fileOf(m).path, { File(cacheDir, "question-${it.id}.txt").path }, names)
         for (q in test.questions) File(cacheDir, "question-${q.id}.txt").writeText(q.prompt)
         val all = mutableListOf<Answer>()
+        // A short rest lets the chip give its memory back. On the emulator every step fails at once, so go slower there.
+        val rest = if (BuildConfig.EMULATOR) 5000L else 1500L
         plan.forEachIndexed { i, (setting, question, step) ->
+            Thread.sleep(rest)
             val began = SystemClock.elapsedRealtime()
             val e = perform(step, i + 1, plan.size) ?: return@start
             val (read, write) = engineSpeeds(e.err)
