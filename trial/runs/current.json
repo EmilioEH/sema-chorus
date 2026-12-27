@@ -1,19 +1,33 @@
 {
-  "name": "2026-12-27-full-4b",
-  "model": "qwen3.5-4b",
+  "name": "2026-12-27-double-budget-and-9b",
   "llama_cpp": "b13729",
-  "tasks": [
-    "kt-board-undo",
-    "kt-duration-text",
-    "kt-interval-plan",
-    "kt-note-search",
-    "web-grocery-groups",
-    "web-habit-week",
-    "web-recipe-scale",
-    "web-step-beat",
-    "web-tally-undo",
-    "web-tip-split"
-  ],
-  "repeats": 3,
-  "budget_scale": 1
+  "parts": [
+    {
+      "model": "qwen3.5-4b",
+      "budget_scale": 2,
+      "tasks": [
+        "kt-board-undo",
+        "kt-duration-text",
+        "kt-note-search",
+        "web-grocery-groups",
+        "web-recipe-scale",
+        "web-tally-undo",
+        "web-tip-split"
+      ],
+      "repeats": 2
+    },
+    {
+      "model": "qwen3.5-9b",
+      "tasks": [
+        "kt-board-undo",
+        "kt-duration-text",
+        "kt-note-search",
+        "web-grocery-groups",
+        "web-recipe-scale",
+        "web-tally-undo",
+        "web-tip-split"
+      ],
+      "repeats": 2
+    }
+  ]
 }

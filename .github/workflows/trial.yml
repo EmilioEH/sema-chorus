@@ -19,52 +19,59 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       jobs: ${{ steps.p.outputs.jobs }}
-      model: ${{ steps.p.outputs.model }}
+      models: ${{ steps.p.outputs.models }}
       name: ${{ steps.p.outputs.name }}
-      scale: ${{ steps.p.outputs.scale }}
-      file: ${{ steps.p.outputs.file }}
       llama: ${{ steps.p.outputs.llama }}
     steps:
       - uses: actions/checkout@v4
       - id: p
         run: python3 trial/tools/plan.py | tee -a "$GITHUB_OUTPUT"
+
+  model:
+    needs: plan
+    runs-on: ubuntu-latest
+    name: get ${{ matrix.m.file }}
+    strategy:
+      matrix:
+        m: ${{ fromJson(needs.plan.outputs.models) }}
+    steps:
       - uses: actions/cache@v4
         id: cache
         with:
           path: model
-          key: model-${{ steps.p.outputs.file }}
+          key: model-${{ matrix.m.file }}
       - name: Download the model once
         if: steps.cache.outputs.cache-hit != 'true'
         env:
-          URL: ${{ steps.p.outputs.url }}
-          FILE: ${{ steps.p.outputs.file }}
-          BYTES: ${{ steps.p.outputs.bytes }}
+          URL: ${{ matrix.m.url }}
+          FILE: ${{ matrix.m.file }}
+          BYTES: ${{ matrix.m.bytes }}
         run: |
           mkdir -p model
           curl -fL --retry 5 --retry-all-errors -o "model/$FILE" "$URL"
           size=$(stat -c %s "model/$FILE")
           echo "$size bytes"
-          if [ "$BYTES" != 0 ] && [ "$BYTES" != "$size" ]; then echo "wrong size"; exit 1; fi
+          if [ "$BYTES" != "$size" ]; then echo "wrong size"; exit 1; fi
 
   run:
-    needs: plan
+    needs: [plan, model]
     runs-on: ubuntu-latest
     timeout-minutes: 350
-    name: ${{ matrix.job.task }} ${{ matrix.job.arm }} ${{ matrix.job.seed }}
+    name: ${{ matrix.job.label }} / ${{ matrix.job.task }} ${{ matrix.job.arm }} ${{ matrix.job.seed }}
     strategy:
       fail-fast: false
       max-parallel: 16  # leaves room for app builds while a long trial runs
       matrix:
         job: ${{ fromJson(needs.plan.outputs.jobs) }}
     env:
-      MODEL_FILE: ${{ needs.plan.outputs.file }}
+      MODEL_FILE: ${{ matrix.job.file }}
       LLAMA: ${{ needs.plan.outputs.llama }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/cache/restore@v4
         with:
           path: model
-          key: model-${{ needs.plan.outputs.file }}
+          key: model-${{ matrix.job.file }}
           fail-on-cache-miss: true
       - run: cd trial/tools && npm ci
       - name: Get llama.cpp
@@ -85,11 +92,12 @@ jobs:
           TASK: ${{ matrix.job.task }}
           ARM: ${{ matrix.job.arm }}
           SEED: ${{ matrix.job.seed }}
-          MODEL: ${{ needs.plan.outputs.model }}
-          SCALE: ${{ needs.plan.outputs.scale }}
+          MODEL: ${{ matrix.job.model }}
+          LABEL: ${{ matrix.job.label }}
+          SCALE: ${{ matrix.job.scale }}
         run: |
           cd trial
-          python3 -m sema_trial.run --task "$TASK" --arm "$ARM" --seed "$SEED" --model "$MODEL" \
+          python3 -m sema_trial.run --task "$TASK" --arm "$ARM" --seed "$SEED" --model "$MODEL" --label "$LABEL" \
             --budget-scale "$SCALE" --max-seconds 18900 --out results --work work
       - name: Model speed
         if: always()
@@ -97,7 +105,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: result-${{ matrix.job.task }}-${{ matrix.job.arm }}-${{ matrix.job.seed }}
+          name: result-${{ matrix.job.model }}-x${{ matrix.job.scale }}-${{ matrix.job.task }}-${{ matrix.job.arm }}-${{ matrix.job.seed }}
           path: trial/results/
 
   report:

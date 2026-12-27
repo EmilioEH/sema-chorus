@@ -78,7 +78,8 @@ def text(rows):
                 f"| Tokens written | {s['written']:,.0f} | {t['written']:,.0f} |",
                 f"| Tokens read | {s['read']:,.0f} | {t['read']:,.0f} |",
                 f"| Model calls | {s['calls']:.0f} | {t['calls']:.0f} |",
-                f"| Guess of the time on the phone | {phone_minutes(s):.0f} min | {phone_minutes(t):.0f} min |", "",
+                *([f"| Guess of the time on the phone | {phone_minutes(s):.0f} min | {phone_minutes(t):.0f} min |"]
+                  if "4b" in model else []), "",  # the speeds above are only for the 4B model
                 f"Team minus one agent: {c['diff'] * 100:+.0f} points, likely between {c['low'] * 100:+.0f} and "
                 f"{c['high'] * 100:+.0f}. {c['tasks']} tasks, {c['pairs']} pairs of runs, {lost} runs thrown out. "
                 f"The team won {c['wins']} tasks and lost {c['losses']}.", "",

@@ -5,6 +5,7 @@
 import argparse
 import json
 import pathlib
+import re
 import sys
 
 from . import checks, chorus, solo
@@ -29,7 +30,7 @@ def all_tasks():
     return sorted(p.parent.name for p in TASKS.glob("*/task.json"))
 
 
-def run_one(name, arm, seed, url, model, out, work, scale=1.0, max_seconds=None, temperature=0.6, can_think=True):
+def run_one(name, arm, seed, url, model, out, work, scale=1.0, max_seconds=None, temperature=0.6, can_think=True, label=None):
     task = load_task(name)
     written, read = LIMITS[task["size"]]
     budget = Budget(int(written * scale), int(read * scale), max_seconds)
@@ -55,14 +56,14 @@ def run_one(name, arm, seed, url, model, out, work, scale=1.0, max_seconds=None,
         end += ", went back to the last version that ran"
 
     score = checks.hidden(task, ws.work)
-    result = {"task": name, "kind": task["kind"], "size": task["size"], "arm": arm, "seed": seed, "model": model,
+    result = {"task": name, "kind": task["kind"], "size": task["size"], "arm": arm, "seed": seed, "model": label or model,
               "valid": valid, "end": end, "passed": score["passed"], "total": score["total"],
               "score": score["passed"] / score["total"], "solved": score["passed"] == score["total"],
               "changed": bool(ws.diff()), "budget": budget.as_dict(), **stats,
               "hidden": score["results"], "files": ws.snapshot(), "log": log}
     out = pathlib.Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    path = out / f"{model}__{name}__{arm}__{seed}.json"
+    path = out / f"{re.sub(r'[^\w.-]+', '-', label or model)}__{name}__{arm}__{seed}.json"
     path.write_text(json.dumps(result, indent=1), encoding="utf-8")
     return result
 
@@ -74,6 +75,7 @@ def main():
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--url", default="http://127.0.0.1:8080")
     p.add_argument("--model", default="model")
+    p.add_argument("--label", help="name in the report, if not the model's own")
     p.add_argument("--out", default="results")
     p.add_argument("--work", default="work")
     p.add_argument("--budget-scale", type=float, default=1.0)
@@ -81,7 +83,7 @@ def main():
     a = p.parse_args()
     known = json.loads((ROOT / "models.json").read_text(encoding="utf-8"))
     r = run_one(a.task, a.arm, a.seed, a.url, a.model, a.out, a.work, a.budget_scale, a.max_seconds,
-                can_think=known.get(a.model, {}).get("thinking", True))
+                can_think=known.get(a.model, {}).get("thinking", True), label=a.label)
     b = r["budget"]
     print(f"{r['task']} {r['arm']} seed {r['seed']}: {r['passed']}/{r['total']} checks, {r['end']}; "
           f"wrote {b['written']}, read {b['read']}, {b['calls']} calls, {b['seconds']} s")

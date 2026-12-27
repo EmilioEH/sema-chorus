@@ -33,7 +33,7 @@ The team follows the design: the architect writes two plans when a job is big an
 
 ## Running it
 
-Change `runs/current.json` on `main`. GitHub Actions runs the jobs and puts the report on the `results` branch.
+Change `runs/current.json` on `main`. It can hold one run, or several parts with their own model and budget. GitHub Actions runs the jobs and puts the report on the `results` branch.
 
 To test the rig without a model:
 

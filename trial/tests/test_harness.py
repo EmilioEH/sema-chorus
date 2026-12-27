@@ -9,6 +9,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT), str(ROOT / "tools")]
 
 import fake_server  # noqa: E402
+import plan  # noqa: E402
 from sema_trial import checks, report, run  # noqa: E402
 from sema_trial.actions import apply, parse  # noqa: E402
 from sema_trial.llm import LLM, Budget, BudgetExhausted, letter_probs  # noqa: E402
@@ -188,6 +189,18 @@ class Reports(unittest.TestCase):
         rows = self.rows(0.3)
         rows[0]["valid"] = False
         self.assertEqual(11, report.compare(rows)["pairs"])
+
+
+class PlanTest(unittest.TestCase):
+    models = {m: {"file": m + ".gguf", "url": "u", "bytes": 1} for m in ("a", "b")}
+
+    def test_one_run_or_several_parts(self):
+        jobs, used = plan.plan({"model": "a", "tasks": "all", "repeats": 3}, self.models, ["x", "y"])
+        self.assertEqual((12, 1, "a"), (len(jobs), len(used), jobs[0]["label"]))
+        jobs, used = plan.plan({"parts": [{"model": "a", "tasks": ["x"], "repeats": 1, "budget_scale": 2},
+                                          {"model": "b", "tasks": ["x"], "repeats": 1}]}, self.models, [])
+        self.assertEqual(["a, 2 times the budget", "b"], sorted({j["label"] for j in jobs}))
+        self.assertEqual(2, len(used))
 
 
 if __name__ == "__main__":
