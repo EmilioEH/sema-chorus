@@ -33,6 +33,7 @@ import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.net.HttpURLConnection
 import kotlin.concurrent.thread
 
 private const val DOWNLOADING = "downloading"
@@ -58,6 +59,15 @@ class MainActivity : Activity() {
     private var note = "" // what happened just before, like a stopped test
     private var pickerOpen = false
     @Volatile private var stop = false
+    private class DirectJob(
+        val modelId: String,
+        @Volatile var alive: Boolean = true,
+        @Volatile var net: Net = Net.WAITING_TO_START,
+        @Volatile var bytes: Long = 0L,
+        @Volatile var reason: Int = 0,
+        @Volatile var conn: HttpURLConnection? = null,
+    )
+    @Volatile private var direct: DirectJob? = null
     private val models = if (BuildConfig.EMULATOR) listOf(PRACTICE) + MODELS else MODELS
     private var model = models[0]
 
@@ -100,7 +110,7 @@ class MainActivity : Activity() {
 
     override fun onResume() { super.onResume(); refresh() }
     override fun onStop() { super.onStop(); if (running) leftTheApp = true }
-    override fun onDestroy() { super.onDestroy(); main.removeCallbacksAndMessages(null); if (isFinishing) engine.cancel() }
+    override fun onDestroy() { super.onDestroy(); main.removeCallbacksAndMessages(null); if (isFinishing) { cancelDirect(); engine.cancel() } }
 
     // ---------- the model file ----------
 
@@ -111,6 +121,8 @@ class MainActivity : Activity() {
     private fun stateOf(m: Model): ModelState {
         if (fileOf(m).exists()) return ModelState.Ready
         val bad = prefs.getBoolean("bad-${m.id}", false)
+        val d = direct?.takeIf { it.modelId == m.id }
+        if (d != null) return modelState(false, d.net, d.bytes, bad, d.reason)
         val id = prefs.getLong("download-${m.id}", -1).takeIf { it >= 0 } ?: return modelState(false, null, 0, bad)
         downloads.query(DownloadManager.Query().setFilterById(id)).use { c ->
             if (!c.moveToFirst()) return modelState(false, Net.GONE, 0, bad)
@@ -144,8 +156,58 @@ class MainActivity : Activity() {
         refresh()
     }
 
+    private fun cancelDirect() {
+        val job = direct ?: return
+        job.alive = false
+        direct = null
+        val c = job.conn
+        job.conn = null
+        if (c != null) thread { runCatching { c.disconnect() } }
+        if (!running) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    private fun startMobileDownload(m: Model) {
+        remove(m)
+        val space = getExternalFilesDir(null)!!.usableSpace
+        if (space < m.bytes + 1_000_000_000) {
+            note = "There isn't enough free space. It needs ${gb(m.bytes + 1_000_000_000)}, and ${gb(space)} is free. Free some up, then tap Download again."
+            refresh(); return
+        }
+        val job = DirectJob(m.id)
+        direct = job
+        pace = Pace(); note = ""
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        refresh()
+        thread {
+            val res = directDownload(
+                url = m.url,
+                part = partOf(m),
+                totalBytes = m.bytes,
+                alive = { job.alive },
+                onState = { bytes, net ->
+                    job.bytes = bytes
+                    job.net = net
+                },
+                onOpen = { c -> job.conn = c },
+            )
+            if (!job.alive) return@thread
+            when (res) {
+                DirectResult.Done -> job.net = Net.SUCCEEDED
+                is DirectResult.Failed -> { job.reason = res.code; job.net = Net.FAILED }
+                DirectResult.Cancelled -> return@thread
+            }
+            ui {
+                if (direct === job) {
+                    if (!running) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    refresh()
+                }
+            }
+        }
+    }
+
     /** Forgets the download and deletes the file, finished or not. */
     private fun remove(m: Model) {
+        if (direct?.modelId == m.id) cancelDirect()
         prefs.getLong("download-${m.id}", -1).takeIf { it >= 0 }?.let { downloads.remove(it) }
         prefs.edit().remove("download-${m.id}").remove("bad-${m.id}").apply()
         partOf(m).delete(); fileOf(m).delete()
@@ -159,7 +221,8 @@ class MainActivity : Activity() {
             val good = runCatching { part.length() == m.bytes && sha256(part) == m.sha256 && part.renameTo(fileOf(m)) }.getOrDefault(false)
             main.post {
                 checking = false
-                if (!good) { remove(m); prefs.edit().putBoolean("bad-${m.id}", true).apply() }
+                if (good) { if (direct?.modelId == m.id) direct = null }
+                else { remove(m); prefs.edit().putBoolean("bad-${m.id}", true).apply() }
                 if (!isDestroyed) refresh()
             }
         }
@@ -173,32 +236,43 @@ class MainActivity : Activity() {
         if (running) return
         val m = model
         val state = stateOf(m)
+        val isMobile = direct?.modelId == m.id && direct?.net != Net.FAILED
+        val offerMobile = state is ModelState.Downloading && !isMobile &&
+            (state.net == Net.WAITING_TO_START || state.net == Net.WAITING_FOR_WIFI)
+        val downloadingTag = "$DOWNLOADING-$offerMobile"
         if (state is ModelState.Downloading) {
             // Only the words and the bar change while it downloads. A button that is replaced can miss a tap.
-            say("Step 1 of 3: downloading", downloadText(state, m.bytes, pace.secondsLeft(SystemClock.elapsedRealtime(), state.bytes, m.bytes)) +
-                "\n\nThere's nothing to do yet. The test button shows up here when the download is finished.")
+            val footer = when {
+                isMobile -> "\n\nDownloading over mobile data. Keep this screen open until it finishes."
+                offerMobile && state.net == Net.WAITING_TO_START -> "\n\nWaiting for Wi-Fi. Connect to Wi-Fi, or tap below to use mobile data instead."
+                else -> "\n\nThere's nothing to do yet. The test button shows up here when the download is finished."
+            }
+            say("Step 1 of 3: downloading", downloadText(state, m.bytes, pace.secondsLeft(SystemClock.elapsedRealtime(), state.bytes, m.bytes)) + footer)
             bar.progress = (state.bytes * 1000 / m.bytes).toInt()
             main.postDelayed({ refresh() }, "tick", 2000)
-            if (actions.tag == DOWNLOADING) return
+            if (actions.tag == downloadingTag) return
         }
-        actions.tag = if (state is ModelState.Downloading) DOWNLOADING else null
+        actions.tag = if (state is ModelState.Downloading) downloadingTag else null
         actions.removeAllViews(); output.removeAllViews(); more.removeAllViews()
         bar.visibility = View.GONE
         bar.isIndeterminate = false
         val before = if (note.isEmpty()) "" else "$note\n\n"
         when (state) {
             ModelState.Missing -> {
-                say("Step 1 of 3: get the AI model", before + "The test needs a ${gb(m.bytes)} file. Use Wi-Fi. It can take a while, and you can leave the app meanwhile.")
-                button(actions, "Download ${gb(m.bytes)}") { startDownload(m) }
+                say("Step 1 of 3: get the AI model", before + "The test needs a ${gb(m.bytes)} file. Wi-Fi is best, or you can use mobile data (5G / LTE).")
+                button(actions, "Download ${gb(m.bytes)} (Wi-Fi)") { startDownload(m) }
+                link(more, "Use mobile data (5G / LTE) instead (${gb(m.bytes)})") { startMobileDownload(m) }
                 modelPicker()
             }
             is ModelState.Broken -> {
                 say("The download didn't work", before + state.why)
-                button(actions, "Download it again") { startDownload(m) }
+                button(actions, "Download it again (Wi-Fi)") { startDownload(m) }
+                link(more, "Use mobile data (5G / LTE) instead (${gb(m.bytes)})") { startMobileDownload(m) }
                 modelPicker()
             }
             is ModelState.Downloading -> {
                 bar.visibility = View.VISIBLE
+                if (offerMobile) button(actions, "Download over mobile data (5G / LTE)") { startMobileDownload(m) }
                 button(actions, "Cancel the download") { remove(m); note = "You cancelled the download."; refresh() }
             }
             ModelState.Checking -> {
@@ -252,7 +326,7 @@ class MainActivity : Activity() {
             textSize = 16f
             minHeight = dp(56)
             isChecked = m == model
-            setOnClickListener { model = m; note = ""; saved.delete(); pickerOpen = false; prefs.edit().putString("model", m.id).apply(); refresh() }
+            setOnClickListener { if (direct?.net == Net.FAILED) cancelDirect(); model = m; note = ""; saved.delete(); pickerOpen = false; prefs.edit().putString("model", m.id).apply(); refresh() }
         })
         more.addView(group)
     }

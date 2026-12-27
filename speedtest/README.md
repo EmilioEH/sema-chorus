@@ -16,7 +16,7 @@ The engine is llama.cpp's official Snapdragon build (MIT license, included in th
 ## How to use it
 
 1. Install the app and open **Sema Test**.
-2. Tap **Download 2.6 GB** (over Wi-Fi). The app shows how far it is and how long is left. The test button appears when the whole file has arrived and was checked.
+2. Tap **Download 2.6 GB (Wi-Fi)**, or **Use mobile data (5G / LTE) instead** if you aren't on Wi-Fi. The app shows how far it is and how long is left. The test button appears when the whole file has arrived and was checked.
 3. Close other apps and tap **Run the test**. It takes about 5 minutes. Leave the screen open.
 4. Tap **Copy the results**.
 

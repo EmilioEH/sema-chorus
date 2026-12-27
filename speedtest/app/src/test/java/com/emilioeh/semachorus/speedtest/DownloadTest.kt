@@ -53,4 +53,66 @@ class DownloadTest {
         assertTrue(ending(r, true).second.contains("left the app"))
         assertTrue(ending(r, false).second.contains("Copy the results"))
     }
+
+    @Test fun directDownloadFollowsRedirectsAndResumesAfterDrop() {
+        val payload = ByteArray(131_072) { (it * 31 + 7).toByte() }
+        val half = payload.size / 2
+        val requests = java.util.concurrent.atomic.AtomicInteger(0)
+        val sawRange = java.util.concurrent.atomic.AtomicReference<String?>(null)
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/start") { ex ->
+            ex.responseHeaders.add("Location", "/file")
+            ex.sendResponseHeaders(302, -1)
+            ex.close()
+        }
+        server.createContext("/file") { ex ->
+            val n = requests.incrementAndGet()
+            if (n == 1) {
+                ex.sendResponseHeaders(200, payload.size.toLong())
+                ex.responseBody.write(payload, 0, half)
+                ex.responseBody.flush()
+                ex.close() // simulate dropped connection mid-transfer
+            } else {
+                val range = ex.requestHeaders.getFirst("Range")
+                sawRange.set(range)
+                val rest = payload.copyOfRange(half, payload.size)
+                ex.responseHeaders.add("Content-Range", "bytes $half-${payload.size - 1}/${payload.size}")
+                ex.sendResponseHeaders(206, rest.size.toLong())
+                ex.responseBody.write(rest)
+                ex.close()
+            }
+        }
+        server.start()
+        val f = File.createTempFile("direct", ".part").apply { deleteOnExit(); delete() }
+        val states = mutableListOf<Net>()
+        try {
+            val url = "http://127.0.0.1:${server.address.port}/start"
+            val result = directDownload(url, f, payload.size.toLong(), { true }, { _, net -> states += net }, retryDelayMs = 10L)
+            assertEquals(DirectResult.Done, result)
+            assertEquals("bytes=$half-", sawRange.get())
+            assertTrue(Net.RETRYING in states)
+            assertTrue(payload.contentEquals(f.readBytes()))
+        } finally {
+            server.stop(0)
+            f.delete()
+        }
+    }
+
+    @Test fun directDownloadReportsHttpErrorAndCancel() {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/missing") { ex ->
+            ex.sendResponseHeaders(404, -1)
+            ex.close()
+        }
+        server.start()
+        val f = File.createTempFile("direct-err", ".part").apply { deleteOnExit(); delete() }
+        try {
+            val url = "http://127.0.0.1:${server.address.port}/missing"
+            assertEquals(DirectResult.Failed(404), directDownload(url, f, 100L, { true }, { _, _ -> }, retryDelayMs = 10L))
+            assertEquals(DirectResult.Cancelled, directDownload(url, f, 100L, { false }, { _, _ -> }, retryDelayMs = 10L))
+        } finally {
+            server.stop(0)
+            f.delete()
+        }
+    }
 }
