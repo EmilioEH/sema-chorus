@@ -9,3 +9,7 @@ trial/work/
 local.properties
 build/
 .gradle/
+speedtest/app/src/main/jniLibs/
+speedtest/app/src/main/assets/
+speedtest/shots/
+speedtest/ui.xml
