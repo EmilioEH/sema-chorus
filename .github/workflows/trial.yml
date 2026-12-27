@@ -1,0 +1,128 @@
+name: Trial
+
+# Starts when trial/runs/current.json changes on main, so every run is written down in the history.
+on:
+  push:
+    branches: [main]
+    paths: ["trial/runs/current.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trial
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      jobs: ${{ steps.p.outputs.jobs }}
+      model: ${{ steps.p.outputs.model }}
+      name: ${{ steps.p.outputs.name }}
+      scale: ${{ steps.p.outputs.scale }}
+      file: ${{ steps.p.outputs.file }}
+      llama: ${{ steps.p.outputs.llama }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: python3 trial/tools/plan.py | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: model
+          key: model-${{ steps.p.outputs.file }}
+      - name: Download the model once
+        if: steps.cache.outputs.cache-hit != 'true'
+        env:
+          URL: ${{ steps.p.outputs.url }}
+          FILE: ${{ steps.p.outputs.file }}
+          BYTES: ${{ steps.p.outputs.bytes }}
+        run: |
+          mkdir -p model
+          curl -fL --retry 5 --retry-all-errors -o "model/$FILE" "$URL"
+          size=$(stat -c %s "model/$FILE")
+          echo "$size bytes"
+          if [ "$BYTES" != 0 ] && [ "$BYTES" != "$size" ]; then echo "wrong size"; exit 1; fi
+
+  run:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    name: ${{ matrix.job.task }} ${{ matrix.job.arm }} ${{ matrix.job.seed }}
+    strategy:
+      fail-fast: false
+      matrix:
+        job: ${{ fromJson(needs.plan.outputs.jobs) }}
+    env:
+      MODEL_FILE: ${{ needs.plan.outputs.file }}
+      LLAMA: ${{ needs.plan.outputs.llama }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with:
+          path: model
+          key: model-${{ needs.plan.outputs.file }}
+          fail-on-cache-miss: true
+      - run: cd trial/tools && npm ci
+      - name: Get llama.cpp
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$LLAMA" -R ggml-org/llama.cpp -p "llama-$LLAMA-bin-ubuntu-x64.tar.gz" -D llama
+          tar xzf llama/*.tar.gz -C llama
+          echo "SERVER=$(find "$PWD/llama" -name llama-server -type f | head -1)" >> "$GITHUB_ENV"
+      - name: Start the model
+        run: |
+          nohup "$SERVER" -m "model/$MODEL_FILE" --host 127.0.0.1 --port 8080 -c 24576 -np 1 -t 4 \
+            --jinja --reasoning-format deepseek --no-mmproj > server.log 2>&1 &
+          for i in $(seq 120); do curl -sf http://127.0.0.1:8080/health && exit 0; sleep 2; done
+          tail -50 server.log; exit 1
+      - name: Do the job
+        env:
+          TASK: ${{ matrix.job.task }}
+          ARM: ${{ matrix.job.arm }}
+          SEED: ${{ matrix.job.seed }}
+          MODEL: ${{ needs.plan.outputs.model }}
+          SCALE: ${{ needs.plan.outputs.scale }}
+        run: |
+          cd trial
+          python3 -m sema_trial.run --task "$TASK" --arm "$ARM" --seed "$SEED" --model "$MODEL" \
+            --budget-scale "$SCALE" --max-seconds 18900 --out results --work work
+      - name: Model speed
+        if: always()
+        run: grep -E "eval time|tokens per second" server.log | tail -6 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: result-${{ matrix.job.task }}-${{ matrix.job.arm }}-${{ matrix.job.seed }}
+          path: trial/results/
+
+  report:
+    needs: [plan, run]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: result-*
+          path: got
+          merge-multiple: true
+      - name: Write the report and keep it on the results branch
+        env:
+          NAME: ${{ needs.plan.outputs.name }}
+        run: |
+          mkdir -p got
+          (cd trial && python3 -m sema_trial.report ../got --out ../report.md)
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin results && git worktree add out origin/results -B results || git worktree add --orphan -b results out
+          mkdir -p "out/$NAME"
+          cp report.md "out/$NAME/"
+          cp got/*.json "out/$NAME/" 2>/dev/null || true
+          cd out && git add -A && git commit -m "Results of $NAME" && git push origin results

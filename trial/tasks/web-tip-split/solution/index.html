@@ -1,0 +1,17 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Tip Split</title></head><body>
+<h1>Tip Split</h1>
+<label>Bill <input id="bill" type="number"></label><label>Tip % <input id="tip" type="number" value="18"></label>
+<button id="tip-15">15%</button><button id="tip-18">18%</button><button id="tip-20">20%</button>
+<label>People <input id="people" type="number" value="2"></label><label><input id="round-up" type="checkbox"> Whole dollars</label>
+<p>Tip <b id="tip-amount"></b></p><p>Total <b id="total"></b></p><p>Each <b id="each"></b></p>
+<script>
+const $ = id => document.getElementById(id), money = c => '$' + (c / 100).toFixed(2);
+function draw() {
+  const bill = parseFloat($('bill').value), tip = parseFloat($('tip').value) || 0, n = Math.floor(parseFloat($('people').value));
+  let t = 0, total = 0, each = 0;
+  if (bill >= 0 && n >= 1) { const b = Math.round(bill * 100); t = Math.round(b * tip / 100); total = b + t; each = $('round-up').checked ? Math.ceil(total / n / 100) * 100 : Math.ceil(total / n); }
+  $('tip-amount').textContent = money(t); $('total').textContent = money(total); $('each').textContent = money(each);
+}
+for (const p of [15, 18, 20]) $('tip-' + p).onclick = () => { $('tip').value = p; draw(); };
+document.addEventListener('input', draw); draw();
+</script></body></html>

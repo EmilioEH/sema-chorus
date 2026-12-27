@@ -1,0 +1,28 @@
+name: Checks
+
+on:
+  push:
+    paths: ["trial/**", ".github/workflows/checks.yml"]
+  pull_request:
+    paths: ["trial/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  harness:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: The test rig, with a pretend model
+        run: cd trial && python3 -m unittest tests.test_harness
+
+  tasks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: cd trial/tools && npm ci
+      - name: Every reference solution passes, and no starting point does
+        run: cd trial && kotlinc -version && python3 tests/check_tasks.py

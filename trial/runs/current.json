@@ -1,0 +1,8 @@
+{
+  "name": "2026-12-27-first-look",
+  "model": "qwen3.5-4b",
+  "llama_cpp": "b13729",
+  "tasks": ["web-tip-split", "kt-duration-text"],
+  "repeats": 1,
+  "budget_scale": 1
+}

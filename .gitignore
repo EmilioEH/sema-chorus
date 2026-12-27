@@ -1,0 +1,11 @@
+node_modules/
+__pycache__/
+*.pyc
+trial/results/
+trial/work/
+*.gguf
+*.keystore
+*.jks
+local.properties
+build/
+.gradle/

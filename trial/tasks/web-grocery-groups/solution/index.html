@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Groceries</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <h1>Groceries</h1>
+  <form id="add-form">
+    <input id="item" placeholder="Add something" autocomplete="off">
+    <select id="group"><option>Produce</option><option>Dairy</option><option>Meat</option><option>Pantry</option><option selected>Other</option></select>
+    <button id="add">Add</button>
+  </form>
+  <label><input type="checkbox" id="hide-done"> Hide bought</label>
+  <button id="clear-done">Clear bought</button>
+  <div id="list"></div>
+</main>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
