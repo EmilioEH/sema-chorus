@@ -35,6 +35,8 @@ import org.json.JSONObject
 import java.io.File
 import kotlin.concurrent.thread
 
+private const val DOWNLOADING = "downloading"
+
 class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val prefs by lazy { getSharedPreferences("speedtest", Context.MODE_PRIVATE) }
@@ -169,11 +171,20 @@ class MainActivity : Activity() {
     private fun refresh() {
         main.removeCallbacksAndMessages("tick")
         if (running) return
+        val m = model
+        val state = stateOf(m)
+        if (state is ModelState.Downloading) {
+            // Only the words and the bar change while it downloads. A button that is replaced can miss a tap.
+            say("Step 1 of 3: downloading", downloadText(state, m.bytes, pace.secondsLeft(SystemClock.elapsedRealtime(), state.bytes, m.bytes)) +
+                "\n\nThere's nothing to do yet. The test button shows up here when the download is finished.")
+            bar.progress = (state.bytes * 1000 / m.bytes).toInt()
+            main.postDelayed({ refresh() }, "tick", 2000)
+            if (actions.tag == DOWNLOADING) return
+        }
+        actions.tag = if (state is ModelState.Downloading) DOWNLOADING else null
         actions.removeAllViews(); output.removeAllViews(); more.removeAllViews()
         bar.visibility = View.GONE
         bar.isIndeterminate = false
-        val m = model
-        val state = stateOf(m)
         val before = if (note.isEmpty()) "" else "$note\n\n"
         when (state) {
             ModelState.Missing -> {
@@ -187,12 +198,8 @@ class MainActivity : Activity() {
                 modelPicker()
             }
             is ModelState.Downloading -> {
-                say("Step 1 of 3: downloading", downloadText(state, m.bytes, pace.secondsLeft(SystemClock.elapsedRealtime(), state.bytes, m.bytes)) +
-                    "\n\nThere's nothing to do yet. The test button shows up here when the download is finished.")
                 bar.visibility = View.VISIBLE
-                bar.progress = (state.bytes * 1000 / m.bytes).toInt()
                 button(actions, "Cancel the download") { remove(m); note = "You cancelled the download."; refresh() }
-                main.postDelayed({ refresh() }, "tick", 1000)
             }
             ModelState.Checking -> {
                 say("Step 1 of 3: checking the file", "The download is finished. Making sure it arrived whole. This takes a few seconds.")
@@ -285,6 +292,7 @@ class MainActivity : Activity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // Nothing but the progress while it runs. Half a result would only confuse.
         for (v in listOf(actions, output, more)) v.removeAllViews()
+        actions.tag = null
         scroll.scrollTo(0, 0)
         stop = false
         prefs.edit().putBoolean("testing", true).apply()

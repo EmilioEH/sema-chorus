@@ -53,6 +53,7 @@ jobs:
     name: ${{ matrix.job.task }} ${{ matrix.job.arm }} ${{ matrix.job.seed }}
     strategy:
       fail-fast: false
+      max-parallel: 16  # leaves room for app builds while a long trial runs
       matrix:
         job: ${{ fromJson(needs.plan.outputs.jobs) }}
     env:

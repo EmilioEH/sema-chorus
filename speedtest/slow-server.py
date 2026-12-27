@@ -16,7 +16,7 @@ class Slow(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         for _ in range(SIZE // len(chunk)):
             self.wfile.write(chunk)
-            time.sleep(0.002 if broken else 0.1)
+            time.sleep(0.002 if broken else 0.22)
         print("sent everything", flush=True)
 
 

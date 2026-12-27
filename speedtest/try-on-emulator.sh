@@ -49,7 +49,7 @@ wait_for "left." 20; not "Run the test"; not "Ready"; shot 2-downloading
 adb shell input keyevent HOME; sleep 3; open_app
 sees "Step 1 of 3: downloading"; not "Run the test"
 grep -q "sent everything" server.log && fail "the download ended too early for this check"
-wait_for "Step 2 of 3: run the test" 90
+wait_for "Step 2 of 3: run the test" 180
 grep -q "sent everything" server.log || fail "said ready before the whole file was sent"
 sees "Run the test"; not "Results"; shot 3-ready
 
