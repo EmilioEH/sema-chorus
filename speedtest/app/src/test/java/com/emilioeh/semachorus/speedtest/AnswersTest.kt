@@ -29,8 +29,15 @@ class AnswersTest {
     @Test fun plansEveryChipThatIsThere() {
         val plan = answerPlan(test, "/m", { it.id }, chips)
         assertEquals(test.settings.size * test.questions.size, plan.size)
-        assertEquals(setOf(mapOf("GGML_HEXAGON_HOSTBUF" to "0"), emptyMap()), plan.filter { it.first.chip == Chip.AI }.map { it.third.env }.toSet())
+        assertEquals(setOf(mapOf("GGML_HEXAGON_HOSTBUF" to "0"), mapOf("GGML_SEMA_NO_PREFETCH" to "1"), emptyMap()), plan.filter { it.first.chip == Chip.AI }.map { it.third.env }.toSet())
         assertTrue(answerPlan(test, "/m", { it.id }, mapOf(Chip.PROCESSOR to "none")).all { it.first.chip == Chip.PROCESSOR })
+    }
+
+    @Test fun readsTheEnginesSpeeds() {
+        val log = "0.1 I prompt eval time =   21025.81 ms /   515 tokens (   40.83 ms per token,    24.49 tokens per second)\n" +
+            "0.2 I        eval time =  190737.31 ms /  1475 tokens (  129.40 ms per token,     7.73 tokens per second)\n"
+        assertEquals(24.49 to 7.73, engineSpeeds(log))
+        assertEquals(null to null, engineSpeeds("nothing"))
     }
 
     @Test fun saysWhichSettingWorked() {
@@ -38,11 +45,12 @@ class AnswersTest {
         assertEquals("The AI chip got everything right", answerEnding(all, false).first)
         assertTrue(answerEnding(all, false).second.contains("shared memory off"))
         val lines = answerLines(all, chips.keys).toMap()
-        assertTrue(lines.getValue("AI chip, shared memory off").startsWith("All 12 right. 3 of 3 answers match"))
-        assertTrue(lines.getValue("AI chip, as in the first test").contains("of 12 right. 0 of 3"))
+        assertTrue(lines.getValue("AI chip, shared memory off").startsWith("All 11 right. 3 of 3 answers match"))
+        assertTrue(lines.getValue("AI chip, as in the first test").contains("of 11 right. 0 of 3"))
         val share = answerShare(all, chips.keys, "Phone")
         assertTrue(share.contains("4. 391") && share.contains("1. 2. 3. 4."))
-        assertEquals("Finished", answerEnding(all.filter { it.setting.id != "ai-hostbuf" }, false).first)
+        assertTrue(answerEnding(all, false).second.contains("shared memory off and with the repair"))
+        assertEquals("Finished", answerEnding(all.filter { it.setting.id !in listOf("ai-hostbuf", "ai-repaired") }, false).first)
         assertEquals("The test didn't work", answerEnding(all.map { it.copy(text = "", problem = "crashed") }, false).first)
     }
 }

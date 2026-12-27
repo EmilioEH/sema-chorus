@@ -12,6 +12,8 @@ find "$tmp" -name '*.so' -type f -exec cp {} "$libs/" \;
 # Tools this app doesn't use.
 rm -f "$libs"/libllama-{server,cli,perplexity,quantize,imatrix,tts,cvector-generator,export-lora,fit-params,gguf-split,results}-impl.so "$libs"/libmtmd.so
 cp "$(find "$tmp" -name LICENSE | head -1)" app/src/main/assets/LICENSE-llama.cpp.txt
+mkdir "$tmp/repair"
+bash repair-engine.sh "$LLAMA" "$tmp/repair" "$libs"
 ls -la "$libs"
 
 for want in libllama-bench-impl.so libllama-batched-bench-impl.so libllama-completion-impl.so libggml-hexagon.so libggml-htp-v81.so; do

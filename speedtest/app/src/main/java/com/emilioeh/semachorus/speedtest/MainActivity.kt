@@ -343,7 +343,8 @@ class MainActivity : Activity() {
         plan.forEachIndexed { i, (setting, question, step) ->
             val began = SystemClock.elapsedRealtime()
             val e = perform(step, i + 1, plan.size) ?: return@start
-            all += Answer(setting, question, e.out, (SystemClock.elapsedRealtime() - began) / 1000.0, if (e.ok) null else whyFailed(e))
+            val (read, write) = engineSpeeds(e.err)
+            all += Answer(setting, question, e.out, (SystemClock.elapsedRealtime() - began) / 1000.0, if (e.ok) null else whyFailed(e), read, write)
         }
         val about = "${phone()}, ${m.title}, engine ${BuildConfig.ENGINE}, questions ${test.version}${if (online == null) " (built in)" else ""}" +
             if (Chip.AI in names) "" else "\nAI chip not found: ${chipLog(look)}"

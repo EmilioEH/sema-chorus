@@ -57,11 +57,8 @@
      "tippercent"
     ],
     [
-     "return",
-     "= prices"
-    ],
-    [
-     "}"
+     "/ 100",
+     "0.01"
     ]
    ]
   }
@@ -83,6 +80,14 @@
    "chip": "AI",
    "env": {
     "GGML_HEXAGON_HOSTBUF": "0"
+   }
+  },
+  {
+   "id": "ai-repaired",
+   "title": "AI chip, with the repair",
+   "chip": "AI",
+   "env": {
+    "GGML_SEMA_NO_PREFETCH": "1"
    }
   },
   {

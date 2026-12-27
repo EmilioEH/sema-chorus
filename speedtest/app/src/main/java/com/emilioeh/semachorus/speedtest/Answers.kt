@@ -14,8 +14,19 @@ data class Setting(val id: String, val title: String, val chip: Chip, val env: M
 data class AnswerTest(val version: Int, val questions: List<Question>, val settings: List<Setting>)
 
 /** One answer. `right` has one entry for each thing the answer should hold. */
-data class Answer(val setting: Setting, val question: Question, val text: String, val seconds: Double, val problem: String?) {
+data class Answer(val setting: Setting, val question: Question, val text: String, val seconds: Double, val problem: String?,
+                  val read: Double? = null, val write: Double? = null) {
     val right: List<Boolean> get() = question.checks.map { options -> options.any { it in text.lowercase() } }
+}
+
+/**
+ * Tokens a second from the engine's own log: reading, then writing. A setting can give right answers only because it
+ * quietly leaves the work to the processor, and the reading speed shows that.
+ */
+fun engineSpeeds(log: String): Pair<Double?, Double?> {
+    fun speed(line: String?) = line?.let { Regex("([0-9.]+) tokens per second").find(it) }?.groupValues?.get(1)?.toDoubleOrNull()
+    val timed = log.lines().filter { "eval time =" in it }
+    return speed(timed.lastOrNull { "prompt eval" in it }) to speed(timed.lastOrNull { "prompt eval" !in it })
 }
 
 private fun JSONArray.strings() = (0 until length()).map { getString(it) }
@@ -68,7 +79,7 @@ fun answerLines(all: List<Answer>, found: Set<Chip>): List<Pair<String, String>>
             append(if (right == total) "All $total right." else "$right of $total right.")
             if (failed > 0) append(" $failed of ${mine.size} runs didn't work.")
             if (s.chip != Chip.PROCESSOR) append(" ${sameAsProcessor(mine, all)} of ${mine.size} answers match the processor word for word.")
-            append(" It took ${mine.sumOf { it.seconds }.toInt()} seconds.")
+            mine.mapNotNull { it.read }.maxOrNull()?.let { append(" It read up to ${it.toInt()} tokens a second.") }
         }
     }
     val missing = Chip.entries.filter { it !in found }.map { it.title to "This app can't reach it on this phone." }
@@ -81,7 +92,7 @@ fun answerEnding(all: List<Answer>, leftTheApp: Boolean): Pair<String, String> {
     val left = if (leftTheApp) " You left the app during the test, which may have slowed it down." else ""
     return when {
         all.none { it.problem == null } -> "The test didn't work" to "No chip could answer. That's a problem in this app, not something you did. $send"
-        good.any { it.chip == Chip.AI } -> "The AI chip got everything right" to "It did so with this setting: ${good.first { it.chip == Chip.AI }.title.substringAfter(", ")}.$left $send"
+        good.any { it.chip == Chip.AI } -> "The AI chip got everything right" to "It did so in this mode: ${good.filter { it.chip == Chip.AI }.joinToString(" and ") { it.title.substringAfter(", ") }}.$left $send"
         else -> "Finished" to "The AI chip made mistakes. The answers show which kind.$left $send"
     }
 }
@@ -94,7 +105,7 @@ fun answerShare(all: List<Answer>, found: Set<Chip>, about: String): String = bu
     for ((question, mine) in all.groupBy { it.question }) {
         appendLine()
         appendLine("Question: ${question.title}")
-        for (a in mine) appendLine("[${a.setting.title}, ${a.right.count { it }} of ${a.right.size}, ${"%.1f".format(java.util.Locale.US, a.seconds)} s] " +
+        for (a in mine) appendLine("[${a.setting.title}, ${a.right.count { it }} of ${a.right.size}, ${"%.1f".format(java.util.Locale.US, a.seconds)} s, reads ${a.read ?: "?"}, writes ${a.write ?: "?"}] " +
             (a.problem?.let { "FAILED: $it " } ?: "") + a.text.trim().take(700).ifEmpty { "(nothing)" })
     }
 }
