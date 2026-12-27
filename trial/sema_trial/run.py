@@ -29,12 +29,12 @@ def all_tasks():
     return sorted(p.parent.name for p in TASKS.glob("*/task.json"))
 
 
-def run_one(name, arm, seed, url, model, out, work, scale=1.0, max_seconds=None, temperature=0.6):
+def run_one(name, arm, seed, url, model, out, work, scale=1.0, max_seconds=None, temperature=0.6, can_think=True):
     task = load_task(name)
     written, read = LIMITS[task["size"]]
     budget = Budget(int(written * scale), int(read * scale), max_seconds)
     log, stats = [], {}
-    llm = LLM(url, budget, seed=seed, log=log, temperature=temperature)
+    llm = LLM(url, budget, seed=seed, log=log, temperature=temperature, can_think=can_think)
     ws = Workspace(pathlib.Path(task["dir"]) / "start", pathlib.Path(work) / f"{name}-{arm}-{seed}")
     good = {"snap": None, "ok": False}
 
@@ -79,7 +79,9 @@ def main():
     p.add_argument("--budget-scale", type=float, default=1.0)
     p.add_argument("--max-seconds", type=float)
     a = p.parse_args()
-    r = run_one(a.task, a.arm, a.seed, a.url, a.model, a.out, a.work, a.budget_scale, a.max_seconds)
+    known = json.loads((ROOT / "models.json").read_text(encoding="utf-8"))
+    r = run_one(a.task, a.arm, a.seed, a.url, a.model, a.out, a.work, a.budget_scale, a.max_seconds,
+                can_think=known.get(a.model, {}).get("thinking", True))
     b = r["budget"]
     print(f"{r['task']} {r['arm']} seed {r['seed']}: {r['passed']}/{r['total']} checks, {r['end']}; "
           f"wrote {b['written']}, read {b['read']}, {b['calls']} calls, {b['seconds']} s")

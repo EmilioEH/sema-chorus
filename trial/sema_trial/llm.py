@@ -56,12 +56,13 @@ class Budget:
 
 
 class LLM:
-    def __init__(self, url, budget, seed=0, log=None, temperature=0.6, timeout=3600):
+    def __init__(self, url, budget, seed=0, log=None, temperature=0.6, timeout=3600, can_think=True):
         self.url = url.rstrip("/")
         self.budget = budget
         self.seed = seed
         self.temperature = temperature
         self.timeout = timeout
+        self.can_think = can_think
         self.log = log if log is not None else []
 
     def _post(self, body):
@@ -85,6 +86,8 @@ class LLM:
 
     def chat(self, role, messages, max_tokens=4096, think=0, temperature=None, schema=None):
         """One reply. `think` is how many thinking tokens are allowed (0 = off)."""
+        if not self.can_think:
+            think = 0
         self.budget.check()
         cap = min(max_tokens + think, self.budget.left())
         body = {

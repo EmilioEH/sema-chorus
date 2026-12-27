@@ -8,6 +8,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.res.Configuration
 import android.graphics.Typeface
 import android.os.BatteryManager
 import android.os.Build
@@ -18,6 +19,7 @@ import android.os.PowerManager
 import android.view.Gravity
 import android.view.View
 import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
@@ -40,6 +42,7 @@ class MainActivity : Activity() {
     private lateinit var actions: LinearLayout
     private lateinit var output: LinearLayout
     private lateinit var picker: RadioGroup
+    private lateinit var scroll: ScrollView
 
     @Volatile private var running = false
     private var results: Results? = null
@@ -72,7 +75,7 @@ class MainActivity : Activity() {
 
         val wide = LinearLayout(this).apply { gravity = Gravity.CENTER_HORIZONTAL }
         wide.addView(page, LinearLayout.LayoutParams(minOf(resources.displayMetrics.widthPixels, dp(640)), -2))
-        val scroll = ScrollView(this).apply { addView(wide); clipToPadding = false }
+        scroll = ScrollView(this).apply { addView(wide); clipToPadding = false }
         scroll.setOnApplyWindowInsetsListener { v, insets ->
             val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
             v.setPadding(i.left, i.top, i.right, i.bottom); insets
@@ -84,6 +87,10 @@ class MainActivity : Activity() {
             }
         }
         setContentView(scroll)
+        // Dark clock and battery icons on a light page.
+        val night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+        val bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(if (night) 0 else bars, bars)
         refresh()
     }
 
@@ -253,6 +260,7 @@ class MainActivity : Activity() {
                 refresh()
                 show(last)
                 if (!stop) say("Done. Your results are below.")
+                scroll.post { scroll.smoothScrollTo(0, output.top) }
             }
         }
     }

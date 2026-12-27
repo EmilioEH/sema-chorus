@@ -12,6 +12,7 @@
   "smolswarm-9b": {
     "file": "SmolSwarm-9B-Q4_K_M.gguf",
     "url": "https://huggingface.co/HuggingFaceSwarms/SmolSwarm-9B-GGUF/resolve/main/SmolSwarm-9B-Q4_K_M.gguf",
-    "bytes": 5680522464
+    "bytes": 5680522464,
+    "thinking": false
   }
 }
