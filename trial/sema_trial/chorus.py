@@ -13,7 +13,7 @@ from .actions import apply, parse
 from .checks import signature, visible
 
 MAX_CALLS = 15
-MAX_FIX_ROUNDS = 3
+MAX_FIX_ROUNDS = 5
 EXTRA_FILES = 3
 CONTEXT_CHARS = 38_000
 
@@ -53,8 +53,7 @@ class Team:
                {"role": "user", "content": P.ARCHITECT_ASK.format(
                    request=self.task["request"], files=P.show_files(self.ws), board="")}]
         a = self._one_plan(ask, "architect A", 0.5)
-        big = a and (len(a["steps"]) > 1 or not self.ws.original or
-                     len({f for s in a["steps"] for f in s["files"]}) > 1)
+        big = a is not None and self.task["size"] != "small" and len(a["steps"]) > 1
         chosen = a
         if big or a is None:
             b = self._one_plan(ask, "architect B", 0.9)
@@ -76,7 +75,7 @@ class Team:
 
     def _one_plan(self, ask, who, temperature):
         self.stats["plans"] += 1
-        text, _ = self.llm.chat(who, ask, max_tokens=1800, think=2000, temperature=temperature, schema=P.PLAN_SCHEMA)
+        text, _ = self.llm.chat(who, ask, max_tokens=1800, think=1500, temperature=temperature, schema=P.PLAN_SCHEMA)
         plan = load_json(text)
         if not isinstance(plan, dict) or not plan.get("steps"):
             return None
@@ -103,6 +102,7 @@ class Team:
             return False
 
         before = self.ws.snapshot()
+        step_good = None
         done_when = "\n".join("- " + d for d in step["done_when"])
         system = {"role": "system", "content": P.system(P.BUILDER, self.task)}
 
@@ -113,10 +113,12 @@ class Team:
                 owned=", ".join(sorted(owned)), done_when=done_when, files=P.show_files(self.ws)) + note}]
 
         messages = fresh()
-        calls = rounds = idle = 0
+        calls = rounds = idle = fails = 0
+        think = 1500
         polished, last_sig, passed, report = False, None, None, ""
         while calls < MAX_CALLS:
-            text, finish = self.llm.chat(f"builder step {n + 1}", messages)
+            text, finish = self.llm.chat(f"builder step {n + 1}", messages, think=think)
+            think = 0
             calls += 1
             actions, done, problems = parse(text)
             notes, changed = apply(self.ws, actions, owned, scope)
@@ -126,16 +128,31 @@ class Team:
             if changed or passed is None:
                 passed, report = visible(self.task, self.ws.work)
                 self.keep_good(passed)
-            # Files of a later step may still be missing, so an unfinished page is not a failure yet.
-            waiting = report.startswith("There is no index.html yet") and n + 1 < len(plan["steps"])
-            fine = passed or waiting
+                if passed and changed:
+                    step_good = self.ws.snapshot()
+                # Files of a later step may still be missing, so an unfinished page is not a failure yet.
+                waiting = report.startswith("There is no index.html yet") and n + 1 < len(plan["steps"])
+                fine = passed or waiting
+                fails = 0 if fine else fails + 1
+                if fails and fails % 2 == 0:
+                    think = 1500
+            else:
+                waiting = report.startswith("There is no index.html yet") and n + 1 < len(plan["steps"])
+                fine = passed or waiting
             messages.append({"role": "assistant", "content": text})
 
             if fine and (done or idle >= 2) and finish != "length":
                 verdict = self._referee(step, before, report)
-                if verdict == 1 and not polished:
+                if verdict in (1, 2) and not polished:
                     polished = True
-                    messages.append({"role": "user", "content": P.POLISH})
+                    if verdict == 2:
+                        think = 1500
+                        messages.append({"role": "user", "content":
+                            "The referee thinks this step missed the mark or took the wrong approach. "
+                            "Re-check every point in 'It is done when' against your files, fix what is wrong, "
+                            "then write <done/>."})
+                    else:
+                        messages.append({"role": "user", "content": P.POLISH})
                     continue
                 self.board.post("Tester", "checkpoint", f"Step {n + 1} works: {step['title']}")
                 return True
@@ -157,15 +174,19 @@ class Team:
             if sum(len(m["content"]) for m in messages) > CONTEXT_CHARS:
                 messages = fresh(f"\n\nYou already started. The files above are the work so far.\n"
                                  f"Result of running the project: {report}")
+        # Do not leave broken edits behind for the next step to build on top of.
+        self.ws.restore(step_good if step_good is not None else before)
+        restored_ok, _ = visible(self.task, self.ws.work)
+        self.keep_good(restored_ok)
         self.stats["steps_failed"] += 1
-        self.board.post("Tester", "stuck", f"Step {n + 1} is not working yet: {report[:200]}")
+        self.board.post("Tester", "stuck", f"Step {n + 1} did not pass (reverted): {report[:180]}")
         return False
 
     def _fix_vote(self, messages, report):
         """Two ideas, the judge picks one."""
         self.stats["fix_votes"] += 1
         ask = messages + [{"role": "user", "content": report + "\n\n" + P.FIX_IDEA}]
-        ideas = [self.llm.chat(f"fix idea {name}", ask, max_tokens=350, temperature=t)[0]
+        ideas = [self.llm.chat(f"fix idea {name}", ask, max_tokens=700, think=1000, temperature=t)[0]
                  for name, t in (("A", 0.4), ("B", 1.0))]
         pa, pb = self.llm.score_options("judge", P.JUDGE_FIX.format(problem=report), ideas)
         self.board.post("Judge", "verdict", f"Fix idea {'A' if pa >= pb else 'B'} ({max(pa, pb):.0%} sure)")
@@ -183,12 +204,13 @@ class Team:
 
     def review(self, plan):
         passed, report = visible(self.task, self.ws.work)
+        before_review = self.ws.snapshot() if passed else None
         text, _ = self.llm.chat("reviewer", [
             {"role": "system", "content": P.REVIEWER.format(env=P.env(self.task))},
             {"role": "user", "content": P.REVIEWER_ASK.format(
                 request=self.task["request"], steps="\n".join("- " + s["title"] for s in plan["steps"]),
                 check=report, files=P.show_files(self.ws))}],
-            max_tokens=1200, think=2000, schema=P.REVIEW_SCHEMA)
+            max_tokens=1200, think=1500, schema=P.REVIEW_SCHEMA)
         problems = (load_json(text) or {}).get("problems") or []
         self.stats["review_problems"] = len(problems)
         if not problems and passed:
@@ -201,17 +223,27 @@ class Team:
         messages = [{"role": "system", "content": P.system(P.SOLO, self.task)},
                     {"role": "user", "content": P.FIX_ALL_ASK.format(
                         request=self.task["request"], files=P.show_files(self.ws), problems=listed)}]
-        for _ in range(4):
-            text, finish = self.llm.chat("final fix", messages)
+        think = 1500
+        fails = 0
+        for _ in range(6):
+            text, finish = self.llm.chat("final fix", messages, think=think)
+            think = 0
             actions, done, notes_p = parse(text)
             notes, changed = apply(self.ws, actions)
             if changed:
                 passed, report = visible(self.task, self.ws.work)
                 self.keep_good(passed)
+                fails = 0 if passed else fails + 1
+                if fails and fails % 2 == 0:
+                    think = 1500
             if (done and passed and finish != "length") or not changed:
-                return
+                break
             messages += [{"role": "assistant", "content": text},
                          {"role": "user", "content": "\n".join(notes + notes_p + [report])}]
+        if not passed and before_review is not None:
+            self.ws.restore(before_review)
+            self.keep_good(True)
+            self.board.post("Tester", "revert", "Final fix broke the working build; kept the pre-review version.")
 
 
 def run(task, ws, llm, keep_good, stats):
