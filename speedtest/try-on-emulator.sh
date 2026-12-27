@@ -18,15 +18,15 @@ wait_for() { # text, seconds
   fail "waited $2 s for: $1"
 }
 tap() { # taps the first thing whose text starts with $1, scrolling down once if needed
-  for try in 1 2; do
+  for try in 1 2 3; do
     look
     xy=$(python3 - "$1" <<'P'
 import re,sys
 m=re.search(r'text="'+re.escape(sys.argv[1])+r'[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',open('ui.xml').read())
-print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else None
+print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else None  # prints nothing when it is not there
 P
 )
-    [ "$xy" != None ] && { adb shell input tap $xy; echo "tapped: $1"; return; }
+    [ -n "$xy" ] && { adb shell input tap $xy; echo "tapped: $1"; return; }
     adb shell input swipe 900 1500 900 400 300; sleep 1
   done
   fail "nothing to tap: $1"
