@@ -4,8 +4,6 @@ on:
   push:
     paths: ["speedtest/**", ".github/workflows/speedtest.yml"]
   workflow_dispatch:
-    inputs:
-      publish: { type: boolean, default: false, description: "Put this version on the releases page as a test build" }
 
 permissions:
   contents: read
@@ -80,20 +78,3 @@ jobs:
           git init -q -b shots && git add -A
           git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Screens of ${GITHUB_SHA:0:7}"
           git push -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" shots
-
-  publish:
-    needs: screens
-    if: github.event_name == 'workflow_dispatch' && inputs.publish
-    runs-on: ubuntu-latest
-    permissions: { contents: write }
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: apk, path: apk }
-      - name: Make the test build page
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          v=$(grep -oP 'versionName = "\K[^"]+' speedtest/app/build.gradle.kts)
-          gh release create "speed-test-$v" apk/sema-speed-test.apk --prerelease \
-            --target "$GITHUB_SHA" --title "Sema Speed Test $v (test build)" --notes-file speedtest/RELEASE.md
