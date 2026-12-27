@@ -54,64 +54,85 @@ class DownloadTest {
         assertTrue(ending(r, false).second.contains("Copy the results"))
     }
 
+    private fun miniServer(handler: (String, Map<String, String>, java.io.OutputStream) -> Unit): java.net.ServerSocket {
+        val server = java.net.ServerSocket(0, 16, java.net.InetAddress.getByName("127.0.0.1"))
+        kotlin.concurrent.thread(isDaemon = true) {
+            while (!server.isClosed) {
+                val sock = try { server.accept() } catch (_: java.io.IOException) { break }
+                try {
+                    sock.soTimeout = 5_000
+                    sock.use { s ->
+                        val reader = java.io.BufferedReader(java.io.InputStreamReader(s.getInputStream(), Charsets.US_ASCII))
+                        val firstLine = reader.readLine() ?: return@use
+                        val path = firstLine.split(' ').getOrNull(1) ?: return@use
+                        val headers = mutableMapOf<String, String>()
+                        while (true) {
+                            val line = reader.readLine()
+                            if (line.isNullOrEmpty()) break
+                            val colon = line.indexOf(':')
+                            if (colon > 0) headers[line.substring(0, colon).trim().lowercase()] = line.substring(colon + 1).trim()
+                        }
+                        handler(path, headers, s.getOutputStream())
+                    }
+                } catch (_: java.io.IOException) {
+                    // Expected when simulating a dropped connection mid-transfer.
+                }
+            }
+        }
+        return server
+    }
+
     @Test fun directDownloadFollowsRedirectsAndResumesAfterDrop() {
         val payload = ByteArray(131_072) { (it * 31 + 7).toByte() }
         val half = payload.size / 2
         val requests = java.util.concurrent.atomic.AtomicInteger(0)
         val sawRange = java.util.concurrent.atomic.AtomicReference<String?>(null)
-        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/start") { ex ->
-            ex.responseHeaders.add("Location", "/file")
-            ex.sendResponseHeaders(302, -1)
-            ex.close()
-        }
-        server.createContext("/file") { ex ->
-            val n = requests.incrementAndGet()
-            if (n == 1) {
-                ex.sendResponseHeaders(200, payload.size.toLong())
-                ex.responseBody.write(payload, 0, half)
-                ex.responseBody.flush()
-                ex.close() // simulate dropped connection mid-transfer
-            } else {
-                val range = ex.requestHeaders.getFirst("Range")
-                sawRange.set(range)
-                val rest = payload.copyOfRange(half, payload.size)
-                ex.responseHeaders.add("Content-Range", "bytes $half-${payload.size - 1}/${payload.size}")
-                ex.sendResponseHeaders(206, rest.size.toLong())
-                ex.responseBody.write(rest)
-                ex.close()
+        val server = miniServer { path, headers, out ->
+            if (path == "/start") {
+                out.write("HTTP/1.1 302 Found\r\nLocation: /file\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                out.flush()
+            } else if (path == "/file") {
+                val n = requests.incrementAndGet()
+                if (n == 1) {
+                    out.write("HTTP/1.1 200 OK\r\nContent-Length: ${payload.size}\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                    out.write(payload, 0, half)
+                    out.flush()
+                } else {
+                    sawRange.set(headers["range"])
+                    val rest = payload.copyOfRange(half, payload.size)
+                    out.write("HTTP/1.1 206 Partial Content\r\nContent-Range: bytes $half-${payload.size - 1}/${payload.size}\r\nContent-Length: ${rest.size}\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+                    out.write(rest)
+                    out.flush()
+                }
             }
         }
-        server.start()
         val f = File.createTempFile("direct", ".part").apply { deleteOnExit(); delete() }
         val states = mutableListOf<Net>()
         try {
-            val url = "http://127.0.0.1:${server.address.port}/start"
+            val url = "http://127.0.0.1:${server.localPort}/start"
             val result = directDownload(url, f, payload.size.toLong(), { true }, { _, net -> states += net }, retryDelayMs = 10L)
             assertEquals(DirectResult.Done, result)
             assertEquals("bytes=$half-", sawRange.get())
             assertTrue(Net.RETRYING in states)
             assertTrue(payload.contentEquals(f.readBytes()))
         } finally {
-            server.stop(0)
+            server.close()
             f.delete()
         }
     }
 
     @Test fun directDownloadReportsHttpErrorAndCancel() {
-        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
-        server.createContext("/missing") { ex ->
-            ex.sendResponseHeaders(404, -1)
-            ex.close()
+        val server = miniServer { _, _, out ->
+            out.write("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray(Charsets.US_ASCII))
+            out.flush()
         }
-        server.start()
         val f = File.createTempFile("direct-err", ".part").apply { deleteOnExit(); delete() }
         try {
-            val url = "http://127.0.0.1:${server.address.port}/missing"
+            val url = "http://127.0.0.1:${server.localPort}/missing"
             assertEquals(DirectResult.Failed(404), directDownload(url, f, 100L, { true }, { _, _ -> }, retryDelayMs = 10L))
             assertEquals(DirectResult.Cancelled, directDownload(url, f, 100L, { false }, { _, _ -> }, retryDelayMs = 10L))
         } finally {
-            server.stop(0)
+            server.close()
             f.delete()
         }
     }
