@@ -1,8 +1,19 @@
 {
-  "name": "2026-12-27-first-look",
+  "name": "2026-12-27-full-4b",
   "model": "qwen3.5-4b",
   "llama_cpp": "b13729",
-  "tasks": ["web-tip-split", "kt-duration-text"],
-  "repeats": 1,
+  "tasks": [
+    "kt-board-undo",
+    "kt-duration-text",
+    "kt-interval-plan",
+    "kt-note-search",
+    "web-grocery-groups",
+    "web-habit-week",
+    "web-recipe-scale",
+    "web-step-beat",
+    "web-tally-undo",
+    "web-tip-split"
+  ],
+  "repeats": 3,
   "budget_scale": 1
 }
