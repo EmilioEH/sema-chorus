@@ -8,7 +8,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.emilioeh.semachorus.speedtest"
+        applicationId = "com.emilioeh.semachorus.test" // not the first app's name, so both can be installed
         minSdk = 33
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
@@ -24,6 +24,7 @@ android {
         buildConfigField("String", "ENGINE", "\"${System.getenv("LLAMA") ?: "local"}\"")
     }
     buildFeatures { buildConfig = true }
+    sourceSets["main"].assets.srcDir("../answers") // the questions, if there is no newer list online
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -39,4 +40,7 @@ android {
 
 kotlin { jvmToolchain(17) }
 
-dependencies { testImplementation("junit:junit:4.13.2") }
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517") // Android's own copy is empty in unit tests
+}

@@ -32,7 +32,7 @@ enum class Tool(val lib: String, val symbol: String) {
 
 data class Step(
     val id: String, val title: String, val chip: Chip?, val tool: Tool, val args: List<String>,
-    val limitSeconds: Int, val kind: Kind,
+    val limitSeconds: Int, val kind: Kind, val env: Map<String, String> = emptyMap(),
 ) {
     enum class Kind { DEVICES, READ, WRITE, ANSWER, TOGETHER, HEAT }
 }
@@ -40,20 +40,32 @@ data class Step(
 const val SECRET = "PERSIMMON"
 const val LONG_PROMPT = 4096
 
+/** Sixty dull lines, so that an answer has to be found in a long text. check-answers.py writes the same ones. */
+fun notes(): String = buildString {
+    repeat(60) { append("On day ${it + 1} we swept the floor, sorted ${it * 7 + 3} screws and closed the windows.\n") }
+}
+
 /** Text with one odd fact near the start, to see if a chip still gets the answer right. */
 fun factPrompt(): String = buildString {
     append("Notes from the workshop.\n\nThe password for the green box is $SECRET.\n\n")
-    repeat(60) { append("On day ${it + 1} we swept the floor, sorted ${it * 7 + 3} screws and closed the windows.\n") }
+    append(notes())
     append("\nQuestion: What is the password for the green box?\nAnswer: The password for the green box is")
 }
 
 val LOOK = Step("devices", "Looking for the chips", null, Tool.BENCH, listOf("--list-devices"), 60, Step.Kind.DEVICES)
+
+/**
+ * With shared memory on, Qwen3.5 can give wrong answers on this AI chip: llama.cpp issue 32994, seen on a Galaxy S26 Ultra
+ * and an S24 Ultra. Turning it off fixed it there and cost about 5% speed.
+ */
+val AI_SETTINGS = mapOf("GGML_HEXAGON_HOSTBUF" to "0")
 
 /** The steps for the chips that were found. `chips` holds the engine's own name for each. */
 fun quickPlan(model: String, prompt: String, chips: Map<Chip, String>): List<Step> {
     val steps = mutableListOf<Step>()
     for (chip in Chip.entries) {
         val name = chips[chip] ?: continue
+        val env = if (chip == Chip.AI) AI_SETTINGS else emptyMap()
         val on = listOf("-m", model, "-dev", name, "-t", "6") +
             if (chip == Chip.PROCESSOR) emptyList() else listOf("-ngl", "99")
         val bench = on + listOf("-o", "jsonl", "-r", "1", "-fa", "1") +
@@ -65,21 +77,22 @@ fun quickPlan(model: String, prompt: String, chips: Map<Chip, String>): List<Ste
         }
         steps += Step("answer-$chip", "${chip.title}: is the answer right?", chip, Tool.TALK,
             on + listOf("-f", prompt, "-n", "12", "--temp", "0", "-c", "4096", "-no-cnv", "--no-display-prompt", "--simple-io"),
-            180, Step.Kind.ANSWER)
-        steps += Step("read-$chip", "${chip.title}: reading", chip, Tool.BENCH, bench + listOf("-p", sizes, "-n", "0"), 300, Step.Kind.READ)
-        steps += Step("write-$chip", "${chip.title}: writing", chip, Tool.BENCH, bench + listOf("-p", "0", "-n", "64", "-d", "0,$LONG_PROMPT"), 300, Step.Kind.WRITE)
+            180, Step.Kind.ANSWER, env)
+        steps += Step("read-$chip", "${chip.title}: reading", chip, Tool.BENCH, bench + listOf("-p", sizes, "-n", "0"), 300, Step.Kind.READ, env)
+        steps += Step("write-$chip", "${chip.title}: writing", chip, Tool.BENCH, bench + listOf("-p", "0", "-n", "64", "-d", "0,$LONG_PROMPT"), 300, Step.Kind.WRITE, env)
     }
     val ai = chips[Chip.AI] ?: return steps
     steps += Step("together", "AI chip: 1, 2 and 4 agents at once", Chip.AI, Tool.TOGETHER,
         listOf("-m", model, "-dev", ai, "-ngl", "99", "-t", "6", "-fa", "on", "-c", "8192",
-            "-npp", "512", "-ntg", "64", "-npl", "1,2,4", "--output-format", "jsonl"), 300, Step.Kind.TOGETHER)
+            "-npp", "512", "-ntg", "64", "-npl", "1,2,4", "--output-format", "jsonl"), 300, Step.Kind.TOGETHER, AI_SETTINGS)
     return steps
 }
 
 /** Ten minutes of steady work on one chip, to see if heat slows it down. */
 fun heatStep(model: String, chip: Chip, name: String): Step = Step("heat", "${chip.title}: steady work", chip, Tool.BENCH,
     listOf("-m", model, "-dev", name, "-t", "6", "-o", "jsonl", "-r", "1", "-fa", "1", "-ngl", "99", "-lm", "none",
-        "-n", "0", "-p", "0") + List(30) { listOf("-pg", "2048,256") }.flatten(), 600, Step.Kind.HEAT)
+        "-n", "0", "-p", "0") + List(30) { listOf("-pg", "2048,256") }.flatten(), 600, Step.Kind.HEAT,
+    if (chip == Chip.AI) AI_SETTINGS else emptyMap())
 
 // ---------- reading the tools' output ----------
 

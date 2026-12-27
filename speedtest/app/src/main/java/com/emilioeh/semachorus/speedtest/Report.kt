@@ -7,7 +7,7 @@ data class Results(
     val model: String,
     val found: Set<Chip> = emptySet(),
     val readings: List<Reading> = emptyList(),
-    val answers: Map<Chip, Boolean> = emptyMap(),
+    val answers: Map<Chip, String> = emptyMap(), // word for word
     val together: List<Together> = emptyList(),
     val problems: Map<String, String> = emptyMap(),
     val memoryMb: Map<Chip, Int> = emptyMap(),
@@ -33,12 +33,14 @@ fun plainLines(r: Results): List<Pair<String, String>> {
     val lines = mutableListOf<Pair<String, String>>()
     val aiRead = r.read(Chip.AI, LONG_PROMPT)
     lines += "AI chip" to when {
-        aiRead != null && r.answers[Chip.AI] == true -> "It works from a normal app, and its answer was right."
-        aiRead != null && r.answers[Chip.AI] == false -> "It runs, but its answer was wrong. It can't be trusted yet."
+        aiRead != null && r.answers[Chip.AI]?.let(::answerIsRight) == true -> "It works from a normal app, and its answer was right."
+        aiRead != null && r.answers[Chip.AI]?.let(::answerIsRight) == false -> "It runs, but its answer was wrong. It can't be trusted yet."
         aiRead != null -> "It runs from a normal app."
         Chip.AI in r.found -> "The app can see it, but the test on it didn't work."
         else -> "This app can't reach it on this phone."
     }
+    if (r.answers.isNotEmpty()) lines += "The password question" to
+        r.answers.entries.sortedBy { it.key }.joinToString("\n") { (c, a) -> "${c.title}: ${if (answerIsRight(a)) "right" else "wrong"}" }
     val reads = Chip.entries.mapNotNull { c -> r.read(c, LONG_PROMPT)?.let { c to it } }.sortedByDescending { it.second }
     if (reads.isNotEmpty()) lines += "Reading 400 lines of code" to
         reads.joinToString("\n") { (c, s) -> "${c.title}: ${time(LONG_PROMPT / s)}" }
@@ -78,6 +80,7 @@ fun shareText(r: Results, phone: String, build: String): String = buildString {
     for (x in r.readings) appendLine("${x.chip} ${x.kind} ${x.size}: ${"%.1f".format(java.util.Locale.US, x.speed)}")
     for (t in r.together) appendLine("AI TOGETHER ${t.agents}: ${"%.1f".format(java.util.Locale.US, t.total)}")
     if (r.heat.isNotEmpty()) appendLine("HEAT: ${r.heat.joinToString(" ") { "%.0f".format(java.util.Locale.US, it) }}")
+    for ((chip, answer) in r.answers) appendLine("$chip ANSWER: ${answer.take(200).ifEmpty { "(nothing)" }}")
     if (r.problems.isNotEmpty()) {
         appendLine()
         appendLine("What went wrong")

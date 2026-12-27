@@ -30,14 +30,14 @@ jobs:
         run: python3 check-models.py
       - name: Test and build
         working-directory: speedtest
-        run: gradle --no-daemon testDebugUnitTest assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk "sema-speed-test-$GITHUB_RUN_NUMBER.apk"
+        run: gradle --no-daemon testDebugUnitTest assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk "sema-test-$GITHUB_RUN_NUMBER.apk"
       - name: Look inside the app
         working-directory: speedtest
         run: |
-          unzip -l sema-speed-test-*.apk | grep -E "lib/|assets/"
+          unzip -l sema-test-*.apk | grep -E "lib/|assets/"
           a=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1)
-          "$a/aapt2" dump badging sema-speed-test-*.apk | head -5
-          "$a/aapt2" dump xmltree --file AndroidManifest.xml sema-speed-test-*.apk | grep -A3 -E "uses-native-library|extractNativeLibs"
+          "$a/aapt2" dump badging sema-test-*.apk | head -5
+          "$a/aapt2" dump xmltree --file AndroidManifest.xml sema-test-*.apk | grep -A3 -E "uses-native-library|extractNativeLibs"
       - name: Build the emulator version
         working-directory: speedtest
         run: gradle --no-daemon assembleDebug -Pemulator=1 && cp app/build/outputs/apk/debug/app-debug.apk emulator.apk
@@ -45,7 +45,7 @@ jobs:
         with: { name: emulator, path: speedtest/emulator.apk }
       # Not zipped, so a phone can download it and open it right away.
       - uses: actions/upload-artifact@v7
-        with: { path: "speedtest/sema-speed-test-*.apk", archive: false }
+        with: { path: "speedtest/sema-test-*.apk", archive: false }
 
   # The page's app is only worth installing when this job is green too.
   screens:

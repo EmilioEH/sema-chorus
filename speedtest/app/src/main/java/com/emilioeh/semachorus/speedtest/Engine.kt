@@ -12,6 +12,7 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.Process
+import android.system.Os
 import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -37,6 +38,10 @@ class EngineService : Service() {
         File(b.getString("pid")!!).writeText(Process.myPid().toString())
         Thread(null, {
             val code = try {
+                // The engine reads its settings when it loads, so they have to be there first.
+                val names = b.getStringArray("envNames")!!
+                val values = b.getStringArray("envValues")!!
+                for (i in names.indices) Os.setenv(names[i], values[i], true)
                 Native.run(applicationInfo.nativeLibraryDir, b.getString("lib")!!, b.getString("symbol")!!,
                     b.getString("out")!!, b.getString("err")!!, b.getStringArray("args")!!)
             } catch (e: Throwable) {
@@ -73,6 +78,8 @@ class Engine(private val context: Context) {
                     putString("lib", step.tool.lib); putString("symbol", step.tool.symbol)
                     for ((k, f) in files) putString(k, f.path)
                     putStringArray("args", step.args.toTypedArray())
+                    putStringArray("envNames", step.env.keys.toTypedArray())
+                    putStringArray("envValues", step.env.values.toTypedArray())
                 }
                 runCatching { Messenger(service).send(Message.obtain().apply { data = b }) }.onFailure { gone.countDown() }
             }

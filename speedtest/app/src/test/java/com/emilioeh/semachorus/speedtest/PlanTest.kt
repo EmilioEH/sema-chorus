@@ -49,7 +49,7 @@ class PlanTest {
     private val full = Results("Qwen", Chip.entries.toSet(),
         listOf(Reading(Chip.AI, Step.Kind.READ, 4096, 2000.0), Reading(Chip.PROCESSOR, Step.Kind.READ, 4096, 60.0),
             Reading(Chip.AI, Step.Kind.WRITE, 4096, 20.0), Reading(Chip.PROCESSOR, Step.Kind.WRITE, 4096, 9.0)),
-        mapOf(Chip.AI to true), listOf(Together(1, 20.0), Together(4, 12.0)), memoryMb = mapOf(Chip.AI to 3072),
+        mapOf(Chip.AI to " PERSIMMON.", Chip.PROCESSOR to ""), listOf(Together(1, 20.0), Together(4, 12.0)), memoryMb = mapOf(Chip.AI to 3072),
         heat = List(10) { 100.0 } + List(10) { 70.0 }, batteryStart = 30.0, batteryEnd = 38.0, warmest = 2)
 
     @Test fun saysItInPlainWords() {
@@ -65,12 +65,13 @@ class PlanTest {
 
     @Test fun saysWhenTheChipIsOutOfReach() {
         assertEquals("This app can't reach it on this phone.", plainLines(Results("Qwen", setOf(Chip.PROCESSOR))).toMap()["AI chip"])
-        assertTrue(plainLines(full.copy(answers = mapOf(Chip.AI to false))).toMap()["AI chip"]!!.contains("wrong"))
+        assertTrue(plainLines(full.copy(answers = mapOf(Chip.AI to "!!!"))).toMap()["AI chip"]!!.contains("wrong"))
     }
 
     @Test fun sharesTheNumbers() {
         val text = shareText(full.copy(problems = mapOf("AI chip: reading" to "crashed")), "Phone", "b1")
         assertTrue(text.contains("AI READ 4096: 2000.0"))
+        assertTrue(text.contains("AI ANSWER:  PERSIMMON.") && text.contains("PROCESSOR ANSWER: (nothing)"))
         assertTrue(text.contains("AI chip: reading: crashed"))
     }
 

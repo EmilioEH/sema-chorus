@@ -3,7 +3,7 @@ name: Answer test on a computer
 # The phone's chips are checked against this: same engine version, same model file, same questions.
 on:
   push:
-    paths: ["speedtest/answers/**", ".github/workflows/answers.yml"]
+    paths: ["speedtest/answers/**", "speedtest/check-answers.py", ".github/workflows/answers.yml"]
   workflow_dispatch:
 
 permissions:
@@ -43,4 +43,4 @@ jobs:
           gh issue view 32994 -R ggml-org/llama.cpp --json state,closedAt,comments -q '.state,.closedAt,(.comments[]|"\(.createdAt) \(.author.login): \(.body)")'
           gh pr view 33496 -R ggml-org/llama.cpp --json state,mergedAt,comments,reviews -q '.state,.mergedAt,(.comments[]|"\(.createdAt) \(.author.login): \(.body)")'
       - name: Ask the questions
-        run: python3 speedtest/answers/check.py --engine "$(find llama -name llama-completion -type f | head -1)" --model "model/$FILE"
+        run: python3 speedtest/check-answers.py --engine "$(find llama -name llama-completion -type f | head -1)" --model "model/$FILE"

@@ -2,7 +2,8 @@
 # Goes through the whole app on an emulator, the way a person would, with a slow download.
 # The engine can't run there, so this checks the screens and how the app handles trouble.
 set -euo pipefail
-app=com.emilioeh.semachorus.speedtest
+app=com.emilioeh.semachorus.test
+screen=$app/com.emilioeh.semachorus.speedtest.MainActivity
 shots=shots; mkdir -p $shots
 files=/sdcard/Android/data/$app/files
 
@@ -31,7 +32,7 @@ P
   done
   fail "nothing to tap: $1"
 }
-open_app() { adb shell am start -W -n $app/.MainActivity > /dev/null; sleep 2; }
+open_app() { adb shell am start -W -n $screen > /dev/null; sleep 2; }
 
 rm -f broken; python3 slow-server.py > server.log 2>&1 & server=$!
 trap 'kill $server' EXIT

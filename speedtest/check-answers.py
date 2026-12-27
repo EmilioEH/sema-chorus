@@ -2,7 +2,7 @@
 
 If a question fails here, the question is at fault and not the phone's chip.
 
-  python3 check.py --engine llama-completion --model Qwen3.5-4B-Q4_0.gguf
+  python3 check-answers.py --engine llama-completion --model Qwen3.5-4B-Q4_0.gguf
 """
 import argparse
 import json
@@ -29,7 +29,7 @@ def main():
     p.add_argument("--model", required=True)
     a = p.parse_args()
     bad = 0
-    for q in json.loads((HERE / "answers.json").read_text(encoding="utf-8"))["questions"]:
+    for q in json.loads((HERE / "answers" / "answers.json").read_text(encoding="utf-8"))["questions"]:
         with tempfile.NamedTemporaryFile("w", suffix=".txt", encoding="utf-8") as f:
             f.write(q["prompt"].replace("{NOTES}", notes()))
             f.flush()

@@ -69,8 +69,8 @@ class MainActivity : Activity() {
             note = "The last test was cut off because the app was closed. Nothing is broken. Run it again and leave the screen open."
         }
         val page = column().apply { setPadding(dp(20), dp(20), dp(20), dp(40)) }
-        page.addView(label("Sema Speed Test", 28f, bold = true))
-        page.addView(label("Finds out how fast this phone can run Sema, and on which chip.", 16f, dim = true))
+        page.addView(label("Sema Test", 28f, bold = true))
+        page.addView(label("Finds out which of this phone's chips Sema can use, and how well.", 16f, dim = true))
         headline = label("", 22f, bold = true, top = 28)
         status = label("", 17f)
         bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 1000; setPadding(0, dp(12), 0, dp(4)) }
@@ -136,7 +136,7 @@ class MainActivity : Activity() {
             refresh(); return
         }
         val id = downloads.enqueue(DownloadManager.Request(android.net.Uri.parse(m.url))
-            .setTitle("Sema Speed Test: the AI model").setAllowedOverMetered(BuildConfig.EMULATOR)
+            .setTitle("Sema Test: the AI model").setAllowedOverMetered(BuildConfig.EMULATOR)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
             .setDestinationInExternalFilesDir(this, null, partOf(m).name))
         prefs.edit().putLong("download-${m.id}", id).apply()
@@ -210,8 +210,9 @@ class MainActivity : Activity() {
             ModelState.Ready -> {
                 val last = lastResults()
                 if (last == null) {
-                    say("Step 2 of 3: run the test", before + "The model is on your phone. The test takes about 10 minutes.\n\nFirst unplug the phone and close other apps. Then leave this screen open until it's finished.")
-                    button(actions, "Run the test") { run(m, heat = false) }
+                    say("Step 2 of 3: run the test", before + "The model is on your phone. The test asks each chip the same questions and compares the answers. It takes about 5 minutes.\n\nFirst close other apps. Then leave this screen open until it's finished.")
+                    button(actions, "Run the test") { checkAnswers(m) }
+                    link(more, "Run the speed test again (about 10 minutes)") { measureSpeed(m, heat = false) }
                     link(more, "Delete the model") { remove(m); note = ""; refresh() }
                 } else showEnd(m, last)
             }
@@ -222,7 +223,7 @@ class MainActivity : Activity() {
         say("Step 3 of 3: send the results", "${last.headline}. ${last.next}")
         val copy = button(actions, "Copy the results") {}
         copy.setOnClickListener {
-            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Sema Speed Test", last.share))
+            getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Sema Test", last.share))
             copy.text = "Copied. Now paste it into your Sema chat"
         }
         button(actions, "Share them another way") {
@@ -234,8 +235,9 @@ class MainActivity : Activity() {
             output.addView(label(text, 18f))
         }
         more.addView(label("More", 20f, bold = true, top = 28))
-        link(more, "Run the test again") { run(m, heat = false) }
-        link(more, "Run it with 10 more minutes of steady work") { run(m, heat = true) }
+        link(more, "Run the answer test again") { checkAnswers(m) }
+        link(more, "Run the speed test (about 10 minutes)") { measureSpeed(m, heat = false) }
+        link(more, "Run the speed test with 10 more minutes of steady work") { measureSpeed(m, heat = true) }
         link(more, "Delete the model from this phone") { remove(m); note = ""; refresh() }
         modelPicker()
     }
@@ -260,13 +262,13 @@ class MainActivity : Activity() {
     private class Saved(val headline: String, val next: String, val share: String, val lines: List<Pair<String, String>>)
     private val saved by lazy { File(filesDir, "last-results.json") }
 
-    private fun save(r: Results) {
-        val (headline, next) = ending(r, leftTheApp)
-        val lines = plainLines(r) + if (r.problems.isEmpty()) emptyList() else listOf("Didn't work" to r.problems.keys.joinToString("\n"))
-        val phone = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, app ${BuildConfig.VERSION_NAME}" + if (leftTheApp) ", left the app during the test" else ""
-        saved.writeText(JSONObject().put("headline", headline).put("next", next).put("share", shareText(r, phone, BuildConfig.ENGINE))
+    private fun save(ending: Pair<String, String>, lines: List<Pair<String, String>>, share: String) {
+        saved.writeText(JSONObject().put("headline", ending.first).put("next", ending.second).put("share", share)
             .put("lines", JSONArray(lines.map { JSONArray(listOf(it.first, it.second)) })).toString())
     }
+
+    private fun phone() = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, app ${BuildConfig.VERSION_NAME}" +
+        if (leftTheApp) ", left the app during the test" else ""
 
     private fun lastResults(): Saved? = runCatching {
         val j = JSONObject(saved.readText())
@@ -282,75 +284,27 @@ class MainActivity : Activity() {
         ?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1)?.takeIf { it > 0 }?.let { it / 10.0 }
     private fun warmth(): Int = getSystemService(PowerManager::class.java).currentThermalStatus
 
-    private fun run(m: Model, heat: Boolean) {
+    /** Shows only the progress while `work` runs, then whatever it saved. */
+    private fun start(work: () -> Unit) {
         running = true
         leftTheApp = false
+        stop = false
         note = ""
         saved.delete()
         engine.reset()
         main.removeCallbacksAndMessages("tick")
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        // Nothing but the progress while it runs. Half a result would only confuse.
         for (v in listOf(actions, output, more)) v.removeAllViews()
         actions.tag = null
         scroll.scrollTo(0, 0)
-        stop = false
         prefs.edit().putBoolean("testing", true).apply()
-        val keep = "Leave this screen open. It tells you when it's finished."
         button(actions, "Stop the test") { stop = true; say("Stopping the test", "One moment."); actions.removeAllViews(); thread { engine.cancel() } }
         bar.visibility = View.VISIBLE
         bar.progress = 0
         thread {
-            val prompt = File(cacheDir, "prompt.txt").apply { writeText(factPrompt()) }
-            var r = Results(m.title, batteryStart = batteryHeat())
-            val steps = mutableListOf(LOOK)
-            var names = emptyMap<Chip, String>()
-            var i = 0
-            while (i < steps.size && !stop) {
-                val step = steps[i]
-                if (warmth() >= PowerManager.THERMAL_STATUS_SEVERE) {
-                    ui { if (!stop) say("Step 2 of 3: letting the phone cool down", "The phone is hot, so the test is taking a break. It carries on by itself.") }
-                    while (!stop && warmth() >= PowerManager.THERMAL_STATUS_MODERATE) Thread.sleep(3000)
-                    if (stop) break
-                }
-                val part = i
-                val parts = steps.size - 1
-                ui { if (!stop) {
-                    bar.progress = part * 1000 / maxOf(11, parts + 1)
-                    say("Step 2 of 3: testing", if (part == 0) "${step.title}.\n\n$keep" else "Part $part of $parts. ${step.title}.\n\n$keep")
-                } }
-                val before = freeMb()
-                var lowest = before
-                var warmest = r.warmest
-                val e = engine.run(step) { lowest = minOf(lowest, freeMb()); warmest = maxOf(warmest, warmth()) }
-                if (stop) break
-                r = r.copy(warmest = warmest, batteryEnd = batteryHeat())
-                val chip = step.chip
-                if (chip != null) r = r.copy(memoryMb = r.memoryMb + (chip to maxOf(r.memoryMb[chip] ?: 0, before - lowest)))
-                // A step that was cut short still counts for the lines it wrote.
-                r = when (step.kind) {
-                    Step.Kind.DEVICES -> {
-                        names = parseDevices(e.out)
-                        steps += quickPlan(fileOf(m).path, prompt.path, names)
-                        val missing = if (Chip.AI in names) emptyMap() else mapOf("AI chip not found" to chipLog(e))
-                        r.copy(found = names.keys, problems = r.problems + missing)
-                    }
-                    Step.Kind.READ, Step.Kind.WRITE -> r.copy(readings = r.readings + parseBench(e.out, step))
-                    Step.Kind.ANSWER -> if (e.ok) r.copy(answers = r.answers + (chip!! to answerIsRight(e.out))) else r
-                    Step.Kind.TOGETHER -> r.copy(together = parseTogether(e.out + "\n" + e.err))
-                    Step.Kind.HEAT -> r.copy(heat = parseBench(e.out, step).map { it.speed })
-                }
-                // The list tool ends its process by itself, and the steady work runs until its time is up.
-                val expected = (step.kind == Step.Kind.HEAT && e.timedOut) || (step.kind == Step.Kind.DEVICES && "Available devices" in e.out)
-                if (!e.ok && !expected) r = r.copy(problems = r.problems + (step.title to whyFailed(e)))
-                if (heat && i == steps.lastIndex && step.kind != Step.Kind.HEAT) {
-                    val best = listOf(Chip.AI, Chip.GRAPHICS).firstOrNull { r.read(it, 512) != null }
-                    if (best != null) steps += heatStep(fileOf(m).path, best, names.getValue(best))
-                }
-                i++
-                if (i < steps.size) Thread.sleep(4000) // a short rest between steps
-            }
-            if (stop) note = STOPPED else save(r)
+            val broke = runCatching(work).exceptionOrNull()
+            if (stop) note = STOPPED
+            else if (broke != null) note = "Something went wrong in the app: $broke. Please tell Claude in your Sema chat."
             prefs.edit().remove("testing").apply()
             running = false
             ui {
@@ -359,6 +313,90 @@ class MainActivity : Activity() {
                 scroll.scrollTo(0, 0)
             }
         }
+    }
+
+    /** Runs one step and shows it. Null means the person stopped the test. */
+    private fun perform(step: Step, part: Int, parts: Int, everySecond: () -> Unit = {}): Ended? {
+        if (warmth() >= PowerManager.THERMAL_STATUS_SEVERE) {
+            ui { if (!stop) say("Step 2 of 3: letting the phone cool down", "The phone is hot, so the test is taking a break. It carries on by itself.") }
+            while (!stop && warmth() >= PowerManager.THERMAL_STATUS_MODERATE) Thread.sleep(3000)
+        }
+        if (stop) return null
+        ui { if (!stop) {
+            bar.progress = part * 1000 / maxOf(11, parts + 1)
+            say("Step 2 of 3: testing", (if (part == 0) "${step.title}." else "Part $part of $parts. ${step.title}.") +
+                "\n\nLeave this screen open. It tells you when it's finished.")
+        } }
+        val e = engine.run(step, everySecond)
+        return if (stop) null else e
+    }
+
+    private fun checkAnswers(m: Model) = start {
+        val built = assets.open("answers.json").bufferedReader().readText()
+        val online = if (BuildConfig.EMULATOR) null else newerQuestions()
+        val test = parseAnswerTest(online ?: built)
+        val look = perform(LOOK, 0, 1) ?: return@start
+        val names = parseDevices(look.out)
+        val plan = answerPlan(test, fileOf(m).path, { File(cacheDir, "question-${it.id}.txt").path }, names)
+        for (q in test.questions) File(cacheDir, "question-${q.id}.txt").writeText(q.prompt)
+        val all = mutableListOf<Answer>()
+        plan.forEachIndexed { i, (setting, question, step) ->
+            val began = SystemClock.elapsedRealtime()
+            val e = perform(step, i + 1, plan.size) ?: return@start
+            all += Answer(setting, question, e.out, (SystemClock.elapsedRealtime() - began) / 1000.0, if (e.ok) null else whyFailed(e))
+        }
+        val about = "${phone()}, ${m.title}, engine ${BuildConfig.ENGINE}, questions ${test.version}${if (online == null) " (built in)" else ""}" +
+            if (Chip.AI in names) "" else "\nAI chip not found: ${chipLog(look)}"
+        save(answerEnding(all, leftTheApp), answerLines(all, names.keys), answerShare(all, names.keys, about))
+    }
+
+    /** The question list in the repo, if it can be read and holds only what it may. */
+    private fun newerQuestions(): String? = runCatching {
+        val c = java.net.URI("https://raw.githubusercontent.com/EmilioEH/sema-chorus/main/speedtest/answers/answers.json").toURL().openConnection()
+        c.connectTimeout = 6000; c.readTimeout = 6000
+        c.getInputStream().bufferedReader().use { it.readText() }.also { parseAnswerTest(it) }
+    }.getOrNull()
+
+    private fun measureSpeed(m: Model, heat: Boolean) = start {
+        val prompt = File(cacheDir, "prompt.txt").apply { writeText(factPrompt()) }
+        var r = Results(m.title, batteryStart = batteryHeat())
+        val steps = mutableListOf(LOOK)
+        var names = emptyMap<Chip, String>()
+        var i = 0
+        while (i < steps.size) {
+            val step = steps[i]
+            val before = freeMb()
+            var lowest = before
+            var warmest = r.warmest
+            val e = perform(step, i, steps.size - 1) { lowest = minOf(lowest, freeMb()); warmest = maxOf(warmest, warmth()) } ?: return@start
+            r = r.copy(warmest = warmest, batteryEnd = batteryHeat())
+            val chip = step.chip
+            if (chip != null) r = r.copy(memoryMb = r.memoryMb + (chip to maxOf(r.memoryMb[chip] ?: 0, before - lowest)))
+            // A step that was cut short still counts for the lines it wrote.
+            r = when (step.kind) {
+                Step.Kind.DEVICES -> {
+                    names = parseDevices(e.out)
+                    steps += quickPlan(fileOf(m).path, prompt.path, names)
+                    val missing = if (Chip.AI in names) emptyMap() else mapOf("AI chip not found" to chipLog(e))
+                    r.copy(found = names.keys, problems = r.problems + missing)
+                }
+                Step.Kind.READ, Step.Kind.WRITE -> r.copy(readings = r.readings + parseBench(e.out, step))
+                Step.Kind.ANSWER -> if (e.ok) r.copy(answers = r.answers + (chip!! to e.out.trim())) else r
+                Step.Kind.TOGETHER -> r.copy(together = parseTogether(e.out + "\n" + e.err))
+                Step.Kind.HEAT -> r.copy(heat = parseBench(e.out, step).map { it.speed })
+            }
+            // The list tool ends its process by itself, and the steady work runs until its time is up.
+            val expected = (step.kind == Step.Kind.HEAT && e.timedOut) || (step.kind == Step.Kind.DEVICES && "Available devices" in e.out)
+            if (!e.ok && !expected) r = r.copy(problems = r.problems + (step.title to whyFailed(e)))
+            if (heat && i == steps.lastIndex && step.kind != Step.Kind.HEAT) {
+                val best = listOf(Chip.AI, Chip.GRAPHICS).firstOrNull { r.read(it, 512) != null }
+                if (best != null) steps += heatStep(fileOf(m).path, best, names.getValue(best))
+            }
+            i++
+            if (i < steps.size) Thread.sleep(4000) // a short rest between steps
+        }
+        val lines = plainLines(r) + if (r.problems.isEmpty()) emptyList() else listOf("Didn't work" to r.problems.keys.joinToString("\n"))
+        save(ending(r, leftTheApp), lines, shareText(r, phone(), BuildConfig.ENGINE))
     }
 
     // ---------- small helpers ----------
