@@ -1,0 +1,1023 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sema Chorus — 3 Approach Mockups</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @keyframes semaPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.45; }
+    }
+    @keyframes semaDash {
+      to { stroke-dashoffset: -24; }
+    }
+    .sema-pulse {
+      animation: semaPulse 2s ease-in-out infinite;
+    }
+    .sema-flow {
+      stroke-dasharray: 6 6;
+      animation: semaDash 1.4s linear infinite;
+    }
+    .device-shell {
+      transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+    }
+    .device-dark {
+      --d-shell: #050506;
+      --d-frame-border: #2c2f36;
+      --d-bg: #0e0f11;
+      --d-surface: #16171a;
+      --d-surface-2: #1e2025;
+      --d-border: #282b31;
+      --d-hairline: #1f2228;
+      --d-text: #f2f3f5;
+      --d-muted: #9aa0aa;
+      --d-pill-bg: #f2f3f5;
+      --d-pill-text: #0e0f11;
+      --d-pill-ghost: #22252b;
+      --d-pill-ghost-text: #e5e7eb;
+      --d-ring-track: #262930;
+      --d-crease: #262930;
+      --d-overlay: rgba(0, 0, 0, 0.62);
+    }
+    .device-light {
+      --d-shell: #e8eaee;
+      --d-frame-border: #cfd4dc;
+      --d-bg: #fafafa;
+      --d-surface: #ffffff;
+      --d-surface-2: #f2f3f5;
+      --d-border: #e4e6eb;
+      --d-hairline: #eceef2;
+      --d-text: #111317;
+      --d-muted: #5a606a;
+      --d-pill-bg: #111317;
+      --d-pill-text: #fafafa;
+      --d-pill-ghost: #eceef2;
+      --d-pill-ghost-text: #1f2329;
+      --d-ring-track: #e1e4ea;
+      --d-crease: #dcdfe5;
+      --d-overlay: rgba(17, 19, 23, 0.34);
+    }
+    .d-bg { background-color: var(--d-bg); color: var(--d-text); }
+    .d-surface { background-color: var(--d-surface); border-color: var(--d-border); }
+    .d-surface-2 { background-color: var(--d-surface-2); border-color: var(--d-border); }
+    .d-border { border-color: var(--d-border); }
+    .d-hairline { border-color: var(--d-hairline); }
+    .d-muted { color: var(--d-muted); }
+    .d-text { color: var(--d-text); }
+    .d-btn-primary {
+      background-color: var(--d-pill-bg);
+      color: var(--d-pill-text);
+    }
+    .d-btn-ghost {
+      background-color: var(--d-pill-ghost);
+      color: var(--d-pill-ghost-text);
+      border: 1px solid var(--d-border);
+    }
+    .d-frame {
+      background-color: var(--d-bg);
+      border: 1px solid var(--d-frame-border);
+      box-shadow: 0 18px 42px -18px rgba(0, 0, 0, 0.45);
+    }
+    .d-input {
+      background-color: var(--d-surface);
+      border: 1px solid var(--d-border);
+      color: var(--d-text);
+    }
+    .d-input::placeholder {
+      color: var(--d-muted);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="w-full max-w-[1260px] mx-auto px-4 sm:px-6 pt-4 pb-16 space-y-5 min-w-0">
+
+    <!-- Page Title & Sticky Comparison Toolbar -->
+    <div class="sticky top-0 z-30 bg-[var(--background)] border-b border-[var(--border)] pt-2 pb-3 space-y-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <svg viewBox="0 0 24 24" class="w-5 h-5 shrink-0 text-[var(--foreground)]" fill="currentColor" aria-hidden="true">
+            <path d="M1.247 4.906C1.158 4.871 1.07 4.899 1.018 4.98C0.973 5.05 0.991 5.324 0.99 5.417C0.984 6.357 1.029 7.304 1.212 8.228C1.444 9.398 1.923 10.529 2.774 11.384C4.915 13.534 8.597 13.25 11.381 13.068C12.888 12.97 14.41 12.828 15.921 12.938C18.381 13.116 19.466 13.9 19.735 16.427C19.759 16.661 19.776 16.896 19.786 17.131C19.791 17.23 19.778 17.344 19.797 17.44C19.808 17.467 19.818 17.495 19.828 17.522C19.869 17.575 19.916 17.59 19.98 17.597C20.038 17.604 20.249 17.532 20.324 17.518C20.569 17.471 20.821 17.452 21.07 17.458C21.364 17.465 21.657 17.509 21.941 17.589C22.012 17.609 22.172 17.683 22.234 17.684C22.297 17.686 22.348 17.683 22.396 17.635C22.485 17.544 22.44 17.243 22.435 17.118C22.406 16.355 22.327 15.589 22.146 14.845C20.762 9.159 14.596 10.255 10.187 10.488C9.322 10.534 8.451 10.563 7.585 10.506C6.929 10.462 6.259 10.373 5.641 10.135C5.242 9.982 4.869 9.76 4.579 9.442C3.742 8.525 3.649 6.94 3.638 5.757C3.636 5.61 3.639 5.463 3.638 5.316C3.638 5.261 3.652 5.192 3.635 5.139C3.62 5.096 3.599 5.06 3.559 5.035C3.519 5.008 3.479 5.006 3.433 5.009C3.365 5.014 3.288 5.059 3.223 5.078C3.096 5.116 2.966 5.142 2.835 5.16C2.426 5.217 2.009 5.182 1.614 5.056C1.487 5.016 1.371 4.955 1.247 4.906Z" />
+            <path d="M10.431 14.01C10.347 14.02 10.302 14.065 10.27 14.14C10.245 14.199 10.257 14.498 10.256 14.581C10.247 15.478 10.282 16.381 10.435 17.266C10.51 17.701 10.615 18.132 10.76 18.549C10.993 19.217 11.332 19.849 11.795 20.386C12.799 21.551 14.263 22.108 15.754 22.318C15.996 22.352 17.464 22.508 17.599 22.422C17.654 22.388 17.679 22.341 17.688 22.278C17.698 22.203 17.623 22.059 17.6 21.983C17.554 21.827 17.521 21.668 17.497 21.508C17.451 21.202 17.444 20.891 17.479 20.584C17.492 20.467 17.512 20.35 17.537 20.235C17.555 20.154 17.598 20.061 17.597 19.977C17.591 19.949 17.584 19.921 17.578 19.892C17.556 19.851 17.523 19.825 17.48 19.807C17.415 19.779 17.051 19.783 16.952 19.777C15.984 19.721 14.845 19.571 14.075 18.928C13.545 18.486 13.27 17.836 13.117 17.178C12.949 16.461 12.908 15.718 12.903 14.984C12.901 14.748 12.904 14.513 12.909 14.277C12.911 14.198 12.934 14.089 12.914 14.012C12.901 13.967 12.885 13.931 12.847 13.901C12.808 13.869 12.771 13.87 12.723 13.865C12.654 13.857 12.573 13.874 12.503 13.878C12.312 13.891 12.121 13.903 11.93 13.916C11.592 13.938 11.254 13.961 10.916 13.982C10.755 13.991 10.59 13.991 10.431 14.01Z" />
+            <path d="M5.017 3.404C4.99 3.498 5.027 3.58 5.112 3.625C5.17 3.656 5.868 3.639 5.993 3.642C7.252 3.671 8.894 3.806 9.724 4.886C10.325 5.668 10.463 6.783 10.515 7.74C10.536 8.122 10.539 8.505 10.534 8.888C10.533 9.02 10.529 9.153 10.526 9.285C10.525 9.325 10.515 9.378 10.524 9.417C10.535 9.463 10.547 9.5 10.584 9.532C10.622 9.565 10.659 9.568 10.706 9.574C10.803 9.587 10.998 9.556 11.103 9.549C11.412 9.529 11.72 9.508 12.029 9.488C12.279 9.472 12.528 9.456 12.778 9.442C12.857 9.437 12.968 9.451 13.042 9.424C13.088 9.407 13.119 9.387 13.147 9.347C13.228 9.232 13.167 7.734 13.152 7.498C12.895 3.256 10.825 1.25 6.597 1.016C6.2 0.994 5.802 0.988 5.405 0.99C5.309 0.991 5.138 0.975 5.051 0.996C5.005 1.007 4.968 1.016 4.935 1.053C4.84 1.16 4.924 1.272 4.968 1.379C4.991 1.433 5.011 1.488 5.031 1.544C5.198 2.018 5.232 2.531 5.129 3.023C5.101 3.154 5.053 3.277 5.017 3.404Z" />
+            <path d="M4.395 2.454C4.395 0.595 2.003 -0.194 0.896 1.3C0.651 1.632 0.513 2.041 0.513 2.454C0.513 4.314 2.906 5.102 4.012 3.608C4.258 3.277 4.395 2.867 4.395 2.454Z" />
+            <path d="M23.72 20.984C23.72 20.586 23.627 20.191 23.461 19.83C22.593 17.955 20.018 17.701 18.79 19.357C18.448 19.819 18.254 20.387 18.25 20.962C18.238 22.972 20.33 24.311 22.148 23.456C22.562 23.262 22.924 22.965 23.192 22.594C23.529 22.128 23.72 21.561 23.72 20.984Z" />
+          </svg>
+          <div>
+            <h1 class="text-base font-semibold tracking-tight leading-tight">Sema Chorus — 3 Layout Approaches</h1>
+            <p class="text-xs text-[var(--muted-foreground)]">Clickable mockups. Neutral UI surfaces; icon colors appear strictly for status signals.</p>
+          </div>
+        </div>
+
+        <!-- View & Theme toggles -->
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--card)] p-0.5" role="group" aria-label="Device layout">
+            <button id="btn-mode-phone" data-mode="phone" class="px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer">Phone (3 screens)</button>
+            <button id="btn-mode-fold" data-mode="fold" class="px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer">Fold 8 Unfolded</button>
+          </div>
+          <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--card)] p-0.5" role="group" aria-label="Mock surface theme">
+            <button id="btn-theme-dark" data-theme="dark" class="px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer">Dark neutral</button>
+            <button id="btn-theme-light" data-theme="light" class="px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer">Light neutral</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Approach Selector Row -->
+      <div class="flex items-center gap-2 overflow-x-auto pb-0.5">
+        <button data-approach="1" class="approach-btn shrink-0 px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer">
+          <span>1 · Signal List + Split Studio</span>
+          <span class="px-1.5 py-0.5 rounded bg-[var(--secondary)] text-[var(--secondary-foreground)] text-xs font-normal">Recommended</span>
+        </button>
+        <button data-approach="2" class="approach-btn shrink-0 px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer">
+          <span>2 · 3-Tab Workspace</span>
+        </button>
+        <button data-approach="3" class="approach-btn shrink-0 px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer">
+          <span>3 · Living Signal Grid</span>
+        </button>
+      </div>
+
+      <!-- Signal Legend + Approach Callout -->
+      <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs">
+        <div id="approach-summary" class="text-[var(--muted-foreground)] max-w-[720px]"></div>
+        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[var(--muted-foreground)] shrink-0">
+          <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:#6B9074"></span>Ready / Done</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:#E9A131"></span>Decision</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:#A593BF"></span>Working</span>
+          <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:#E05432"></span>Flag</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Mock Stage -->
+    <main id="mock-stage" class="device-shell device-dark w-full min-w-0"></main>
+  </div>
+
+  <script>
+    const SIGNALS = {
+      sage: '#6B9074',
+      ochre: '#E9A131',
+      brick: '#E05432',
+      lilac: '#A593BF',
+    };
+
+    const SEMA_MARK_SVG = `<svg viewBox="0 0 24 24" class="w-4 h-4 shrink-0" fill="currentColor" aria-hidden="true">
+      <path d="M1.247 4.906C1.158 4.871 1.07 4.899 1.018 4.98C0.973 5.05 0.991 5.324 0.99 5.417C0.984 6.357 1.029 7.304 1.212 8.228C1.444 9.398 1.923 10.529 2.774 11.384C4.915 13.534 8.597 13.25 11.381 13.068C12.888 12.97 14.41 12.828 15.921 12.938C18.381 13.116 19.466 13.9 19.735 16.427C19.759 16.661 19.776 16.896 19.786 17.131C19.791 17.23 19.778 17.344 19.797 17.44C19.808 17.467 19.818 17.495 19.828 17.522C19.869 17.575 19.916 17.59 19.98 17.597C20.038 17.604 20.249 17.532 20.324 17.518C20.569 17.471 20.821 17.452 21.07 17.458C21.364 17.465 21.657 17.509 21.941 17.589C22.012 17.609 22.172 17.683 22.234 17.684C22.297 17.686 22.348 17.683 22.396 17.635C22.485 17.544 22.44 17.243 22.435 17.118C22.406 16.355 22.327 15.589 22.146 14.845C20.762 9.159 14.596 10.255 10.187 10.488C9.322 10.534 8.451 10.563 7.585 10.506C6.929 10.462 6.259 10.373 5.641 10.135C5.242 9.982 4.869 9.76 4.579 9.442C3.742 8.525 3.649 6.94 3.638 5.757C3.636 5.61 3.639 5.463 3.638 5.316C3.638 5.261 3.652 5.192 3.635 5.139C3.62 5.096 3.599 5.06 3.559 5.035C3.519 5.008 3.479 5.006 3.433 5.009C3.365 5.014 3.288 5.059 3.223 5.078C3.096 5.116 2.966 5.142 2.835 5.16C2.426 5.217 2.009 5.182 1.614 5.056C1.487 5.016 1.371 4.955 1.247 4.906Z"/>
+      <path d="M10.431 14.01C10.347 14.02 10.302 14.065 10.27 14.14C10.245 14.199 10.257 14.498 10.256 14.581C10.247 15.478 10.282 16.381 10.435 17.266C10.51 17.701 10.615 18.132 10.76 18.549C10.993 19.217 11.332 19.849 11.795 20.386C12.799 21.551 14.263 22.108 15.754 22.318C15.996 22.352 17.464 22.508 17.599 22.422C17.654 22.388 17.679 22.341 17.688 22.278C17.698 22.203 17.623 22.059 17.6 21.983C17.554 21.827 17.521 21.668 17.497 21.508C17.451 21.202 17.444 20.891 17.479 20.584C17.492 20.467 17.512 20.35 17.537 20.235C17.555 20.154 17.598 20.061 17.597 19.977C17.591 19.949 17.584 19.921 17.578 19.892C17.556 19.851 17.523 19.825 17.48 19.807C17.415 19.779 17.051 19.783 16.952 19.777C15.984 19.721 14.845 19.571 14.075 18.928C13.545 18.486 13.27 17.836 13.117 17.178C12.949 16.461 12.908 15.718 12.903 14.984C12.901 14.748 12.904 14.513 12.909 14.277C12.911 14.198 12.934 14.089 12.914 14.012C12.901 13.967 12.885 13.931 12.847 13.901C12.808 13.869 12.771 13.87 12.723 13.865C12.654 13.857 12.573 13.874 12.503 13.878C12.312 13.891 12.121 13.903 11.93 13.916C11.592 13.938 11.254 13.961 10.916 13.982C10.755 13.991 10.59 13.991 10.431 14.01Z"/>
+      <path d="M5.017 3.404C4.99 3.498 5.027 3.58 5.112 3.625C5.17 3.656 5.868 3.639 5.993 3.642C7.252 3.671 8.894 3.806 9.724 4.886C10.325 5.668 10.463 6.783 10.515 7.74C10.536 8.122 10.539 8.505 10.534 8.888C10.533 9.02 10.529 9.153 10.526 9.285C10.525 9.325 10.515 9.378 10.524 9.417C10.535 9.463 10.547 9.5 10.584 9.532C10.622 9.565 10.659 9.568 10.706 9.574C10.803 9.587 10.998 9.556 11.103 9.549C11.412 9.529 11.72 9.508 12.029 9.488C12.279 9.472 12.528 9.456 12.778 9.442C12.857 9.437 12.968 9.451 13.042 9.424C13.088 9.407 13.119 9.387 13.147 9.347C13.228 9.232 13.167 7.734 13.152 7.498C12.895 3.256 10.825 1.25 6.597 1.016C6.2 0.994 5.802 0.988 5.405 0.99C5.309 0.991 5.138 0.975 5.051 0.996C5.005 1.007 4.968 1.016 4.935 1.053C4.84 1.16 4.924 1.272 4.968 1.379C4.991 1.433 5.011 1.488 5.031 1.544C5.198 2.018 5.232 2.531 5.129 3.023C5.101 3.154 5.053 3.277 5.017 3.404Z"/>
+      <path d="M4.395 2.454C4.395 0.595 2.003 -0.194 0.896 1.3C0.651 1.632 0.513 2.041 0.513 2.454C0.513 4.314 2.906 5.102 4.012 3.608C4.258 3.277 4.395 2.867 4.395 2.454Z"/>
+      <path d="M23.72 20.984C23.72 20.586 23.627 20.191 23.461 19.83C22.593 17.955 20.018 17.701 18.79 19.357C18.448 19.819 18.254 20.387 18.25 20.962C18.238 22.972 20.33 24.311 22.148 23.456C22.562 23.262 22.924 22.965 23.192 22.594C23.529 22.128 23.72 21.561 23.72 20.984Z"/>
+    </svg>`;
+
+    const state = {
+      approach: '1',
+      mode: 'phone',
+      theme: 'dark',
+      studioTab: 'whiteboard',
+      newProjectSheetOpen: false,
+      newProjectPicked: '',
+      buildChoice: '',
+      tabsChoice: '',
+      pocChoice: '',
+      apkToast: false,
+      readyFilter: 'all',
+      semaReplies: [],
+      whiteboardNotes: [
+        { id: 1, author: 'Team', text: 'Keep home list borderless', signal: null },
+        { id: 2, author: 'Reviewer', text: 'Chart needs higher bar contrast — flagged before ship', signal: SIGNALS.brick },
+        { id: 3, author: 'You', text: 'Check folded + unfolded widths', signal: null },
+      ],
+    };
+
+    const APPROACH_META = {
+      '1': 'Zero bottom tab bar, two levels deep. Open straight to Needs you + Projects with Nothing-style rings, then toggle Sema | Studio inside a project (or see both side by side unfolded). Tradeoff: no global "All Builds" shelf—finished builds surface inside their project and Needs you.',
+      '2': 'Adds a calm 3-tab bottom pill (Inbox · Projects · Ready) closer to Claude Duet. Easier to browse past builds, POCs, and plans across all apps in one shelf. Tradeoff: one extra layer of navigation compared to a single home list.',
+      '3': 'Turns Home into tactile Nothing-style project tiles with a live Chorus diagram right on the card. Puts agent motion front and center immediately. Tradeoff: cards add visual density once you have 4+ active projects.',
+    };
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // Segmented geometric signal ring (Nothing OS vibe)
+    function signalRingSvg(segments, size = 28) {
+      const r = 10.5;
+      const cx = 14;
+      const cy = 14;
+      const circ = 2 * Math.PI * r;
+      const n = segments.length;
+      const gap = 3.2;
+      const segLen = (circ / n) - gap;
+      const arcs = segments.map((color, i) => {
+        const offset = -(i * (circ / n));
+        const pulse = color === SIGNALS.lilac ? ' class="sema-pulse"' : '';
+        return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${color || 'var(--d-ring-track)'}" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="${segLen.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"${pulse}/>`;
+      }).join('');
+      return `<svg viewBox="0 0 28 28" width="${size}" height="${size}" class="shrink-0 -rotate-90" aria-hidden="true">${arcs}</svg>`;
+    }
+
+    // Live Chorus visualization (SVG, >= 12px labels)
+    function chorusDiagramSvg(compact = false) {
+      if (compact) {
+        return `<svg viewBox="0 0 300 84" class="w-full h-auto block" role="img" aria-label="Live Chorus flow: 4 steps done, 2 agents running in parallel">
+          <line x1="22" y1="42" x2="108" y2="42" stroke="${SIGNALS.sage}" stroke-width="2.5" />
+          <path d="M 108 42 C 138 42, 138 18, 168 18 L 222 18 C 250 18, 250 42, 276 42" fill="none" stroke="${SIGNALS.lilac}" stroke-width="2.5" class="sema-flow" />
+          <path d="M 108 42 C 138 42, 138 66, 168 66 L 222 66 C 250 66, 250 42, 276 42" fill="none" stroke="${SIGNALS.lilac}" stroke-width="2.5" class="sema-flow" />
+          <circle cx="22" cy="42" r="5" fill="${SIGNALS.sage}" />
+          <circle cx="65" cy="42" r="5" fill="${SIGNALS.sage}" />
+          <circle cx="108" cy="42" r="5.5" fill="${SIGNALS.sage}" />
+          <circle cx="195" cy="18" r="5.5" fill="${SIGNALS.lilac}" class="sema-pulse" />
+          <circle cx="195" cy="66" r="5.5" fill="${SIGNALS.lilac}" class="sema-pulse" />
+          <circle cx="276" cy="42" r="6" fill="none" stroke="var(--d-ring-track)" stroke-width="2.2" />
+          <text x="12" y="72" font-size="12" fill="var(--d-muted)">Plan</text>
+          <text x="172" y="38" font-size="12" fill="var(--d-text)">Chart</text>
+          <text x="163" y="54" font-size="12" fill="var(--d-text)">Check</text>
+          <text x="242" y="72" font-size="12" fill="var(--d-muted)">Build</text>
+        </svg>`;
+      }
+      return `<svg viewBox="0 0 320 128" class="w-full h-auto block" role="img" aria-label="Live Chorus diagram: Plan, Theme, and Nav done; Streak chart and Contrast check running in parallel toward Preview build">
+        <line x1="28" y1="64" x2="116" y2="64" stroke="${SIGNALS.sage}" stroke-width="2.5" />
+        <path d="M 116 64 C 142 64, 140 30, 166 30 L 236 30 C 260 30, 260 64, 286 64" fill="none" stroke="${SIGNALS.lilac}" stroke-width="2.4" class="sema-flow" />
+        <path d="M 116 64 C 142 64, 140 98, 166 98 L 236 98 C 260 98, 260 64, 286 64" fill="none" stroke="${SIGNALS.lilac}" stroke-width="2.4" class="sema-flow" />
+        <circle cx="28" cy="64" r="6" fill="${SIGNALS.sage}" />
+        <circle cx="72" cy="64" r="6" fill="${SIGNALS.sage}" />
+        <circle cx="116" cy="64" r="6.5" fill="${SIGNALS.sage}" />
+        <circle cx="198" cy="30" r="6" fill="${SIGNALS.lilac}" class="sema-pulse" />
+        <circle cx="198" cy="98" r="6" fill="${SIGNALS.lilac}" class="sema-pulse" />
+        <circle cx="286" cy="64" r="6.5" fill="none" stroke="var(--d-ring-track)" stroke-width="2.4" />
+        <text x="14" y="88" font-size="12" fill="var(--d-muted)">Plan</text>
+        <text x="53" y="47" font-size="12" fill="var(--d-muted)">Theme</text>
+        <text x="103" y="88" font-size="12" fill="var(--d-muted)">Nav</text>
+        <text x="150" y="16" font-size="12" fill="var(--d-text)">Streak chart · Builder</text>
+        <text x="142" y="120" font-size="12" fill="var(--d-text)">Contrast · Reviewer</text>
+        <text x="262" y="88" font-size="12" fill="var(--d-muted)">Build</text>
+      </svg>`;
+    }
+
+    function pocThumbSvg(variant) {
+      if (variant === 'A') {
+        return `<svg viewBox="0 0 112 72" class="w-full h-auto block rounded-lg" style="background:var(--d-surface-2)" aria-label="Option A icon spacing study">
+          <circle cx="56" cy="27" r="14" fill="none" stroke="var(--d-text)" stroke-width="2.4"/>
+          <circle cx="56" cy="27" r="4" fill="${SIGNALS.ochre}"/>
+          <rect x="28" y="47" width="56" height="6" rx="3" fill="var(--d-muted)"/>
+          <text x="48" y="65" font-size="12" fill="var(--d-text)" font-weight="600">A</text>
+        </svg>`;
+      }
+      return `<svg viewBox="0 0 112 72" class="w-full h-auto block rounded-lg" style="background:var(--d-surface-2)" aria-label="Option B icon spacing study">
+        <circle cx="56" cy="22" r="12" fill="none" stroke="var(--d-text)" stroke-width="2.4"/>
+        <circle cx="56" cy="22" r="3.5" fill="${SIGNALS.sage}"/>
+        <rect x="26" y="46" width="60" height="6" rx="3" fill="var(--d-muted)"/>
+        <text x="49" y="65" font-size="12" fill="var(--d-text)" font-weight="600">B</text>
+      </svg>`;
+    }
+
+    function phoneStatusBar() {
+      return `<div class="flex items-center justify-between px-5 pt-3 pb-2 text-xs d-muted select-none">
+        <span class="font-medium d-text">9:41</span>
+        <div class="flex items-center gap-2">
+          <span>5G</span>
+          <span class="inline-block w-5 h-2.5 rounded-sm border d-border relative"><span class="absolute inset-0.5 right-1 rounded-xs" style="background:var(--d-text)"></span></span>
+        </div>
+      </div>`;
+    }
+
+    function newProjectSheetHtml() {
+      if (!state.newProjectSheetOpen) return '';
+      const feedback = state.newProjectPicked
+        ? `<div class="mt-3 px-3 py-2 rounded-lg text-xs d-surface-2 border d-border flex items-center gap-2">
+             <span class="w-2 h-2 rounded-full shrink-0" style="background:${SIGNALS.sage}"></span>
+             <span>${escapeHtml(state.newProjectPicked)}</span>
+           </div>`
+        : '';
+      return `<div class="absolute inset-0 z-20 flex flex-col justify-end rounded-[28px] overflow-hidden" style="background:var(--d-overlay)">
+        <div class="d-surface border-t d-border rounded-t-2xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-semibold d-text">Start a new project</span>
+            <button data-action="close-new-project" class="w-7 h-7 rounded-full d-surface-2 border d-border flex items-center justify-center text-xs d-text cursor-pointer" aria-label="Close">×</button>
+          </div>
+          <p class="text-xs d-muted">Connect a repo you already have, or describe a new app in plain English and I'll draft the first plan.</p>
+          <div class="space-y-2">
+            <button data-action="pick-new-project" data-val="Opened GitHub repo picker (demo)." class="w-full text-left px-3.5 py-2.5 rounded-xl d-btn-primary text-xs font-medium cursor-pointer">Connect GitHub repo</button>
+            <button data-action="pick-new-project" data-val="Opened blank idea composer (demo)." class="w-full text-left px-3.5 py-2.5 rounded-xl d-btn-ghost text-xs font-medium cursor-pointer">Start from an idea</button>
+          </div>
+          ${feedback}
+        </div>
+      </div>`;
+    }
+
+    function btnClass(selectedVal, thisVal, primaryDefault = false) {
+      if (selectedVal === thisVal) return 'd-btn-primary ring-2 ring-offset-1 ring-offset-transparent';
+      return primaryDefault ? 'd-btn-primary' : 'd-btn-ghost';
+    }
+
+    function pillStyle(selectedVal, thisVal) {
+      return selectedVal === thisVal ? `style="box-shadow:0 0 0 2px ${SIGNALS.sage}"` : '';
+    }
+
+    function renderChoiceConfirm(val, labels) {
+      if (!val || !labels[val]) return '';
+      return `<div class="mt-2 inline-flex items-center gap-1.5 text-xs" style="color:${SIGNALS.sage}">
+        <span class="w-1.5 h-1.5 rounded-full" style="background:${SIGNALS.sage}"></span>
+        <span>${escapeHtml(labels[val])}</span>
+      </div>`;
+    }
+
+    // Reusable: Context-aware Sema conversation/review body
+    function semaFeedContent() {
+      const repliesHtml = state.semaReplies.map(r => `
+        <div class="pt-3 border-t d-hairline space-y-1.5">
+          <div class="flex justify-end">
+            <div class="px-3 py-1.5 rounded-2xl rounded-br-sm d-btn-primary text-xs max-w-[85%]">${escapeHtml(r)}</div>
+          </div>
+          <p class="text-xs d-muted">Got it. Added to the team's next step and updated the Whiteboard.</p>
+        </div>
+      `).join('');
+
+      return `
+        <div class="space-y-4">
+          <!-- Build Review Card -->
+          <div class="p-3.5 rounded-2xl border d-surface space-y-3">
+            <div class="flex items-center gap-2 text-xs font-medium tracking-wide uppercase">
+              <span class="w-2 h-2 rounded-full" style="background:${SIGNALS.sage}"></span>
+              <span>Build review · v0.4</span>
+            </div>
+            <p class="text-xs leading-relaxed d-text">Dark mode build is ready. Good call pushing for it—the main layout reads much cleaner.</p>
+            <div class="pt-2.5 border-t d-hairline space-y-1.5">
+              <div class="text-xs font-medium d-muted">Look closely at</div>
+              <div class="flex items-start gap-2 text-xs leading-snug">
+                <span class="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style="background:${SIGNALS.brick}"></span>
+                <span>Streak chart in dim light — bar contrast sits too close to background</span>
+              </div>
+              <div class="flex items-start gap-2 text-xs leading-snug">
+                <span class="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style="background:${SIGNALS.ochre}"></span>
+                <span>Top filter bar on closed cover screen — spacing tightened</span>
+              </div>
+            </div>
+            <button data-action="apk-download" class="w-full py-2 px-3 rounded-xl d-btn-ghost text-xs font-medium flex items-center justify-center gap-2 cursor-pointer">
+              <span>↓</span>
+              <span>${state.apkToast ? 'Preview APK queued (demo)' : 'Install preview APK (14 MB)'}</span>
+            </button>
+            <div class="flex gap-2">
+              <button data-action="build-choice" data-val="ship" class="flex-1 py-2 rounded-full text-xs font-medium cursor-pointer ${btnClass(state.buildChoice, 'ship', false)}" ${pillStyle(state.buildChoice, 'ship')}>Ship as-is</button>
+              <button data-action="build-choice" data-val="contrast" class="flex-1 py-2 rounded-full text-xs font-medium cursor-pointer ${btnClass(state.buildChoice, 'contrast', true)}" ${pillStyle(state.buildChoice, 'contrast')}>Bump contrast</button>
+            </div>
+            ${renderChoiceConfirm(state.buildChoice, { ship: 'Marked ready to ship.', contrast: 'Sent contrast bump back to Builder.' })}
+          </div>
+
+          <!-- Plan Decision Card -->
+          <div class="p-3.5 rounded-2xl border d-surface space-y-3">
+            <div class="flex items-center gap-2 text-xs font-medium tracking-wide uppercase">
+              <span class="w-2 h-2 rounded-full" style="background:${SIGNALS.ochre}"></span>
+              <span>Decision needed</span>
+            </div>
+            <p class="text-xs leading-relaxed d-text">Settings currently splits four toggles across three tabs. Collapsing them saves two taps, unless you're holding room for more controls.</p>
+            <div class="flex gap-2">
+              <button data-action="tabs-choice" data-val="merge" class="flex-1 py-2 rounded-full text-xs font-medium cursor-pointer ${btnClass(state.tabsChoice, 'merge', true)}" ${pillStyle(state.tabsChoice, 'merge')}>Merge into one</button>
+              <button data-action="tabs-choice" data-val="keep" class="flex-1 py-2 rounded-full text-xs font-medium cursor-pointer ${btnClass(state.tabsChoice, 'keep', false)}" ${pillStyle(state.tabsChoice, 'keep')}>Keep three tabs</button>
+            </div>
+            ${renderChoiceConfirm(state.tabsChoice, { merge: 'Locked: collapsing into one screen.', keep: 'Locked: keeping three tabs.' })}
+          </div>
+
+          ${repliesHtml}
+        </div>
+      `;
+    }
+
+    function composerHtml(formId = 'sema-form') {
+      return `<form data-form="${formId}" class="flex items-center gap-2 px-3 py-2 rounded-full d-input">
+        <input type="text" placeholder="Tell Sema anything..." class="flex-1 bg-transparent text-xs outline-none min-w-0 d-text" />
+        <button type="submit" class="w-7 h-7 rounded-full d-btn-primary text-xs font-semibold flex items-center justify-center shrink-0 cursor-pointer" aria-label="Send">↑</button>
+      </form>`;
+    }
+
+    // Reusable: Studio tab panel (Plan / Whiteboard / Tasks)
+    function studioTabContent(prefix = 's') {
+      const tab = state.studioTab;
+      if (tab === 'plan') {
+        const steps = [
+          { label: '1. Data layout & habit streaks', meta: 'Done', color: SIGNALS.sage },
+          { label: '2. Neutral dark & light surfaces', meta: 'Done', color: SIGNALS.sage },
+          { label: '3. Top navigation & cover layout', meta: 'Done', color: SIGNALS.sage },
+          { label: '4. Streak chart contrast pass', meta: 'Running now', color: SIGNALS.lilac },
+          { label: '5. Final preview build (v0.5)', meta: 'Queued', color: null },
+        ];
+        return `<div class="divide-y d-hairline">
+          ${steps.map(s => `
+            <div class="py-2.5 flex items-center justify-between gap-3 text-xs">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-2 h-2 rounded-full shrink-0${s.color === SIGNALS.lilac ? ' sema-pulse' : ''}" style="background:${s.color || 'var(--d-ring-track)'}"></span>
+                <span class="d-text leading-snug">${escapeHtml(s.label)}</span>
+              </div>
+              <span class="d-muted shrink-0">${escapeHtml(s.meta)}</span>
+            </div>
+          `).join('')}
+        </div>`;
+      }
+      if (tab === 'tasks') {
+        const tasks = [
+          { done: true, label: 'Build dark surface tokens', who: 'Done', color: SIGNALS.sage },
+          { done: true, label: 'Verify closed cover width', who: 'Done', color: SIGNALS.sage },
+          { done: false, label: 'Raise streak bar contrast', who: 'Builder', color: SIGNALS.lilac },
+          { done: false, label: 'Re-check dim-light legibility', who: 'Reviewer', color: SIGNALS.lilac },
+          { done: false, label: 'Simplify settings tab layout', who: 'Waiting on you', color: SIGNALS.ochre },
+        ];
+        return `<div class="divide-y d-hairline">
+          ${tasks.map(t => `
+            <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-4 h-4 rounded-full border flex items-center justify-center shrink-0" style="border-color:${t.color}; color:${t.color}">${t.done ? '✓' : ''}</span>
+                <span class="${t.done ? 'd-muted line-through' : 'd-text'} leading-snug">${escapeHtml(t.label)}</span>
+              </div>
+              <span class="d-muted shrink-0">${escapeHtml(t.who)}</span>
+            </div>
+          `).join('')}
+        </div>`;
+      }
+      // Whiteboard
+      const notes = state.whiteboardNotes.map(n => `
+        <div class="p-3 rounded-xl border d-surface space-y-1">
+          <div class="flex items-center justify-between text-xs">
+            <span class="d-muted font-medium">${escapeHtml(n.author)}</span>
+            ${n.signal ? `<span class="w-2 h-2 rounded-full" style="background:${n.signal}"></span>` : ''}
+          </div>
+          <p class="text-xs d-text leading-snug">${escapeHtml(n.text)}</p>
+        </div>
+      `).join('');
+      return `<div class="space-y-2.5">
+        ${notes}
+        <form data-form="wb-${prefix}" class="flex items-center gap-2 pt-1">
+          <input type="text" placeholder="+ Drop a note for the team..." class="flex-1 px-3 py-2 rounded-xl d-input text-xs outline-none min-w-0" />
+          <button type="submit" class="px-3 py-2 rounded-xl d-btn-ghost text-xs font-medium shrink-0 cursor-pointer">Add</button>
+        </form>
+      </div>`;
+    }
+
+    function studioBodyContent(prefix = 's', compactDiagram = false) {
+      const tabs = [
+        { id: 'plan', label: 'Plan' },
+        { id: 'whiteboard', label: prefix === 'a3' ? 'Board' : 'Whiteboard' },
+        { id: 'tasks', label: 'Tasks' },
+      ];
+      return `<div class="space-y-4">
+        <div class="p-3.5 rounded-2xl border d-surface space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="font-medium d-text">Live Chorus</span>
+            <span class="d-muted">2 active · 34°C</span>
+          </div>
+          ${chorusDiagramSvg(compactDiagram)}
+          <div class="text-xs d-muted pt-1 border-t d-hairline flex items-center justify-between">
+            <span>4 done · 2 running now</span>
+            <span class="inline-flex items-center gap-1.5"><span class="w-1.5 h-1.5 rounded-full sema-pulse" style="background:${SIGNALS.lilac}"></span>Live</span>
+          </div>
+        </div>
+
+        <div class="space-y-3">
+          <div class="grid grid-cols-3 gap-1 p-1 rounded-xl d-surface-2 border d-border" role="tablist">
+            ${tabs.map(t => `
+              <button data-action="studio-tab" data-val="${t.id}" class="py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${state.studioTab === t.id ? 'd-btn-primary' : 'd-muted'}">${t.label}</button>
+            `).join('')}
+          </div>
+          ${studioTabContent(prefix)}
+        </div>
+      </div>`;
+    }
+
+    function pocReviewContent() {
+      return `<div class="space-y-3.5">
+        <div class="flex items-center gap-2 text-xs font-medium tracking-wide uppercase">
+          <span class="w-2 h-2 rounded-full" style="background:${SIGNALS.ochre}"></span>
+          <span>Art / POC review · Recipe Box</span>
+        </div>
+        <p class="text-xs leading-relaxed d-text">Two icon spacing studies for your home rows. Pick one and I'll lock the rest of the screens to match.</p>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="p-2 rounded-xl border d-surface space-y-1.5" ${state.pocChoice === 'A' ? `style="border-color:${SIGNALS.sage}"` : ''}>
+            ${pocThumbSvg('A')}
+            <div class="text-xs font-medium d-text">Option A</div>
+            <div class="text-xs d-muted">Tighter stack</div>
+          </div>
+          <div class="p-2 rounded-xl border d-surface space-y-1.5" ${state.pocChoice === 'B' ? `style="border-color:${SIGNALS.sage}"` : ''}>
+            ${pocThumbSvg('B')}
+            <div class="text-xs font-medium d-text">Option B</div>
+            <div class="text-xs d-muted">More air</div>
+          </div>
+        </div>
+        <div class="p-3 rounded-xl d-surface-2 border d-border space-y-1.5">
+          <div class="text-xs font-medium d-muted">Look closely at</div>
+          <p class="text-xs d-text leading-snug">Option B keeps clear breathing room under the title at small sizes. Option A feels tighter, though the ring sits close to the label.</p>
+        </div>
+        <div class="flex gap-2">
+          <button data-action="poc-choice" data-val="A" class="flex-1 py-2 rounded-full text-xs font-medium cursor-pointer ${btnClass(state.pocChoice, 'A', false)}" ${pillStyle(state.pocChoice, 'A')}>Pick Option A</button>
+          <button data-action="poc-choice" data-val="B" class="flex-1 py-2 rounded-full text-xs font-medium cursor-pointer ${btnClass(state.pocChoice, 'B', true)}" ${pillStyle(state.pocChoice, 'B')}>Pick Option B</button>
+        </div>
+        ${renderChoiceConfirm(state.pocChoice, { A: 'Locked Option A spacing.', B: 'Locked Option B spacing.' })}
+      </div>`;
+    }
+
+    function phoneFrame(caption, innerHtml, showSheet = false) {
+      return `<div class="flex flex-col items-center gap-2 min-w-0">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">${escapeHtml(caption)}</div>
+        <div class="d-frame rounded-[28px] w-full max-w-[360px] min-h-[600px] flex flex-col justify-between relative overflow-hidden">
+          ${innerHtml}
+          ${showSheet ? newProjectSheetHtml() : ''}
+        </div>
+      </div>`;
+    }
+
+    function needsYouListHtml() {
+      return `<div class="divide-y d-hairline">
+        <div class="py-3 space-y-2">
+          <div class="flex items-start gap-2.5">
+            <span class="w-2 h-2 rounded-full mt-1.5 shrink-0" style="background:${SIGNALS.sage}"></span>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-medium d-text">Habit App · Dark mode build ready</div>
+              <div class="text-xs d-muted">Check streak chart contrast</div>
+            </div>
+          </div>
+          <div class="pl-4 flex flex-wrap gap-2">
+            <button data-action="apk-download" class="px-3 py-1.5 rounded-full d-btn-primary text-xs font-medium cursor-pointer">${state.apkToast ? 'Preview queued' : 'Review build'}</button>
+          </div>
+        </div>
+
+        <div class="py-3 space-y-2">
+          <div class="flex items-start gap-2.5">
+            <span class="w-2 h-2 rounded-full mt-1.5 shrink-0" style="background:${SIGNALS.ochre}"></span>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-medium d-text">Habit App · Merge 3 settings tabs into 1?</div>
+              <div class="text-xs d-muted">4 toggles across 3 tabs</div>
+            </div>
+          </div>
+          <div class="pl-4 flex flex-wrap gap-2">
+            <button data-action="tabs-choice" data-val="merge" class="px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer ${btnClass(state.tabsChoice, 'merge', false)}" ${pillStyle(state.tabsChoice, 'merge')}>Merge into 1</button>
+            <button data-action="tabs-choice" data-val="keep" class="px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer ${btnClass(state.tabsChoice, 'keep', false)}" ${pillStyle(state.tabsChoice, 'keep')}>Keep 3</button>
+          </div>
+        </div>
+
+        <div class="py-3 space-y-2">
+          <div class="flex items-start gap-2.5">
+            <span class="w-2 h-2 rounded-full mt-1.5 shrink-0" style="background:${SIGNALS.ochre}"></span>
+            <div class="min-w-0 flex-1">
+              <div class="text-xs font-medium d-text">Recipe Box · Pick icon spacing study</div>
+              <div class="text-xs d-muted">2 visual POCs ready</div>
+            </div>
+          </div>
+          <div class="pl-4 flex flex-wrap gap-2">
+            <button data-action="poc-choice" data-val="B" class="px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer ${btnClass(state.pocChoice, 'B', false)}" ${pillStyle(state.pocChoice, 'B')}>${state.pocChoice ? 'Picked Option ' + state.pocChoice : 'View POCs'}</button>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    function projectsListHtml() {
+      const items = [
+        { name: 'Habit App', sub: 'Running now · 2 agents', segs: [SIGNALS.sage, SIGNALS.sage, SIGNALS.lilac, null] },
+        { name: 'Recipe Box', sub: '1 decision waiting', segs: [SIGNALS.sage, SIGNALS.ochre, null, null] },
+        { name: 'Sema Chorus', sub: 'All caught up', segs: [SIGNALS.sage, SIGNALS.sage, SIGNALS.sage, SIGNALS.sage] },
+      ];
+      return `<div class="divide-y d-hairline">
+        ${items.map(p => `
+          <div class="py-3 flex items-center gap-3">
+            ${signalRingSvg(p.segs, 28)}
+            <div class="min-w-0 flex-1">
+              <div class="text-sm font-medium d-text leading-tight">${escapeHtml(p.name)}</div>
+              <div class="text-xs d-muted">${escapeHtml(p.sub)}</div>
+            </div>
+            <span class="text-xs d-muted">›</span>
+          </div>
+        `).join('')}
+      </div>`;
+    }
+
+    function bottomTabPill(activeTab) {
+      const tabs = ['Inbox', 'Projects', 'Ready'];
+      return `<div class="px-5 pb-4 pt-2 flex justify-center">
+        <div class="inline-flex items-center gap-1 p-1 rounded-full d-surface border d-border shadow-sm">
+          ${tabs.map(t => `
+            <span class="px-3.5 py-1.5 rounded-full text-xs font-medium ${activeTab === t ? 'd-btn-primary' : 'd-muted'}">${t}</span>
+          `).join('')}
+        </div>
+      </div>`;
+    }
+
+    // --- APPROACH 1 ---
+    function renderApproach1Phone() {
+      const s1 = `<div>
+        ${phoneStatusBar()}
+        <div class="px-5 pt-2 pb-5 space-y-5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              ${SEMA_MARK_SVG}
+              <span class="text-lg font-semibold tracking-tight d-text">Sema</span>
+            </div>
+            <button data-action="open-new-project" class="w-8 h-8 rounded-full d-btn-primary text-base leading-none flex items-center justify-center cursor-pointer" aria-label="New project">+</button>
+          </div>
+          <div>
+            <div class="text-xs font-medium tracking-wider uppercase d-muted mb-1">Needs you</div>
+            ${needsYouListHtml()}
+          </div>
+          <div>
+            <div class="text-xs font-medium tracking-wider uppercase d-muted mb-1">Projects</div>
+            ${projectsListHtml()}
+          </div>
+        </div>
+      </div>
+      <div class="px-5 pb-4 pt-1 text-xs d-muted">No tab bar · tap + to start a project</div>`;
+
+      const s2 = `<div class="flex-1 flex flex-col">
+        ${phoneStatusBar()}
+        <div class="px-4 pt-1 pb-3 flex items-center justify-between gap-2 border-b d-hairline">
+          <span class="text-sm font-medium d-text">← Habit App</span>
+          <div class="inline-flex p-0.5 rounded-full d-surface-2 border d-border text-xs">
+            <span class="px-2.5 py-1 rounded-full d-btn-primary font-medium">Sema</span>
+            <span class="px-2.5 py-1 rounded-full d-muted">Studio</span>
+          </div>
+        </div>
+        <div class="p-4 flex-1">${semaFeedContent()}</div>
+      </div>
+      <div class="px-4 pb-4 pt-2 border-t d-hairline">${composerHtml('a1-sema')}</div>`;
+
+      const s3 = `<div class="flex-1 flex flex-col">
+        ${phoneStatusBar()}
+        <div class="px-4 pt-1 pb-3 flex items-center justify-between gap-2 border-b d-hairline">
+          <span class="text-sm font-medium d-text">← Habit App</span>
+          <div class="inline-flex p-0.5 rounded-full d-surface-2 border d-border text-xs">
+            <span class="px-2.5 py-1 rounded-full d-muted">Sema</span>
+            <span class="px-2.5 py-1 rounded-full d-btn-primary font-medium">Studio</span>
+          </div>
+        </div>
+        <div class="p-4 flex-1">${studioBodyContent('a1')}</div>
+      </div>
+      <div class="px-4 pb-4 pt-1 text-xs d-muted">Tap Plan, Whiteboard, or Tasks above</div>`;
+
+      return `<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        ${phoneFrame('Screen 1 · Home (Signal List)', s1, true)}
+        ${phoneFrame('Screen 2 · Project: Sema', s2)}
+        ${phoneFrame('Screen 3 · Project: Studio', s3)}
+      </div>`;
+    }
+
+    function renderApproach1Fold() {
+      return `<div class="flex flex-col items-center gap-2 min-w-0">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Fold 8 Unfolded · Habit App (Sema beside live Studio)</div>
+        <div class="d-frame rounded-[28px] w-full max-w-[780px] overflow-hidden relative">
+          ${phoneStatusBar()}
+          <div class="px-5 pt-1 pb-3 flex flex-wrap items-center justify-between gap-2 border-b d-hairline">
+            <div class="flex items-center gap-3">
+              ${SEMA_MARK_SVG}
+              <span class="text-sm font-semibold d-text">← Habit App</span>
+              <span class="text-xs d-muted">Running now · 2 agents</span>
+            </div>
+            <button data-action="open-new-project" class="px-3 py-1 rounded-full d-btn-ghost text-xs font-medium cursor-pointer">+ New project</button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 min-w-0">
+            <div class="p-5 border-b md:border-b-0 md:border-r d-hairline flex flex-col justify-between gap-4">
+              <div>
+                <div class="text-xs font-medium tracking-wider uppercase d-muted mb-3">Sema · Conductor</div>
+                ${semaFeedContent()}
+              </div>
+              <div class="pt-2">${composerHtml('a1-fold')}</div>
+            </div>
+            <div class="p-5 space-y-3">
+              <div class="text-xs font-medium tracking-wider uppercase d-muted">Studio · Inside the Chorus</div>
+              ${studioBodyContent('a1f')}
+            </div>
+          </div>
+          ${newProjectSheetHtml()}
+        </div>
+      </div>`;
+    }
+
+    // --- APPROACH 2 ---
+    function renderApproach2Phone() {
+      const s1 = `<div class="flex-1 flex flex-col">
+        ${phoneStatusBar()}
+        <div class="px-5 pt-2 pb-3 space-y-3 flex-1">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-semibold tracking-tight d-text">Inbox</h2>
+            <span class="text-xs d-muted">3 waiting</span>
+          </div>
+          ${needsYouListHtml()}
+          <div class="pt-3 border-t d-hairline space-y-1.5">
+            <div class="text-xs font-medium d-muted">Recently finished</div>
+            <div class="text-xs d-text flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full" style="background:${SIGNALS.sage}"></span>Sema Chorus · Icon pack organized</div>
+            <div class="text-xs d-text flex items-center gap-2"><span class="w-1.5 h-1.5 rounded-full" style="background:${SIGNALS.sage}"></span>Habit App · Cover width check passed</div>
+          </div>
+        </div>
+      </div>
+      ${bottomTabPill('Inbox')}`;
+
+      const s2 = `<div class="flex-1 flex flex-col">
+        ${phoneStatusBar()}
+        <div class="px-5 pt-2 pb-3 space-y-4 flex-1">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-semibold tracking-tight d-text">Projects</h2>
+            <button data-action="open-new-project" class="px-3 py-1 rounded-full d-btn-primary text-xs font-medium cursor-pointer">+ New</button>
+          </div>
+          ${projectsListHtml()}
+          <div class="p-3.5 rounded-2xl d-surface-2 border d-border space-y-1.5">
+            <div class="text-xs font-medium d-text flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full sema-pulse" style="background:${SIGNALS.lilac}"></span>
+              <span>Active right now</span>
+            </div>
+            <p class="text-xs d-muted">Habit App is running 2 agents (Streak chart & Contrast check). Tap any project to inspect its Plan, Whiteboard, and Tasks.</p>
+          </div>
+        </div>
+      </div>
+      ${bottomTabPill('Projects')}`;
+
+      const s3 = `<div class="flex-1 flex flex-col">
+        ${phoneStatusBar()}
+        <div class="px-5 pt-2 pb-3 space-y-4 flex-1">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-semibold tracking-tight d-text">Ready</h2>
+            <span class="text-xs d-muted">All projects</span>
+          </div>
+          <div class="space-y-3">
+            <div>
+              <div class="text-xs font-medium uppercase tracking-wider d-muted mb-2">Builds</div>
+              <div class="p-3 rounded-xl border d-surface flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="text-xs font-medium d-text">Habit App v0.4</div>
+                  <div class="text-xs d-muted">Dark mode · 14 MB</div>
+                </div>
+                <button data-action="apk-download" class="px-3 py-1.5 rounded-full d-btn-primary text-xs font-medium shrink-0 cursor-pointer">${state.apkToast ? 'Queued' : 'Install'}</button>
+              </div>
+            </div>
+            <div>
+              <div class="text-xs font-medium uppercase tracking-wider d-muted mb-2">Art / POCs</div>
+              <div class="p-3 rounded-xl border d-surface space-y-2">
+                <div class="text-xs font-medium d-text">Recipe Box · Icon spacing</div>
+                <div class="grid grid-cols-2 gap-2">${pocThumbSvg('A')}${pocThumbSvg('B')}</div>
+                <div class="text-xs d-muted">Look closely at bottom margin on Option B.</div>
+              </div>
+            </div>
+            <div>
+              <div class="text-xs font-medium uppercase tracking-wider d-muted mb-2">Plans</div>
+              <div class="p-3 rounded-xl border d-surface flex items-center justify-between gap-2">
+                <div>
+                  <div class="text-xs font-medium d-text">Sema UI Spec</div>
+                  <div class="text-xs d-muted">Readable doc · 4 min</div>
+                </div>
+                <span class="text-xs d-muted">Open ›</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      ${bottomTabPill('Ready')}`;
+
+      return `<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        ${phoneFrame('Tab 1 · Inbox', s1)}
+        ${phoneFrame('Tab 2 · Projects', s2, true)}
+        ${phoneFrame('Tab 3 · Ready (Global Shelf)', s3)}
+      </div>`;
+    }
+
+    function renderApproach2Fold() {
+      return `<div class="flex flex-col items-center gap-2 min-w-0">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Fold 8 Unfolded · Rail + Ready Shelf beside Active Review</div>
+        <div class="d-frame rounded-[28px] w-full max-w-[780px] overflow-hidden relative">
+          ${phoneStatusBar()}
+          <div class="grid grid-cols-1 md:grid-cols-[88px_1fr_1.1fr] min-h-[540px] min-w-0">
+            <div class="p-3 border-b md:border-b-0 md:border-r d-hairline flex md:flex-col items-center md:items-stretch justify-between md:justify-start gap-2">
+              <div class="flex items-center gap-2 md:justify-center md:mb-3">${SEMA_MARK_SVG}</div>
+              <div class="flex md:flex-col gap-1 text-xs">
+                <span class="px-2.5 py-2 rounded-lg d-muted text-center">Inbox</span>
+                <span class="px-2.5 py-2 rounded-lg d-muted text-center">Projects</span>
+                <span class="px-2.5 py-2 rounded-lg d-btn-primary font-medium text-center">Ready</span>
+              </div>
+            </div>
+            <div class="p-4 border-b md:border-b-0 md:border-r d-hairline space-y-3">
+              <div class="flex items-center justify-between">
+                <span class="text-sm font-semibold d-text">Ready shelf</span>
+                <button data-action="open-new-project" class="w-7 h-7 rounded-full d-btn-ghost text-sm flex items-center justify-center cursor-pointer">+</button>
+              </div>
+              <div class="space-y-2 text-xs">
+                <div class="p-3 rounded-xl border d-surface-2 space-y-1">
+                  <div class="flex items-center gap-2 font-medium d-text"><span class="w-2 h-2 rounded-full" style="background:${SIGNALS.ochre}"></span>Recipe Box · Icon spacing</div>
+                  <div class="d-muted">2 visual POCs · Needs pick</div>
+                </div>
+                <div class="p-3 rounded-xl border d-surface space-y-1">
+                  <div class="flex items-center gap-2 font-medium d-text"><span class="w-2 h-2 rounded-full" style="background:${SIGNALS.sage}"></span>Habit App v0.4</div>
+                  <div class="d-muted">APK · 14 MB · Ready</div>
+                </div>
+                <div class="p-3 rounded-xl border d-surface space-y-1">
+                  <div class="flex items-center gap-2 font-medium d-text"><span class="w-2 h-2 rounded-full" style="background:${SIGNALS.sage}"></span>Sema UI Spec</div>
+                  <div class="d-muted">Plan doc · 4 min read</div>
+                </div>
+              </div>
+            </div>
+            <div class="p-5 flex flex-col justify-between gap-4">
+              ${pocReviewContent()}
+              ${composerHtml('a2-fold')}
+            </div>
+          </div>
+          ${newProjectSheetHtml()}
+        </div>
+      </div>`;
+    }
+
+    // --- APPROACH 3 ---
+    function renderApproach3Phone() {
+      const s1 = `<div>
+        ${phoneStatusBar()}
+        <div class="px-4 pt-2 pb-5 space-y-3.5">
+          <div class="flex items-center justify-between px-1">
+            <div class="flex items-center gap-2">${SEMA_MARK_SVG}<span class="text-lg font-semibold tracking-tight d-text">Sema</span></div>
+            <span class="text-xs d-muted">3 projects</span>
+          </div>
+
+          <!-- Featured Live Tile -->
+          <div class="p-4 rounded-2xl border d-surface space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <div class="text-sm font-semibold d-text">Habit App</div>
+                <div class="text-xs d-muted">Running now · 2 agents</div>
+              </div>
+              ${signalRingSvg([SIGNALS.sage, SIGNALS.sage, SIGNALS.lilac, null], 30)}
+            </div>
+            ${chorusDiagramSvg(true)}
+            <div class="flex gap-2">
+              <button data-action="apk-download" class="flex-1 py-2 rounded-full d-btn-primary text-xs font-medium cursor-pointer">${state.apkToast ? 'Preview queued' : 'Review v0.4'}</button>
+              <button data-action="tabs-choice" data-val="merge" class="flex-1 py-2 rounded-full text-xs font-medium cursor-pointer ${btnClass(state.tabsChoice, 'merge', false)}" ${pillStyle(state.tabsChoice, 'merge')}>${state.tabsChoice ? 'Tabs: ' + state.tabsChoice : '1 decision'}</button>
+            </div>
+          </div>
+
+          <!-- Two Half-Width Tiles -->
+          <div class="grid grid-cols-2 gap-3">
+            <div class="p-3.5 rounded-2xl border d-surface space-y-3 flex flex-col justify-between">
+              <div class="flex items-start justify-between gap-1">
+                <span class="text-sm font-semibold d-text leading-tight">Recipe Box</span>
+                ${signalRingSvg([SIGNALS.sage, SIGNALS.ochre, null, null], 24)}
+              </div>
+              <div class="space-y-2">
+                <div class="text-xs d-muted">1 decision waiting</div>
+                <button data-action="poc-choice" data-val="B" class="w-full py-1.5 rounded-full text-xs font-medium cursor-pointer ${btnClass(state.pocChoice, 'B', false)}" ${pillStyle(state.pocChoice, 'B')}>${state.pocChoice ? 'Picked ' + state.pocChoice : 'View POCs'}</button>
+              </div>
+            </div>
+            <div class="p-3.5 rounded-2xl border d-surface space-y-3 flex flex-col justify-between">
+              <div class="flex items-start justify-between gap-1">
+                <span class="text-sm font-semibold d-text leading-tight">Sema Chorus</span>
+                ${signalRingSvg([SIGNALS.sage, SIGNALS.sage, SIGNALS.sage, SIGNALS.sage], 24)}
+              </div>
+              <div class="text-xs d-muted">All caught up</div>
+            </div>
+          </div>
+
+          <!-- New Project Dashed Tile -->
+          <button data-action="open-new-project" class="w-full py-4 rounded-2xl border border-dashed d-border text-xs font-medium d-muted flex items-center justify-center gap-2 cursor-pointer">
+            <span>+</span><span>New project</span>
+          </button>
+        </div>
+      </div>
+      <div class="px-5 pb-4 text-xs d-muted">Live signal tiles directly on Home</div>`;
+
+      const s2 = `<div class="flex-1 flex flex-col">
+        ${phoneStatusBar()}
+        <div class="px-4 pt-1 pb-3 flex items-center justify-between border-b d-hairline">
+          <span class="text-sm font-medium d-text">← Recipe Box</span>
+          <span class="text-xs d-muted">Decision</span>
+        </div>
+        <div class="p-4 flex-1">${pocReviewContent()}</div>
+      </div>
+      <div class="px-4 pb-4 pt-2 border-t d-hairline">${composerHtml('a3-poc')}</div>`;
+
+      const s3 = `<div class="flex-1 flex flex-col">
+        ${phoneStatusBar()}
+        <div class="px-4 pt-1 pb-3 flex items-center justify-between border-b d-hairline">
+          <span class="text-sm font-medium d-text">← Habit App</span>
+          <span class="text-xs d-muted">Studio</span>
+        </div>
+        <div class="p-4 flex-1">${studioBodyContent('a3')}</div>
+      </div>
+      <div class="px-4 pb-4 pt-1 text-xs d-muted">4/6 complete · 2 running</div>`;
+
+      return `<div class="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
+        ${phoneFrame('Screen 1 · Home (Signal Grid)', s1, true)}
+        ${phoneFrame('Screen 2 · Visual POC Review', s2)}
+        ${phoneFrame('Screen 3 · Expanded Studio Tile', s3)}
+      </div>`;
+    }
+
+    function renderApproach3Fold() {
+      return `<div class="flex flex-col items-center gap-2 min-w-0">
+        <div class="text-xs font-medium text-[var(--muted-foreground)]">Fold 8 Unfolded · Living Signal Grid beside Expanded Review</div>
+        <div class="d-frame rounded-[28px] w-full max-w-[780px] overflow-hidden relative">
+          ${phoneStatusBar()}
+          <div class="grid grid-cols-1 md:grid-cols-[1fr_1.05fr] min-h-[540px] min-w-0">
+            <div class="p-5 border-b md:border-b-0 md:border-r d-hairline space-y-3.5">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">${SEMA_MARK_SVG}<span class="text-base font-semibold d-text">Sema</span></div>
+                <button data-action="open-new-project" class="px-3 py-1 rounded-full d-btn-ghost text-xs font-medium cursor-pointer">+ New</button>
+              </div>
+              <div class="p-3.5 rounded-2xl border d-surface space-y-2">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <div class="text-sm font-semibold d-text">Habit App</div>
+                    <div class="text-xs d-muted">Running now · 2 agents</div>
+                  </div>
+                  ${signalRingSvg([SIGNALS.sage, SIGNALS.sage, SIGNALS.lilac, null], 26)}
+                </div>
+                ${chorusDiagramSvg(true)}
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div class="p-3 rounded-2xl border d-surface-2 space-y-2">
+                  <div class="flex items-center justify-between"><span class="text-xs font-semibold d-text">Recipe Box</span>${signalRingSvg([SIGNALS.sage, SIGNALS.ochre, null, null], 22)}</div>
+                  <div class="text-xs d-muted">Selected</div>
+                </div>
+                <div class="p-3 rounded-2xl border d-surface space-y-2">
+                  <div class="flex items-center justify-between"><span class="text-xs font-semibold d-text">Sema Chorus</span>${signalRingSvg([SIGNALS.sage, SIGNALS.sage, SIGNALS.sage, SIGNALS.sage], 22)}</div>
+                  <div class="text-xs d-muted">Caught up</div>
+                </div>
+              </div>
+            </div>
+            <div class="p-5 flex flex-col justify-between gap-4">
+              ${pocReviewContent()}
+              <div class="pt-2 border-t d-hairline">${composerHtml('a3-fold')}</div>
+            </div>
+          </div>
+          ${newProjectSheetHtml()}
+        </div>
+      </div>`;
+    }
+
+    function render() {
+      // Update toolbar styles
+      document.querySelectorAll('.approach-btn').forEach(btn => {
+        const active = btn.dataset.approach === state.approach;
+        btn.className = `approach-btn shrink-0 px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer ${
+          active
+            ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
+            : 'bg-[var(--card)] text-[var(--foreground)] border-[var(--border)]'
+        }`;
+      });
+      document.querySelectorAll('[data-mode]').forEach(btn => {
+        const active = btn.dataset.mode === state.mode;
+        btn.className = `px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer ${
+          active ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'
+        }`;
+      });
+      document.querySelectorAll('[data-theme]').forEach(btn => {
+        const active = btn.dataset.theme === state.theme;
+        btn.className = `px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer ${
+          active ? 'bg-[var(--primary)] text-[var(--primary-foreground)]' : 'text-[var(--muted-foreground)]'
+        }`;
+      });
+
+      document.getElementById('approach-summary').textContent = APPROACH_META[state.approach];
+
+      const stage = document.getElementById('mock-stage');
+      stage.className = `device-shell w-full min-w-0 ${state.theme === 'dark' ? 'device-dark' : 'device-light'}`;
+
+      if (state.approach === '1') {
+        stage.innerHTML = state.mode === 'phone' ? renderApproach1Phone() : renderApproach1Fold();
+      } else if (state.approach === '2') {
+        stage.innerHTML = state.mode === 'phone' ? renderApproach2Phone() : renderApproach2Fold();
+      } else {
+        stage.innerHTML = state.mode === 'phone' ? renderApproach3Phone() : renderApproach3Fold();
+      }
+    }
+
+    // Event delegation
+    document.addEventListener('click', (e) => {
+      const appBtn = e.target.closest('[data-approach]');
+      if (appBtn) { state.approach = appBtn.dataset.approach; state.newProjectSheetOpen = false; render(); return; }
+
+      const modeBtn = e.target.closest('[data-mode]');
+      if (modeBtn) { state.mode = modeBtn.dataset.mode; render(); return; }
+
+      const themeBtn = e.target.closest('[data-theme]');
+      if (themeBtn) { state.theme = themeBtn.dataset.theme; render(); return; }
+
+      const actEl = e.target.closest('[data-action]');
+      if (!actEl) return;
+      const action = actEl.dataset.action;
+      if (action === 'studio-tab') state.studioTab = actEl.dataset.val;
+      else if (action === 'build-choice') state.buildChoice = actEl.dataset.val;
+      else if (action === 'tabs-choice') state.tabsChoice = actEl.dataset.val;
+      else if (action === 'poc-choice') state.pocChoice = actEl.dataset.val;
+      else if (action === 'apk-download') state.apkToast = !state.apkToast;
+      else if (action === 'open-new-project') { state.newProjectSheetOpen = true; state.newProjectPicked = ''; }
+      else if (action === 'close-new-project') state.newProjectSheetOpen = false;
+      else if (action === 'pick-new-project') state.newProjectPicked = actEl.dataset.val;
+      render();
+    });
+
+    document.addEventListener('submit', (e) => {
+      const form = e.target.closest('form[data-form]');
+      if (!form) return;
+      e.preventDefault();
+      const input = form.querySelector('input');
+      const val = (input?.value || '').trim();
+      if (!val) return;
+      if (form.dataset.form.startsWith('wb-')) {
+        state.whiteboardNotes.push({ id: Date.now(), author: 'You', text: val, signal: null });
+      } else {
+        state.semaReplies.push(val);
+      }
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>

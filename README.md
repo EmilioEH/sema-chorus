@@ -17,5 +17,6 @@ Before the app gets built, two things are being tested:
      - **Accuracy:** Hexagon AI chip with shared memory OFF (`GGML_HEXAGON_HOSTBUF=0`) scored **11/11** (3/3 word-for-word CPU match) on **both** 4B (~3,135 tok/s read, ~22 tok/s write) and **9B** (~2,031 tok/s read, ~12.4 tok/s write).
      - **9B Speed / RAM / Parallelism:** **6.5 GB** RAM, **2.1 s** for 400-line reads (~1,972 tok/s at 4K, ~1,490 tok/s at 16K), **20.5 tok/s** with 2 parallel agents (1.75×), **27.3 tok/s** with 4 parallel agents (**2.3×**).
 3. **[Icon & Brand Assets](assets/icon/)**: Chosen bigger adaptive icon, monochrome & notification icons, SVGs, previews, and source scripts are checked in and ready for Phase A. Palette: Deep Forest `#1D221C`, Ochre `#E9A131`, Brick `#E05432`, Sage `#6B9074`, Lilac `#A593BF`, Cream `#FDECDA`.
+4. **[UI/UX Research & Mocks](docs/ui-research/)**: Competitive screen study, minimalist UI references, locked-in design decisions, interactive HTML mocks, and 23 exported PNG screens (+ [downloadable zip](docs/ui-research/mocks/sema-chorus-mock-screens.zip)). See also the **[Architecture Design v2](docs/sema-chorus-design-v2.md)**.
 
 Results are kept on the [`results`](../../tree/results) branch.

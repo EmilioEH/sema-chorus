@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sema Chorus — Refined Interactive Mockup</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @keyframes semaPulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.42; }
+    }
+    @keyframes semaFlow {
+      to { stroke-dashoffset: -24; }
+    }
+    .sema-pulse {
+      animation: semaPulse 2s ease-in-out infinite;
+    }
+    .sema-flow {
+      stroke-dasharray: 6 6;
+      animation: semaFlow 1.4s linear infinite;
+    }
+    .device-dark {
+      --d-frame-border: #2c2f36;
+      --d-bg: #0e0f11;
+      --d-rail: #121316;
+      --d-surface: #16171a;
+      --d-surface-2: #1e2025;
+      --d-border: #282b31;
+      --d-hairline: #1e2127;
+      --d-text: #f2f3f5;
+      --d-muted: #989fa9;
+      --d-pill-bg: #f2f3f5;
+      --d-pill-text: #0e0f11;
+      --d-pill-ghost: #202329;
+      --d-pill-ghost-text: #e6e8ec;
+      --d-track: #262930;
+      --d-hover: rgba(255, 255, 255, 0.045);
+      --d-overlay: rgba(0, 0, 0, 0.62);
+    }
+    .device-light {
+      --d-frame-border: #cfd4dc;
+      --d-bg: #fafafa;
+      --d-rail: #f3f4f6;
+      --d-surface: #ffffff;
+      --d-surface-2: #f1f3f6;
+      --d-border: #e3e6ec;
+      --d-hairline: #ebedf2;
+      --d-text: #111317;
+      --d-muted: #5a606a;
+      --d-pill-bg: #111317;
+      --d-pill-text: #fafafa;
+      --d-pill-ghost: #eceef2;
+      --d-pill-ghost-text: #1c2026;
+      --d-track: #dfe2e8;
+      --d-hover: rgba(17, 19, 23, 0.04);
+      --d-overlay: rgba(17, 19, 23, 0.36);
+    }
+    .d-frame {
+      background-color: var(--d-bg);
+      color: var(--d-text);
+      border: 1px solid var(--d-frame-border);
+      box-shadow: 0 20px 46px -20px rgba(0, 0, 0, 0.48);
+    }
+    .d-bg { background-color: var(--d-bg); color: var(--d-text); }
+    .d-rail { background-color: var(--d-rail); border-color: var(--d-border); }
+    .d-surface { background-color: var(--d-surface); border-color: var(--d-border); }
+    .d-surface-2 { background-color: var(--d-surface-2); border-color: var(--d-border); }
+    .d-border { border-color: var(--d-border); }
+    .d-hairline { border-color: var(--d-hairline); }
+    .d-text { color: var(--d-text); }
+    .d-muted { color: var(--d-muted); }
+    .d-btn-primary {
+      background-color: var(--d-pill-bg);
+      color: var(--d-pill-text);
+    }
+    .d-btn-ghost {
+      background-color: var(--d-pill-ghost);
+      color: var(--d-pill-ghost-text);
+      border: 1px solid var(--d-border);
+    }
+    .d-row-hover:hover {
+      background-color: var(--d-hover);
+    }
+    .d-input {
+      background-color: var(--d-surface);
+      border: 1px solid var(--d-border);
+      color: var(--d-text);
+    }
+    .d-input::placeholder {
+      color: var(--d-muted);
+    }
+    .pane-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: var(--d-track) transparent;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="w-full max-w-[920px] mx-auto px-4 pt-4 pb-12 space-y-4 min-w-0">
+
+    <!-- Compact Top Preview Toolbar -->
+    <header class="space-y-2.5 pb-3 border-b border-[var(--border,#e4e4e7)]">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2 min-w-0">
+          <svg viewBox="0 0 24 24" class="w-5 h-5 shrink-0 text-[var(--foreground)]" fill="currentColor" aria-hidden="true">
+            <path d="M1.247 4.906C1.158 4.871 1.07 4.899 1.018 4.98C0.973 5.05 0.991 5.324 0.99 5.417C0.984 6.357 1.029 7.304 1.212 8.228C1.444 9.398 1.923 10.529 2.774 11.384C4.915 13.534 8.597 13.25 11.381 13.068C12.888 12.97 14.41 12.828 15.921 12.938C18.381 13.116 19.466 13.9 19.735 16.427C19.759 16.661 19.776 16.896 19.786 17.131C19.791 17.23 19.778 17.344 19.797 17.44C19.808 17.467 19.818 17.495 19.828 17.522C19.869 17.575 19.916 17.59 19.98 17.597C20.038 17.604 20.249 17.532 20.324 17.518C20.569 17.471 20.821 17.452 21.07 17.458C21.364 17.465 21.657 17.509 21.941 17.589C22.012 17.609 22.172 17.683 22.234 17.684C22.297 17.686 22.348 17.683 22.396 17.635C22.485 17.544 22.44 17.243 22.435 17.118C22.406 16.355 22.327 15.589 22.146 14.845C20.762 9.159 14.596 10.255 10.187 10.488C9.322 10.534 8.451 10.563 7.585 10.506C6.929 10.462 6.259 10.373 5.641 10.135C5.242 9.982 4.869 9.76 4.579 9.442C3.742 8.525 3.649 6.94 3.638 5.757C3.636 5.61 3.639 5.463 3.638 5.316C3.638 5.261 3.652 5.192 3.635 5.139C3.62 5.096 3.599 5.06 3.559 5.035C3.519 5.008 3.479 5.006 3.433 5.009C3.365 5.014 3.288 5.059 3.223 5.078C3.096 5.116 2.966 5.142 2.835 5.16C2.426 5.217 2.009 5.182 1.614 5.056C1.487 5.016 1.371 4.955 1.247 4.906Z" />
+            <path d="M10.431 14.01C10.347 14.02 10.302 14.065 10.27 14.14C10.245 14.199 10.257 14.498 10.256 14.581C10.247 15.478 10.282 16.381 10.435 17.266C10.51 17.701 10.615 18.132 10.76 18.549C10.993 19.217 11.332 19.849 11.795 20.386C12.799 21.551 14.263 22.108 15.754 22.318C15.996 22.352 17.464 22.508 17.599 22.422C17.654 22.388 17.679 22.341 17.688 22.278C17.698 22.203 17.623 22.059 17.6 21.983C17.554 21.827 17.521 21.668 17.497 21.508C17.451 21.202 17.444 20.891 17.479 20.584C17.492 20.467 17.512 20.35 17.537 20.235C17.555 20.154 17.598 20.061 17.597 19.977C17.591 19.949 17.584 19.921 17.578 19.892C17.556 19.851 17.523 19.825 17.48 19.807C17.415 19.779 17.051 19.783 16.952 19.777C15.984 19.721 14.845 19.571 14.075 18.928C13.545 18.486 13.27 17.836 13.117 17.178C12.949 16.461 12.908 15.718 12.903 14.984C12.901 14.748 12.904 14.513 12.909 14.277C12.911 14.198 12.934 14.089 12.914 14.012C12.901 13.967 12.885 13.931 12.847 13.901C12.808 13.869 12.771 13.87 12.723 13.865C12.654 13.857 12.573 13.874 12.503 13.878C12.312 13.891 12.121 13.903 11.93 13.916C11.592 13.938 11.254 13.961 10.916 13.982C10.755 13.991 10.59 13.991 10.431 14.01Z" />
+            <path d="M5.017 3.404C4.99 3.498 5.027 3.58 5.112 3.625C5.17 3.656 5.868 3.639 5.993 3.642C7.252 3.671 8.894 3.806 9.724 4.886C10.325 5.668 10.463 6.783 10.515 7.74C10.536 8.122 10.539 8.505 10.534 8.888C10.533 9.02 10.529 9.153 10.526 9.285C10.525 9.325 10.515 9.378 10.524 9.417C10.535 9.463 10.547 9.5 10.584 9.532C10.622 9.565 10.659 9.568 10.706 9.574C10.803 9.587 10.998 9.556 11.103 9.549C11.412 9.529 11.72 9.508 12.029 9.488C12.279 9.472 12.528 9.456 12.778 9.442C12.857 9.437 12.968 9.451 13.042 9.424C13.088 9.407 13.119 9.387 13.147 9.347C13.228 9.232 13.167 7.734 13.152 7.498C12.895 3.256 10.825 1.25 6.597 1.016C6.2 0.994 5.802 0.988 5.405 0.99C5.309 0.991 5.138 0.975 5.051 0.996C5.005 1.007 4.968 1.016 4.935 1.053C4.84 1.16 4.924 1.272 4.968 1.379C4.991 1.433 5.011 1.488 5.031 1.544C5.198 2.018 5.232 2.531 5.129 3.023C5.101 3.154 5.053 3.277 5.017 3.404Z" />
+            <path d="M4.395 2.454C4.395 0.595 2.003 -0.194 0.896 1.3C0.651 1.632 0.513 2.041 0.513 2.454C0.513 4.314 2.906 5.102 4.012 3.608C4.258 3.277 4.395 2.867 4.395 2.454Z" />
+            <path d="M23.72 20.984C23.72 20.586 23.627 20.191 23.461 19.83C22.593 17.955 20.018 17.701 18.79 19.357C18.448 19.819 18.254 20.387 18.25 20.962C18.238 22.972 20.33 24.311 22.148 23.456C22.562 23.262 22.924 22.965 23.192 22.594C23.529 22.128 23.72 21.561 23.72 20.984Z" />
+          </svg>
+          <div>
+            <h1 class="text-sm font-semibold tracking-tight leading-tight">Sema Chorus — Refined Clickable Mockup</h1>
+            <p class="text-xs text-[var(--muted-foreground)]">Projects panel + Inbox orchestrator + unified project view.</p>
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <div class="inline-flex rounded-lg border border-[var(--border,#e4e4e7)] bg-[var(--card)] p-0.5" role="group" aria-label="Device mode">
+            <button type="button" data-device="unfolded" class="px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer">Fold 8 Unfolded</button>
+            <button type="button" data-device="closed" class="px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer">Closed Cover</button>
+          </div>
+          <div class="inline-flex rounded-lg border border-[var(--border,#e4e4e7)] bg-[var(--card)] p-0.5" role="group" aria-label="Surface theme">
+            <button type="button" data-theme="dark" class="px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer">Dark neutral</button>
+            <button type="button" data-theme="light" class="px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer">Light neutral</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--muted-foreground)]">
+        <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:#6B9074"></span>Ready / Done</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:#E9A131"></span>Decision</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:#A593BF"></span>Working</span>
+        <span class="inline-flex items-center gap-1.5"><span class="w-2 h-2 rounded-full" style="background:#E05432"></span>Flag</span>
+      </div>
+    </header>
+
+    <!-- Single Cohesive Clickable Device Stage -->
+    <main id="app-stage" class="device-dark flex justify-center w-full min-w-0"></main>
+  </div>
+
+  <script>
+    const SIGNALS = {
+      sage: '#6B9074',
+      ochre: '#E9A131',
+      brick: '#E05432',
+      lilac: '#A593BF',
+    };
+
+    const SEMA_MARK = `<svg viewBox="0 0 24 24" class="w-4 h-4 shrink-0" fill="currentColor" aria-hidden="true">
+      <path d="M1.247 4.906C1.158 4.871 1.07 4.899 1.018 4.98C0.973 5.05 0.991 5.324 0.99 5.417C0.984 6.357 1.029 7.304 1.212 8.228C1.444 9.398 1.923 10.529 2.774 11.384C4.915 13.534 8.597 13.25 11.381 13.068C12.888 12.97 14.41 12.828 15.921 12.938C18.381 13.116 19.466 13.9 19.735 16.427C19.759 16.661 19.776 16.896 19.786 17.131C19.791 17.23 19.778 17.344 19.797 17.44C19.808 17.467 19.818 17.495 19.828 17.522C19.869 17.575 19.916 17.59 19.98 17.597C20.038 17.604 20.249 17.532 20.324 17.518C20.569 17.471 20.821 17.452 21.07 17.458C21.364 17.465 21.657 17.509 21.941 17.589C22.012 17.609 22.172 17.683 22.234 17.684C22.297 17.686 22.348 17.683 22.396 17.635C22.485 17.544 22.44 17.243 22.435 17.118C22.406 16.355 22.327 15.589 22.146 14.845C20.762 9.159 14.596 10.255 10.187 10.488C9.322 10.534 8.451 10.563 7.585 10.506C6.929 10.462 6.259 10.373 5.641 10.135C5.242 9.982 4.869 9.76 4.579 9.442C3.742 8.525 3.649 6.94 3.638 5.757C3.636 5.61 3.639 5.463 3.638 5.316C3.638 5.261 3.652 5.192 3.635 5.139C3.62 5.096 3.599 5.06 3.559 5.035C3.519 5.008 3.479 5.006 3.433 5.009C3.365 5.014 3.288 5.059 3.223 5.078C3.096 5.116 2.966 5.142 2.835 5.16C2.426 5.217 2.009 5.182 1.614 5.056C1.487 5.016 1.371 4.955 1.247 4.906Z"/>
+      <path d="M10.431 14.01C10.347 14.02 10.302 14.065 10.27 14.14C10.245 14.199 10.257 14.498 10.256 14.581C10.247 15.478 10.282 16.381 10.435 17.266C10.51 17.701 10.615 18.132 10.76 18.549C10.993 19.217 11.332 19.849 11.795 20.386C12.799 21.551 14.263 22.108 15.754 22.318C15.996 22.352 17.464 22.508 17.599 22.422C17.654 22.388 17.679 22.341 17.688 22.278C17.698 22.203 17.623 22.059 17.6 21.983C17.554 21.827 17.521 21.668 17.497 21.508C17.451 21.202 17.444 20.891 17.479 20.584C17.492 20.467 17.512 20.35 17.537 20.235C17.555 20.154 17.598 20.061 17.597 19.977C17.591 19.949 17.584 19.921 17.578 19.892C17.556 19.851 17.523 19.825 17.48 19.807C17.415 19.779 17.051 19.783 16.952 19.777C15.984 19.721 14.845 19.571 14.075 18.928C13.545 18.486 13.27 17.836 13.117 17.178C12.949 16.461 12.908 15.718 12.903 14.984C12.901 14.748 12.904 14.513 12.909 14.277C12.911 14.198 12.934 14.089 12.914 14.012C12.901 13.967 12.885 13.931 12.847 13.901C12.808 13.869 12.771 13.87 12.723 13.865C12.654 13.857 12.573 13.874 12.503 13.878C12.312 13.891 12.121 13.903 11.93 13.916C11.592 13.938 11.254 13.961 10.916 13.982C10.755 13.991 10.59 13.991 10.431 14.01Z"/>
+      <path d="M5.017 3.404C4.99 3.498 5.027 3.58 5.112 3.625C5.17 3.656 5.868 3.639 5.993 3.642C7.252 3.671 8.894 3.806 9.724 4.886C10.325 5.668 10.463 6.783 10.515 7.74C10.536 8.122 10.539 8.505 10.534 8.888C10.533 9.02 10.529 9.153 10.526 9.285C10.525 9.325 10.515 9.378 10.524 9.417C10.535 9.463 10.547 9.5 10.584 9.532C10.622 9.565 10.659 9.568 10.706 9.574C10.803 9.587 10.998 9.556 11.103 9.549C11.412 9.529 11.72 9.508 12.029 9.488C12.279 9.472 12.528 9.456 12.778 9.442C12.857 9.437 12.968 9.451 13.042 9.424C13.088 9.407 13.119 9.387 13.147 9.347C13.228 9.232 13.167 7.734 13.152 7.498C12.895 3.256 10.825 1.25 6.597 1.016C6.2 0.994 5.802 0.988 5.405 0.99C5.309 0.991 5.138 0.975 5.051 0.996C5.005 1.007 4.968 1.016 4.935 1.053C4.84 1.16 4.924 1.272 4.968 1.379C4.991 1.433 5.011 1.488 5.031 1.544C5.198 2.018 5.232 2.531 5.129 3.023C5.101 3.154 5.053 3.277 5.017 3.404Z"/>
+      <path d="M4.395 2.454C4.395 0.595 2.003 -0.194 0.896 1.3C0.651 1.632 0.513 2.041 0.513 2.454C0.513 4.314 2.906 5.102 4.012 3.608C4.258 3.277 4.395 2.867 4.395 2.454Z"/>
+      <path d="M23.72 20.984C23.72 20.586 23.627 20.191 23.461 19.83C22.593 17.955 20.018 17.701 18.79 19.357C18.448 19.819 18.254 20.387 18.25 20.962C18.238 22.972 20.33 24.311 22.148 23.456C22.562 23.262 22.924 22.965 23.192 22.594C23.529 22.128 23.72 21.561 23.72 20.984Z"/>
+    </svg>`;
+
+    const DEMO_REPOS = [
+      { name: 'Workout Log', desc: 'Strength tracking & rest timer' },
+      { name: 'Budget Pulse', desc: 'Monthly bill alerts & totals' },
+    ];
+
+    const state = {
+      device: window.innerWidth < 740 ? 'closed' : 'unfolded',
+      theme: 'dark',
+      view: 'inbox', // 'inbox' or project id
+      projectTab: 'active', // 'active' | 'plan' | 'whiteboard' | 'tasks'
+      drawerOpen: false,
+      newProjectOpen: false,
+      newProjectTab: 'idea', // 'idea' | 'repo'
+      newProjectError: '',
+      expandedItemId: 'habit-build',
+      apkQueued: {},
+      orchestratorFeed: [],
+      projectFeeds: {},
+      projects: [
+        {
+          id: 'habit-app',
+          name: 'Habit App',
+          temp: '34°C',
+          plan: [
+            { text: '1. Streak data model and local storage', status: 'done', meta: 'Done' },
+            { text: '2. Neutral dark and light surface tokens', status: 'done', meta: 'Done' },
+            { text: '3. Top navigation and cover screen spacing', status: 'done', meta: 'Done' },
+            { text: '4. Streak chart contrast pass', status: 'running', meta: 'Running now' },
+            { text: '5. Final preview build (v0.5)', status: 'queued', meta: 'Queued' },
+          ],
+          whiteboard: [
+            { id: 'hb-1', author: 'Team', text: 'Keep home list borderless with quiet hairline dividers.', signal: null },
+            { id: 'hb-2', author: 'Reviewer', text: 'Streak chart contrast in dim light sits too close to background.', signal: SIGNALS.brick },
+            { id: 'hb-3', author: 'You', text: 'Verify both closed cover and unfolded widths before shipping.', signal: null },
+          ],
+          tasks: [
+            { id: 'ht-1', label: 'Build neutral surface tokens', owner: 'Done', status: 'done' },
+            { id: 'ht-2', label: 'Check closed cover filter spacing', owner: 'Done', status: 'done' },
+            { id: 'ht-3', label: 'Raise streak bar contrast', owner: 'Builder', status: 'running' },
+            { id: 'ht-4', label: 'Re-check dim-light legibility', owner: 'Reviewer', status: 'running' },
+            { id: 'ht-5', label: 'Collapse settings tabs once decided', owner: 'Waiting on you', status: 'waiting', linkedItem: 'habit-tabs' },
+            { id: 'ht-6', label: 'Package preview APK v0.5', owner: 'Queued', status: 'queued' },
+          ],
+        },
+        {
+          id: 'recipe-box',
+          name: 'Recipe Box',
+          temp: '31°C',
+          plan: [
+            { text: '1. Audit recipe list row density', status: 'done', meta: 'Done' },
+            { text: '2. Draft two icon spacing options (A and B)', status: 'done', meta: 'Done' },
+            { text: '3. Lock spacing rule from your pick', status: 'waiting', meta: 'Needs you', linkedItem: 'recipe-poc' },
+            { text: '4. Apply spacing across recipe cards', status: 'queued', meta: 'Queued' },
+          ],
+          whiteboard: [
+            { id: 'rb-1', author: 'Designer', text: 'Option B leaves extra room beneath the title at small sizes.', signal: SIGNALS.sage },
+            { id: 'rb-2', author: 'Team', text: 'Match meal-category dots to status palette restraint.', signal: null },
+          ],
+          tasks: [
+            { id: 'rt-1', label: 'Audit existing row heights', owner: 'Done', status: 'done' },
+            { id: 'rt-2', label: 'Render icon spacing Option A and B', owner: 'Done', status: 'done' },
+            { id: 'rt-3', label: 'Choose spacing option in Inbox', owner: 'Waiting on you', status: 'waiting', linkedItem: 'recipe-poc' },
+            { id: 'rt-4', label: 'Update remaining card templates', owner: 'Queued', status: 'queued' },
+          ],
+        },
+        {
+          id: 'sema-chorus',
+          name: 'Sema Chorus',
+          temp: '30°C',
+          plan: [
+            { text: '1. Benchmark Fold 8 AI chip speed, RAM, and heat', status: 'done', meta: 'Done' },
+            { text: '2. Merge Chorus fairness fixes (PR #1)', status: 'done', meta: 'Done' },
+            { text: '3. Draft UI layout spec (left panel + Inbox home)', status: 'done', meta: 'Done' },
+            { text: '4. Approve spec and begin Android scaffold', status: 'waiting', meta: 'Needs you', linkedItem: 'sema-spec' },
+          ],
+          whiteboard: [
+            { id: 'sc-1', author: 'You', text: 'Icon colors only for signals. Standard neutral UI everywhere else.', signal: null },
+            { id: 'sc-2', author: 'You', text: 'Direct straight-shooter voice. No humor, no therapist phrasing.', signal: null },
+          ],
+          tasks: [
+            { id: 'st-1', label: 'Finish Fold 8 9B hardware test', owner: 'Done', status: 'done' },
+            { id: 'st-2', label: 'Organize Claude icon pack in repo', owner: 'Done', status: 'done' },
+            { id: 'st-3', label: 'Review layout spec excerpt', owner: 'Waiting on you', status: 'waiting', linkedItem: 'sema-spec' },
+          ],
+        },
+      ],
+      items: [
+        {
+          id: 'habit-build',
+          projectId: 'habit-app',
+          projectName: 'Habit App',
+          kind: 'build',
+          badge: 'BUILD REVIEW · v0.4',
+          title: 'Habit App · Dark mode build v0.4 ready',
+          subtitle: 'Check streak chart contrast',
+          signal: SIGNALS.sage,
+          message: 'Dark mode build is ready. Good call pushing for it—the layout reads much cleaner.',
+          lookClosely: [
+            { text: 'Streak chart in dim light — bar contrast sits too close to background', signal: SIGNALS.brick },
+            { text: 'Top filter spacing on closed cover screen — tightened to fit one row', signal: SIGNALS.ochre },
+          ],
+          apkLabel: 'Install preview APK (14 MB)',
+          actions: [
+            { id: 'ship', label: 'Ship as-is', primary: false, result: 'Approved to ship v0.4' },
+            { id: 'contrast', label: 'Bump contrast', primary: true, result: 'Queued contrast bump for Builder' },
+          ],
+          resolved: false,
+          resolutionLabel: '',
+        },
+        {
+          id: 'habit-tabs',
+          projectId: 'habit-app',
+          projectName: 'Habit App',
+          kind: 'decision',
+          badge: 'DECISION NEEDED',
+          title: 'Habit App · Merge 3 settings tabs into 1?',
+          subtitle: '4 toggles across 3 tabs',
+          signal: SIGNALS.ochre,
+          message: "Settings splits four toggles across three tabs. Collapsing them saves two taps unless you're holding room for more controls.",
+          lookClosely: [
+            { text: 'No hidden dependencies — all four toggles fit cleanly on one screen', signal: SIGNALS.ochre },
+          ],
+          actions: [
+            { id: 'merge', label: 'Merge into one', primary: true, result: 'Merged into one settings screen' },
+            { id: 'keep', label: 'Keep three tabs', primary: false, result: 'Kept three settings tabs' },
+          ],
+          resolved: false,
+          resolutionLabel: '',
+        },
+        {
+          id: 'recipe-poc',
+          projectId: 'recipe-box',
+          projectName: 'Recipe Box',
+          kind: 'poc',
+          badge: 'ART / POC REVIEW',
+          title: 'Recipe Box · Icon spacing study',
+          subtitle: '2 visual POCs ready',
+          signal: SIGNALS.ochre,
+          message: 'Two icon spacing studies for your home rows. Pick one and I will lock the remaining screens to match.',
+          lookClosely: [
+            { text: 'Option B keeps cleaner breathing room under the title at small sizes. Option A feels tighter but crowds the ring.', signal: SIGNALS.ochre },
+          ],
+          actions: [
+            { id: 'A', label: 'Pick Option A', primary: false, result: 'Locked Option A spacing' },
+            { id: 'B', label: 'Pick Option B', primary: true, result: 'Locked Option B spacing' },
+          ],
+          resolved: false,
+          resolutionLabel: '',
+        },
+        {
+          id: 'sema-spec',
+          projectId: 'sema-chorus',
+          projectName: 'Sema Chorus',
+          kind: 'plan',
+          badge: 'PLAN REVIEW',
+          title: 'Sema Chorus · UI layout spec ready',
+          subtitle: 'Left panel + Inbox orchestrator',
+          signal: SIGNALS.sage,
+          message: 'Updated the layout spec to place orchestration directly on the Inbox home screen inside one unified project view.',
+          docLines: [
+            'Left-hand panel holds Inbox and Projects (pinned unfolded, slide-over drawer when closed).',
+            'Home opens directly to Inbox with the Main Orchestrator input at the bottom.',
+            'Each project is one unified view: live Chorus diagram above Active, Plan, Whiteboard, and Tasks.',
+          ],
+          lookClosely: [
+            { text: 'Confirm whether the left panel should stay pinned unfolded and how New Project handles blank ideas.', signal: SIGNALS.ochre },
+          ],
+          actions: [
+            { id: 'approve', label: 'Approve plan', primary: true, result: 'Approved UI layout spec' },
+            { id: 'edits', label: 'Request edits', primary: false, result: 'Flagged spec for edits' },
+          ],
+          resolved: false,
+          resolutionLabel: '',
+        },
+      ],
+    };
+
+    function escapeHtml(str) {
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // Derive live sidebar subtitle, header status, ring segments, and Chorus diagram mode
+    function getProjectMeta(project) {
+      const openItems = state.items.filter(i => !i.resolved && i.projectId === project.id);
+      const resolvedItems = state.items.filter(i => i.resolved && i.projectId === project.id);
+      const runningTasks = project.tasks.filter(t => t.status === 'running');
+      const doneTasks = project.tasks.filter(t => t.status === 'done');
+      const tempSuffix = project.temp ? ` · ${project.temp}` : '';
+
+      if (project.isNew && runningTasks.length > 0) {
+        return {
+          shortSub: 'Drafting plan',
+          statusText: `Running now · Drafting first plan${tempSuffix}`,
+          ring: [SIGNALS.sage, SIGNALS.lilac, null, null],
+          chorusMode: 'planning',
+          chorusSummary: `Done: Brief captured · Now: Drafting plan for ${project.name}`,
+          pendingCount: openItems.length,
+        };
+      }
+
+      if (runningTasks.length > 0) {
+        const label = runningTasks.length === 1 ? '1 agent' : `${runningTasks.length} agents`;
+        const extra = openItems.length ? ` · ${openItems.length} waiting` : '';
+        return {
+          shortSub: `Running · ${label}`,
+          statusText: `Running now · ${label}${tempSuffix}${extra}`,
+          ring: [SIGNALS.sage, SIGNALS.sage, SIGNALS.lilac, openItems.length ? SIGNALS.ochre : null],
+          chorusMode: 'running',
+          chorusSummary: `Done: ${doneTasks.length} tasks · Now: ${runningTasks.slice(0, 2).map(t => t.label).join(', ')}`,
+          pendingCount: openItems.length,
+        };
+      }
+
+      if (openItems.length > 0) {
+        const hasDecision = openItems.some(i => i.signal === SIGNALS.ochre);
+        const sub = hasDecision
+          ? (openItems.length === 1 ? '1 decision' : `${openItems.length} decisions`)
+          : 'Plan ready';
+        return {
+          shortSub: sub,
+          statusText: hasDecision
+            ? `${openItems.length} ${openItems.length === 1 ? 'decision' : 'decisions'} waiting`
+            : 'Plan ready for review',
+          ring: hasDecision
+            ? [SIGNALS.sage, SIGNALS.ochre, null, null]
+            : [SIGNALS.sage, SIGNALS.sage, SIGNALS.sage, SIGNALS.sage],
+          chorusMode: hasDecision ? 'waiting' : 'ready',
+          chorusSummary: hasDecision
+            ? `Done: ${doneTasks.length} tasks · Waiting: ${openItems[0].subtitle}`
+            : `Done: ${doneTasks.length} tasks · Ready: ${openItems[0].subtitle}`,
+          pendingCount: openItems.length,
+        };
+      }
+
+      const lastLabel = resolvedItems.length ? resolvedItems[resolvedItems.length - 1].resolutionLabel : 'All caught up';
+      return {
+        shortSub: 'All caught up',
+        statusText: lastLabel,
+        ring: [SIGNALS.sage, SIGNALS.sage, SIGNALS.sage, SIGNALS.sage],
+        chorusMode: 'ready',
+        chorusSummary: `Done: ${doneTasks.length} tasks · ${lastLabel}`,
+        pendingCount: 0,
+      };
+    }
+
+    function signalRingSvg(segments, size = 26) {
+      const r = 10;
+      const circ = 2 * Math.PI * r;
+      const n = segments.length;
+      const gap = 3;
+      const segLen = (circ / n) - gap;
+      const arcs = segments.map((color, i) => {
+        const offset = -(i * (circ / n));
+        const pulse = color === SIGNALS.lilac ? ' class="sema-pulse"' : '';
+        return `<circle cx="14" cy="14" r="${r}" fill="none" stroke="${color || 'var(--d-track)'}" stroke-width="2.6" stroke-linecap="round" stroke-dasharray="${segLen.toFixed(2)} ${circ.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"${pulse}/>`;
+      }).join('');
+      return `<svg viewBox="0 0 28 28" width="${size}" height="${size}" class="shrink-0 -rotate-90" aria-hidden="true">${arcs}</svg>`;
+    }
+
+    function pocSvg(variant) {
+      if (variant === 'A') {
+        return `<svg viewBox="0 0 140 78" class="w-full h-auto block rounded-lg max-w-[160px] mx-auto" style="background:var(--d-surface-2)" aria-label="Option A icon spacing">
+          <circle cx="70" cy="28" r="14" fill="none" stroke="var(--d-text)" stroke-width="2.2"/>
+          <circle cx="70" cy="28" r="4" fill="${SIGNALS.ochre}"/>
+          <rect x="40" y="48" width="60" height="5" rx="2.5" fill="var(--d-muted)"/>
+          <text x="65" y="70" font-size="12" fill="var(--d-text)" font-weight="600">A</text>
+        </svg>`;
+      }
+      return `<svg viewBox="0 0 140 78" class="w-full h-auto block rounded-lg max-w-[160px] mx-auto" style="background:var(--d-surface-2)" aria-label="Option B icon spacing">
+        <circle cx="70" cy="23" r="12" fill="none" stroke="var(--d-text)" stroke-width="2.2"/>
+        <circle cx="70" cy="23" r="3.5" fill="${SIGNALS.sage}"/>
+        <rect x="38" y="47" width="64" height="5" rx="2.5" fill="var(--d-muted)"/>
+        <text x="65" y="70" font-size="12" fill="var(--d-text)" font-weight="600">B</text>
+      </svg>`;
+    }
+
+    function chorusDiagramSvg(mode) {
+      if (mode === 'running') {
+        return `<svg viewBox="0 0 460 88" class="w-full max-w-[460px] mx-auto h-auto block" role="img" aria-label="Live Chorus: Plan, Theme, Nav complete; Streak chart and Contrast check running in parallel toward Build">
+          <line x1="34" y1="44" x2="162" y2="44" stroke="${SIGNALS.sage}" stroke-width="2.2" />
+          <path d="M 162 44 C 198 44, 198 20, 236 20 L 328 20 C 366 20, 366 44, 412 44" fill="none" stroke="${SIGNALS.lilac}" stroke-width="2.2" class="sema-flow" />
+          <path d="M 162 44 C 198 44, 198 68, 236 68 L 328 68 C 366 68, 366 44, 412 44" fill="none" stroke="${SIGNALS.lilac}" stroke-width="2.2" class="sema-flow" />
+          <circle cx="34" cy="44" r="5" fill="${SIGNALS.sage}" />
+          <circle cx="98" cy="44" r="5" fill="${SIGNALS.sage}" />
+          <circle cx="162" cy="44" r="5" fill="${SIGNALS.sage}" />
+          <circle cx="282" cy="20" r="5" fill="${SIGNALS.lilac}" class="sema-pulse" />
+          <circle cx="282" cy="68" r="5" fill="${SIGNALS.lilac}" class="sema-pulse" />
+          <circle cx="412" cy="44" r="5.5" fill="none" stroke="var(--d-track)" stroke-width="2.2" />
+          <text x="21" y="68" font-size="12" fill="var(--d-muted)">Plan</text>
+          <text x="79" y="29" font-size="12" fill="var(--d-muted)">Theme</text>
+          <text x="150" y="68" font-size="12" fill="var(--d-muted)">Nav</text>
+          <text x="247" y="11" font-size="12" fill="var(--d-text)">Streak chart</text>
+          <text x="256" y="85" font-size="12" fill="var(--d-text)">Contrast</text>
+          <text x="397" y="68" font-size="12" fill="var(--d-muted)">Build</text>
+        </svg>`;
+      }
+      if (mode === 'waiting') {
+        return `<svg viewBox="0 0 460 72" class="w-full max-w-[460px] mx-auto h-auto block" role="img" aria-label="Live Chorus: Audit and Draft complete; Waiting on your pick">
+          <line x1="46" y1="30" x2="236" y2="30" stroke="${SIGNALS.sage}" stroke-width="2.2" />
+          <line x1="236" y1="30" x2="322" y2="30" stroke="${SIGNALS.ochre}" stroke-width="2.2" stroke-dasharray="5 5" />
+          <line x1="322" y1="30" x2="412" y2="30" stroke="var(--d-track)" stroke-width="2.2" />
+          <circle cx="46" cy="30" r="5" fill="${SIGNALS.sage}" />
+          <circle cx="146" cy="30" r="5" fill="${SIGNALS.sage}" />
+          <circle cx="246" cy="30" r="5.5" fill="${SIGNALS.ochre}" />
+          <circle cx="412" cy="30" r="5.5" fill="none" stroke="var(--d-track)" stroke-width="2.2" />
+          <text x="30" y="56" font-size="12" fill="var(--d-muted)">Audit</text>
+          <text x="128" y="56" font-size="12" fill="var(--d-muted)">Drafts</text>
+          <text x="221" y="56" font-size="12" fill="var(--d-text)">Your pick</text>
+          <text x="396" y="56" font-size="12" fill="var(--d-muted)">Apply</text>
+        </svg>`;
+      }
+      if (mode === 'planning') {
+        return `<svg viewBox="0 0 460 72" class="w-full max-w-[460px] mx-auto h-auto block" role="img" aria-label="Live Chorus: Planning first draft now">
+          <line x1="50" y1="30" x2="230" y2="30" stroke="${SIGNALS.lilac}" stroke-width="2.2" class="sema-flow" />
+          <line x1="230" y1="30" x2="410" y2="30" stroke="var(--d-track)" stroke-width="2.2" />
+          <circle cx="50" cy="30" r="5" fill="${SIGNALS.sage}" />
+          <circle cx="230" cy="30" r="5.5" fill="${SIGNALS.lilac}" class="sema-pulse" />
+          <circle cx="410" cy="30" r="5.5" fill="none" stroke="var(--d-track)" stroke-width="2.2" />
+          <text x="36" y="56" font-size="12" fill="var(--d-muted)">Brief</text>
+          <text x="195" y="56" font-size="12" fill="var(--d-text)">Drafting plan</text>
+          <text x="390" y="56" font-size="12" fill="var(--d-muted)">Review</text>
+        </svg>`;
+      }
+      return `<svg viewBox="0 0 460 72" class="w-full max-w-[460px] mx-auto h-auto block" role="img" aria-label="Live Chorus: All milestones complete">
+        <line x1="48" y1="30" x2="412" y2="30" stroke="${SIGNALS.sage}" stroke-width="2.2" />
+        <circle cx="48" cy="30" r="5" fill="${SIGNALS.sage}" />
+        <circle cx="170" cy="30" r="5" fill="${SIGNALS.sage}" />
+        <circle cx="292" cy="30" r="5" fill="${SIGNALS.sage}" />
+        <circle cx="412" cy="30" r="5.5" fill="${SIGNALS.sage}" />
+        <text x="34" y="56" font-size="12" fill="var(--d-muted)">Audit</text>
+        <text x="155" y="56" font-size="12" fill="var(--d-muted)">Build</text>
+        <text x="271" y="56" font-size="12" fill="var(--d-muted)">Review</text>
+        <text x="398" y="56" font-size="12" fill="var(--d-text)">Done</text>
+      </svg>`;
+    }
+
+    function pendingCount() {
+      return state.items.filter(i => !i.resolved).length;
+    }
+
+    function statusBar() {
+      return `<div class="flex items-center justify-between px-4 pt-2.5 pb-1.5 text-xs d-muted select-none shrink-0">
+        <span class="font-medium d-text">9:41</span>
+        <div class="flex items-center gap-2">
+          <span>5G</span>
+          <span class="inline-block w-5 h-2.5 rounded-sm border d-border relative"><span class="absolute inset-0.5 right-1" style="background:var(--d-text)"></span></span>
+        </div>
+      </div>`;
+    }
+
+    function sidebarContent(isDrawer) {
+      const count = pendingCount();
+      const inboxActive = state.view === 'inbox';
+      return `<div class="h-full flex flex-col justify-between p-3 select-none">
+        <div class="space-y-4 overflow-y-auto pane-scroll">
+          <div class="flex items-center justify-between px-2 pt-1">
+            <div class="flex items-center gap-2">
+              ${SEMA_MARK}
+              <span class="text-sm font-semibold tracking-tight d-text">Sema</span>
+            </div>
+            ${isDrawer ? `<button type="button" data-action="close-drawer" class="w-7 h-7 rounded-full d-surface-2 border d-border flex items-center justify-center text-sm d-text cursor-pointer" aria-label="Close projects panel">×</button>` : ''}
+          </div>
+
+          <button type="button" data-action="nav" data-target="inbox" class="w-full px-2.5 py-2 rounded-xl flex items-center justify-between gap-2 text-xs font-medium cursor-pointer transition-colors ${inboxActive ? 'd-btn-primary' : 'd-row-hover d-text'}">
+            <span class="flex items-center gap-2.5">
+              <span class="w-2 h-2 rounded-full" style="background:${count > 0 ? SIGNALS.ochre : SIGNALS.sage}"></span>
+              <span>Inbox</span>
+            </span>
+            <span class="px-1.5 py-0.5 rounded-full text-xs ${inboxActive ? '' : 'd-surface-2 d-muted'}" ${inboxActive ? `style="background:rgba(128,128,128,0.22)"` : ''}>${count}</span>
+          </button>
+
+          <div class="space-y-1">
+            <div class="px-2.5 pb-1 text-xs font-medium tracking-wider uppercase d-muted">Projects</div>
+            ${state.projects.map(p => {
+              const active = state.view === p.id;
+              const meta = getProjectMeta(p);
+              return `<button type="button" data-action="nav" data-target="${escapeHtml(p.id)}" class="w-full px-2.5 py-2 rounded-xl flex items-center gap-2.5 text-left cursor-pointer transition-colors ${active ? 'd-surface-2 border d-border' : 'd-row-hover border border-transparent'}">
+                ${signalRingSvg(meta.ring, 24)}
+                <div class="min-w-0 flex-1">
+                  <div class="text-xs font-medium d-text truncate">${escapeHtml(p.name)}</div>
+                  <div class="text-xs d-muted truncate">${escapeHtml(meta.shortSub)}</div>
+                </div>
+                ${meta.pendingCount > 0 ? `<span class="text-xs d-muted shrink-0">${meta.pendingCount}</span>` : ''}
+              </button>`;
+            }).join('')}
+          </div>
+        </div>
+
+        <div class="pt-3 border-t d-hairline">
+          <button type="button" data-action="open-new-project" class="w-full px-3 py-2 rounded-xl d-btn-ghost text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer">
+            <span>+</span><span>New project</span>
+          </button>
+        </div>
+      </div>`;
+    }
+
+    function renderItemCard(item, allowCollapse = true) {
+      const expanded = !allowCollapse || state.expandedItemId === item.id;
+      const bodyParts = [];
+
+      if (item.docLines) {
+        bodyParts.push(`<div class="p-3 rounded-xl d-surface-2 border d-border space-y-1.5">
+          <div class="text-xs font-medium d-muted">Plan excerpt</div>
+          <ul class="space-y-1 text-xs d-text list-disc pl-4 leading-snug">
+            ${item.docLines.map(line => `<li>${escapeHtml(line)}</li>`).join('')}
+          </ul>
+        </div>`);
+      }
+
+      if (item.kind === 'poc') {
+        bodyParts.push(`<div class="grid grid-cols-2 gap-2.5">
+          <div class="p-2 rounded-xl border d-surface space-y-1">
+            ${pocSvg('A')}
+            <div class="text-xs font-medium d-text">Option A</div>
+            <div class="text-xs d-muted">Tighter stack</div>
+          </div>
+          <div class="p-2 rounded-xl border d-surface space-y-1">
+            ${pocSvg('B')}
+            <div class="text-xs font-medium d-text">Option B</div>
+            <div class="text-xs d-muted">More breathing room</div>
+          </div>
+        </div>`);
+      }
+
+      if (item.lookClosely && item.lookClosely.length) {
+        bodyParts.push(`<div class="pt-2 border-t d-hairline space-y-1.5">
+          <div class="text-xs font-medium d-muted">Look closely at</div>
+          ${item.lookClosely.map(c => `
+            <div class="flex items-start gap-2 text-xs leading-snug">
+              <span class="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style="background:${c.signal}"></span>
+              <span class="d-text">${escapeHtml(c.text)}</span>
+            </div>
+          `).join('')}
+        </div>`);
+      }
+
+      if (item.kind === 'build') {
+        const queued = !!state.apkQueued[item.id];
+        bodyParts.push(`<button type="button" data-action="apk-download" data-id="${escapeHtml(item.id)}" class="w-full py-2 px-3 rounded-xl d-btn-ghost text-xs font-medium flex items-center justify-center gap-2 cursor-pointer">
+          <span>↓</span><span>${queued ? 'Preview APK download queued (demo)' : escapeHtml(item.apkLabel)}</span>
+        </button>`);
+      }
+
+      const actionsRow = `<div class="flex flex-wrap gap-2 pt-1">
+        ${item.actions.map(a => `
+          <button type="button" data-action="resolve-item" data-id="${escapeHtml(item.id)}" data-choice="${escapeHtml(a.id)}" class="flex-1 min-w-[116px] py-2 px-3 rounded-full text-xs font-medium cursor-pointer ${a.primary ? 'd-btn-primary' : 'd-btn-ghost'}">${escapeHtml(a.label)}</button>
+        `).join('')}
+      </div>`;
+
+      return `<div class="py-3.5 space-y-3">
+        <button type="button" data-action="toggle-expand" data-id="${escapeHtml(item.id)}" class="w-full flex items-start gap-2.5 text-left cursor-pointer">
+          <span class="w-2 h-2 rounded-full mt-1.5 shrink-0" style="background:${item.signal}"></span>
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-medium d-text leading-snug">${escapeHtml(item.title)}</div>
+            <div class="text-xs d-muted">${escapeHtml(item.subtitle)}</div>
+          </div>
+          ${allowCollapse ? `<span class="text-xs d-muted shrink-0">${expanded ? '−' : '+'}</span>` : ''}
+        </button>
+        ${expanded ? `
+          <div class="ml-4 p-3.5 rounded-2xl border d-surface space-y-3">
+            <div class="flex items-center gap-2 text-xs font-medium uppercase tracking-wide d-muted">
+              <span class="w-1.5 h-1.5 rounded-full" style="background:${item.signal}"></span>
+              <span>${escapeHtml(item.badge)}</span>
+            </div>
+            <p class="text-xs leading-relaxed d-text">${escapeHtml(item.message)}</p>
+            ${bodyParts.join('')}
+            ${actionsRow}
+          </div>
+        ` : ''}
+      </div>`;
+    }
+
+    function renderOrchestratorFeed() {
+      if (!state.orchestratorFeed.length) return '';
+      const firstProj = state.projects[0];
+      return `<div class="space-y-2.5 pb-4 border-b d-hairline">
+        <div class="text-xs font-medium uppercase tracking-wider d-muted">Recent direction</div>
+        ${state.orchestratorFeed.map(entry => `
+          <div class="p-3 rounded-2xl border d-surface space-y-2.5">
+            <div class="flex justify-end">
+              <div class="px-3 py-1.5 rounded-xl d-btn-primary text-xs max-w-[88%]">${escapeHtml(entry.userText)}</div>
+            </div>
+            <p class="text-xs leading-relaxed d-text">${escapeHtml(entry.reply)}</p>
+            ${!entry.handled ? `
+              <div class="flex flex-wrap gap-2">
+                <button type="button" data-action="orch-action" data-id="${entry.id}" data-op="new-project" class="px-3 py-1.5 rounded-full d-btn-primary text-xs font-medium cursor-pointer">Start new project</button>
+                <button type="button" data-action="orch-action" data-id="${entry.id}" data-op="route-first" class="px-3 py-1.5 rounded-full d-btn-ghost text-xs font-medium cursor-pointer">Route to ${escapeHtml(firstProj.name)}</button>
+                <button type="button" data-action="orch-action" data-id="${entry.id}" data-op="dismiss" class="px-3 py-1.5 rounded-full d-btn-ghost text-xs font-medium cursor-pointer">Dismiss</button>
+              </div>
+            ` : `
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <span style="color:${SIGNALS.sage}">${escapeHtml(entry.handledNote)}</span>
+                ${entry.routedProjectId ? `<button type="button" data-action="nav" data-target="${escapeHtml(entry.routedProjectId)}" class="d-text underline cursor-pointer">Open ${escapeHtml(entry.routedProjectName)}</button>` : ''}
+              </div>
+            `}
+          </div>
+        `).join('')}
+      </div>`;
+    }
+
+    function renderInboxPane() {
+      const pending = state.items.filter(i => !i.resolved);
+      const completed = state.items.filter(i => i.resolved);
+      const closedBtn = state.device === 'closed'
+        ? `<button type="button" data-action="open-drawer" class="w-8 h-8 rounded-full d-surface-2 border d-border flex items-center justify-center text-sm d-text shrink-0 cursor-pointer" aria-label="Open projects">≡</button>`
+        : '';
+
+      return `<div class="flex-1 flex flex-col min-h-0">
+        <div class="px-4 sm:px-5 pt-2 pb-3 flex items-center justify-between gap-2 border-b d-hairline shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            ${closedBtn}
+            <h2 class="text-base font-semibold tracking-tight d-text truncate">Inbox</h2>
+          </div>
+          <span class="text-xs d-muted shrink-0">${pending.length > 0 ? `${pending.length} waiting` : 'All caught up'}</span>
+        </div>
+
+        <div class="main-pane-scroll flex-1 overflow-y-auto pane-scroll px-4 sm:px-5 py-4 space-y-5">
+          ${renderOrchestratorFeed()}
+
+          <div>
+            <div class="text-xs font-medium uppercase tracking-wider d-muted mb-1">Needs you</div>
+            ${pending.length
+              ? `<div class="divide-y d-hairline">${pending.map(i => renderItemCard(i, true)).join('')}</div>`
+              : `<div class="py-5 text-xs d-muted">Nothing waiting on your decision right now.</div>`}
+          </div>
+
+          <div class="pt-1">
+            <div class="text-xs font-medium uppercase tracking-wider d-muted mb-1">Completed</div>
+            <div class="divide-y d-hairline">
+              ${completed.map(i => `
+                <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <span class="w-2 h-2 rounded-full shrink-0" style="background:${SIGNALS.sage}"></span>
+                    <div class="min-w-0">
+                      <div class="d-text truncate">${escapeHtml(i.projectName)} · ${escapeHtml(i.resolutionLabel)}</div>
+                    </div>
+                  </div>
+                  <button type="button" data-action="undo-item" data-id="${escapeHtml(i.id)}" class="text-xs d-muted underline shrink-0 cursor-pointer">Undo</button>
+                </div>
+              `).join('')}
+              <div class="py-2.5 flex items-center gap-2.5 text-xs">
+                <span class="w-2 h-2 rounded-full shrink-0" style="background:${SIGNALS.sage}"></span>
+                <span class="d-muted">Sema Chorus · Icon pack organized in repo</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="px-4 sm:px-5 py-3 border-t d-hairline shrink-0">
+          <form data-form="orchestrator" class="flex items-center gap-2 px-3 py-2 rounded-full d-input">
+            <input id="orchestrator-input" name="orchestrator-command" aria-label="Give Sema a task or start a project" type="text" placeholder="Give Sema a task or start a project…" class="flex-1 bg-transparent text-xs outline-none min-w-0 d-text" />
+            <button type="submit" class="w-7 h-7 rounded-full d-btn-primary text-xs font-semibold flex items-center justify-center shrink-0 cursor-pointer" aria-label="Send">↑</button>
+          </form>
+        </div>
+      </div>`;
+    }
+
+    function renderProjectPane(project) {
+      const closedBtn = state.device === 'closed'
+        ? `<button type="button" data-action="open-drawer" class="w-8 h-8 rounded-full d-surface-2 border d-border flex items-center justify-center text-sm d-text shrink-0 cursor-pointer" aria-label="Open projects">≡</button>`
+        : '';
+
+      const meta = getProjectMeta(project);
+      const pPending = state.items.filter(i => !i.resolved && i.projectId === project.id);
+      const pDone = state.items.filter(i => i.resolved && i.projectId === project.id);
+      const pFeed = state.projectFeeds[project.id] || [];
+
+      const tabs = [
+        { id: 'active', label: `Active${pPending.length ? ` (${pPending.length})` : ''}` },
+        { id: 'plan', label: 'Plan' },
+        { id: 'whiteboard', label: 'Whiteboard' },
+        { id: 'tasks', label: 'Tasks' },
+      ];
+
+      let tabBody = '';
+      if (state.projectTab === 'active') {
+        tabBody = `<div class="space-y-4">
+          ${pFeed.map(f => `
+            <div class="p-3 rounded-2xl border d-surface space-y-1.5">
+              <div class="flex justify-end">
+                <div class="px-3 py-1.5 rounded-xl d-btn-primary text-xs max-w-[88%]">${escapeHtml(f.userText)}</div>
+              </div>
+              <p class="text-xs d-muted">${escapeHtml(f.reply)}</p>
+            </div>
+          `).join('')}
+
+          ${pPending.length
+            ? `<div class="divide-y d-hairline">${pPending.map(i => renderItemCard(i, false)).join('')}</div>`
+            : `<div class="py-4 text-xs d-muted">No pending decisions in ${escapeHtml(project.name)}.</div>`}
+
+          ${pDone.length ? `
+            <div class="pt-2 border-t d-hairline">
+              <div class="text-xs font-medium uppercase tracking-wider d-muted mb-1">Resolved</div>
+              <div class="divide-y d-hairline">
+                ${pDone.map(i => `
+                  <div class="py-2 flex items-center justify-between gap-2 text-xs">
+                    <span class="flex items-center gap-2"><span class="w-2 h-2 rounded-full" style="background:${SIGNALS.sage}"></span>${escapeHtml(i.resolutionLabel)}</span>
+                    <button type="button" data-action="undo-item" data-id="${escapeHtml(i.id)}" class="d-muted underline cursor-pointer">Undo</button>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>`;
+      } else if (state.projectTab === 'plan') {
+        tabBody = `<div class="divide-y d-hairline">
+          ${project.plan.map(step => {
+            const c = step.status === 'done' ? SIGNALS.sage
+              : step.status === 'running' ? SIGNALS.lilac
+              : step.status === 'waiting' ? SIGNALS.ochre
+              : null;
+            return `<div class="py-3 flex items-center justify-between gap-3 text-xs">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-2 h-2 rounded-full shrink-0${step.status === 'running' ? ' sema-pulse' : ''}" style="background:${c || 'var(--d-track)'}"></span>
+                <span class="d-text leading-snug">${escapeHtml(step.text)}</span>
+              </div>
+              <span class="d-muted shrink-0">${escapeHtml(step.meta)}</span>
+            </div>`;
+          }).join('')}
+        </div>`;
+      } else if (state.projectTab === 'whiteboard') {
+        tabBody = `<div class="space-y-2.5">
+          ${project.whiteboard.map(n => `
+            <div class="p-3 rounded-xl border d-surface flex items-start justify-between gap-2">
+              <div class="space-y-1 min-w-0">
+                <div class="flex items-center gap-2 text-xs d-muted">
+                  <span class="font-medium">${escapeHtml(n.author)}</span>
+                  ${n.signal ? `<span class="w-1.5 h-1.5 rounded-full" style="background:${n.signal}"></span>` : ''}
+                </div>
+                <p class="text-xs d-text leading-snug">${escapeHtml(n.text)}</p>
+              </div>
+              <button type="button" data-action="remove-note" data-project="${escapeHtml(project.id)}" data-note="${escapeHtml(n.id)}" class="text-xs d-muted px-1.5 py-0.5 rounded d-row-hover shrink-0 cursor-pointer" aria-label="Archive note">×</button>
+            </div>
+          `).join('')}
+          <form data-form="whiteboard" class="flex items-center gap-2 pt-1">
+            <input id="whiteboard-note-input" name="whiteboard-note" aria-label="Pin a note for the team" type="text" placeholder="+ Pin a note for the team…" class="flex-1 px-3 py-2 rounded-xl d-input text-xs outline-none min-w-0" />
+            <button type="submit" class="px-3 py-2 rounded-xl d-btn-ghost text-xs font-medium shrink-0 cursor-pointer">Pin</button>
+          </form>
+        </div>`;
+      } else {
+        tabBody = `<div class="divide-y d-hairline">
+          ${project.tasks.map(t => {
+            const done = t.status === 'done';
+            const c = done ? SIGNALS.sage
+              : t.status === 'running' ? SIGNALS.lilac
+              : t.status === 'waiting' ? SIGNALS.ochre
+              : 'var(--d-track)';
+            return `<button type="button" data-action="toggle-task" data-project="${escapeHtml(project.id)}" data-task="${escapeHtml(t.id)}" class="w-full py-2.5 flex items-center justify-between gap-2 text-left text-xs cursor-pointer d-row-hover rounded-lg px-1">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-4 h-4 rounded-full border flex items-center justify-center shrink-0" style="border-color:${c}; color:${c}">${done ? '✓' : ''}</span>
+                <span class="${done ? 'd-muted line-through' : 'd-text'} leading-snug">${escapeHtml(t.label)}</span>
+              </div>
+              <span class="d-muted shrink-0">${escapeHtml(t.owner)}</span>
+            </button>`;
+          }).join('')}
+        </div>`;
+      }
+
+      return `<div class="flex-1 flex flex-col min-h-0">
+        <div class="px-4 sm:px-5 pt-2 pb-3 flex items-center justify-between gap-2 border-b d-hairline shrink-0">
+          <div class="flex items-center gap-2.5 min-w-0">
+            ${closedBtn}
+            <div class="min-w-0">
+              <h2 class="text-base font-semibold tracking-tight d-text leading-tight truncate">${escapeHtml(project.name)}</h2>
+              <div class="text-xs d-muted truncate">${escapeHtml(meta.statusText)}</div>
+            </div>
+          </div>
+          ${signalRingSvg(meta.ring, 24)}
+        </div>
+
+        <div class="main-pane-scroll flex-1 overflow-y-auto pane-scroll px-4 sm:px-5 py-4 space-y-4">
+          <div class="p-3 rounded-2xl border d-surface space-y-1.5">
+            ${chorusDiagramSvg(meta.chorusMode)}
+            <div class="text-xs d-muted pt-1 border-t d-hairline">${escapeHtml(meta.chorusSummary)}</div>
+          </div>
+
+          <div class="flex items-center gap-1 border-b d-hairline overflow-x-auto" role="tablist">
+            ${tabs.map(t => `
+              <button type="button" data-action="project-tab" data-val="${t.id}" class="shrink-0 px-3 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer ${state.projectTab === t.id ? 'd-text' : 'd-muted border-transparent'}" ${state.projectTab === t.id ? 'style="border-bottom-color:var(--d-text)"' : ''}>${escapeHtml(t.label)}</button>
+            `).join('')}
+          </div>
+
+          ${tabBody}
+        </div>
+
+        <div class="px-4 sm:px-5 py-3 border-t d-hairline shrink-0">
+          <form data-form="project-cmd" class="flex items-center gap-2 px-3 py-2 rounded-full d-input">
+            <input id="project-command-input" name="project-command" aria-label="Direct ${escapeHtml(project.name)}" type="text" placeholder="Direct ${escapeHtml(project.name)}…" class="flex-1 bg-transparent text-xs outline-none min-w-0 d-text" />
+            <button type="submit" class="w-7 h-7 rounded-full d-btn-primary text-xs font-semibold flex items-center justify-center shrink-0 cursor-pointer" aria-label="Send">↑</button>
+          </form>
+        </div>
+      </div>`;
+    }
+
+    function newProjectModal() {
+      if (!state.newProjectOpen) return '';
+      return `<div class="absolute inset-0 z-30 flex items-end sm:items-center justify-center p-3">
+        <div class="absolute inset-0" style="background:var(--d-overlay)" data-action="close-new-project"></div>
+        <div class="relative z-10 d-surface border d-border rounded-2xl w-full max-w-[360px] p-4 space-y-3.5 shadow-xl">
+          <div class="flex items-center justify-between">
+            <span class="text-sm font-semibold d-text">New project</span>
+            <button type="button" data-action="close-new-project" class="w-7 h-7 rounded-full d-surface-2 border d-border text-sm d-text flex items-center justify-center cursor-pointer" aria-label="Close">×</button>
+          </div>
+          <div class="grid grid-cols-2 gap-1 p-1 rounded-xl d-surface-2 border d-border text-xs">
+            <button type="button" data-action="new-project-tab" data-val="idea" class="py-1.5 rounded-lg font-medium cursor-pointer ${state.newProjectTab === 'idea' ? 'd-btn-primary' : 'd-muted'}">Start from an idea</button>
+            <button type="button" data-action="new-project-tab" data-val="repo" class="py-1.5 rounded-lg font-medium cursor-pointer ${state.newProjectTab === 'repo' ? 'd-btn-primary' : 'd-muted'}">Connect GitHub</button>
+          </div>
+          ${state.newProjectTab === 'idea' ? `
+            <form data-form="create-project" class="space-y-2.5">
+              <input id="new-project-name" name="name" aria-label="Project name" type="text" placeholder="Project name (e.g. Pantry Tracker)" class="w-full px-3 py-2 rounded-xl d-input text-xs outline-none" />
+              <input id="new-project-desc" name="desc" aria-label="One-line goal" type="text" placeholder="One-line goal" class="w-full px-3 py-2 rounded-xl d-input text-xs outline-none" />
+              ${state.newProjectError ? `<p class="text-xs" style="color:${SIGNALS.brick}">${escapeHtml(state.newProjectError)}</p>` : ''}
+              <button type="submit" class="w-full py-2 rounded-full d-btn-primary text-xs font-medium cursor-pointer">Create and draft plan</button>
+            </form>
+          ` : `
+            <div class="space-y-2">
+              <p class="text-xs d-muted">Select a repository to attach (demo):</p>
+              ${DEMO_REPOS.map(r => `
+                <button type="button" data-action="connect-repo" data-name="${escapeHtml(r.name)}" data-desc="${escapeHtml(r.desc)}" class="w-full text-left p-3 rounded-xl border d-border d-surface-2 d-row-hover cursor-pointer">
+                  <div class="text-xs font-medium d-text">${escapeHtml(r.name)}</div>
+                  <div class="text-xs d-muted">${escapeHtml(r.desc)}</div>
+                </button>
+              `).join('')}
+            </div>
+          `}
+        </div>
+      </div>`;
+    }
+
+    function syncLinkedItems(item, isResolved) {
+      const proj = state.projects.find(p => p.id === item.projectId);
+      if (!proj) return;
+      proj.plan.forEach(s => {
+        if (s.linkedItem === item.id) {
+          s.status = isResolved ? 'done' : 'waiting';
+          s.meta = isResolved ? 'Done' : 'Needs you';
+        }
+      });
+      proj.tasks.forEach(t => {
+        if (t.linkedItem === item.id) {
+          t.status = isResolved ? 'done' : 'waiting';
+          t.owner = isResolved ? 'Done' : 'Waiting on you';
+        }
+      });
+    }
+
+    function createProject(name, desc) {
+      const cleanName = (name || '').trim();
+      if (!cleanName) return false;
+      const id = 'proj-' + Date.now();
+      const cleanDesc = (desc || '').trim() || 'Initial scoping and app structure';
+      state.projects.push({
+        id,
+        name: cleanName,
+        temp: '33°C',
+        isNew: true,
+        plan: [
+          { text: `1. Capture brief: ${cleanDesc}`, status: 'done', meta: 'Done' },
+          { text: '2. Propose core screens and data layout', status: 'running', meta: 'Running now' },
+          { text: '3. Review plan in Inbox', status: 'queued', meta: 'Queued' },
+        ],
+        whiteboard: [
+          { id: 'nb-' + Date.now(), author: 'You', text: cleanDesc, signal: null },
+        ],
+        tasks: [
+          { id: 'nt-1-' + Date.now(), label: 'Record initial brief', owner: 'Done', status: 'done' },
+          { id: 'nt-2-' + Date.now(), label: 'Draft first plan document', owner: 'Planner', status: 'running' },
+          { id: 'nt-3-' + Date.now(), label: 'Surface plan for your review', owner: 'Queued', status: 'queued' },
+        ],
+      });
+      state.projectFeeds[id] = [
+        { userText: `Start ${cleanName}: ${cleanDesc}`, reply: 'Started immediately. Drafting the first plan now—will flag it in Inbox once ready for review.' },
+      ];
+      state.view = id;
+      state.projectTab = 'active';
+      state.newProjectOpen = false;
+      state.newProjectError = '';
+      state.drawerOpen = false;
+      return true;
+    }
+
+    function render(opts = {}) {
+      const prevScroller = document.querySelector('.main-pane-scroll');
+      const prevScroll = prevScroller ? prevScroller.scrollTop : 0;
+
+      document.querySelectorAll('[data-device]').forEach(btn => {
+        const active = btn.dataset.device === state.device;
+        btn.className = `px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer ${active ? 'bg-[var(--primary,#18181b)] text-[var(--primary-foreground,#fafafa)]' : 'text-[var(--muted-foreground)]'}`;
+      });
+      document.querySelectorAll('[data-theme]').forEach(btn => {
+        const active = btn.dataset.theme === state.theme;
+        btn.className = `px-2.5 py-1.5 rounded-md font-medium transition-colors cursor-pointer ${active ? 'bg-[var(--primary,#18181b)] text-[var(--primary-foreground,#fafafa)]' : 'text-[var(--muted-foreground)]'}`;
+      });
+
+      const activeProject = state.projects.find(p => p.id === state.view);
+      const mainPane = state.view === 'inbox' || !activeProject
+        ? renderInboxPane()
+        : renderProjectPane(activeProject);
+
+      const stage = document.getElementById('app-stage');
+      stage.className = `${state.theme === 'dark' ? 'device-dark' : 'device-light'} flex justify-center w-full min-w-0`;
+
+      if (state.device === 'unfolded') {
+        stage.innerHTML = `<div class="d-frame rounded-[28px] w-full max-w-[820px] h-[660px] flex flex-col overflow-hidden relative min-w-0">
+          ${statusBar()}
+          <div class="flex-1 flex min-h-0 border-t d-hairline">
+            <aside class="w-[224px] shrink-0 d-rail border-r d-border min-h-0">
+              ${sidebarContent(false)}
+            </aside>
+            <section class="flex-1 flex flex-col min-w-0 min-h-0 d-bg">
+              ${mainPane}
+            </section>
+          </div>
+          ${newProjectModal()}
+        </div>`;
+      } else {
+        const drawerHtml = state.drawerOpen ? `
+          <div class="absolute inset-0 z-20 flex">
+            <div class="absolute inset-0" style="background:var(--d-overlay)" data-action="close-drawer"></div>
+            <aside class="relative z-10 w-[252px] max-w-[82%] h-full d-rail border-r d-border shadow-xl">
+              ${sidebarContent(true)}
+            </aside>
+          </div>
+        ` : '';
+        stage.innerHTML = `<div class="d-frame rounded-[28px] w-full max-w-[375px] h-[680px] flex flex-col overflow-hidden relative min-w-0">
+          ${statusBar()}
+          <section class="flex-1 flex flex-col min-w-0 min-h-0 d-bg">
+            ${mainPane}
+          </section>
+          ${drawerHtml}
+          ${newProjectModal()}
+        </div>`;
+      }
+
+      const nextScroller = document.querySelector('.main-pane-scroll');
+      if (nextScroller) {
+        nextScroller.scrollTop = opts.scrollTop !== undefined ? opts.scrollTop : prevScroll;
+      }
+    }
+
+    document.addEventListener('click', (e) => {
+      const devBtn = e.target.closest('[data-device]');
+      if (devBtn) { state.device = devBtn.dataset.device; state.drawerOpen = false; render(); return; }
+
+      const themeBtn = e.target.closest('[data-theme]');
+      if (themeBtn) { state.theme = themeBtn.dataset.theme; render(); return; }
+
+      const el = e.target.closest('[data-action]');
+      if (!el) return;
+      const action = el.dataset.action;
+
+      if (action === 'open-drawer') { state.drawerOpen = true; render(); }
+      else if (action === 'close-drawer') { state.drawerOpen = false; render(); }
+      else if (action === 'nav') {
+        state.view = el.dataset.target;
+        state.projectTab = 'active';
+        state.drawerOpen = false;
+        render({ scrollTop: 0 });
+      } else if (action === 'project-tab') {
+        state.projectTab = el.dataset.val;
+        render({ scrollTop: 0 });
+      } else if (action === 'toggle-expand') {
+        const id = el.dataset.id;
+        state.expandedItemId = state.expandedItemId === id ? '' : id;
+        render();
+      } else if (action === 'apk-download') {
+        state.apkQueued[el.dataset.id] = true;
+        render();
+      } else if (action === 'resolve-item') {
+        const item = state.items.find(i => i.id === el.dataset.id);
+        const choice = item?.actions.find(a => a.id === el.dataset.choice);
+        if (item && choice) {
+          item.resolved = true;
+          item.resolutionLabel = choice.result;
+          syncLinkedItems(item, true);
+          if (state.expandedItemId === item.id) {
+            const next = state.items.find(i => !i.resolved);
+            state.expandedItemId = next ? next.id : '';
+          }
+        }
+        render();
+      } else if (action === 'undo-item') {
+        const item = state.items.find(i => i.id === el.dataset.id);
+        if (item) {
+          item.resolved = false;
+          item.resolutionLabel = '';
+          syncLinkedItems(item, false);
+          state.expandedItemId = item.id;
+        }
+        render();
+      } else if (action === 'orch-action') {
+        const entry = state.orchestratorFeed.find(x => String(x.id) === el.dataset.id);
+        if (!entry) return;
+        const op = el.dataset.op;
+        if (op === 'new-project') {
+          entry.handled = true;
+          entry.handledNote = 'Created new project from your request.';
+          createProject(entry.userText.slice(0, 24), entry.userText);
+          render({ scrollTop: 0 });
+        } else if (op === 'route-first') {
+          const target = state.projects[0];
+          entry.handled = true;
+          entry.handledNote = `Routed to ${target.name} Whiteboard.`;
+          entry.routedProjectId = target.id;
+          entry.routedProjectName = target.name;
+          target.whiteboard.push({ id: 'hb-' + Date.now(), author: 'You (via Inbox)', text: entry.userText, signal: null });
+          render();
+        } else {
+          entry.handled = true;
+          entry.handledNote = 'Dismissed.';
+          render();
+        }
+      } else if (action === 'open-new-project') {
+        state.drawerOpen = false;
+        state.newProjectOpen = true;
+        state.newProjectTab = 'idea';
+        state.newProjectError = '';
+        render();
+      } else if (action === 'close-new-project') {
+        state.newProjectOpen = false;
+        state.newProjectError = '';
+        render();
+      } else if (action === 'new-project-tab') {
+        state.newProjectTab = el.dataset.val;
+        state.newProjectError = '';
+        render();
+      } else if (action === 'connect-repo') {
+        createProject(el.dataset.name, el.dataset.desc);
+        render({ scrollTop: 0 });
+      } else if (action === 'remove-note') {
+        const p = state.projects.find(x => x.id === el.dataset.project);
+        if (p) p.whiteboard = p.whiteboard.filter(n => n.id !== el.dataset.note);
+        render();
+      } else if (action === 'toggle-task') {
+        const p = state.projects.find(x => x.id === el.dataset.project);
+        const t = p?.tasks.find(x => x.id === el.dataset.task);
+        if (t) {
+          if (t.status === 'done') { t.status = 'queued'; t.owner = 'Queued'; }
+          else { t.status = 'done'; t.owner = 'Done'; }
+        }
+        render();
+      }
+    });
+
+    document.addEventListener('submit', (e) => {
+      const form = e.target.closest('form[data-form]');
+      if (!form) return;
+      e.preventDefault();
+      const kind = form.dataset.form;
+
+      if (kind === 'orchestrator') {
+        const input = form.querySelector('input');
+        const text = (input?.value || '').trim();
+        if (!text) return;
+        const firstProj = state.projects[0];
+        state.orchestratorFeed.unshift({
+          id: Date.now(),
+          userText: text,
+          reply: `Ready to run immediately. Should this start a new project or go into ${firstProj.name}?`,
+          handled: false,
+          handledNote: '',
+          routedProjectId: '',
+          routedProjectName: '',
+        });
+        render({ scrollTop: 0 });
+      } else if (kind === 'project-cmd') {
+        const input = form.querySelector('input');
+        const text = (input?.value || '').trim();
+        const p = state.projects.find(x => x.id === state.view);
+        if (!text || !p) return;
+        if (!state.projectFeeds[p.id]) state.projectFeeds[p.id] = [];
+        state.projectFeeds[p.id].unshift({
+          userText: text,
+          reply: `Started on ${p.name}. Added to Whiteboard and queued under Tasks.`,
+        });
+        p.whiteboard.push({ id: 'wb-' + Date.now(), author: 'You', text, signal: null });
+        p.tasks.push({ id: 'tk-' + Date.now(), label: text, owner: 'Running', status: 'running' });
+        state.projectTab = 'active';
+        render({ scrollTop: 0 });
+      } else if (kind === 'whiteboard') {
+        const input = form.querySelector('input');
+        const text = (input?.value || '').trim();
+        const p = state.projects.find(x => x.id === state.view);
+        if (!text || !p) return;
+        p.whiteboard.push({ id: 'wb-' + Date.now(), author: 'You', text, signal: null });
+        render();
+      } else if (kind === 'create-project') {
+        const name = form.querySelector('input[name="name"]')?.value || '';
+        const desc = form.querySelector('input[name="desc"]')?.value || '';
+        if (!createProject(name, desc)) {
+          state.newProjectError = 'Enter a project name.';
+          render();
+          return;
+        }
+        render({ scrollTop: 0 });
+      }
+    });
+
+    render();
+  </script>
+</body>
+</html>
