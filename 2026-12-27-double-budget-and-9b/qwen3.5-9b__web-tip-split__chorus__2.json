@@ -1,0 +1,284 @@
+{
+ "task": "web-tip-split",
+ "kind": "web",
+ "size": "small",
+ "arm": "chorus",
+ "seed": 2,
+ "model": "qwen3.5-9b",
+ "valid": true,
+ "end": "finished",
+ "passed": 6,
+ "total": 8,
+ "score": 0.75,
+ "solved": false,
+ "changed": true,
+ "budget": {
+  "written": 8891,
+  "read": 10274,
+  "cached": 1023,
+  "calls": 11,
+  "max_written": 12000,
+  "max_read": 90000,
+  "seconds": 2589.8
+ },
+ "team": {
+  "steps": 3,
+  "plans": 2,
+  "fix_votes": 0,
+  "scope_requests": 0,
+  "scope_refused": 0,
+  "referee": [
+   "complete",
+   "complete",
+   "complete"
+  ],
+  "review_problems": 0,
+  "steps_failed": 0
+ },
+ "board": [
+  {
+   "who": "Judge",
+   "kind": "verdict",
+   "text": "Plan B (99% sure)"
+  },
+  {
+   "who": "Architect",
+   "kind": "plan",
+   "text": "Steps: 1. HTML Structure & Empty Asset Files (index.html, style.css, app.js); 2. CSS Styling (index.html, style.css); 3. JavaScript Logic (index.html, app.js)"
+  },
+  {
+   "who": "Tester",
+   "kind": "checkpoint",
+   "text": "Step 1 works: HTML Structure & Empty Asset Files"
+  },
+  {
+   "who": "Tester",
+   "kind": "checkpoint",
+   "text": "Step 2 works: CSS Styling"
+  },
+  {
+   "who": "Tester",
+   "kind": "checkpoint",
+   "text": "Step 3 works: JavaScript Logic"
+  },
+  {
+   "who": "Reviewer",
+   "kind": "verdict",
+   "text": "No problems found."
+  }
+ ],
+ "plan": {
+  "contracts": "step_1",
+  "steps": [
+   {
+    "title": "HTML Structure & Empty Asset Files",
+    "files": [
+     "index.html",
+     "style.css",
+     "app.js"
+    ],
+    "what_to_do": "Create `index.html` with a standard HTML5 boilerplate. Inside, define a container `div` with `id=",
+    "done_when": [
+     "index.html exists with valid HTML structure",
+     "style.css file exists (can be empty)",
+     "app.js file exists (can be empty)",
+     "Page renders without console errors"
+    ]
+   },
+   {
+    "title": "CSS Styling",
+    "files": [
+     "index.html",
+     "style.css"
+    ],
+    "what_to_do": "In `style.css`, add basic styles for the container, input fields (`bill`, `tip`, `people`), buttons (`tip-15`, `tip-18`, `tip-20`), output fields (`tip-amount`, `total`, `each`), and the checkbox (`round-up`). Ensure inputs are readable and buttons look distinct.",
+    "done_when": [
+     "All elements are visible and styled on the page",
+     "Layout is clean and readable"
+    ]
+   },
+   {
+    "title": "JavaScript Logic",
+    "files": [
+     "index.html",
+     "app.js"
+    ],
+    "what_to_do": "In `app.js`, implement the calculation logic. Select all inputs/outputs. Add event listeners for inputs and buttons. Implement the rounding up to cents logic. Implement the whole dollar rounding toggle. Handle edge cases (empty/negative bill or < 1 people) by setting values to $0.00. Ensure formatting is `$.toFixed(2)`. Add logic to update values on every change.",
+    "done_when": [
+     "Changing input values updates outputs immediately",
+     "Tip buttons change the tip percent correctly",
+     "Rounding up to cents works ($10/3 -> $3.34)",
+     "Round up checkbox rounds to whole dollar",
+     "Edge cases show $0.00 instead of NaN",
+     "All values formatted as $X.XX"
+    ]
+   }
+  ]
+ },
+ "hidden": [
+  {
+   "name": "starting values",
+   "ok": false,
+   "error": "each: expected $0.00 but saw $29.50"
+  },
+  {
+   "name": "basic sum",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "rounds up to a cent",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "exact cents are not pushed up",
+   "ok": false,
+   "error": "each: expected $1.10 but saw $1.11"
+  },
+  {
+   "name": "quick buttons",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "round to whole dollars",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "whole dollars stay the same",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "bad input",
+   "ok": true,
+   "error": ""
+  }
+ ],
+ "files": {
+  "app.js": "document.addEventListener('DOMContentLoaded', () => {\n    const billInput = document.getElementById('bill');\n    const tipInput = document.getElementById('tip');\n    const peopleInput = document.getElementById('people');\n    const roundUpCheckbox = document.getElementById('round-up');\n    \n    const tipAmountEl = document.getElementById('tip-amount');\n    const totalEl = document.getElementById('total');\n    const eachEl = document.getElementById('each');\n    \n    const quickTipButtons = [\n        document.getElementById('tip-15'),\n        document.getElementById('tip-18'),\n        document.getElementById('tip-20')\n    ];\n\n    function calculate() {\n        const bill = parseFloat(billInput.value);\n        const tipPercent = parseFloat(tipInput.value) || 0;\n        const people = parseFloat(peopleInput.value) || 0;\n        const roundUpWhole = roundUpCheckbox.checked;\n\n        let tipAmount = 0;\n        let totalAmount = 0;\n        let eachPerson = 0;\n\n        if (isNaN(bill) || bill < 0 || people < 1) {\n            tipAmount = 0;\n            totalAmount = 0;\n            eachPerson = 0;\n        } else {\n            tipAmount = bill * (tipPercent / 100);\n            totalAmount = bill + tipAmount;\n            \n            if (roundUpWhole) {\n                // Round up total to next whole dollar\n                const roundedTotal = Math.ceil(totalAmount);\n                eachPerson = Math.ceil(roundedTotal / people);\n            } else {\n                // Round up to next cent\n                const exactEach = totalAmount / people;\n                eachPerson = Math.ceil(exactEach * 100) / 100;\n            }\n        }\n\n        tipAmountEl.textContent = `$${tipAmount.toFixed(2)}`;\n        totalEl.textContent = `$${totalAmount.toFixed(2)}`;\n        eachEl.textContent = `$${eachPerson.toFixed(2)}`;\n    }\n\n    // Add event listeners for inputs\n    billInput.addEventListener('input', calculate);\n    tipInput.addEventListener('input', calculate);\n    peopleInput.addEventListener('input', calculate);\n    roundUpCheckbox.addEventListener('change', calculate);\n\n    // Add event listeners for quick tip buttons\n    quickTipButtons.forEach(button => {\n        button.addEventListener('click', () => {\n            const percent = parseInt(button.id.split('-')[1]);\n            tipInput.value = percent;\n            calculate();\n        });\n    });\n\n    // Initial calculation\n    calculate();\n});\n",
+  "index.html": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <title>Tip Split</title>\n    <link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n    <div id=\"app\">\n        <h1>Tip Split</h1>\n        <div class=\"input-group\">\n            <label for=\"bill\">Bill Amount ($)</label>\n            <input type=\"number\" id=\"bill\" step=\"0.01\" min=\"0\" value=\"50.00\">\n        </div>\n        <div class=\"input-group\">\n            <label for=\"tip\">Tip Percent</label>\n            <input type=\"number\" id=\"tip\" value=\"18\">\n        </div>\n        <div class=\"input-group\">\n            <label for=\"people\">Number of People</label>\n            <input type=\"number\" id=\"people\" value=\"2\" min=\"1\">\n        </div>\n        <div class=\"quick-tips\">\n            <button id=\"tip-15\">15%</button>\n            <button id=\"tip-18\">18%</button>\n            <button id=\"tip-20\">20%</button>\n        </div>\n        <div class=\"checkbox-group\">\n            <label for=\"round-up\">\n                <input type=\"checkbox\" id=\"round-up\"> Round up to next whole dollar\n            </label>\n        </div>\n        <div class=\"results\">\n            <div class=\"result-item\">\n                <label for=\"tip-amount\">Total Tip</label>\n                <span id=\"tip-amount\">$0.00</span>\n            </div>\n            <div class=\"result-item\">\n                <label for=\"total\">Total Amount</label>\n                <span id=\"total\">$0.00</span>\n            </div>\n            <div class=\"result-item\">\n                <label for=\"each\">Each Person Pays</label>\n                <span id=\"each\">$0.00</span>\n            </div>\n        </div>\n    </div>\n    <script src=\"app.js\"></script>\n</body>\n</html>\n",
+  "style.css": "body {\n    font-family: Arial, sans-serif;\n    max-width: 600px;\n    margin: 2rem auto;\n    padding: 0 1rem;\n}\nh1 {\n    text-align: center;\n}\ninput {\n    margin-top: 0.5rem;\n    padding: 0.5rem;\n    width: 100%;\n    box-sizing: border-box;\n}\n.input-group {\n    margin-bottom: 1rem;\n}\n.quick-tips {\n    display: flex;\n    gap: 0.5rem;\n    margin-bottom: 1rem;\n}\nbutton {\n    padding: 0.5rem 1rem;\n    cursor: pointer;\n}\n.checkbox-group {\n    margin-bottom: 1rem;\n}\n.results {\n    border: 1px solid #ccc;\n    padding: 1rem;\n    margin-top: 1rem;\n}\n.result-item {\n    margin-bottom: 0.5rem;\n}\n"
+ },
+ "log": [
+  {
+   "role": "architect A",
+   "seconds": 480.5,
+   "written": 2219,
+   "read": 519,
+   "cached": 0,
+   "finish": "stop",
+   "think": 2000,
+   "prompt_tail": "The request:\nMake a new small web app called \"Tip Split\". Put everything in `index.html`, or split it into `index.html`, `style.css` and `app.js`.\n\nIt works out what each person pays at a restaurant:\n\n- A number box for the bill (`id=\"bill\"`), a number box for the tip percent (`id=\"tip\"`, starts at 18) and a number box for how many people (`id=\"people\"`, starts at 2).\n- Three quick buttons that set the tip percent: `id=\"tip-15\"`, `id=\"tip-18\"` and `id=\"tip-20\"`.\n- The results update on their own as I type. No \"calculate\" button.\n- Show the tip amount in `id=\"tip-amount\"`, the total in `id=\"total\"` and what each person pays in `id=\"each\"`. Always as dollars with two decimals, like `$12.50`.\n- Each person's share is rounded up to the next cent, so the group never pays too little. For example, $10.00 with no tip for 3 people is `$3.34` each.\n- A checkbox `id=\"round-up\"`: when it is on, each person's share is rounded up to the next whole dollar instead, like `$4.00`.\n- If the bill is empty or below zero, or there are fewer than 1 people, show `$0.00` in all three places. Never show `NaN`.\n\nThe project is empty.\n\nWrite the plan.",
+   "reply": "{\"contracts\": \":[{\",\"steps\": [{\"title\": \"Initial Setup and Core Logic\", \"files\": [\"index.html\", \"style.css\", \"app.js\"], \"what_to_do\": \"Create the three files. In `index.html`, build the layout with inputs (bill, tip, people), buttons (tip-15, tip-18, tip-20), checkbox (round-up), and output spans (tip-amount, total, each). In `style.css`, add basic styling for layout and inputs. In `app.js`, implement the calculation logic: read values, handle edge cases (empty/negative bill or people < 1), calculate tip/total/each, apply rounding (cents or whole dollars based on checkbox), and update the DOM. Add event listeners for all inputs and buttons to update on change.\", \"done_when\": [\"index.html exists with all required IDs\", \"style.css exists\", \"app.js exists with calculation function\", \"UI renders inputs and outputs\", \"Logic runs on input change\"]}] }",
+   "thoughts": "Thinking Process:\n\n1.  **Analyze the Request:**\n    *   **Goal:** Create a small static web app called \"Tip Split\".\n    *   **Tech Stack:** Plain HTML, CSS, JavaScript. Single file (`index.html`) or split into `index.html`, `style.css`, `app.js`. No build step, no external libraries.\n    *   **Functionality:**\n        *   Inputs: Bill amount (`bill`), Tip % (`tip`, default 18), Number of people (`people`, default 2).\n        *   Quick Buttons: Set tip to 15, 18, 20 (`tip-15`, `tip-18`, `tip-20`).\n        *   Outputs: Tip Amount (`tip-amount`), Total (`total`), Per Person (`each`). Format: `$X.XX`.\n        *   Logic: Real-time update (no button). Per person share rounded *up* to next cent.\n        *   Checkbox: `round-up` (rounds per person to next whole dollar).\n        *   Edge Cases: Empty/below-zero bill or people < 1 -> show `$0.00` everywhere.\n    *   **Constraints:**\n        *   Architect role: Split into ordered steps.\n        *   Rule: 1 step for small requests, 2-8 for separate parts.\n        *   Rule: Each step owns at most 6 files.\n        *   Rule: After every step, the project must still run (implies incremental development or careful integration).\n        *   Rule: Specify exact file/function/id names.\n        *   Rule: \"done_when\" list.\n    *   **Current State:** Project is empty.\n\n2.  **Determine Step Strategy:**\n    *   The request asks for a complete functional app.\n    *   Since it's a simple calculator, splitting into too many steps might violate the \"1 step when the request is small\" rule or make it overly fragmented.\n    *   However, the prompt says \"Use 2 to 8 steps when it has clearly separate parts.\"\n    *   Is this clearly separate parts?\n        *   Part 1: HTML Structure (Inputs, Buttons, Outputs).\n        *   Part 2: CSS Styling.\n        *   Part 3: JavaScript Logic (Calculation, Event Listeners, Edge Cases).\n    *   Actually, since the constraint says \"After every step the project must still run\", I need to be careful. Usually, splitting HTML/CSS/JS means the JS might not work without the HTML, or CSS might not look right without HTML.\n    *   Best approach for \"still run\":\n        *   Step 1: Create `index.html` with all structure and basic inline styles/JS to make it functional immediately.\n        *   Wait, the prompt says \"Put everything in `index.html`, or split it into `index.html`, `style.css` and `app.js`\".\n        *   If I split them, I need to ensure the JS works when the CSS is added, etc.\n        *   Actually, the standard \"Architect\" pattern for these tasks usually involves building the skeleton first, then styling, then logic, OR building the logic file by file.\n        *   Given the simplicity, 1 step is probably sufficient to get the whole thing done, *unless* I want to demonstrate the architecture capability by splitting it.\n        *   However, the prompt says \"The project is empty.\" and \"Write the plan.\"\n        *   If I do 1 step, I define `index.html`, `style.css`, `app.js`. All in one step.\n        *   Is that allowed? \"Use 1 step when the request is small.\" This request is small.\n        *   BUT, the prompt also says \"You do not write code. You split the request into ordered steps.\"\n        *   If I do it in 1 step, I am just listing the files and content.\n        *   Let's check the constraint: \"Each step owns at most 6 files.\"\n        *   If I do it in 1 step, I define 3 files.\n        *   Is there a reason to split into 2 steps? Maybe HTML structure first, then JS logic? But the rule says \"After every step the project must still run.\" If I create HTML without JS, it runs (shows inputs). If I add JS, it runs.\n        *   However, to be safe and robust as an \"Architect\", splitting the *implementation* into logical phases is often better.\n        *   Let's consider the \"done_when\" requirement.\n        *   Let's consider the \"small static web app\" nature.\n        *   Actually, looking at the complexity (HTML + CSS + JS logic with specific rounding rules), doing it in 1 step i"
+  },
+  {
+   "role": "architect B",
+   "seconds": 507.1,
+   "written": 2526,
+   "read": 4,
+   "cached": 515,
+   "finish": "stop",
+   "think": 2000,
+   "prompt_tail": "The request:\nMake a new small web app called \"Tip Split\". Put everything in `index.html`, or split it into `index.html`, `style.css` and `app.js`.\n\nIt works out what each person pays at a restaurant:\n\n- A number box for the bill (`id=\"bill\"`), a number box for the tip percent (`id=\"tip\"`, starts at 18) and a number box for how many people (`id=\"people\"`, starts at 2).\n- Three quick buttons that set the tip percent: `id=\"tip-15\"`, `id=\"tip-18\"` and `id=\"tip-20\"`.\n- The results update on their own as I type. No \"calculate\" button.\n- Show the tip amount in `id=\"tip-amount\"`, the total in `id=\"total\"` and what each person pays in `id=\"each\"`. Always as dollars with two decimals, like `$12.50`.\n- Each person's share is rounded up to the next cent, so the group never pays too little. For example, $10.00 with no tip for 3 people is `$3.34` each.\n- A checkbox `id=\"round-up\"`: when it is on, each person's share is rounded up to the next whole dollar instead, like `$4.00`.\n- If the bill is empty or below zero, or there are fewer than 1 people, show `$0.00` in all three places. Never show `NaN`.\n\nThe project is empty.\n\nWrite the plan.",
+   "reply": "{\n  \"contracts\": \"step_1\",\n  \"steps\": [\n    {\n      \"title\": \"HTML Structure & Empty Asset Files\",\n      \"files\": [\n        \"index.html\",\n        \"style.css\",\n        \"app.js\"\n      ],\n      \"what_to_do\": \"Create `index.html` with a standard HTML5 boilerplate. Inside, define a container `div` with `id=\",\"done_when\": [\n        \"index.html exists with valid HTML structure\",\n        \"style.css file exists (can be empty)\",\n        \"app.js file exists (can be empty)\",\n        \"Page renders without console errors\"\n      ]\n    },\n    {\n      \"title\": \"CSS Styling\",\n      \"files\": [\n        \"index.html\",\n        \"style.css\"\n      ],\n      \"what_to_do\": \"In `style.css`, add basic styles for the container, input fields (`bill`, `tip`, `people`), buttons (`tip-15`, `tip-18`, `tip-20`), output fields (`tip-amount`, `total`, `each`), and the checkbox (`round-up`). Ensure inputs are readable and buttons look distinct.\",\n      \"done_when\": [\n        \"All elements are visible and styled on the page\",\n        \"Layout is clean and readable\"\n      ]\n    },\n    {\n      \"title\": \"JavaScript Logic\",\n      \"files\": [\n        \"index.html\",\n        \"app.js\"\n      ],\n      \"what_to_do\": \"In `app.js`, implement the calculation logic. Select all inputs/outputs. Add event listeners for inputs and buttons. Implement the rounding up to cents logic. Implement the whole dollar rounding toggle. Handle edge cases (empty/negative bill or < 1 people) by setting values to $0.00. Ensure formatting is `$.toFixed(2)`. Add logic to update values on every change.\",\n      \"done_when\": [\n        \"Changing input values updates outputs immediately\",\n        \"Tip buttons change the tip percent correctly\",\n        \"Rounding up to cents works ($10/3 -> $3.34)\",\n        \"Round up checkbox rounds to whole dollar\",\n        \"Edge cases show $0.00 instead of NaN\",\n        \"All values formatted as $X.XX\"\n      ]\n    }\n  ]\n}",
+   "thoughts": "Thinking Process:\n\n1.  **Analyze the Request:**\n    *   **Goal:** Create a small static web app called \"Tip Split\".\n    *   **Tech Stack:** Plain HTML, CSS, JavaScript. Single file or split into 3 (`index.html`, `style.css`, `app.js`).\n    *   **Constraints:** No build step, no internet, no external libraries/assets. Everything runs from `index.html` opening locally.\n    *   **Specific Features:**\n        *   Inputs: Bill (`bill`), Tip % (`tip`, default 18), People (`people`, default 2).\n        *   Buttons: Quick tip setters (`tip-15`, `tip-18`, `tip-20`).\n        *   Outputs: Tip Amount (`tip-amount`), Total (`total`), Each Person (`each`).\n        *   Formatting: Dollars, 2 decimals (`$12.50`).\n        *   Logic: Each person's share rounded *up* to the next cent.\n        *   Checkbox: `round-up` (rounds share to next whole dollar).\n        *   Edge Cases: Empty/negative bill or < 1 people -> show `$0.00` everywhere. No `NaN`.\n    *   **Role:** Architect. Do not write code. Split into ordered steps.\n    *   **Output Format:** List of steps. Each step has specific files, functions, ids, keys. \"done_when\" criteria. Max 6 files per step.\n    *   **Project State:** Empty initially.\n\n2.  **Determine Step Count:**\n    *   The request asks to put everything in `index.html` OR split into 3 files. Since the goal is to have a structured project, splitting into 3 files is cleaner for maintenance and fits the \"small team\" archetype (even if it's just one person acting as a team lead). However, the prompt says \"Put everything in `index.html`, or split it...\".\n    *   Actually, looking at the rules: \"Use 1 step when the request is small. Use 2 to 8 steps when it has clearly separate parts.\"\n    *   This is a small app. It can be done in one big step (HTML + CSS + JS in one go) or split into setup/HTML/CSS/JS steps.\n    *   Given the instruction \"You split the request into ordered steps\" and \"A builder sees one step at a time\", splitting the logic makes sense.\n    *   Let's aim for a clean separation:\n        1.  HTML Structure (Inputs, Buttons, Outputs).\n        2.  CSS Styling (Layout, Inputs, Buttons).\n        3.  JavaScript Logic (Calculation, Event Listeners, Formatting).\n    *   This is 3 steps. It fits the \"2 to 8 steps\" guideline for clearly separate parts (HTML, CSS, JS).\n    *   Wait, the prompt says \"The project is empty.\" and \"Write the plan.\"\n    *   I need to make sure the final result is `index.html` (bundled) OR `index.html`, `style.css`, `app.js`.\n    *   Since I am an architect splitting into steps, I should probably deliver the final structure as 3 files if possible, or 1 file if I want it simpler. But the prompt implies flexibility.\n    *   Let's check the constraint: \"Each step owns at most 6 files.\"\n    *   If I do 3 steps:\n        *   Step 1: HTML Skeleton.\n        *   Step 2: CSS Styling.\n        *   Step 3: JS Logic.\n    *   This ensures the builder can run the project after Step 1 (if I include a placeholder or script tag for later steps), but usually, for a static app, \"After every step the project must still run\" implies the app must be functional.\n    *   If I split files, Step 1 creates `index.html` and `style.css` (empty or basic) and `app.js` (placeholder). If I wait for Step 3, the app won't work.\n    *   So, Step 1 must establish the HTML and basic CSS so it renders.\n    *   Step 2 must add the remaining CSS.\n    *   Step 3 must add the JS.\n    *   To satisfy \"After every step the project must still run\", the JS step is critical.\n    *   Actually, a better approach for \"After every step the project must still run\" with a split architecture is to include the JS in Step 3 only? No, that breaks the rule.\n    *   Rule: \"After every step the project must still run.\"\n    *   This implies that I should probably put the JS in Step 1 or 2, OR combine files such that the app is usable immediately.\n    *   However, standard practice for these tasks is often to build the structure first.\n    *   If I create `index.htm"
+  },
+  {
+   "role": "judge",
+   "written": 1,
+   "read": 1157,
+   "cached": 0,
+   "prompt_tail": " [\n    \"index.html exists with valid HTML structure\",\n    \"style.css file exists (can be empty)\",\n    \"app.js file exists (can be empty)\",\n    \"Page renders without console errors\"\n   ]\n  },\n  {\n   \"title\": \"CSS Styling\",\n   \"files\": [\n    \"index.html\",\n    \"style.css\"\n   ],\n   \"what_to_do\": \"In `style.css`, add basic styles for the container, input fields (`bill`, `tip`, `people`), buttons (`tip-15`, `tip-18`, `tip-20`), output fields (`tip-amount`, `total`, `each`), and the checkbox (`round-up`). Ensure inputs are readable and buttons look distinct.\",\n   \"done_when\": [\n    \"All elements are visible and styled on the page\",\n    \"Layout is clean and readable\"\n   ]\n  },\n  {\n   \"title\": \"JavaScript Logic\",\n   \"files\": [\n    \"index.html\",\n    \"app.js\"\n   ],\n   \"what_to_do\": \"In `app.js`, implement the calculation logic. Select all inputs/outputs. Add event listeners for inputs and buttons. Implement the rounding up to cents logic. Implement the whole dollar rounding toggle. Handle edge cases (empty/negative bill or < 1 people) by setting values to $0.00. Ensure formatting is `$.toFixed(2)`. Add logic to update values on every change.\",\n   \"done_when\": [\n    \"Changing input values updates outputs immediately\",\n    \"Tip buttons change the tip percent correctly\",\n    \"Rounding up to cents works ($10/3 -> $3.34)\",\n    \"Round up checkbox rounds to whole dollar\",\n    \"Edge cases show $0.00 instead of NaN\",\n    \"All values formatted as $X.XX\"\n   ]\n  }\n ]\n}\n\nAnswer with one letter only.",
+   "reply": "{\"A\": 0.011, \"B\": 0.989}",
+   "guessed": false
+  },
+  {
+   "role": "judge",
+   "written": 1,
+   "read": 1157,
+   "cached": 0,
+   "prompt_tail": "cents logic. Implement the whole dollar rounding toggle. Handle edge cases (empty/negative bill or < 1 people) by setting values to $0.00. Ensure formatting is `$.toFixed(2)`. Add logic to update values on every change.\",\n   \"done_when\": [\n    \"Changing input values updates outputs immediately\",\n    \"Tip buttons change the tip percent correctly\",\n    \"Rounding up to cents works ($10/3 -> $3.34)\",\n    \"Round up checkbox rounds to whole dollar\",\n    \"Edge cases show $0.00 instead of NaN\",\n    \"All values formatted as $X.XX\"\n   ]\n  }\n ]\n}\n\nB. {\n \"contracts\": \":[{\",\n \"steps\": [\n  {\n   \"title\": \"Initial Setup and Core Logic\",\n   \"files\": [\n    \"index.html\",\n    \"style.css\",\n    \"app.js\"\n   ],\n   \"what_to_do\": \"Create the three files. In `index.html`, build the layout with inputs (bill, tip, people), buttons (tip-15, tip-18, tip-20), checkbox (round-up), and output spans (tip-amount, total, each). In `style.css`, add basic styling for layout and inputs. In `app.js`, implement the calculation logic: read values, handle edge cases (empty/negative bill or people < 1), calculate tip/total/each, apply rounding (cents or whole dollars based on checkbox), and update the DOM. Add event listeners for all inputs and buttons to update on change.\",\n   \"done_when\": [\n    \"index.html exists with all required IDs\",\n    \"style.css exists\",\n    \"app.js exists with calculation function\",\n    \"UI renders inputs and outputs\",\n    \"Logic runs on input change\"\n   ]\n  }\n ]\n}\n\nAnswer with one letter only.",
+   "reply": "{\"A\": 0.988, \"B\": 0.012}",
+   "guessed": false
+  },
+  {
+   "role": "builder step 1",
+   "seconds": 214.7,
+   "written": 801,
+   "read": 770,
+   "cached": 0,
+   "finish": "stop",
+   "think": 0,
+   "prompt_tail": "arts at 18) and a number box for how many people (`id=\"people\"`, starts at 2).\n- Three quick buttons that set the tip percent: `id=\"tip-15\"`, `id=\"tip-18\"` and `id=\"tip-20\"`.\n- The results update on their own as I type. No \"calculate\" button.\n- Show the tip amount in `id=\"tip-amount\"`, the total in `id=\"total\"` and what each person pays in `id=\"each\"`. Always as dollars with two decimals, like `$12.50`.\n- Each person's share is rounded up to the next cent, so the group never pays too little. For example, $10.00 with no tip for 3 people is `$3.34` each.\n- A checkbox `id=\"round-up\"`: when it is on, each person's share is rounded up to the next whole dollar instead, like `$4.00`.\n- If the bill is empty or below zero, or there are fewer than 1 people, show `$0.00` in all three places. Never show `NaN`.\n\nThe team's whiteboard:\n[Judge] Plan B (99% sure)\n[Architect] Steps: 1. HTML Structure & Empty Asset Files (index.html, style.css, app.js); 2. CSS Styling (index.html, style.css); 3. JavaScript Logic (index.html, app.js)\n\nYour step (1 of 3): HTML Structure & Empty Asset Files\nWhat to do: Create `index.html` with a standard HTML5 boilerplate. Inside, define a container `div` with `id=\nShared names: step_1\nFiles you own: app.js, index.html, style.css\nIt is done when:\n- index.html exists with valid HTML structure\n- style.css file exists (can be empty)\n- app.js file exists (can be empty)\n- Page renders without console errors\n\nThe project is empty.\n\nDo your step now, then write <done/>.",
+   "reply": "<write path=\"index.html\">\n<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <title>Tip Split</title>\n    <link rel=\"stylesheet\" href=\"style.css\">\n</head>\n<body>\n    <div id=\"app\">\n        <h1>Tip Split</h1>\n        <div class=\"input-group\">\n            <label for=\"bill\">Bill Amount ($)</label>\n            <input type=\"number\" id=\"bill\" step=\"0.01\" min=\"0\" value=\"50.00\">\n        </div>\n        <div class=\"input-group\">\n            <label for=\"tip\">Tip Percent</label>\n            <input type=\"number\" id=\"tip\" value=\"18\">\n        </div>\n        <div class=\"input-group\">\n            <label for=\"people\">Number of People</label>\n            <input type=\"number\" id=\"people\" value=\"2\" min=\"1\">\n        </div>\n        <div class=\"quick-tips\">\n            <button id=\"tip-15\">15%</button>\n            <button id=\"tip-18\">18%</button>\n            <button id=\"tip-20\">20%</button>\n        </div>\n        <div class=\"checkbox-group\">\n            <label for=\"round-up\">\n                <input type=\"checkbox\" id=\"round-up\"> Round up to next whole dollar\n            </label>\n        </div>\n        <div class=\"results\">\n            <div class=\"result-item\">\n                <label for=\"tip-amount\">Total Tip</label>\n                <span id=\"tip-amount\">$0.00</span>\n            </div>\n            <div class=\"result-item\">\n                <label for=\"total\">Total Amount</label>\n                <span id=\"total\">$0.00</span>\n            </div>\n            <div class=\"result-item\">\n                <label for=\"each\">Each Person Pays</label>\n                <span id=\"each\">$0.00</span>\n            </div>\n        </div>\n    </div>\n    <script src=\"app.js\"></script>\n</body>\n</html>\n</write>\n<write path=\"style.css\">\nbody {\n    font-family: Arial, sans-serif;\n    max-width: 600px;\n    margin: 2rem auto;\n    padding: 0 1rem;\n}\nh1 {\n    text-align: center;\n}\ninput {\n    margin-top: 0.5rem;\n    padding: 0.5rem;\n    width: 100%;\n    box-sizing: border-box;\n}\n.input-group {\n    margin-bottom: 1rem;\n}\n.quick-tips {\n    display: flex;\n    gap: 0.5rem;\n    margin-bottom: 1rem;\n}\nbutton {\n    padding: 0.5rem 1rem;\n    cursor: pointer;\n}\n.checkbox-group {\n    margin-bottom: 1rem;\n}\n.results {\n    border: 1px solid #ccc;\n    padding: 1rem;\n    margin-top: 1rem;\n}\n.result-item {\n    margin-bottom: 0.5rem;\n}\n</write>\n<write path=\"app.js\">\n</write>\n<done/>",
+   "thoughts": ""
+  },
+  {
+   "role": "referee",
+   "written": 1,
+   "read": 1068,
+   "cached": 0,
+   "prompt_tail": "abel for=\"tip-amount\">Total Tip</label>\n+                <span id=\"tip-amount\">$0.00</span>\n+            </div>\n+            <div class=\"result-item\">\n+                <label for=\"total\">Total Amount</label>\n+                <span id=\"total\">$0.00</span>\n+            </div>\n+            <div class=\"result-item\">\n+                <label for=\"each\">Each Person Pays</label>\n+                <span id=\"each\">$0.00</span>\n+            </div>\n+        </div>\n+    </div>\n+    <script src=\"app.js\"></script>\n+</body>\n+</html>\n--- a/style.css\n+++ b/style.css\n@@ -0,0 +1,38 @@\n+body {\n+    font-family: Arial, sans-serif;\n+    max-width: 600px;\n+    margin: 2rem auto;\n+    padding: 0 1rem;\n+}\n+h1 {\n+    text-align: center;\n+}\n+input {\n+    margin-top: 0.5rem;\n+    padding: 0.5rem;\n+    width: 100%;\n+    box-sizing: border-box;\n+}\n+.input-group {\n+    margin-bottom: 1rem;\n+}\n+.quick-tips {\n+    display: flex;\n+    gap: 0.5rem;\n+    margin-bottom: 1rem;\n+}\n+button {\n+    padding: 0.5rem 1rem;\n+    cursor: pointer;\n+}\n+.checkbox-group {\n+    margin-bottom: 1rem;\n+}\n+.results {\n+    border: 1px solid #ccc;\n+    padding: 1rem;\n+    margin-top: 1rem;\n+}\n+.result-item {\n+    margin-bottom: 0.5rem;\n+}\n\nResult of running the project: The page opened with no errors.\n\nWhat is the state of this step?\n\nA. The step is complete: every point is covered.\n\nB. Nearly there: something small in the list is missing or wrong.\n\nC. Stuck: this is the wrong approach and needs a person.\n\nAnswer with one letter only.",
+   "reply": "{\"A\": 0.993, \"B\": 0.002, \"C\": 0.004}",
+   "guessed": false
+  },
+  {
+   "role": "builder step 2",
+   "seconds": 252.9,
+   "written": 752,
+   "read": 1351,
+   "cached": 254,
+   "finish": "stop",
+   "think": 0,
+   "prompt_tail": "tton id=\"tip-20\">20%</button>\n        </div>\n        <div class=\"checkbox-group\">\n            <label for=\"round-up\">\n                <input type=\"checkbox\" id=\"round-up\"> Round up to next whole dollar\n            </label>\n        </div>\n        <div class=\"results\">\n            <div class=\"result-item\">\n                <label for=\"tip-amount\">Total Tip</label>\n                <span id=\"tip-amount\">$0.00</span>\n            </div>\n            <div class=\"result-item\">\n                <label for=\"total\">Total Amount</label>\n                <span id=\"total\">$0.00</span>\n            </div>\n            <div class=\"result-item\">\n                <label for=\"each\">Each Person Pays</label>\n                <span id=\"each\">$0.00</span>\n            </div>\n        </div>\n    </div>\n    <script src=\"app.js\"></script>\n</body>\n</html>\n\n</file>\n<file path=\"style.css\">\nbody {\n    font-family: Arial, sans-serif;\n    max-width: 600px;\n    margin: 2rem auto;\n    padding: 0 1rem;\n}\nh1 {\n    text-align: center;\n}\ninput {\n    margin-top: 0.5rem;\n    padding: 0.5rem;\n    width: 100%;\n    box-sizing: border-box;\n}\n.input-group {\n    margin-bottom: 1rem;\n}\n.quick-tips {\n    display: flex;\n    gap: 0.5rem;\n    margin-bottom: 1rem;\n}\nbutton {\n    padding: 0.5rem 1rem;\n    cursor: pointer;\n}\n.checkbox-group {\n    margin-bottom: 1rem;\n}\n.results {\n    border: 1px solid #ccc;\n    padding: 1rem;\n    margin-top: 1rem;\n}\n.result-item {\n    margin-bottom: 0.5rem;\n}\n\n</file>\n\nDo your step now, then write <done/>.",
+   "reply": "<edit path=\"style.css\">\nbody {\n    font-family: Arial, sans-serif;\n    max-width: 600px;\n    margin: 2rem auto;\n    padding: 0 1rem;\n    background-color: #f4f4f9;\n    color: #333;\n}\nh1 {\n    text-align: center;\n    color: #2c3e50;\n}\ninput {\n    margin-top: 0.5rem;\n    padding: 0.75rem;\n    width: 100%;\n    box-sizing: border-box;\n    border: 1px solid #ddd;\n    border-radius: 4px;\n    font-size: 1rem;\n}\ninput:focus {\n    outline: none;\n    border-color: #3498db;\n    box-shadow: 0 0 5px rgba(52, 152, 219, 0.3);\n}\n.input-group {\n    margin-bottom: 1.5rem;\n}\n.quick-tips {\n    display: flex;\n    gap: 0.75rem;\n    margin-bottom: 1.5rem;\n    justify-content: center;\n}\nbutton {\n    padding: 0.6rem 1.2rem;\n    cursor: pointer;\n    border: none;\n    border-radius: 4px;\n    font-size: 1rem;\n    font-weight: bold;\n    transition: background-color 0.2s;\n}\n#tip-15 { background-color: #e67e22; color: white; }\n#tip-15:hover { background-color: #d35400; }\n#tip-18 { background-color: #27ae60; color: white; }\n#tip-18:hover { background-color: #1e8449; }\n#tip-20 { background-color: #2980b9; color: white; }\n#tip-20:hover { background-color: #2471a3; }\n.checkbox-group {\n    margin-bottom: 1.5rem;\n    display: flex;\n    align-items: center;\n}\n.checkbox-group label {\n    margin-left: 0.5rem;\n    cursor: pointer;\n    font-size: 1rem;\n}\n.results {\n    border: 2px solid #2c3e50;\n    background-color: #fff;\n    padding: 1.5rem;\n    margin-top: 1rem;\n    border-radius: 6px;\n    box-shadow: 0 4px 6px rgba(0,0,0,0.1);\n}\n.result-item {\n    margin-bottom: 1rem;\n    display: flex;\n    justify-content: space-between;\n    align-items: center;\n}\n.result-item label {\n    font-weight: bold;\n    color: #555;\n}\n.result-item span {\n    font-size: 1.25rem;\n    font-weight: bold;\n    color: #2c3e50;\n    min-width: 80px;\n    text-align: right;\n}\n</edit>\n\n<done/>",
+   "thoughts": ""
+  },
+  {
+   "role": "referee",
+   "written": 1,
+   "read": 131,
+   "cached": 0,
+   "prompt_tail": "A builder finished a step. Judge it.\n\nThe step: CSS Styling\nIt is done when:\n- All elements are visible and styled on the page\n- Layout is clean and readable\n\nWhat changed:\n\n\nResult of running the project: The page opened with no errors.\n\nWhat is the state of this step?\n\nA. The step is complete: every point is covered.\n\nB. Nearly there: something small in the list is missing or wrong.\n\nC. Stuck: this is the wrong approach and needs a person.\n\nAnswer with one letter only.",
+   "reply": "{\"A\": 0.926, \"B\": 0.042, \"C\": 0.032}",
+   "guessed": false
+  },
+  {
+   "role": "builder step 3",
+   "seconds": 223.2,
+   "written": 580,
+   "read": 1421,
+   "cached": 254,
+   "finish": "stop",
+   "think": 0,
+   "prompt_tail": "tton id=\"tip-20\">20%</button>\n        </div>\n        <div class=\"checkbox-group\">\n            <label for=\"round-up\">\n                <input type=\"checkbox\" id=\"round-up\"> Round up to next whole dollar\n            </label>\n        </div>\n        <div class=\"results\">\n            <div class=\"result-item\">\n                <label for=\"tip-amount\">Total Tip</label>\n                <span id=\"tip-amount\">$0.00</span>\n            </div>\n            <div class=\"result-item\">\n                <label for=\"total\">Total Amount</label>\n                <span id=\"total\">$0.00</span>\n            </div>\n            <div class=\"result-item\">\n                <label for=\"each\">Each Person Pays</label>\n                <span id=\"each\">$0.00</span>\n            </div>\n        </div>\n    </div>\n    <script src=\"app.js\"></script>\n</body>\n</html>\n\n</file>\n<file path=\"style.css\">\nbody {\n    font-family: Arial, sans-serif;\n    max-width: 600px;\n    margin: 2rem auto;\n    padding: 0 1rem;\n}\nh1 {\n    text-align: center;\n}\ninput {\n    margin-top: 0.5rem;\n    padding: 0.5rem;\n    width: 100%;\n    box-sizing: border-box;\n}\n.input-group {\n    margin-bottom: 1rem;\n}\n.quick-tips {\n    display: flex;\n    gap: 0.5rem;\n    margin-bottom: 1rem;\n}\nbutton {\n    padding: 0.5rem 1rem;\n    cursor: pointer;\n}\n.checkbox-group {\n    margin-bottom: 1rem;\n}\n.results {\n    border: 1px solid #ccc;\n    padding: 1rem;\n    margin-top: 1rem;\n}\n.result-item {\n    margin-bottom: 0.5rem;\n}\n\n</file>\n\nDo your step now, then write <done/>.",
+   "reply": "<write path=\"app.js\">\ndocument.addEventListener('DOMContentLoaded', () => {\n    const billInput = document.getElementById('bill');\n    const tipInput = document.getElementById('tip');\n    const peopleInput = document.getElementById('people');\n    const roundUpCheckbox = document.getElementById('round-up');\n    \n    const tipAmountEl = document.getElementById('tip-amount');\n    const totalEl = document.getElementById('total');\n    const eachEl = document.getElementById('each');\n    \n    const quickTipButtons = [\n        document.getElementById('tip-15'),\n        document.getElementById('tip-18'),\n        document.getElementById('tip-20')\n    ];\n\n    function calculate() {\n        const bill = parseFloat(billInput.value);\n        const tipPercent = parseFloat(tipInput.value) || 0;\n        const people = parseFloat(peopleInput.value) || 0;\n        const roundUpWhole = roundUpCheckbox.checked;\n\n        let tipAmount = 0;\n        let totalAmount = 0;\n        let eachPerson = 0;\n\n        if (isNaN(bill) || bill < 0 || people < 1) {\n            tipAmount = 0;\n            totalAmount = 0;\n            eachPerson = 0;\n        } else {\n            tipAmount = bill * (tipPercent / 100);\n            totalAmount = bill + tipAmount;\n            \n            if (roundUpWhole) {\n                // Round up total to next whole dollar\n                const roundedTotal = Math.ceil(totalAmount);\n                eachPerson = Math.ceil(roundedTotal / people);\n            } else {\n                // Round up to next cent\n                const exactEach = totalAmount / people;\n                eachPerson = Math.ceil(exactEach * 100) / 100;\n            }\n        }\n\n        tipAmountEl.textContent = `$${tipAmount.toFixed(2)}`;\n        totalEl.textContent = `$${totalAmount.toFixed(2)}`;\n        eachEl.textContent = `$${eachPerson.toFixed(2)}`;\n    }\n\n    // Add event listeners for inputs\n    billInput.addEventListener('input', calculate);\n    tipInput.addEventListener('input', calculate);\n    peopleInput.addEventListener('input', calculate);\n    roundUpCheckbox.addEventListener('change', calculate);\n\n    // Add event listeners for quick tip buttons\n    quickTipButtons.forEach(button => {\n        button.addEventListener('click', () => {\n            const percent = parseInt(button.id.split('-')[1]);\n            tipInput.value = percent;\n            calculate();\n        });\n    });\n\n    // Initial calculation\n    calculate();\n});\n</write>\n\n<done/>",
+   "thoughts": ""
+  },
+  {
+   "role": "referee",
+   "written": 1,
+   "read": 839,
+   "cached": 0,
+   "prompt_tail": "le) {\n+                // Round up total to next whole dollar\n+                const roundedTotal = Math.ceil(totalAmount);\n+                eachPerson = Math.ceil(roundedTotal / people);\n+            } else {\n+                // Round up to next cent\n+                const exactEach = totalAmount / people;\n+                eachPerson = Math.ceil(exactEach * 100) / 100;\n+            }\n+        }\n+\n+        tipAmountEl.textContent = `$${tipAmount.toFixed(2)}`;\n+        totalEl.textContent = `$${totalAmount.toFixed(2)}`;\n+        eachEl.textContent = `$${eachPerson.toFixed(2)}`;\n+    }\n+\n+    // Add event listeners for inputs\n+    billInput.addEventListener('input', calculate);\n+    tipInput.addEventListener('input', calculate);\n+    peopleInput.addEventListener('input', calculate);\n+    roundUpCheckbox.addEventListener('change', calculate);\n+\n+    // Add event listeners for quick tip buttons\n+    quickTipButtons.forEach(button => {\n+        button.addEventListener('click', () => {\n+            const percent = parseInt(button.id.split('-')[1]);\n+            tipInput.value = percent;\n+            calculate();\n+        });\n+    });\n+\n+    // Initial calculation\n+    calculate();\n+});\n\nResult of running the project: The page opened with no errors.\n\nWhat is the state of this step?\n\nA. The step is complete: every point is covered.\n\nB. Nearly there: something small in the list is missing or wrong.\n\nC. Stuck: this is the wrong approach and needs a person.\n\nAnswer with one letter only.",
+   "reply": "{\"A\": 0.975, \"B\": 0.01, \"C\": 0.015}",
+   "guessed": false
+  },
+  {
+   "role": "reviewer",
+   "seconds": 565.4,
+   "written": 2008,
+   "read": 1857,
+   "cached": 0,
+   "finish": "stop",
+   "think": 2000,
+   "prompt_tail": "        <label for=\"round-up\">\n                <input type=\"checkbox\" id=\"round-up\"> Round up to next whole dollar\n            </label>\n        </div>\n        <div class=\"results\">\n            <div class=\"result-item\">\n                <label for=\"tip-amount\">Total Tip</label>\n                <span id=\"tip-amount\">$0.00</span>\n            </div>\n            <div class=\"result-item\">\n                <label for=\"total\">Total Amount</label>\n                <span id=\"total\">$0.00</span>\n            </div>\n            <div class=\"result-item\">\n                <label for=\"each\">Each Person Pays</label>\n                <span id=\"each\">$0.00</span>\n            </div>\n        </div>\n    </div>\n    <script src=\"app.js\"></script>\n</body>\n</html>\n\n</file>\n<file path=\"style.css\">\nbody {\n    font-family: Arial, sans-serif;\n    max-width: 600px;\n    margin: 2rem auto;\n    padding: 0 1rem;\n}\nh1 {\n    text-align: center;\n}\ninput {\n    margin-top: 0.5rem;\n    padding: 0.5rem;\n    width: 100%;\n    box-sizing: border-box;\n}\n.input-group {\n    margin-bottom: 1rem;\n}\n.quick-tips {\n    display: flex;\n    gap: 0.5rem;\n    margin-bottom: 1rem;\n}\nbutton {\n    padding: 0.5rem 1rem;\n    cursor: pointer;\n}\n.checkbox-group {\n    margin-bottom: 1rem;\n}\n.results {\n    border: 1px solid #ccc;\n    padding: 1rem;\n    margin-top: 1rem;\n}\n.result-item {\n    margin-bottom: 0.5rem;\n}\n\n</file>\n\nList only real problems: something in the request that is missing or would not work. If there are none, give an empty list.",
+   "reply": "{\"problems\": []}",
+   "thoughts": "Thinking Process:\n\n1.  **Analyze the Request:**\n    *   **Goal:** Review the provided code (`index.html`, `style.css`, `app.js`) for a small static web app called \"Tip Split\".\n    *   **Constraints:** Plain HTML, CSS, JS. No build step. No internet. No external libraries/fonts/images.\n    *   **Role:** Team reviewer. Look for missing features, bugs, or things that don't work according to the request specification.\n    *   **Input:** The request description, the result of running the project (no errors), and the file contents.\n    *   **Output:** List only real problems (missing requirements or non-working functionality). Empty list if none.\n\n2.  **Analyze the Request Specification vs. Implementation:**\n\n    *   **Spec:** \"A number box for the bill (`id=\"bill\"`), a number box for the tip percent (`id=\"tip\"`, starts at 18) and a number box for how many people (`id=\"people\"`, starts at 2).\"\n        *   *HTML:* `bill` exists, `tip` exists (default 18), `people` exists (default 2).\n        *   *JS:* Values are set correctly in HTML.\n        *   *Check:* OK.\n\n    *   **Spec:** \"Three quick buttons that set the tip percent: `id=\"tip-15\"`, `id=\"tip-18\"` and `id=\"tip-20\"`.\"\n        *   *HTML:* Buttons exist with correct IDs.\n        *   *JS:* Selects buttons, adds click listeners, sets `tipInput.value` based on ID.\n        *   *Check:* OK.\n\n    *   **Spec:** \"The results update on their own as I type. No \"calculate\" button.\"\n        *   *JS:* Event listeners on `input` events for all inputs. No calculate button.\n        *   *Check:* OK.\n\n    *   **Spec:** \"Show the tip amount in `id=\"tip-amount\"`, the total in `id=\"total\"` and what each person pays in `id=\"each`.\"\n        *   *HTML:* Elements exist with correct IDs.\n        *   *JS:* Updates these elements.\n        *   *Check:* OK.\n\n    *   **Spec:** \"Always as dollars with two decimals, like `$12.50`.\"\n        *   *JS:* Uses `toFixed(2)`.\n        *   *Check:* OK.\n\n    *   **Spec:** \"Each person's share is rounded up to the next cent, so the group never pays too little. For example, $10.00 with no tip for 3 people is `$3.34` each.\"\n        *   *JS Logic:*\n            ```javascript\n            if (roundUpWhole) {\n                // ...\n            } else {\n                // Round up to next cent\n                const exactEach = totalAmount / people;\n                eachPerson = Math.ceil(exactEach * 100) / 100;\n            }\n            ```\n            *   Example check: Bill 10, Tip 0, People 3.\n            *   Total = 10.\n            *   Each = 10 / 3 = 3.333333...\n            *   `exactEach * 100` = 333.3333...\n            *   `Math.ceil(333.3333)` = 334.\n            *   `334 / 100` = 3.34.\n            *   Output: `$3.34`.\n        *   *Check:* OK.\n\n    *   **Spec:** \"A checkbox `id=\"round-up\"`: when it is on, each person's share is rounded up to the next whole dollar instead, like `$4.00`.\"\n        *   *HTML:* Checkbox exists with id `round-up`.\n        *   *JS Logic:*\n            ```javascript\n            if (roundUpWhole) {\n                // Round up total to next whole dollar\n                const roundedTotal = Math.ceil(totalAmount);\n                eachPerson = Math.ceil(roundedTotal / people);\n            }\n            ```\n            *   Example check: Bill 10, Tip 0, People 3.\n            *   Total = 10.\n            *   `roundedTotal` = Math.ceil(10) = 10.\n            *   `eachPerson` = Math.ceil(10 / 3) = Math.ceil(3.333) = 4.\n            *   Output: `$4.00`.\n        *   *Check:* OK.\n\n    *   **Spec:** \"If the bill is empty or below zero, or there are fewer than 1 people, show `$0.00` in all three places. Never show `NaN`.\"\n        *   *JS Logic:*\n            ```javascript\n            if (isNaN(bill) || bill < 0 || people < 1) {\n                tipAmount = 0;\n                totalAmount = 0;\n                eachPerson = 0;\n            }\n            ```\n            *   *Edge Case:* `peopleInput.value` is \"0\". `parseFloat(\"0\")` is 0. `people < 1` is true. Triggers zero log"
+  }
+ ]
+}
