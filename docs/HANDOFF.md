@@ -26,15 +26,15 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 ## Next
 
 1. Model tests, following [model-tests-plan.md](model-tests-plan.md) — Step 1 done; Step 3 awaiting Emilio's A/B pick; Step 2 ready to start Round 1 once approved (Antigravity).
-2. Settle the UI with Emilio (Claude).
-3. Build the first test app with one full loop, once the UI and the models are chosen.
+2. Build the complete UI as a native Android app, with sample AI replies behind one interface (Claude). Emilio, December 28: go forward with the full UI build and fake the AI replies while the models are still being tested.
+3. Connect the chosen models to that interface, once Emilio has tried the UI and the models are chosen.
 
 ## Claimed
 
 | Piece | Who | Branch | Since |
 |---|---|---|---|
 | Model tests | Antigravity | `antigravity/model-tests` | December 28 |
-| UI design | Claude | none yet | December 28 |
+| App UI (`app/`), sample AI replies | Claude | `claude/app-ui` | December 28 |
 
 ## Files that need a fix
 
@@ -42,6 +42,7 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 ## Log
 
+- **Dec 28, Claude:** claimed the complete app UI in `app/`, on Emilio's go-ahead. It touches nothing in `trial/` or `speedtest/`.
 - **Dec 28, Antigravity:** opened PR #3 (`antigravity/model-tests`, left open) with Step 2 prep (6 new tasks = 16 total, 16 reference plans, 12 verified subtle-bug check mutants, Round 1–3 harness including `plan_eval` and RAM-safe `llama-server --models-max 1` router mode in `trial.yml`) and Step 3 blind talking test (`docs/talking-test-blind.md`, key outside repo). Verified: VM `llama-server b13729` for Step 3 + router-mode smoke test; real `kotlinc 2.5.0` + Chrome (16/16 tasks, 12/12 mutants); `tests.test_harness` (31/31); GitHub `Checks` CI run `52368623814` green (`harness` 33s, `tasks` 4m 18s). No long GitHub trial runs started (`trial/runs/current.json` untouched).
 - **Dec 28, Antigravity:** merged PR #2 (`1b2f1ed`) after Emilio's go-ahead.
 - **Dec 28, Antigravity:** recorded all Step 1 Fold 8 results in `docs/fold8-test-results.md` (`sema-test-18.apk`, PR #2 still open). Ornith 1.5 9B (11/11), LFM3 1.7B, and Gemma 4 E2B passed hardware tests; Bonsai 2.5 27B Q2_0 and Gemma 4 12B Q4_0 OOM'd on the 10.8 GB usable Fold 8; pair `Ornith 1.5 9B + LFM3 1.7B` OOM'd (9B coder + talker must take turns in RAM). Tested on the real Fold 8 (`Qwen3.5 4B + LFM3` not tested). No long trial runs started.
