@@ -56,13 +56,14 @@ class Budget:
 
 
 class LLM:
-    def __init__(self, url, budget, seed=0, log=None, temperature=0.6, timeout=3600, can_think=True):
+    def __init__(self, url, budget, seed=0, log=None, temperature=0.6, timeout=3600, can_think=True, server_model=None):
         self.url = url.rstrip("/")
         self.budget = budget
         self.seed = seed
         self.temperature = temperature
         self.timeout = timeout
         self.can_think = can_think
+        self.server_model = server_model
         self.log = log if log is not None else []
 
     def _post(self, body):
@@ -99,6 +100,8 @@ class LLM:
             "cache_prompt": True,
             "chat_template_kwargs": {"enable_thinking": think > 0},
         }
+        if self.server_model:
+            body["model"] = self.server_model
         if think:
             body["thinking_budget_tokens"] = min(think, max(0, cap - 256))
         if schema:
@@ -141,11 +144,14 @@ class LLM:
             letters = [chr(65 + i) for i in range(len(order))]
             listed = "\n\n".join(f"{letters[i]}. {options[o]}" for i, o in enumerate(order))
             content = f"{question}\n\n{listed}\n\nAnswer with one letter only."
-            r = self._post({
+            body = {
                 "messages": [{"role": "user", "content": content}],
                 "max_tokens": 1, "temperature": 0, "logprobs": True, "top_logprobs": 20,
                 "cache_prompt": True, "chat_template_kwargs": {"enable_thinking": False},
-            })
+            }
+            if self.server_model:
+                body["model"] = self.server_model
+            r = self._post(body)
             usage = self._charge(r)
             probs = letter_probs(r, letters)
             for i, o in enumerate(order):

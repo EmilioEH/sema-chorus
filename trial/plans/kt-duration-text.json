@@ -1,0 +1,18 @@
+{
+ "contracts": "package timer; formatDuration, parseDuration, speakDuration, addMinute",
+ "steps": [
+  {
+   "title": "Update Durations.kt formatting, parsing, and speech",
+   "files": [
+    "Durations.kt"
+   ],
+   "what_to_do": "Update formatDuration for h:mm:ss and negatives; add parseDuration for clock, letters, and plain minutes; add speakDuration; keep addMinute working.",
+   "done_when": [
+    "formatDuration outputs m:ss, h:mm:ss from 1h, and leading - for negatives",
+    "parseDuration handles clock, h/m/s letters, plain minutes, and returns null on invalid input",
+    "speakDuration omits zero parts, uses singular/plural, and returns '0 seconds' for 0",
+    "addMinute still passes existing tests"
+   ]
+  }
+ ]
+}

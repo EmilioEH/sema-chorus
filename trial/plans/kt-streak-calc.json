@@ -1,0 +1,18 @@
+{
+ "contracts": "package habits; isWeekend(day), currentStreak(completedDays, today, pauseWeekends), longestStreak(completedDays, pauseWeekends)",
+ "steps": [
+  {
+   "title": "Add currentStreak and longestStreak to Streaks.kt",
+   "files": [
+    "Streaks.kt"
+   ],
+   "what_to_do": "Keep isWeekend working. Implement currentStreak ignoring future/negative days and bridging missed Sat/Sun when pauseWeekends is true, plus longestStreak on unsorted lists with duplicates.",
+   "done_when": [
+    "currentStreak ignores days > today and negative days",
+    "pauseWeekends bridges missed Sat/Sun without adding them, and counts completed weekend days",
+    "longestStreak handles unsorted duplicates and weekday gaps still break streaks",
+    "isWeekend passes existing tests"
+   ]
+  }
+ ]
+}

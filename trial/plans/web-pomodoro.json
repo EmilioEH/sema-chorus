@@ -1,0 +1,28 @@
+{
+ "contracts": "index.html, style.css, app.js; localStorage key 'pomodoro' ({workMin, breakMin, cycles}); ids: mode, clock, cycles, start-pause, reset, skip, work-min, break-min",
+ "steps": [
+  {
+   "title": "Create Focus Timer HTML and CSS",
+   "files": [
+    "index.html",
+    "style.css"
+   ],
+   "what_to_do": "Add #mode, #clock, #cycles, #start-pause, #reset, #skip, #work-min (default 25), and #break-min (default 5) with clean offline styling.",
+   "done_when": [
+    "All required IDs exist with defaults Work, 25:00, 0, Start, 25, 5"
+   ]
+  },
+  {
+   "title": "Implement countdown, cycle transitions, and persistence",
+   "files": [
+    "app.js"
+   ],
+   "what_to_do": "Implement start/pause interval ticking, Work->Break incrementing cycles and Break->Work continuing, reset keeping cycles, skip without incrementing cycles, live update when changing durations stopped, min clamping to 1, and localStorage persistence under 'pomodoro'.",
+   "done_when": [
+    "Work completion increments cycles and switches to Break",
+    "Pause stops ticks, Reset keeps cycles, Skip does not increment cycles",
+    "Durations and cycles persist across reload"
+   ]
+  }
+ ]
+}

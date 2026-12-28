@@ -1,0 +1,28 @@
+{
+ "contracts": "index.html, style.css, app.js; localStorage key 'flashcards' ([{front, back, known}]); ids: front, back, add, filter(all/review), total-count, review-count, card-text(data-side), flip, know, again, delete, deck",
+ "steps": [
+  {
+   "title": "Create Flashcards HTML and CSS",
+   "files": [
+    "index.html",
+    "style.css"
+   ],
+   "what_to_do": "Add #front, #back, #add, #filter (all/review), #total-count, #review-count, #card-text with data-side='front', #flip, #know, #again, #delete, and #deck ul.",
+   "done_when": [
+    "All required IDs and filter options exist"
+   ]
+  },
+  {
+   "title": "Implement deck management, filtering, and persistence",
+   "files": [
+    "app.js"
+   ],
+   "what_to_do": "Ignore blank front/back adds. Show 'No cards' and disable action buttons when filtered deck is empty. Flip toggles data-side front/back. Know/Again mark known true/false and advance to front of next card. Delete removes active card without confirm. Clicking deck li selects it. Persist under localStorage key 'flashcards'.",
+   "done_when": [
+    "Empty state shows 'No cards' with actions disabled",
+    "Flip, Know, Again, Filter, Select, and Delete work accurately",
+    "Deck and known states persist across reload"
+   ]
+  }
+ ]
+}

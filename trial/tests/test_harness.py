@@ -313,6 +313,174 @@ class PlanTest(unittest.TestCase):
         self.assertEqual(["a, 2 times the budget", "b"], sorted({j["label"] for j in jobs}))
         self.assertEqual(2, len(used))
 
+    def test_step2_arms_and_mix_models(self):
+        models = {m: {"file": m + ".gguf", "url": "u", "bytes": 1} for m in ("q", "o", "s")}
+        jobs, used = plan.plan({
+            "parts": [
+                {"model": "q", "tasks": ["t1", "t2"], "repeats": 1, "arms": ["build_only", "check_suite"]},
+                {"model": "q", "tasks": ["t1"], "repeats": 1, "arms": ["plan_eval"], "builder_model": "o"},
+                {"model": "q", "tasks": ["t1"], "repeats": 1, "arms": ["mix"],
+                 "role_models": {"planner": "q", "builder": "o", "checker": "s"}},
+            ]
+        }, models, ["t1", "t2"])
+        self.assertEqual(5, len(jobs))
+        self.assertEqual(3, len(used))
+        chk = next(j for j in jobs if j["arm"] == "check_suite")
+        self.assertEqual("all", chk["task"])
+        pe = next(j for j in jobs if j["arm"] == "plan_eval")
+        self.assertEqual(("q.gguf", "o.gguf", "o.gguf"), (pe["planner_file"], pe["builder_file"], pe["checker_file"]))
+        mix = next(j for j in jobs if j["arm"] == "mix")
+        self.assertEqual(("q.gguf", "o.gguf", "s.gguf"), (mix["planner_file"], mix["builder_file"], mix["checker_file"]))
+
+
+class Step2AndTalkTests(unittest.TestCase):
+    def test_all_reference_plans_match_solution_files(self):
+        import json as _json
+        from sema_trial import step2
+        tasks = run.all_tasks()
+        self.assertEqual(16, len(tasks))
+        for t in tasks:
+            task = run.load_task(t)
+            sol_files = {str(p.relative_to(pathlib.Path(task["dir"]) / "solution"))
+                         for p in (pathlib.Path(task["dir"]) / "solution").rglob("*") if p.is_file()}
+            pl = step2.load_plan(t)
+            self.assertIsInstance(pl.get("contracts"), str)
+            self.assertTrue(1 <= len(pl["steps"]) <= 8, t)
+            for s in pl["steps"]:
+                self.assertTrue(s.get("title") and s.get("what_to_do") and s.get("done_when"), (t, s))
+                for f in s["files"]:
+                    self.assertIn(f, sol_files, (t, f))
+
+    def test_check_suite_scores_bugs_and_false_alarms(self):
+        import json as _json
+        from sema_trial import step2
+        calls = {"rev": 0, "ref": 0}
+
+        class FakeCheckLLM:
+            def chat(self, role, messages, **kw):
+                calls["rev"] += 1
+                # Flag 1st bug, miss 2nd bug; false-alarm 1st clean, approve 2nd clean.
+                idx = calls["rev"]
+                flag = idx in (1, 2)  # case 1 clean (FA), case 2 bug (caught); case 3 clean (ok), case 4 bug (missed)
+                return _json.dumps({"problems": [{"file": "x", "problem": "p"}] if flag else []}), "stop"
+
+            def score_options(self, role, question, options):
+                calls["ref"] += 1
+                # Approve all clean (odd), catch all bugs (even)
+                return [0.1, 0.8, 0.1] if calls["ref"] % 2 == 0 else [0.9, 0.05, 0.05]
+
+        res = step2.run_check_suite(FakeCheckLLM(), run.load_task, task_names=["kt-duration-text", "web-tip-split"])
+        rev = res["reviewer"]
+        self.assertEqual((1, 1, 1, 1), (rev["bugs_caught"], rev["missed_bugs"], rev["clean_approved"], rev["false_alarms"]))
+        self.assertAlmostEqual(0.5, rev["balanced_accuracy"])
+        ref = res["referee"]
+        self.assertEqual((2, 0, 2, 0), (ref["bugs_caught"], ref["missed_bugs"], ref["clean_approved"], ref["false_alarms"]))
+        self.assertAlmostEqual(1.0, ref["balanced_accuracy"])
+
+    def test_plan_only_build_only_build_from_plan_and_mix(self):
+        import json as _json
+        from sema_trial import step2
+        brain = fake_server.Brain("oracle")
+        server, url = fake_server.make_server(brain)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(checks, "hidden", fake_hidden), \
+                mock.patch("sema_trial.chorus.visible", fake_visible):
+            pr = run.run_one("web-tip-split", "plan_only", 1, url, "fake", tmp + "/out", tmp + "/work")
+            self.assertTrue(pr["plan_valid"])
+            self.assertTrue(pr["solved"])
+            pfile = pathlib.Path(tmp) / "custom_plan.json"
+            pfile.write_text(_json.dumps(pr["plan"]), encoding="utf-8")
+
+            br = run.run_one("web-tip-split", "build_only", 1, url, "fake", tmp + "/out", tmp + "/work")
+            self.assertTrue(br["solved"], br["end"])
+
+            bfr = run.run_one("web-tip-split", "build_from_plan", 1, url, "fake", tmp + "/out", tmp + "/work",
+                              plan_file=str(pfile))
+            self.assertTrue(bfr["solved"], bfr["end"])
+
+            # Verify mix routes roles to separate endpoints while sharing one budget.
+            p_brain, b_brain, c_brain = fake_server.Brain("oracle"), fake_server.Brain("oracle"), fake_server.Brain("oracle")
+            ps, pu = fake_server.make_server(p_brain)
+            bs, bu = fake_server.make_server(b_brain)
+            cs, cu = fake_server.make_server(c_brain)
+            for s in (ps, bs, cs):
+                self.addCleanup(s.server_close)
+                self.addCleanup(s.shutdown)
+            mr = run.run_one("web-tip-split", "mix", 1, url, "fake", tmp + "/out", tmp + "/work",
+                             role_llms={"planner": {"url": pu, "server_model": "p-srv"},
+                                        "builder": {"url": bu, "server_model": "b-srv"},
+                                        "checker": {"url": cu, "server_model": "c-srv"}})
+            self.assertTrue(mr["solved"], mr["end"])
+            self.assertGreater(len(p_brain.requests), 0)
+            self.assertGreater(len(b_brain.requests), 0)
+            self.assertGreater(len(c_brain.requests), 0)
+            self.assertTrue(all(r.get("model") == "p-srv" for r in p_brain.requests))
+            self.assertTrue(all(r.get("model") == "b-srv" for r in b_brain.requests))
+            self.assertTrue(all(r.get("model") == "c-srv" for r in c_brain.requests))
+            self.assertTrue(all("model" not in r for r in brain.requests))
+            self.assertGreater(mr["budget"]["calls"], 2)
+
+            # Verify plan_eval plans with planner_llm and builds + referees with builder_llm when checker omitted.
+            pe_p, pe_b = fake_server.Brain("oracle"), fake_server.Brain("oracle")
+            pps, ppu = fake_server.make_server(pe_p)
+            pbs, pbu = fake_server.make_server(pe_b)
+            for s in (pps, pbs):
+                self.addCleanup(s.server_close)
+                self.addCleanup(s.shutdown)
+            per = run.run_one("web-tip-split", "plan_eval", 1, url, "fake", tmp + "/out", tmp + "/work",
+                              role_llms={"planner": {"url": ppu, "server_model": "plan-m"},
+                                         "builder": {"url": pbu, "server_model": "build-m"}})
+            self.assertTrue(per["plan_valid"])
+            self.assertTrue(per["solved"], per["end"])
+            self.assertTrue(len(pe_p.requests) > 0 and all(r.get("model") == "plan-m" for r in pe_p.requests))
+            self.assertTrue(len(pe_b.requests) > 0 and all(r.get("model") == "build-m" for r in pe_b.requests))
+
+    def test_report_renders_step2_tables(self):
+        rows = [
+            {"task": "t1", "seed": 1, "arm": "solo", "model": "m", "valid": True, "kind": "web", "size": "small",
+             "score": 0.5, "solved": False, "end": "finished", "passed": 1, "total": 2,
+             "budget": {"written": 1000, "read": 5000, "cached": 0, "calls": 5, "seconds": 9}},
+            {"task": "t1", "seed": 1, "arm": "chorus", "model": "m", "valid": True, "kind": "web", "size": "small",
+             "score": 1.0, "solved": True, "end": "finished", "passed": 2, "total": 2,
+             "budget": {"written": 2000, "read": 8000, "cached": 0, "calls": 8, "seconds": 12}},
+            {"task": "t1", "seed": 1, "arm": "build_only", "model": "m", "valid": True, "kind": "web", "size": "small",
+             "score": 1.0, "solved": True, "end": "finished", "passed": 2, "total": 2,
+             "budget": {"written": 1500, "read": 4000, "cached": 0, "calls": 4, "seconds": 8}},
+            {"task": "t1", "seed": 1, "arm": "mix", "model": "q+o+s", "valid": True, "kind": "web", "size": "small",
+             "score": 1.0, "solved": True, "end": "finished", "passed": 2, "total": 2,
+             "budget": {"written": 1800, "read": 6000, "cached": 0, "calls": 6, "seconds": 10}},
+            {"task": "all", "seed": 1, "arm": "check_suite", "model": "m", "valid": True, "kind": "check", "size": "all",
+             "score": 0.75, "solved": False, "end": "finished", "passed": 18, "total": 24,
+             "budget": {"written": 3000, "read": 20000, "cached": 0, "calls": 48, "seconds": 30},
+             "check": {
+                 "reviewer": {"bugs_caught": 9, "bugs_total": 12, "missed_bugs": 3,
+                              "clean_approved": 9, "clean_total": 12, "false_alarms": 3, "balanced_accuracy": 0.75},
+                 "referee": {"bugs_caught": 6, "bugs_total": 12, "missed_bugs": 6,
+                             "clean_approved": 10, "clean_total": 12, "false_alarms": 2, "balanced_accuracy": 0.6667},
+             }},
+        ]
+        md = report.text(rows)
+        for phrase in ("Jobs fully right", "Round 1 — Build", "Round 3 — Best-role Mix", "Round 1 — Check suite", "9/12", "False alarms"):
+            self.assertIn(phrase, md)
+
+    def test_talk_test_blind_render_hides_model_names(self):
+        import talk_test  # noqa: E402
+        d1 = {"model_id": "lfm3-1.7b", "scenarios": [
+            {"id": s["id"], "reply": "Hi, I am LFM3 from LiquidAI.", "leaks": []} for s in talk_test.SCENARIOS]}
+        d2 = {"model_id": "gemma4-e2b", "scenarios": [
+            {"id": s["id"], "reply": "Hi, I am Gemma 4 E2B.", "leaks": []} for s in talk_test.SCENARIOS]}
+        md, key = talk_test.render_blind(d1, d2, seed=20261228)
+        import re
+        for forbidden in ("lfm3", "liquidai", "gemma", "e2b"):
+            self.assertNotIn(forbidden, md.lower())
+        replies = re.findall(r"### Model [AB]\n(.*?)(?=\n### Model |\n---|\Z)", md, flags=re.S)
+        self.assertEqual(8, len(replies))
+        for body in replies:
+            for forbidden in ("lfm3", "liquidai", "gemma", "e2b"):
+                self.assertNotIn(forbidden, body.lower())
+        self.assertEqual({"lfm3-1.7b", "gemma4-e2b"}, {key["A"], key["B"]})
+
 
 if __name__ == "__main__":
     unittest.main()

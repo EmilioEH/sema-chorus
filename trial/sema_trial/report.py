@@ -8,10 +8,9 @@ import json
 import pathlib
 import random
 
-# Speeds used to guess the time on the phone. Qwen3.5-4B Q4_0 on the AI chip of a
-# Galaxy S26+ (same chip family): llama.cpp pull request 32582, November 2026.
-# Replace them with the numbers from the phone speed test.
-PHONE_READ, PHONE_WRITE = 2000, 20
+# Measured Fold 8 9B AI-chip speeds (GGML_HEXAGON_HOSTBUF=0) from docs/fold8-test-results.md:
+# Qwen3.5-9B: ~1,972 read / 12.0-12.6 write; Ornith-1.5-9B: ~2,261 read / 11.9-12.5 write.
+PHONE_READ, PHONE_WRITE = 2100, 12
 
 
 def load(folder):
@@ -27,7 +26,7 @@ def compare(rows):
     """Pairs solo and team on the same task and seed. The interval treats tasks as the unit."""
     pairs = collections.defaultdict(dict)
     for r in rows:
-        if r["valid"]:
+        if r["valid"] and r["arm"] in ("solo", "chorus"):
             pairs[(r["task"], r["seed"])][r["arm"]] = r
     full = {k: v for k, v in pairs.items() if len(v) == 2}
     by_task = collections.defaultdict(list)
@@ -64,10 +63,17 @@ def phone_minutes(a):
     return (a["read"] / PHONE_READ + a["written"] / PHONE_WRITE) / 60
 
 
+def _avg(rows, fn):
+    return sum(fn(r) for r in rows) / len(rows) if rows else 0.0
+
+
 def text(rows):
     out = ["# Team against one agent", ""]
-    for model in sorted({r["model"] for r in rows}):
-        mine = [r for r in rows if r["model"] == model]
+
+    # Round 2: Solo vs Team pairs
+    pair_rows = [r for r in rows if r["arm"] in ("solo", "chorus")]
+    for model in sorted({r["model"] for r in pair_rows}):
+        mine = [r for r in pair_rows if r["model"] == model]
         c = compare(mine)
         s, t = c["arms"]["solo"], c["arms"]["chorus"]
         lost = sum(not r["valid"] for r in mine)
@@ -78,8 +84,7 @@ def text(rows):
                 f"| Tokens written | {s['written']:,.0f} | {t['written']:,.0f} |",
                 f"| Tokens read | {s['read']:,.0f} | {t['read']:,.0f} |",
                 f"| Model calls | {s['calls']:.0f} | {t['calls']:.0f} |",
-                *([f"| Guess of the time on the phone | {phone_minutes(s):.0f} min | {phone_minutes(t):.0f} min |"]
-                  if "4b" in model else []), "",  # the speeds above are only for the 4B model
+                f"| Guess of the time on the phone | {phone_minutes(s):.0f} min | {phone_minutes(t):.0f} min |", "",
                 f"Team minus one agent: {c['diff'] * 100:+.0f} points, likely between {c['low'] * 100:+.0f} and "
                 f"{c['high'] * 100:+.0f}. {c['tasks']} tasks, {c['pairs']} pairs of runs, {lost} runs thrown out. "
                 f"The team won {c['wins']} tasks and lost {c['losses']}.", "",
@@ -90,6 +95,52 @@ def text(rows):
             out.append(f"| {task} | {next(r['size'] for r in mine if r['task'] == task)} | {show(of['solo'])} | {show(of['chorus'])} |")
         ends = collections.Counter((r["arm"], r["end"]) for r in mine)
         out += ["", "How runs ended: " + "; ".join(f"{a}: {e} ({n})" for (a, e), n in sorted(ends.items())), ""]
+
+    # Round 1 & Round 3: single-step arms (build_only, build_from_plan, plan_eval, plan_only, mix)
+    step_arms = ("plan_only", "plan_eval", "build_only", "build_from_plan", "mix")
+    for arm in step_arms:
+        sub = [r for r in rows if r["arm"] == arm and r["valid"]]
+        if not sub:
+            continue
+        title = {
+            "plan_only": "Round 1 — Plan only (valid plans)",
+            "plan_eval": "Round 1 — Plan quality (built by fixed builder)",
+            "build_only": "Round 1 — Build from same good plan",
+            "build_from_plan": "Round 1 — Plan quality (built by fixed builder)",
+            "mix": "Round 3 — Best-role Mix",
+        }[arm]
+        out += [f"## {title}", "",
+                "| Model | Runs | Checks passed | Jobs fully right | Tokens written | Tokens read | Guess min |",
+                "|---|---|---|---|---|---|---|"]
+        for model in sorted({r["model"] for r in sub}):
+            mine = [r for r in sub if r["model"] == model]
+            a_stats = {"read": _avg(mine, lambda r: r["budget"]["read"]),
+                       "written": _avg(mine, lambda r: r["budget"]["written"])}
+            out.append(
+                f"| {model} | {len(mine)} | {_avg(mine, lambda r: r['score']):.0%} | "
+                f"{_avg(mine, lambda r: int(r['solved'])):.0%} | "
+                f"{a_stats['written']:,.0f} | {a_stats['read']:,.0f} | {phone_minutes(a_stats):.0f} min |"
+            )
+        out.append("")
+
+    # Round 1 Check suite
+    check_rows = [r for r in rows if r["arm"] == "check_suite" and r["valid"] and r.get("check")]
+    if check_rows:
+        out += ["## Round 1 — Check suite (12 clean + 12 broken)", "",
+                "| Model | Role | Bugs caught | Missed bugs | Clean approved | False alarms | Balanced accuracy |",
+                "|---|---|---|---|---|---|---|"]
+        for r in sorted(check_rows, key=lambda x: (x["model"], x["seed"])):
+            for role_key in ("reviewer", "referee"):
+                part = r["check"].get(role_key)
+                if not part:
+                    continue
+                out.append(
+                    f"| {r['model']} | {role_key} | {part['bugs_caught']}/{part['bugs_total']} | "
+                    f"{part['missed_bugs']} | {part['clean_approved']}/{part['clean_total']} | "
+                    f"{part['false_alarms']} | {part['balanced_accuracy']:.0%} |"
+                )
+        out.append("")
+
     return "\n".join(out)
 
 
