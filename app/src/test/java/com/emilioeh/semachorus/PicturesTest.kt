@@ -52,7 +52,7 @@ class PicturesTest {
         return out
     }
 
-    private fun shoot(name: String, size: String, world: World = SampleWorld.make(System.currentTimeMillis()), here: Here = Here(), font: Float = 1f) {
+    private fun shoot(name: String, size: String, world: World = SampleWorld.make(System.currentTimeMillis()), here: Here = Here(), font: Float = 1f, then: (ChorusModel) -> Unit = {}) {
         RuntimeEnvironment.setQualifiers("+$size")
         val model = ChorusModel(ApplicationProvider.getApplicationContext(), Still, world, null)
         model.here = here
@@ -60,6 +60,8 @@ class PicturesTest {
             val d = LocalDensity.current
             CompositionLocalProvider(LocalMotion provides false, LocalDensity provides Density(d.density, font)) { App(model) }
         }
+        rule.waitForIdle()
+        then(model)
         rule.waitForIdle()
         rule.onRoot().captureRoboImage("build/pictures/$name.png")
     }
@@ -71,7 +73,6 @@ class PicturesTest {
     private val talking by lazy { after { d -> d.say("Can you make those bars brighter?", "habit", 20); testScheduler.advanceTimeBy(2000) } }
     private val running by lazy { after { d -> d.approve(23); testScheduler.advanceTimeBy(7500) } }
     private val single by lazy { after { d -> d.fix(20, "Fix the bars"); testScheduler.advanceTimeBy(2000) } }
-    private val waits by lazy { after { d -> d.approve(23); testScheduler.advanceTimeBy(7500); d.say("How is it going?", "chorus") } }
     private val stuck by lazy { after { d -> d.trouble { copy(stickNext = true) }; d.decide(21, "Merge into one"); testScheduler.advanceTimeBy(5000) } }
     private val fresh by lazy { after(World(welcomed = true)) { d -> d.newProject("Pantry", "A pantry tracker that warns me before food goes bad"); testScheduler.advanceTimeBy(3000) } }
     private val quiet by lazy { after { d -> d.world.value.waitingItems().forEach { d.replace(d.world.value.copy(items = d.world.value.items.map { it.copy(outcome = it.outcome ?: "You kept it") }, jobs = d.world.value.jobs.map { it.copy(phase = Phase.DONE) })) } } }
@@ -91,7 +92,7 @@ class PicturesTest {
     @Test fun a12() = shoot("cover-12-project-team", cover, running, at(team))
     @Test fun a13() = shoot("cover-13-project-plan", cover, running, at(team.copy(tab = Tab.PLAN)))
     @Test fun a14() = shoot("cover-14-project-notes", cover, here = at(habit.copy(tab = Tab.NOTES)))
-    @Test fun a15() = shoot("cover-15-answer-waits", cover, waits, at(team, chat = true))
+    @Test fun a15() = shoot("cover-15-answer-waits", cover, running, at(team, chat = true)) { it.director.say("How is it going?", "chorus") }
     @Test fun a16() = shoot("cover-16-new-project", cover, here = at(Place.Inbox, Place.NewProject))
     @Test fun a17() = shoot("cover-17-github", cover, here = at(Place.Inbox, Place.NewProject, drafts = mapOf("new.from" to "github")))
     @Test fun a18() = shoot("cover-18-settings", cover, here = at(Place.Inbox, Place.Options))
@@ -106,11 +107,14 @@ class PicturesTest {
     @Test fun a27() = shoot("cover-27-big-text", cover, font = 1.5f)
     @Test fun a28() = shoot("cover-28-big-text-build", cover, tried(), at(Place.Inbox, Place.Review(20)), 1.5f)
 
+    @Test fun a29() = shoot("cover-29-typing", cover, here = at(habit, drafts = mapOf("habit" to "Add a weekly summary that shows my best day and my worst day")))
+    @Test fun a30() = shoot("cover-30-kept", cover, tried(), at(Place.Inbox, Place.Review(20))) { m -> m.act("Kept") { m.director.keep(20) }; m.back() }
+
     @Test fun b01() = shoot("open-01-inbox", open)
     @Test fun b02() = shoot("open-02-chat-beside-build", open, talking, at(habit, Place.Review(20), chat = true))
     @Test fun b03() = shoot("open-03-project-one-agent", open, single, at(habit))
     @Test fun b04() = shoot("open-04-project-team", open, running, at(team))
-    @Test fun b05() = shoot("open-05-team-chat", open, waits, at(team, chat = true))
+    @Test fun b05() = shoot("open-05-team-chat", open, running, at(team, chat = true)) { it.director.say("How is it going?", "chorus") }
     @Test fun b06() = shoot("open-06-inbox-chat", open, talking, at(Place.Inbox, chat = true))
     @Test fun b07() = shoot("open-07-plan", open, here = at(Place.Inbox, Place.Review(23)))
     @Test fun b08() = shoot("open-08-new-project", open, here = at(Place.Inbox, Place.NewProject))

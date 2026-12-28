@@ -47,7 +47,7 @@ fun NewProjectPage(ui: Ui) {
                     listOf("new.name", "new.idea").forEach { m.type(it, "") }
                     m.open(Place.InProject(id)); m.showChat(true)
                 }, Modifier.fillMaxWidth(), Fill.SOLID, big = true, enabled = m.draft("new.idea").isNotBlank())
-                Say("Sema asks one question, then writes a plan for you to read. Nothing gets built before you say so.", Type.small, paint.muted)
+                Say("Sema asks one question, then writes a plan for you to read. Nothing gets built before you say so.", Type.small, paint.muted, Modifier.padding(top = 6.dp))
             } else {
                 Say("Pick a project", Type.row)
                 Say("A sample list. Your own GitHub gets connected in the real version.", Type.small, paint.muted, Modifier.padding(top = 4.dp, bottom = 8.dp))

@@ -58,7 +58,7 @@ private fun Findings(item: Item) {
     Heading("Look closely at", Modifier.padding(top = 16.dp, bottom = 6.dp))
     item.findings.forEach { f ->
         Row(Modifier.padding(vertical = 4.dp)) {
-            Box(Modifier.padding(top = 7.dp)) { Dot(if (f.problem) Signal.PROBLEM else Signal.READY, 7.dp) }
+            Box(Modifier.padding(top = 7.dp)) { Dot(f.signal, 7.dp) }
             Say(f.text, modifier = Modifier.padding(start = 12.dp))
         }
     }
@@ -74,6 +74,7 @@ private fun Build(ui: Ui, item: Item, job: Job, decide: (String, () -> Unit) -> 
     if (!item.open) { Pill("Open this build", tryIt, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true); return }
     if (!item.tried) { Pill("Install and try it", tryIt, Modifier.fillMaxWidth(), Fill.SOLID, big = true); return }
     Say("How did it look?", Type.row)
+    Spacer(Modifier.height(6.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val keep = { decide("Kept") { ui.director.keep(item.id) } }
         val fix = item.fix
@@ -127,6 +128,7 @@ private fun Pick(ui: Ui, item: Item, decide: (String, () -> Unit) -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 Say(o.label, Type.row)
                 Say(o.detail, Type.small, paint.muted)
+                Spacer(Modifier.height(6.dp))
                 if (item.open) Pill("Use ${o.label.lowercase()}", { decide("Answered: ${o.label}") { ui.director.decide(item.id, o.label) } }, Modifier.fillMaxWidth(), if (i == 1) Fill.SOLID else Fill.OUTLINE, big = true)
             }
         }

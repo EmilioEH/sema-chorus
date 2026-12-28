@@ -47,7 +47,7 @@ object SampleWorld {
                     done(1, "Plan", "Write the plan", Hat.PLANNER),
                     Step(2, "Start", "Set up the project", Hat.BUILDER, 2),
                     Step(3, "Engine", "Put the AI engine in", Hat.BUILDER, 3),
-                    Step(4, "Screens", "Check the screens beside it", Hat.CHECKER, 3),
+                    Step(4, "Screens", "Check that the screens open", Hat.CHECKER, 3),
                     Step(5, "Check", "Run one job from start to end", Hat.CHECKER, 4),
                     Step(6, "Build", "Make a build you can try", Hat.BUILDER, 5),
                 ), PlanDoc(
@@ -57,7 +57,7 @@ object SampleWorld {
                 ), team = true),
                 Job(14, "habit", "Save streaks on the phone", "Keep my streaks when I close the app.", emptyList(), Phase.DONE, listOf(
                     done(1, "Plan", "Write the plan", Hat.PLANNER), done(2, "Save", "Save streaks on the phone"), done(3, "Build", "Make a build you can try"),
-                )),
+                ), look = Look.HABIT_CHART),
             ),
             items = listOf(
                 Item(20, "habit", 10, Kind.BUILD, "Dark mode is ready to try", "I found 1 problem.",
@@ -69,7 +69,7 @@ object SampleWorld {
                     "Large is easier to tap and leaves room under the name. Small fits one more recipe on the cover screen.",
                     listOf(Option("Small", "5 recipes on the cover screen"), Option("Large", "4 recipes, easier to tap")), stepId = 3, at = now - 3 * h),
                 Item(23, "chorus", 13, Kind.PLAN, "The plan is ready to read", "First test app, 6 steps.", at = now - 4 * h),
-                Item(24, "habit", 14, Kind.BUILD, "Saved your streaks on the phone", "I found no problems.", findings = listOf(Finding("Streaks stay after a restart")), build = 3, tried = true, outcome = "You kept it", at = now - 6 * h),
+                Item(24, "habit", 14, Kind.BUILD, "Save streaks on the phone is ready to try", "I found no problems.", findings = listOf(Finding("Streaks stay after a restart", good = true)), build = 3, tried = true, outcome = "You kept it", at = now - 6 * h),
                 Item(25, "habit", 14, Kind.QUESTION, "How long should streaks be kept?", "Longer uses a little more space.", "A year of streaks takes less space than one photo.",
                     listOf(Option("Forever", "Takes very little space."), Option("One year", "Older ones are removed.")), stepId = 2, outcome = "You chose: Forever", at = now - 26 * h),
             ),

@@ -17,7 +17,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -123,10 +127,13 @@ fun BoxScope.ChatSheet(ui: Ui, room: Dp, bar: Dp) {
             }
         }
     }
+    val edge = paint.edge.copy(alpha = .6f)
     val shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     Column(
         Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(with(density) { height.value.toDp() })
-            .clip(shape).background(paint.card).border(1.dp, paint.line, shape).nestedScroll(pull),
+            .clip(shape).background(paint.card)
+            // Only the top edge shows: the sides and bottom are drawn just outside.
+            .drawBehind { val w = 1.dp.toPx(); drawRoundRect(edge, Offset(-w, w / 2), Size(size.width + 2 * w, size.height + 60.dp.toPx()), CornerRadius(24.dp.toPx()), style = Stroke(w)) }.nestedScroll(pull),
     ) {
         Box(
             Modifier.fillMaxWidth().height(34.dp)
@@ -178,7 +185,7 @@ private fun Line(ui: Ui, msg: Msg) {
         }
         return
     }
-    Column(Modifier.padding(top = 5.dp, bottom = 8.dp, end = 16.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+    Column(Modifier.padding(top = 5.dp, bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
         Say(msg.text)
         val item = ui.world.item(msg.opens)
         if (item != null && item.id != ui.model.openItem) Pill(if (item.open) item.button else "Open", { ui.model.open(Place.Review(item.id)); ui.model.showChat(false) }, fill = Fill.OUTLINE)

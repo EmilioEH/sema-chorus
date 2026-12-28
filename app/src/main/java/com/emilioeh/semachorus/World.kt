@@ -86,7 +86,7 @@ enum class Kind { BUILD, QUESTION, PICK, PLAN, STUCK }
 data class Option(val label: String, val detail: String)
 
 @Serializable
-data class Finding(val text: String, val problem: Boolean = false)
+data class Finding(val text: String, val problem: Boolean = false, val good: Boolean = false)
 
 /** Something in the Inbox. */
 @Serializable

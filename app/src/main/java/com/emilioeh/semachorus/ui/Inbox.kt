@@ -16,7 +16,7 @@ fun InboxPage(ui: Ui, chosen: Int?) {
     val waiting = ui.world.waitingItems()
     val done = ui.world.doneItems()
     Column(Modifier.fillMaxSize()) {
-        Header(ui, "Inbox", null, pushed = false)
+        Header(ui, "Inbox", null, pushed = false, tag = chosen == null)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
             if (ui.world.projects.isEmpty()) {
                 Nothing("Nothing here yet", "Tell Sema what you want to build, or connect a project you already have.") { Pill("New project", { ui.model.open(Place.NewProject) }, fill = Fill.SOLID) }
@@ -59,11 +59,13 @@ fun ItemRow(ui: Ui, item: Item, chosen: Boolean = false, narrow: Boolean = false
             .heightIn(min = 74.dp).padding(start = 20.dp, end = if (narrow) 16.dp else 20.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.padding(bottom = 18.dp)) { Dot(item.signal) }
-        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Say(item.title, Type.row, lines = 2)
-            Spacer(Modifier.height(2.dp))
-            Say((if (project) "${ui.world.project(item.projectId)?.name}. " else "") + item.sub, Type.small, paint.muted, lines = 2)
+        Row(Modifier.weight(1f)) {
+            Box(Modifier.padding(top = 6.dp)) { Dot(item.signal) }
+            Column(Modifier.padding(horizontal = 14.dp)) {
+                Say(item.title, Type.row, lines = 2)
+                Spacer(Modifier.height(2.dp))
+                Say((if (project) "${ui.world.project(item.projectId)?.name}. " else "") + item.sub, Type.small, paint.muted, lines = 2)
+            }
         }
         if (!narrow) Pill(item.button, { ui.model.review(item.id) })
     }
@@ -71,10 +73,10 @@ fun ItemRow(ui: Ui, item: Item, chosen: Boolean = false, narrow: Boolean = false
 
 @Composable
 fun DoneRow(ui: Ui, item: Item, chosen: Boolean = false) {
-    Row(Modifier.fillMaxWidth().background(if (chosen) paint.raised else Color.Transparent).clickable(role = Role.Button, onClickLabel = "Open") { ui.model.review(item.id) }.heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.padding(bottom = 18.dp)) { Dot(Signal.READY) }
+    Row(Modifier.fillMaxWidth().background(if (chosen) paint.raised else Color.Transparent).clickable(role = Role.Button, onClickLabel = "Open") { ui.model.review(item.id) }.heightIn(min = 56.dp).padding(horizontal = 20.dp, vertical = 8.dp)) {
+        Box(Modifier.padding(top = 6.dp)) { Dot(Signal.READY) }
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
-            Say(item.title, Type.body, paint.muted, lines = 1)
+            Say(ui.world.doneTitle(item), Type.body, paint.muted, lines = 1)
             Say("${item.outcome}, ${ago(item.at, ui.now)}", Type.small, paint.faint, lines = 1)
         }
     }

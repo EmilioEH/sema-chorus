@@ -368,6 +368,6 @@ class Director(
 
 /** "Build me a pantry tracker" becomes "Pantry tracker". */
 fun projectName(idea: String): String {
-    val short = shortTitle(idea).replace(Regex("^(build|make|create|start|add) (me )?((a|an|the|my) )?(new )?", RegexOption.IGNORE_CASE), "")
+    val short = shortTitle(idea, max = 200).replace(Regex("^(build|make|create|start|add) (me )?((a|an|the|my) )?(new )?", RegexOption.IGNORE_CASE), "")
     return short.substringBefore(" that ").substringBefore(" for ").substringBefore(" to ").substringBefore(",").trim().ifBlank { "New project" }.take(24).trim().replaceFirstChar { it.uppercase() }
 }

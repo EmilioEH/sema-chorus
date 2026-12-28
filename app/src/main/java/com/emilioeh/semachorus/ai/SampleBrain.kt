@@ -125,10 +125,10 @@ class SampleBrain(private val pace: Long = 1) : Brain {
             Look.HABIT_CHART -> "The bars are brighter now"
             Look.LIST -> "Long names now fit"
             else -> "Your change is in"
-        }), Finding("Nothing else changed")), null)
+        }, good = true), Finding("Nothing else changed", good = true)), null)
         job.look == Look.HABIT_CHART -> Work.Built("I found 1 problem.", listOf(Finding("Streak bars are hard to see in dim light", true), Finding("Filters now fit on one row")), "Fix the bars")
-        job.look == Look.HABIT_SETTINGS -> Work.Built("I found no problems.", listOf(Finding("All 4 switches still work"), Finding("Check that the names make sense to you")), null)
-        job.look == Look.RECIPE_ICONS -> Work.Built("I found no problems.", listOf(Finding("Every recipe uses the size you picked"), Finding("Long names still fit on one line")), null)
-        else -> Work.Built("I found 1 problem.", listOf(Finding("Long names get cut off", true), Finding("It opens in under a second")), "Fix the names")
+        job.look == Look.HABIT_SETTINGS -> Work.Built("I found no problems.", listOf(Finding("All 4 switches still work", good = true), Finding("Check that the names make sense to you")), null)
+        job.look == Look.RECIPE_ICONS -> Work.Built("I found no problems.", listOf(Finding("Every recipe uses the size you picked", good = true), Finding("Long names still fit on one line", good = true)), null)
+        else -> Work.Built("I found 1 problem.", listOf(Finding("Long names get cut off", true), Finding("It opens in under a second", good = true)), "Fix the names")
     }
 }

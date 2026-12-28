@@ -30,8 +30,7 @@ private val Soft = Color(0xFF9A9DA6)
 private val Night = Color(0xFF08090A)
 private val Row1 = Color(0xFF17191D)
 
-/** Was this build made after a fix? */
-private fun World.isFixed(item: Item) = items.any { it.jobId == item.jobId && it.kind == Kind.BUILD && it.id < item.id }
+private val Item.fine get() = findings.none { it.problem }
 
 @Composable
 fun ToyPicture(world: World, item: Item, modifier: Modifier) {
@@ -44,10 +43,10 @@ fun ToyPicture(world: World, item: Item, modifier: Modifier) {
 private fun Toy(world: World, item: Item, still: Boolean) {
     val job = world.job(item.jobId) ?: return
     when (job.look) {
-        Look.HABIT_CHART -> HabitChart(world.isFixed(item), still)
+        Look.HABIT_CHART -> HabitChart(item.fine, still)
         Look.HABIT_SETTINGS -> HabitSettings(job.answers.lastOrNull { it.contains("tabs") || it.contains("one") } != "Keep 3 tabs", still)
         Look.RECIPE_ICONS -> RecipeList(job.answers.lastOrNull { it == "Small" || it == "Large" } != "Small", still)
-        Look.LIST -> ListToy(world.project(item.projectId)?.name ?: "", world.isFixed(item), still)
+        Look.LIST -> ListToy(world.project(item.projectId)?.name ?: "", item.fine, still)
     }
 }
 

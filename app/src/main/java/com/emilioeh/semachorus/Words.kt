@@ -49,6 +49,15 @@ val Item.button get() = when (kind) {
     Kind.STUCK -> "Help"
 }
 
+val Finding.signal get() = when { problem -> Signal.PROBLEM; good -> Signal.READY; else -> Signal.DECIDE }
+
+/** What a finished row is called. "Ready to try" is no longer true once you tried it. */
+fun World.doneTitle(item: Item) = when (item.kind) {
+    Kind.BUILD -> "${job(item.jobId)?.title}, build ${buildName(item.build)}"
+    Kind.PLAN -> "Plan for “${job(item.jobId)?.title}”"
+    else -> item.title
+}
+
 fun World.signalOf(step: Step, job: Job): Signal = when (step.state) {
     StepState.STUCK -> Signal.PROBLEM
     StepState.WAITING -> Signal.DECIDE
@@ -73,17 +82,21 @@ fun World.statusLine(projectId: String): String {
     return when {
         job.phase == Phase.PLANNING -> if (job.paused) "Paused" else "Writing the plan"
         job.phase == Phase.ASKING -> "Waiting for your answer"
+        trouble.stops && job.working -> if (trouble.hot) "Paused, phone is too hot" else "Paused, battery is low"
         job.paused && job.phase == Phase.WORKING -> "Paused on step ${firstUnfinished(job)} of ${job.steps.size}"
         now >= 0 -> "Step ${now + 1} of ${job.steps.size}"
         open.any { it.kind == Kind.STUCK } -> "Stuck, needs your help"
-        open.any { it.kind == Kind.BUILD } -> "Build ${buildName(open.first { it.kind == Kind.BUILD }.build)} is ready to try"
+        open.any { it.kind == Kind.BUILD } -> "Build ${buildName(open.first { it.kind == Kind.BUILD }.build)} is ready"
         open.any { it.kind == Kind.PLAN } -> "Plan is ready to read"
         open.isNotEmpty() -> if (open.size == 1) "1 question for you" else "${open.size} questions for you"
-        job.phase == Phase.WORKING -> "Next in line"
+        job.phase == Phase.WORKING -> if (othersTurn(job)) "Next in line" else "Step ${firstUnfinished(job)} of ${job.steps.size}"
         job.phase == Phase.DONE -> "All done"
         else -> "Nothing running"
     }
 }
+
+/** Another job has the model right now. */
+fun World.othersTurn(job: Job) = jobs.any { j -> j.id != job.id && (j.phase == Phase.PLANNING || j.steps.any { it.state == StepState.WORKING }) }
 
 private fun firstUnfinished(job: Job) = job.steps.indexOfFirst { it.state != StepState.DONE && it.state != StepState.SKIPPED } + 1
 
@@ -128,11 +141,11 @@ fun ago(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
 }
 
 /** Turns "can you add a dark mode to the habit app please" into "Add a dark mode". */
-fun shortTitle(said: String, projectName: String? = null): String {
+fun shortTitle(said: String, projectName: String? = null, max: Int = 34): String {
     var t = said.trim().trimEnd('.', '!', '?')
     t = t.replace(Regex("^(hey |hi )?(sema[, ]+)?((can|could|would) you |please |i want (you )?to |i'd like (you )?to |i want |let's )+", RegexOption.IGNORE_CASE), "")
     if (projectName != null) t = t.replace(Regex(",? *\\b(to|in|for|on) (the |my )?${Regex.escape(projectName)}\\b", RegexOption.IGNORE_CASE), "")
     t = t.replace(Regex(",? *please$", RegexOption.IGNORE_CASE), "").trim().lineSequence().first()
-    if (t.length > 34) t = t.take(34).substringBeforeLast(' ')
+    if (t.length > max) t = t.take(max).substringBeforeLast(' ')
     return t.ifBlank { "New job" }.replaceFirstChar { it.uppercase() }
 }

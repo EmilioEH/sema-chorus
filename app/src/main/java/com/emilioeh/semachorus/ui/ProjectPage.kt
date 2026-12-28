@@ -27,7 +27,7 @@ fun ProjectPage(ui: Ui, place: Place.InProject) {
     val project = ui.world.project(place.id)
     if (project == null) { LaunchedEffect(place) { ui.model.open(Place.Inbox) }; return }
     Column(Modifier.fillMaxSize()) {
-        Header(ui, project.name, ui.world.statusLine(project.id), pushed = false) { Ring(ui.world.ring(project.id)); Spacer(Modifier.width(4.dp)) }
+        Header(ui, project.name, ui.world.statusLine(project.id), pushed = false) { Ring(ui.world.ring(project.id)); Spacer(Modifier.width(10.dp)) }
         Row(Modifier.padding(horizontal = 10.dp)) {
             Tab.entries.forEach { t ->
                 val on = t == place.tab
@@ -96,8 +96,8 @@ private fun Live(ui: Ui, job: Job) {
         }
         val runs = job.phase == Phase.PLANNING || job.phase == Phase.WORKING && job.working
         if (runs) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Say(when { ui.world.trouble.stops -> "Paused by the phone"; job.paused -> "Paused by you"; now.isEmpty() && job.phase == Phase.WORKING -> "Waiting its turn"; else -> "" }, Type.small, paint.muted, Modifier.weight(1f))
-            Pill(if (job.paused) "Continue" else "Pause", { ui.director.pause(job.id, !job.paused) })
+            Say(when { ui.world.trouble.stops -> "Paused by the phone"; job.paused -> "Paused by you"; now.isEmpty() && ui.world.othersTurn(job) -> "Waiting its turn"; now.isEmpty() && ui.busy == Busy.TALKING -> "Answering you first"; else -> "" }, Type.small, paint.muted, Modifier.weight(1f))
+            if (!ui.world.trouble.stops) Pill(if (job.paused) "Continue" else "Pause", { ui.director.pause(job.id, !job.paused) })
         }
     }
 }
@@ -112,7 +112,7 @@ fun Strand(world: World, job: Job) {
     val measure = rememberTextMeasurer()
     val ink = paint.text; val muted = paint.muted; val track = Signal.NONE.color()
     val told = job.steps.joinToString(", ") { "${it.short}: ${signals.getValue(it.id).spoken}" }
-    Canvas(Modifier.fillMaxWidth().height(if (split) 108.dp else 56.dp).semantics { contentDescription = told }) {
+    Canvas(Modifier.fillMaxWidth().height(if (split) 108.dp else 46.dp).semantics { contentDescription = told }) {
         val gap = size.width / groups.size
         val mid = if (split) size.height * .48f else 14.dp.toPx()
         val lane = 26.dp.toPx()

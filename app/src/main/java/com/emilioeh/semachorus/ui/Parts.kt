@@ -146,7 +146,7 @@ fun Field(text: String, onText: (String) -> Unit, hint: String, modifier: Modifi
         textStyle = Type.body.copy(color = paint.text), cursorBrush = SolidColor(paint.text), maxLines = lines, minLines = minLines,
         keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = if (send != null) ImeAction.Send else ImeAction.Default),
         keyboardActions = KeyboardActions(onSend = { send?.invoke() }),
-        decorationBox = { inner -> Box { if (text.isEmpty()) Say(hint, Type.body, paint.muted, lines = 1); inner() } },
+        decorationBox = { inner -> Box { if (text.isEmpty()) Say(hint, Type.body, paint.muted, lines = maxOf(1, minLines)); inner() } },
     )
 }
 

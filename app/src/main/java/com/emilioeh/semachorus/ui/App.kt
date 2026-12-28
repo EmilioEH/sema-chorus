@@ -55,7 +55,7 @@ fun App(model: ChorusModel) {
 }
 
 private val RailWidth = 200.dp
-private val ChatWidth = 300.dp
+private val ChatWidth = 324.dp
 
 @Composable
 private fun Shell(model: ChorusModel, world: World, busy: Busy) {
@@ -143,7 +143,7 @@ private fun WithBar(ui: Ui, sheet: Boolean, body: @Composable (Modifier) -> Unit
 }
 
 @Composable
-fun Header(ui: Ui, title: String, sub: String?, pushed: Boolean, menu: Boolean = true, end: @Composable RowScope.() -> Unit = {}) {
+fun Header(ui: Ui, title: String, sub: String?, pushed: Boolean, menu: Boolean = true, tag: Boolean = true, end: @Composable RowScope.() -> Unit = {}) {
     Column {
         Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = if (pushed || (menu && !ui.rail)) 4.dp else 20.dp, end = 10.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (pushed) IconButton(Mark.BACK, "Back", { ui.model.back() })
@@ -153,7 +153,7 @@ fun Header(ui: Ui, title: String, sub: String?, pushed: Boolean, menu: Boolean =
                 if (sub != null) Say(sub, Type.small, paint.muted, lines = 1)
             }
             end()
-            SampleTag(ui.explain)
+            if (tag) SampleTag(ui.explain)
         }
         Thin()
     }
@@ -228,8 +228,7 @@ private fun Trouble(world: World) {
         else -> return
     }
     Row(Modifier.fillMaxWidth().background(paint.raised).padding(horizontal = 20.dp, vertical = 10.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
-        Dot(if (t.stops) Signal.PROBLEM else Signal.DECIDE)
-        Spacer(Modifier.width(12.dp))
+        if (t.stops) { Dot(Signal.PROBLEM); Spacer(Modifier.width(12.dp)) }
         Say(says, Type.small)
     }
 }
@@ -274,13 +273,10 @@ private fun Welcome(model: ChorusModel) {
             Spacer(Modifier.height(12.dp))
             Say("You say what you want. Sema plans it, builds it and checks it on your phone. You try the build, then keep it or ask for a fix.", color = paint.muted)
             Spacer(Modifier.height(18.dp))
-            Row(verticalAlignment = Alignment.Top) {
-                Box(Modifier.padding(top = 7.dp)) { Dot(Signal.DECIDE) }
-                Spacer(Modifier.width(12.dp))
-                Say("This version is for trying the screens. The replies are written in advance, and no AI runs yet.", Type.small, paint.muted)
-            }
+            Say("This version is for trying the screens. The replies are written in advance, and no AI runs yet.", Type.small, paint.muted)
             Spacer(Modifier.height(26.dp))
             Pill("Look around with sample projects", { model.startWithSamples() }, Modifier.fillMaxWidth(), Fill.SOLID, big = true)
+            Spacer(Modifier.height(8.dp))
             Pill("Start empty", { model.startEmpty() }, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true)
         }
     }

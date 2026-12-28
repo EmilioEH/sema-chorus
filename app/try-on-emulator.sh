@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Uses the app the way a person would: from asking for something to keeping a build, folding the phone on the way.
+# The emulator gets the Fold 8's two real screen sizes, one after the other, while the app is running.
+set -euo pipefail
+app=com.emilioeh.semachorus.preview
+screen=$app/com.emilioeh.semachorus.MainActivity
+shots=build/walk; mkdir -p $shots; n=0
+
+shot() { n=$((n+1)); adb exec-out screencap -p | python3 -c 'import sys; b=sys.stdin.buffer.read(); sys.stdout.buffer.write(b[b.index(b"\x89PNG"):])' > "$shots/$(printf %02d $n)-$1.png"; }
+look() { adb exec-out uiautomator dump /dev/tty > ui.xml 2>/dev/null || true; }
+fail() { echo "FAILED: $1"; grep -oE '(text|content-desc)="[^"]+"' ui.xml || true; shot failed; adb logcat -d | grep -A30 "FATAL EXCEPTION" || true; exit 1; }
+has() { python3 - "$1" <<'P'
+import html,sys
+sys.exit(0 if sys.argv[1] in html.unescape(open('ui.xml',encoding='utf-8',errors='ignore').read()) else 1)
+P
+}
+sees() { local end=$((SECONDS + ${2:-15})); while :; do look; has "$1" && { echo "ok, sees: $1"; return; }; [ $SECONDS -ge $end ] && fail "should see: $1"; sleep .5; done; }
+not() { look; has "$1" && fail "should not see: $1"; echo "ok, doesn't see: $1"; }
+tap() { # taps the last thing on the screen with these exact words
+  sees "$1" "${2:-15}"
+  xy=$(python3 - "$1" <<'P'
+import sys,re,xml.etree.ElementTree as E
+s=open('ui.xml',encoding='utf-8',errors='ignore').read(); s=s[s.index('<?xml'):s.rindex('</hierarchy>')+12]
+hit=[x for x in E.fromstring(s).iter('node') if sys.argv[1] in (x.get('text'),x.get('content-desc'))]
+if hit: a,b,c,d=map(int,re.findall(r'\d+',hit[-1].get('bounds'))); print((a+c)//2,(b+d)//2)
+P
+)
+  [ -n "$xy" ] || fail "nothing to tap: $1"
+  adb shell input tap $xy; echo "tapped: $1"; sleep .7
+}
+write() { adb shell input text "'${1// /%s}'"; sleep .5; }
+cover() { adb shell wm density 480; adb shell wm size 1248x1972; sleep 3; echo "--- folded"; }
+unfold() { adb shell wm density 445; adb shell wm size 2448x1848; sleep 3; echo "--- unfolded"; }
+back() { adb shell input keyevent BACK; sleep 1; }
+
+adb install -r "$1"; adb logcat -c
+adb shell settings put secure show_ime_with_hard_keyboard 1
+adb shell settings put system user_rotation 0; adb shell settings put system accelerometer_rotation 0
+cover
+adb shell am start -W -n $screen > /dev/null
+sees "Tell Sema what to build" 30; shot welcome
+tap "Look around with sample projects"; sees "Dark mode is ready to try"; shot inbox
+
+echo "=== review a build: try first, decide after"
+tap "Try it"; sees "Install and try it"; not "Keep it"; shot build
+tap "Install and try it"; sees "Pretend build"; sees "Streak"; tap "Read"; sees "5 days"; shot trying
+tap "Done"; sees "How did it look?"; sees "Keep it"; shot decide
+tap "Fix the bars"; sees "Fix started"; shot fix-started; tap "Undo"; sees "Dark mode is ready to try"
+echo "=== ask for something new, in words"
+tap "Ask Sema or start something"; write "Add a weekly summary"; sees "Add a weekly summary"; shot typing
+unfold; sees "Add a weekly summary"; sees "Projects"; shot typing-unfolded
+cover; sees "Add a weekly summary"
+tap "Send"; sees "Where should this go?"; shot where
+tap "Recipe Box"; sees "Which screen matters most"; shot question-in-chat
+tap "Both"; sees "The plan has 5 steps" 20
+unfold; sees "The plan has 5 steps"; shot chat-beside; tap "Read"; sees "What you get"; sees "Made for: both"; shot plan-unfolded
+tap "Start"; sees "Started"
+cover; tap "Projects"; shot projects; tap "Recipe Box"; sees "Add a weekly summary"; shot working
+tap "Direct Recipe Box"; write "How is it going"; tap "Send"; shot asked-while-working
+sees "steps are done" 30; shot answered
+back; tap "Answer" 30; sees "Where should it open from?"; shot job-question
+unfold; sees "Where should it open from?"; tap "Settings"; shot answered-unfolded
+cover
+tap "Try it" 60; sees "Long names get cut off"; tap "Install and try it"; sees "Another one" 10; shot trying-list; tap "Done"
+sees "Fix the names"; tap "Fix the names"
+tap "Try it" 60; sees "Long names now fit"; tap "Install and try it"; sees "Another one" 10; shot trying-fixed; tap "Done"
+sees "Change something"; tap "Keep it"; sees "Kept"; shot kept
+echo "=== the rest"
+tap "Plan"; sees "Add a weekly summary"; shot plan-tab; tap "Notes"; tap "Add a note"; write "Metric only"; tap "Add"; sees "Metric only"; back; shot notes
+tap "Projects"; tap "Settings"; sees "Who does a new job"; tap "Light"; shot settings-light; tap "Dark"
+adb shell input swipe 600 1500 600 400 300; sleep 1; tap "The phone gets too hot"; sees "too hot. Work is paused"; shot hot; tap "The phone gets too hot"
+back
+tap "Projects"; tap "New project"; tap "What do you want to build?"; shot new-project
+back; sees "Metric only"
+echo "=== closing the app keeps everything"
+sleep 1; adb shell am force-stop $app; adb shell am start -W -n $screen > /dev/null; sees "Metric only"; shot back-again
+adb logcat -d | grep -q "FATAL EXCEPTION.*" && { adb logcat -d | grep -A30 "FATAL EXCEPTION"; fail "the app crashed"; }
+adb shell wm size reset; adb shell wm density reset
+echo "All good."

@@ -17,7 +17,7 @@ class WordsTest {
         assertEquals(Signal.PROBLEM, w.item(20)!!.signal)
         assertEquals(20, w.waitingItems().first().id)
         assertEquals(Signal.PROBLEM, w.ring("habit").last())
-        assertEquals("Build 0.4 is ready to try", w.statusLine("habit"))
+        assertEquals("Build 0.4 is ready", w.statusLine("habit"))
         assertEquals("1 question for you", w.statusLine("recipe"))
         assertEquals("Plan is ready to read", w.statusLine("chorus"))
     }
