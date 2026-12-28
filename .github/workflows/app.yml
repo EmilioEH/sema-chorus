@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.14.3" }
+        with: { gradle-version: "8.14.3", cache-read-only: false } # so a busy library server matters less
       - name: Build
         working-directory: app
         run: gradle --no-daemon assembleDebug && cp build/outputs/apk/debug/*.apk "sema-chorus-$GITHUB_RUN_NUMBER.apk"
