@@ -82,7 +82,7 @@ private fun Shell(model: ChorusModel, world: World, busy: Busy) {
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 val body: @Composable (Modifier) -> Unit = { m -> Column(m.statusBarsPadding()) { Trouble(world); keep.Page(ui, top, main >= 620.dp) } }
-                if (talks && !side) WithBar(ui, sheet = !open, body = body) else body(Modifier.fillMaxSize().then(if (talks) Modifier else Modifier.imePadding()))
+                if (talks && !side) WithBar(ui, sheet = !open, body = body) else body(Modifier.fillMaxSize().then(if (talks) Modifier.navigationBarsPadding() else Modifier.imePadding()))
                 Undo(model, Modifier.align(Alignment.BottomCenter))
             }
             if (side) {

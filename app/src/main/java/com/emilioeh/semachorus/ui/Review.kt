@@ -146,13 +146,13 @@ private fun PlanPage(ui: Ui, item: Item, job: Job, decide: (String, () -> Unit) 
         p.youGet.forEach { Row(Modifier.padding(top = 6.dp)) { Box(Modifier.padding(top = 3.dp)) { Icon(Mark.CHECK, null, paint.muted, 15.dp) }; Say(it, modifier = Modifier.padding(start = 10.dp)) } }
     }
     Heading("Steps", Modifier.padding(top = 18.dp, bottom = 2.dp))
-    job.steps.filter { it.who != Hat.PLANNER }.forEachIndexed { i, s ->
+    job.steps.forEachIndexed { i, s ->
         Row(Modifier.padding(vertical = 5.dp)) {
-            Say("${i + 1}", Type.body, paint.muted, Modifier.width(24.dp))
+            Box(Modifier.width(24.dp)) { if (s.state == StepState.DONE) Box(Modifier.padding(top = 3.dp)) { Icon(Mark.CHECK, "Done", paint.muted, 15.dp) } else Say("${i + 1}", Type.body, paint.muted) }
             Column {
-                Say(s.title)
+                Say(s.title, color = if (s.state == StepState.DONE) paint.muted else paint.text)
                 val beside = job.steps.filter { it.group == s.group && it.id != s.id }
-                if (job.team) Say(s.who.label + (if (beside.isNotEmpty()) ", side by side with step ${job.steps.filter { it.who != Hat.PLANNER }.indexOf(beside[0]) + 1}" else ""), Type.small, paint.muted)
+                if (job.team && s.who != Hat.PLANNER) Say(s.who.label + (if (beside.isNotEmpty()) ", side by side with step ${job.steps.indexOf(beside[0]) + 1}" else ""), Type.small, paint.muted)
             }
         }
     }

@@ -46,7 +46,9 @@ fun Thin(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(1.d
 
 @Composable
 fun pulse(on: Boolean): Float {
-    if (!on || !LocalMotion.current) return 1f
+    // With "Remove animations" on, a working dot stays at full color instead of stopping half faded.
+    val moves = LocalMotion.current && remember { android.animation.ValueAnimator.areAnimatorsEnabled() }
+    if (!on || !moves) return 1f
     val a by rememberInfiniteTransition(label = "pulse").animateFloat(1f, .4f, infiniteRepeatable(tween(1000), RepeatMode.Reverse), label = "pulse")
     return a
 }

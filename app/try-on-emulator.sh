@@ -76,8 +76,17 @@ adb shell input swipe 600 1500 600 400 300; sleep 1; tap "The phone gets too hot
 back
 tap "Projects"; tap "New project"; tap "What do you want to build?"; shot new-project
 back; sees "Metric only"
+echo "=== the chat: pull it up for the history, down to close"
+tap "Open the chat, new message"; sees "Reply to Sema"; shot chat-half
+adb shell input swipe 624 880 624 200 400; sleep 1; shot chat-tall
+unfold; sees "Reply to Sema"; cover; sees "Reply to Sema"
+adb shell input swipe 624 170 624 1800 300; sleep 1; sees "Direct Recipe Box"; not "Reply to Sema"
 echo "=== closing the app keeps everything"
 sleep 1; adb shell am force-stop $app; adb shell am start -W -n $screen > /dev/null; sees "Metric only"; shot back-again
+echo "=== starting with nothing"
+tap "Projects"; tap "Settings"; adb shell input swipe 600 1600 600 200 200; sleep 1; tap "Start over"; tap "Start over"
+tap "Start empty"; sees "Nothing here yet"; shot empty
+tap "Ask Sema or start something"; write "Build me a pantry tracker"; tap "Send"; sees "What should you see first"; shot first-project
 adb logcat -d | grep -q "FATAL EXCEPTION.*" && { adb logcat -d | grep -A30 "FATAL EXCEPTION"; fail "the app crashed"; }
 adb shell wm size reset; adb shell wm density reset
 echo "All good."
