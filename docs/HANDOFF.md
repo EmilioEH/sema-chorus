@@ -4,30 +4,26 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 ## Now (December 28, 2026)
 
+- **PR #3 merged** (`e29696e`): Step 2 prep (16 verified tasks, 16 reference plans, 12 verified check mutants, Round 1–3 harness with RAM-safe `llama-server --models-max 1` router mode) and Step 3 blind test are now on `main`.
 - **PR #2 merged** (`1b2f1ed`): Step 1 `speedtest/` app (`sema-test-18.apk`) is now on `main`.
 - **Step 1 phone tests finished** (recorded in [fold8-test-results.md](fold8-test-results.md), measured on Fold 8 `SM-F971U1`, 10.8 GB usable RAM, engine `b13729`, `GGML_HEXAGON_HOSTBUF=0`):
   - **Passing coders:** `Qwen3.5-9B` (5.4 GB, 11/11) and `Ornith-1.5-9B` (5.5 GB, 11/11, faster reading at 2,261 tok/s 4K / 1,711 tok/s 16K). `Qwen3.5-4B` (2.6 GB) also passed earlier.
   - **Failed (too big for 12 GB Fold 8):** `Bonsai 2.5 27B Q2_0` (7.7 GB, OOM on AI/GPU) and `Gemma 4 12B Q4_0` (7.0 GB, app killed on load).
   - **Passing talking models:** `LFM3 1.7B QAD Q4_0` (1.0 GB, 1.2 GB RAM / 54 tok/s on CPU, 50–57 tok/s on AI chip) and `Gemma 4 E2B Q4_0` (3.3 GB, 1.5–1.6 GB RAM / 27–34 tok/s on CPU, 34–39 tok/s on AI chip).
   - **Pair test failed (RAM):** `Ornith 1.5 9B + LFM3 1.7B` OOM-killed the app. A 9B coder (~6.6 GB RAM) and a talking model **cannot stay loaded together** on the Fold 8 — they must swap/take turns in memory (UI note for Claude).
-- **Step 3 blind talking test ready in PR #3** (`docs/talking-test-blind.md`, key held outside the repo): 4 shared scenarios run on `llama-server b13729` (thinking off, temperature `0.2`, `max_tokens: 512`), rendered blindly as Model A vs Model B with zero model names leaked. Waiting for Emilio's pick before revealing names.
-- **Step 2 prep ready in PR #3** ([pull/3](https://github.com/EmilioEH/sema-chorus/pull/3), branch `antigravity/model-tests`, **`Checks` CI green** on run `52368623814`, `Trial` not triggered):
-  - **16 verified tasks** (6 small, 7 medium, 3 large — added 3 Kotlin + 3 offline Web tasks), **16 reference plans** (`trial/plans/*.json`), and **12 verified subtle-bug check mutations** (`trial/sema_trial/step2.py`: pass visible, fail hidden).
-  - **Round 1–3 harness** (`plan_only`, `plan_eval`, `build_only`, `build_from_plan`, `check_suite`, `mix`), Fold 8 9B speeds updated in `report.py` (`2100, 12`), and multi-model `plan_eval`/`mix` jobs in `trial.yml` switched to `llama-server --models-dir model --models-max 1` (single model in RAM at a time on 16 GB runners).
-  - **No long GitHub trial runs started** (`trial/runs/current.json` is untouched).
+- **Step 3 done — talking model chosen:** **`Gemma 4 E2B (Q4_0)`** (blind Model B) beat `LFM3 1.7B (QAD Q4_0)` (blind Model A); recorded in [talking-test-results.md](talking-test-results.md). Note for Claude: wire `Gemma 4 E2B Q4_0` behind `ai/Brain.kt` for the talking front door, taking turns in RAM with the 9B coder.
+- **Step 2 Round 1 Part A running on GitHub Actions** (`2026-12-28-step2-round1a-check-and-build`): 42 jobs = 3 models (`qwen3.5-9b-q4_0`, `ornith-1.5-9b`, `smolswarm-9b`) × (1 `check_suite` + 13 small/medium `build_only`), ~1–2 hours at 16 parallel. Part B (`plan_eval`) runs next once the Build winner is known.
 - **Trial baseline finished.** In the fair rematch, one agent beat the team on both 9B models: 53% against 43% on Qwen3.5-9B, and 55% against 43% on SmolSwarm-9B. No run got a job fully right. Seven small and medium jobs, two repeats each. Report: `2026-12-28-fair-chorus-9b-and-smolswarm` on the `results` branch.
 - **The complete app UI is ready to try** in PR #4 ([pull/4](https://github.com/EmilioEH/sema-chorus/pull/4), branch `claude/app-ui`), with sample AI replies. Tested on an emulator at the Fold 8's two screen sizes, not on the real phone yet. Real models connect through one interface, `ai/Brain.kt`. See `app/README.md` on that branch for what was decided and what is open to change.
 - **Icon and UI direction** are saved.
 
 ## Waiting on Emilio
 
-1. **Step 3 blind talking test pick:** Model A or Model B (in PR #3, `docs/talking-test-blind.md`).
-2. **PR #3 & Step 2 Round 1 go-ahead:** Whether to merge PR #3 (`antigravity/model-tests`) and kick off Round 1 on GitHub Actions (`Qwen3.5 9B Q4_0`, `Ornith 1.5 9B Q4_0`, and optionally `SmolSwarm 9B` — 42 jobs for Check + Build Part A, then 39 jobs for Plan Part B on the 13 small/medium tasks).
-3. **PR #4, the app UI:** try it on the Fold 8, then say what to change or that it can be merged.
+1. **PR #4, the app UI:** try it on the Fold 8, then say what to change or that it can be merged.
 
 ## Next
 
-1. Model tests, following [model-tests-plan.md](model-tests-plan.md) — Step 1 done; Step 3 awaiting Emilio's A/B pick; Step 2 ready to start Round 1 once approved (Antigravity).
+1. Model tests, following [model-tests-plan.md](model-tests-plan.md) — Step 1 and Step 3 done (`Gemma 4 E2B Q4_0` chosen for talking); Step 2 Round 1 Part A (42 jobs) running on GitHub Actions now, Part B (`plan_eval`) next (Antigravity).
 2. Build the complete UI as a native Android app, with sample AI replies behind one interface (Claude). Emilio, December 28: go forward with the full UI build and fake the AI replies while the models are still being tested.
 3. Connect the chosen models to that interface, once Emilio has tried the UI and the models are chosen.
 
@@ -44,6 +40,7 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 ## Log
 
+- **Dec 28, Antigravity:** merged PR #3 (`e29696e`), revealed and recorded Step 3 winner **`Gemma 4 E2B (Q4_0)`** (blind Model B vs `LFM3 1.7B` Model A) in `docs/talking-test-results.md`, and launched Step 2 Round 1 Part A on GitHub Actions (`2026-12-28-step2-round1a-check-and-build`: 42 jobs = 3 models × (`check_suite` + 13 small/medium `build_only`)).
 - **Dec 28, Claude:** opened PR #4 with the complete app UI in `app/`, all sample data. Next for this piece: Emilio's changes after he tries it on his Fold.
 - **Dec 28, Claude:** claimed the complete app UI in `app/`, on Emilio's go-ahead. It touches nothing in `trial/` or `speedtest/`.
 - **Dec 28, Antigravity:** opened PR #3 (`antigravity/model-tests`, left open) with Step 2 prep (6 new tasks = 16 total, 16 reference plans, 12 verified subtle-bug check mutants, Round 1–3 harness including `plan_eval` and RAM-safe `llama-server --models-max 1` router mode in `trial.yml`) and Step 3 blind talking test (`docs/talking-test-blind.md`, key outside repo). Verified: VM `llama-server b13729` for Step 3 + router-mode smoke test; real `kotlinc 2.5.0` + Chrome (16/16 tasks, 12/12 mutants); `tests.test_harness` (31/31); GitHub `Checks` CI run `52368623814` green (`harness` 33s, `tasks` 4m 18s). No long GitHub trial runs started (`trial/runs/current.json` untouched).
