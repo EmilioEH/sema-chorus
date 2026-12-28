@@ -75,7 +75,7 @@ class SampleBrain(private val pace: Long = 1) : Brain {
         val first = job.answers.firstOrNull()?.trimEnd('.')
         val get = buildList {
             if (job.newProject) add("A first version of $name that opens and works offline") else add("${job.title}, in $name")
-            if (first != null) add(if (job.newProject) "It opens on: ${first.replaceFirstChar { it.lowercase() }}" else "Made for: ${first.replaceFirstChar { it.lowercase() }}")
+            if (first != null) add(if (job.newProject) "It opens on: ${first.replaceFirstChar { it.lowercase() }}" else "Made for " + if (first == "Both") "both screens" else "the ${first.replaceFirstChar { it.lowercase() }}")
             addAll(job.answers.drop(1).map { "Your change: $it" })
             add("A build you can try before anything is kept")
         }

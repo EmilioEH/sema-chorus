@@ -120,7 +120,7 @@ private fun ListToy(name: String, fixed: Boolean, still: Boolean) {
     var rows by rememberSaveable { mutableStateOf(listOf("Short one", "A much longer name that has to fit on the cover screen too", "Another one")) }
     var done by rememberSaveable { mutableStateOf(listOf<Int>()) }
     var adding by rememberSaveable { mutableStateOf("") }
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
+    Column((if (still) Modifier.fillMaxSize() else Modifier.fillMaxSize().verticalScroll(rememberScrollState())).padding(16.dp)) {
         Say(name, Type.row, Ink, Modifier.padding(bottom = 10.dp))
         rows.forEachIndexed { i, t ->
             Tappable(!still, { done = if (i in done) done - i else done + i }) { m ->
@@ -159,7 +159,7 @@ fun TryPage(model: ChorusModel, world: World, itemId: Int) {
             }
             Pill("Done", { model.back() }, fill = Fill.SOLID)
         }
-        if (ready) Box(Modifier.weight(1f).fillMaxWidth().background(Night), contentAlignment = Alignment.TopCenter) { Box(Modifier.widthIn(max = 640.dp).verticalScroll(rememberScrollState()).heightIn(max = 560.dp)) { Toy(world, item, still = false) } }
+        if (ready) Box(Modifier.weight(1f).fillMaxWidth().background(Night), contentAlignment = Alignment.TopCenter) { Box(Modifier.widthIn(max = 640.dp).heightIn(max = 560.dp)) { Toy(world, item, still = false) } }
         else Column(Modifier.weight(1f).fillMaxWidth().padding(40.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Say("Installing build ${buildName(item.build)}", color = paint.muted)
             Spacer(Modifier.height(16.dp))

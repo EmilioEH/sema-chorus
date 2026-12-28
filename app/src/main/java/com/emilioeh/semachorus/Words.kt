@@ -24,12 +24,12 @@ val Job.live get() = phase != Phase.DONE && phase != Phase.DROPPED
 val Job.working get() = phase == Phase.PLANNING || (phase == Phase.WORKING && steps.none { it.state == StepState.WAITING || it.state == StepState.STUCK })
 fun Job.whoDoes(step: Step) = if (team) step.who.label else "Sema"
 
-/** The job a project page is about: the one being worked on, then the one waiting for you, then the last one. */
+/** The job a project page is about: the one being worked on, then the newest one waiting for you, then the last one. */
 fun World.mainJob(projectId: String): Job? {
     val all = jobsOf(projectId)
     return all.firstOrNull { j -> j.steps.any { it.state == StepState.WORKING } }
         ?: all.firstOrNull { it.live && it.working }
-        ?: all.firstOrNull { it.live }
+        ?: all.filter { it.live }.maxByOrNull { j -> items.filter { it.jobId == j.id && it.open }.maxOfOrNull { it.at } ?: 0 }
         ?: all.lastOrNull { it.phase == Phase.DONE }
 }
 

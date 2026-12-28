@@ -26,6 +26,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
@@ -61,7 +62,9 @@ fun Bar(ui: Ui, modifier: Modifier = Modifier) {
     val project = ui.model.chatProject
     val unread = !ui.here.chat && ui.world.chat.any { !it.mine && !it.seen && (project == null || it.projectId == project) }
     val empty = text.isBlank()
-    val act = { if (empty) ui.model.showChat(true) else ui.model.send(key) }
+    val focus = LocalFocusManager.current
+    // Sending puts the keyboard away, so your work shows again above the chat.
+    val act = { focus.clearFocus(); if (empty) ui.model.showChat(true) else ui.model.send(key) }
     var pulled by remember { mutableFloatStateOf(0f) }
     Row(
         modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
@@ -179,6 +182,7 @@ fun Conversation(ui: Ui, modifier: Modifier) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Line(ui: Ui, msg: Msg) {
+    val focus = LocalFocusManager.current
     if (msg.mine) {
         Box(Modifier.fillMaxWidth().padding(start = 40.dp, top = 6.dp, bottom = 8.dp), contentAlignment = Alignment.CenterEnd) {
             Box(Modifier.clip(RoundedCornerShape(17.dp)).background(paint.raised).padding(horizontal = 14.dp, vertical = 9.dp)) { Say(msg.text) }
@@ -189,7 +193,7 @@ private fun Line(ui: Ui, msg: Msg) {
         Say(msg.text)
         val item = ui.world.item(msg.opens)
         if (item != null && item.id != ui.model.openItem) Pill(if (item.open) item.button else "Open", { ui.model.open(Place.Review(item.id)); ui.model.showChat(false) }, fill = Fill.OUTLINE)
-        if (msg.chips.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { msg.chips.forEach { c -> Pill(c, { ui.model.chip(msg, c) }, fill = Fill.OUTLINE) } }
+        if (msg.chips.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { msg.chips.forEach { c -> Pill(c, { focus.clearFocus(); ui.model.chip(msg, c) }, fill = Fill.OUTLINE) } }
     }
 }
 

@@ -53,18 +53,22 @@ cover; sees "Add a weekly summary"
 tap "Send"; sees "Where should this go?"; shot where
 tap "Recipe Box"; sees "Which screen matters most"; shot question-in-chat
 tap "Both"; sees "The plan has 5 steps" 20
-unfold; sees "The plan has 5 steps"; shot chat-beside; tap "Read"; sees "What you get"; sees "Made for: both"; shot plan-unfolded
+unfold; sees "The plan has 5 steps"; shot chat-beside; tap "Read"; sees "What you get"; sees "Made for both screens"; shot plan-unfolded
 tap "Start"; sees "Started"
 cover; tap "Projects"; shot projects; tap "Recipe Box"; sees "Add a weekly summary"; shot working
-tap "Direct Recipe Box"; write "How is it going"; tap "Send"; shot asked-while-working
-sees "steps are done" 30; shot answered
-back; tap "Answer" 30; sees "Where should it open from?"; shot job-question
+tap "Answer" 30; sees "Where should it open from?"; shot job-question
 unfold; sees "Where should it open from?"; tap "Settings"; shot answered-unfolded
 cover
 tap "Try it" 60; sees "Long names get cut off"; tap "Install and try it"; sees "Another one" 10; shot trying-list; tap "Done"
 sees "Fix the names"; tap "Fix the names"
 tap "Try it" 60; sees "Long names now fit"; tap "Install and try it"; sees "Another one" 10; shot trying-fixed; tap "Done"
 sees "Change something"; tap "Keep it"; sees "Kept"; shot kept
+echo "=== asking while it works: the answer waits for the step"
+tap "Projects"; tap "Sema Chorus"; tap "Direct Sema Chorus"; write "How is it going"; adb shell input keyevent BACK; sleep 1
+tap "Read"; tap "Start"; tap "Send"; shot asked-while-working; sees "I can work or talk"
+sees "steps are done" 30; shot answered; back
+unfold; sees "First test app"; shot team-unfolded; cover
+tap "Projects"; tap "Recipe Box"
 echo "=== the rest"
 tap "Plan"; sees "Add a weekly summary"; shot plan-tab; tap "Notes"; tap "Add a note"; write "Metric only"; tap "Add"; sees "Metric only"; back; shot notes
 tap "Projects"; tap "Settings"; sees "Who does a new job"; tap "Light"; shot settings-light; tap "Dark"

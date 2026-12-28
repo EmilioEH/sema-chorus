@@ -167,7 +167,7 @@ class Director(
     private suspend fun plan(job: Job) {
         val plan = brain.plan(job, w)
         job(job.id) { copy(title = plan.title, steps = plan.steps, plan = plan.doc, phase = Phase.PLAN_READY) }
-        add(Item(0, job.projectId, job.id, Kind.PLAN, "The plan is ready to read", "${plan.title}, ${plan.steps.size} steps."))
+        add(Item(0, job.projectId, job.id, Kind.PLAN, "Plan ready: ${plan.title}", "${plan.steps.size} steps."))
         sema("The plan has ${plan.steps.size} steps. Read it, and I'll start when you say so.", job.projectId, opens = w.items.last().id)
     }
 

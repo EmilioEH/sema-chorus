@@ -68,7 +68,7 @@ object SampleWorld {
                 Item(22, "recipe", 12, Kind.PICK, "Pick an icon size", "2 versions to compare.",
                     "Large is easier to tap and leaves room under the name. Small fits one more recipe on the cover screen.",
                     listOf(Option("Small", "5 recipes on the cover screen"), Option("Large", "4 recipes, easier to tap")), stepId = 3, at = now - 3 * h),
-                Item(23, "chorus", 13, Kind.PLAN, "The plan is ready to read", "First test app, 6 steps.", at = now - 4 * h),
+                Item(23, "chorus", 13, Kind.PLAN, "Plan ready: First test app", "6 steps.", at = now - 4 * h),
                 Item(24, "habit", 14, Kind.BUILD, "Save streaks on the phone is ready to try", "I found no problems.", findings = listOf(Finding("Streaks stay after a restart", good = true)), build = 3, tried = true, outcome = "You kept it", at = now - 6 * h),
                 Item(25, "habit", 14, Kind.QUESTION, "How long should streaks be kept?", "Longer uses a little more space.", "A year of streaks takes less space than one photo.",
                     listOf(Option("Forever", "Takes very little space."), Option("One year", "Older ones are removed.")), stepId = 2, outcome = "You chose: Forever", at = now - 26 * h),
