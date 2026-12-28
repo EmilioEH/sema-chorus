@@ -53,6 +53,42 @@ fun parseAnswerTest(json: String): AnswerTest {
     return AnswerTest(j.getInt("version"), questions, settings)
 }
 
+private val QWEN_CHAT_RE = Regex(
+    """^<\|im_start\|>user\n([\s\S]*?)<\|im_end\|>\n<\|im_start\|>assistant\n(?:<think>\s*</think>\s*)?$"""
+)
+
+/**
+ * Wraps Qwen-formatted chat prompts in the matching model template without prepending BOS,
+ * because llama-completion tokenizes with add_special=true. Plain completion prompts pass through unchanged.
+ */
+fun formatPromptForChat(prompt: String, format: ChatFormat): String {
+    val body = QWEN_CHAT_RE.matchEntire(prompt)?.groupValues?.get(1) ?: return prompt
+    return when (format) {
+        ChatFormat.QWEN -> "<|im_start|>user\n$body<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
+        ChatFormat.GEMMA4 -> "<|turn>user\n$body<turn|>\n<|turn>model\n<|channel>thought\n<channel|>"
+        ChatFormat.LFM3 -> "<|im_start|>user\n$body<|im_end|>\n<|im_start|>assistant\n<think></think>"
+    }
+}
+
+/** The two settings used by the all-in-one model test: AI chip (shared memory off) and Processor baseline. */
+fun modelAnswerSettings(): List<Setting> = listOf(
+    Setting("ai-hostbuf", "AI chip (shared memory off)", Chip.AI, AI_SETTINGS, emptyList()),
+    Setting("cpu", "Processor", Chip.PROCESSOR, emptyMap(), emptyList()),
+)
+
+/** Answer steps for the all-in-one model test, with a generous timeout for large models on CPU. */
+fun modelAnswerPlan(
+    questions: List<Question>, model: String, promptPath: (Question) -> String, chips: Map<Chip, String>,
+): List<Triple<Setting, Question, Step>> =
+    modelAnswerSettings().filter { it.chip in chips }.flatMap { s ->
+        questions.map { q ->
+            Triple(s, q, Step("${s.id}-${q.id}", "${s.title}: ${q.title.lowercase()}", s.chip, Tool.TALK,
+                listOf("-m", model, "-dev", chips.getValue(s.chip), "-t", "6") + (if (s.chip == Chip.PROCESSOR) emptyList() else listOf("-ngl", "99")) +
+                    listOf("-f", promptPath(q), "-n", "${q.words}", "--temp", "0", "-c", "4096", "-no-cnv", "--no-display-prompt", "--simple-io") + s.args,
+                240, Step.Kind.ANSWER, s.env))
+        }
+    }
+
 /** One step for each setting and question. Settings for a chip that isn't there are left out. */
 fun answerPlan(test: AnswerTest, model: String, promptPath: (Question) -> String, chips: Map<Chip, String>): List<Triple<Setting, Question, Step>> =
     test.settings.filter { it.chip in chips }.flatMap { s ->

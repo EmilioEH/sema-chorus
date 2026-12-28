@@ -31,5 +31,10 @@
             android:name=".EngineService"
             android:exported="false"
             android:process=":engine" />
+
+        <service
+            android:name=".TalkerService"
+            android:exported="false"
+            android:process=":talker" />
     </application>
 </manifest>

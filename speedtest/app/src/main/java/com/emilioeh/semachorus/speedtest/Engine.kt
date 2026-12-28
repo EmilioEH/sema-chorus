@@ -19,11 +19,11 @@ import java.util.concurrent.TimeUnit
 
 object Native {
     init { System.loadLibrary("semaengine") }
-    external fun run(dir: String, lib: String, symbol: String, out: String, err: String, args: Array<String>): Int
+    external fun run(dir: String, lib: String, symbol: String, out: String, err: String, args: Array<String>, holdStdin: Boolean = false): Int
 }
 
 /** Lives in its own process. Runs one tool, writes down how it ended, and ends the process. */
-class EngineService : Service() {
+open class EngineService : Service() {
     private var started = false
 
     private val inbox = Messenger(Handler(Looper.getMainLooper()) { m ->
@@ -43,7 +43,8 @@ class EngineService : Service() {
                 val values = b.getStringArray("envValues")!!
                 for (i in names.indices) Os.setenv(names[i], values[i], true)
                 Native.run(applicationInfo.nativeLibraryDir, b.getString("lib")!!, b.getString("symbol")!!,
-                    b.getString("out")!!, b.getString("err")!!, b.getStringArray("args")!!)
+                    b.getString("out")!!, b.getString("err")!!, b.getStringArray("args")!!,
+                    b.getBoolean("holdStdin", false))
             } catch (e: Throwable) {
                 File(b.getString("err")!!).appendText("SEMA: $e\n")
                 123
@@ -53,6 +54,9 @@ class EngineService : Service() {
         }, "engine", 16L * 1024 * 1024).start()
     }
 }
+
+/** Second isolated process used to keep a talking model loaded while the coder runs in :engine. */
+class TalkerService : EngineService()
 
 /** How a run ended. `code` is null when the engine crashed, and `timedOut` when it was stopped. */
 data class Ended(val out: String, val err: String, val code: Int?, val timedOut: Boolean) {
@@ -80,6 +84,7 @@ class Engine(private val context: Context) {
                     putStringArray("args", step.args.toTypedArray())
                     putStringArray("envNames", step.env.keys.toTypedArray())
                     putStringArray("envValues", step.env.values.toTypedArray())
+                    putBoolean("holdStdin", false)
                 }
                 runCatching { Messenger(service).send(Message.obtain().apply { data = b }) }.onFailure { gone.countDown() }
             }
@@ -107,6 +112,92 @@ class Engine(private val context: Context) {
         File(folder, "pid").delete()
         if (pid != Process.myPid()) Process.killProcess(pid)
         Thread.sleep(500)
+    }
+}
+
+sealed class TalkerStart {
+    data class Loaded(val seconds: Double) : TalkerStart()
+    data class Failed(val why: String) : TalkerStart()
+    object Cancelled : TalkerStart()
+}
+
+/** Keeps a talking model resident in the :talker process while :engine benchmarks a coder model. */
+class TalkerHolder(private val context: Context) {
+    @Volatile private var cancelled = false
+    @Volatile private var disconnected = false
+    private var connection: ServiceConnection? = null
+    private val folder = File(context.cacheDir, "talker")
+
+    fun reset() { cancelled = false }
+    fun cancel() { cancelled = true; stop() }
+
+    fun start(step: Step, readyMarker: String = "__SEMA_READY__", everySecond: () -> Unit): TalkerStart {
+        stop()
+        disconnected = false
+        folder.mkdirs()
+        val files = listOf("out", "err", "done", "pid").associateWith { File(folder, it).apply { delete() } }
+        val conn = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, service: IBinder) {
+                val b = Bundle().apply {
+                    putString("lib", step.tool.lib); putString("symbol", step.tool.symbol)
+                    for ((k, f) in files) putString(k, f.path)
+                    putStringArray("args", step.args.toTypedArray())
+                    putStringArray("envNames", step.env.keys.toTypedArray())
+                    putStringArray("envValues", step.env.values.toTypedArray())
+                    putBoolean("holdStdin", true)
+                }
+                runCatching { Messenger(service).send(Message.obtain().apply { data = b }) }.onFailure { disconnected = true }
+            }
+            override fun onServiceDisconnected(name: ComponentName) { disconnected = true }
+        }
+        val bound = context.bindService(Intent(context, TalkerService::class.java), conn, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)
+        if (!bound) return TalkerStart.Failed("Could not start the talking model process.")
+        connection = conn
+        val began = System.nanoTime()
+        var ticks = 0
+        while (true) {
+            Thread.sleep(500)
+            ticks++
+            if (ticks % 2 == 0) everySecond()
+            if (cancelled) {
+                stop()
+                return TalkerStart.Cancelled
+            }
+            val outText = files["out"]!!.let { if (it.exists()) runCatching { it.readText() }.getOrDefault("") else "" }
+            if (readyMarker in outText && !disconnected && files["done"]!!.length() == 0L) {
+                val secs = (System.nanoTime() - began) / 1_000_000_000.0
+                return TalkerStart.Loaded(secs)
+            }
+            val doneExists = files["done"]!!.length() > 0L
+            val timedOut = ticks / 2 >= step.limitSeconds
+            if (doneExists || disconnected || timedOut) {
+                val errText = files["err"]!!.let { if (it.exists()) runCatching { it.readText() }.getOrDefault("") else "" }
+                val code = files["done"]!!.let { if (it.exists()) runCatching { it.readText().trim().toIntOrNull() }.getOrNull() else null }
+                stop()
+                return TalkerStart.Failed(whyFailed(Ended(outText, errText, code, timedOut)))
+            }
+        }
+    }
+
+    fun isAlive(): Boolean {
+        if (connection == null || disconnected) return false
+        val done = File(folder, "done")
+        if (done.exists() && done.length() > 0L) return false
+        val pid = File(folder, "pid").takeIf { it.exists() }?.let { runCatching { it.readText().trim().toIntOrNull() }.getOrNull() } ?: return false
+        return File("/proc/$pid").exists()
+    }
+
+    fun stop() {
+        val conn = connection
+        connection = null
+        if (conn != null) runCatching { context.unbindService(conn) }
+        val pidFile = File(folder, "pid")
+        val pid = pidFile.takeIf { it.exists() }?.let { runCatching { it.readText().trim().toIntOrNull() }.getOrNull() }
+        pidFile.delete()
+        if (pid != null && pid != Process.myPid()) {
+            Process.killProcess(pid)
+            Thread.sleep(500)
+        }
     }
 }
 
