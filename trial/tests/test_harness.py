@@ -109,6 +109,117 @@ class Runs(unittest.TestCase):
             r = run.run_one("web-recipe-scale", "solo", 1, url, "fake", tmp, tmp + "/w")
         self.assertNotIn("this is not code", r["files"]["app.js"])
 
+    def _run_brain(self, brain, task="web-recipe-scale", arm="chorus"):
+        server, url = fake_server.make_server(brain)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(checks, "hidden", fake_hidden), \
+                mock.patch("sema_trial.solo.visible", fake_visible), mock.patch("sema_trial.chorus.visible", fake_visible):
+            r = run.run_one(task, arm, 1, url, "fake", tmp + "/out", tmp + "/work")
+        r["requests"] = brain.requests
+        return r
+
+    def test_small_jobs_use_single_plan_while_big_jobs_use_two(self):
+        small = self.go("oracle", "chorus", "web-tip-split")
+        medium = self.go("oracle", "chorus", "web-recipe-scale")
+        self.assertEqual(1, small["team"]["plans"])
+        self.assertEqual(2, medium["team"]["plans"])
+        self.assertTrue(any(p["who"] == "Judge" for p in medium["board"]))
+
+    def test_chorus_builder_gets_thinking_on_start_and_when_stuck(self):
+        base = fake_server.Brain("oracle")
+
+        class StuckTwice(fake_server.Brain):
+            builder_calls = 0
+
+            def answer(self, body):
+                self.requests.append(body)
+                sys_msg = body["messages"][0]["content"]
+                if "You are the builder in a small team." in sys_msg:
+                    self.builder_calls += 1
+                    if self.builder_calls <= 2:
+                        return f'<write path="app.js">\nthis is not code ( // attempt {self.builder_calls}\n</write>\n', None
+                    if self.builder_calls == 3:
+                        return '<write path="app.js">\n// valid stub\n</write>\n<done/>', None
+                return base.answer(body)
+
+        r = self._run_brain(StuckTwice(), task="web-grocery-groups")
+        b_reqs = [q for q in r["requests"] if "You are the builder in a small team." in q["messages"][0]["content"]]
+        self.assertGreaterEqual(len(b_reqs), 3)
+        self.assertTrue(b_reqs[0]["chat_template_kwargs"]["enable_thinking"])
+        self.assertFalse(b_reqs[1]["chat_template_kwargs"]["enable_thinking"])
+        self.assertTrue(b_reqs[2]["chat_template_kwargs"]["enable_thinking"])
+
+    def test_chorus_fix_vote_has_room_and_thinking(self):
+        base = fake_server.Brain("oracle")
+
+        class TriggerVote(fake_server.Brain):
+            builder_calls = 0
+
+            def answer(self, body):
+                self.requests.append(body)
+                sys_msg = body["messages"][0]["content"]
+                last = body["messages"][-1]["content"]
+                if "Do not write any tags yet." in last:
+                    return "Rewrite app.js cleanly without syntax errors. GOOD", None
+                if "You are the builder in a small team." in sys_msg:
+                    self.builder_calls += 1
+                    if self.builder_calls <= 2:
+                        return f'<write path="app.js">\nthis is not code ( // try {self.builder_calls}\n</write>\n', None
+                return base.answer(body)
+
+        r = self._run_brain(TriggerVote(), task="web-grocery-groups")
+        ideas = [q for q in r["requests"] if "Do not write any tags yet." in q["messages"][-1]["content"]]
+        self.assertEqual(2, len(ideas))
+        for q in ideas:
+            self.assertTrue(q["chat_template_kwargs"]["enable_thinking"])
+            self.assertGreaterEqual(q["max_tokens"], 1700)
+
+    def test_chorus_reverts_broken_step_before_next_step(self):
+        base = fake_server.Brain("oracle")
+
+        class BrokenStep1(fake_server.Brain):
+            step2_saw = ""
+            n = 0
+
+            def answer(self, body):
+                self.requests.append(body)
+                sys_msg = body["messages"][0]["content"]
+                full = "\n".join(m["content"] for m in body["messages"])
+                if "You are the builder in a small team." in sys_msg:
+                    if "Your step (1 of 2):" in full:
+                        self.n += 1
+                        return f'<write path="app.js">\nthis is not code ( // bad {self.n}\n</write>\n', None
+                    if "Your step (2 of 2):" in full and not self.step2_saw:
+                        self.step2_saw = full
+                return base.answer(body)
+
+        brain = BrokenStep1()
+        r = self._run_brain(brain, task="web-grocery-groups")
+        self.assertEqual(1, r["team"]["steps_failed"])
+        self.assertTrue(any("reverted" in p["text"] for p in r["board"]))
+        self.assertNotIn("this is not code (", brain.step2_saw)
+        self.assertNotIn("this is not code (", r["files"]["app.js"])
+
+    def test_chorus_review_does_not_regress_working_build(self):
+        import json as _json
+        base = fake_server.Brain("oracle")
+
+        class RegressingFix(fake_server.Brain):
+            def answer(self, body):
+                self.requests.append(body)
+                schema = (body.get("response_format") or {}).get("json_schema", {}).get("schema", {})
+                if "problems" in schema.get("properties", {}):
+                    return _json.dumps({"problems": [{"file": "app.js", "problem": "minor style tweak"}]}), None
+                if len(body["messages"]) > 1 and "The reviewer found these problems:" in body["messages"][1]["content"]:
+                    return '<write path="app.js">\nthis is not code (\n</write>\n<done/>', None
+                return base.answer(body)
+
+        r = self._run_brain(RegressingFix(), task="web-recipe-scale")
+        self.assertTrue(r["solved"], r["end"])
+        self.assertNotIn("this is not code (", r["files"]["app.js"])
+        self.assertTrue(any(p["kind"] == "revert" for p in r["board"]))
+
 
 class Parts(unittest.TestCase):
     def test_parse(self):
