@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Focus Timer</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="card">
+    <h1>Focus Timer</h1>
+    <div id="mode">Work</div>
+    <div id="clock">25:00</div>
+    <div class="buttons">
+      <button id="start-pause" type="button">Start</button>
+      <button id="reset" type="button">Reset</button>
+      <button id="skip" type="button">Skip</button>
+    </div>
+    <div class="settings">
+      <label>Work (min)<input id="work-min" type="number" min="1" max="120" value="25"></label>
+      <label>Break (min)<input id="break-min" type="number" min="1" max="60" value="5"></label>
+    </div>
+    <p class="meta">Completed cycles: <strong id="cycles">0</strong></p>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

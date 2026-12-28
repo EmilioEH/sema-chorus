@@ -1,0 +1,28 @@
+{
+ "contracts": "index.html, style.css, sound.js, app.js; localStorage key 'step-beat'; keep playSound(row), .now, .on",
+ "steps": [
+  {
+   "title": "Add tempo, pattern, copy/paste, clear, and mute UI",
+   "files": [
+    "index.html",
+    "style.css"
+   ],
+   "what_to_do": "Add #tempo (60..180, default 120), #tempo-value, four .pattern[data-pattern=A..D] buttons, #copy, #paste, #clear, and four .mute[data-row=0..3] buttons while keeping grid cell classes .on and .now.",
+   "done_when": [
+    "All required controls exist with exact classes and data attributes"
+   ]
+  },
+  {
+   "title": "Implement live tempo, 4 patterns, copy/paste, mute, and persistence",
+   "files": [
+    "app.js"
+   ],
+   "what_to_do": "Keep playSound(row) from sound.js and never restart step index when changing tempo or pattern while playing. Deep-copy on copy/paste, disable paste until copied, clear current pattern only, share mutes across patterns, and save under localStorage key 'step-beat'.",
+   "done_when": [
+    "Tempo changes interval immediately without resetting current step",
+    "Patterns A-D store independent grids and paste deep-copies",
+    "Mutes silence playSound(row) across all patterns and state persists"
+   ]
+  }
+ ]
+}

@@ -9,10 +9,32 @@
     "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_K_M.gguf",
     "bytes": 5680522464
   },
+  "qwen3.5-9b-q4_0": {
+    "file": "Qwen3.5-9B-Q4_0.gguf",
+    "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf",
+    "bytes": 5379417312
+  },
   "smolswarm-9b": {
     "file": "SmolSwarm-9B-Q4_K_M.gguf",
     "url": "https://huggingface.co/HuggingFaceSwarms/SmolSwarm-9B-GGUF/resolve/main/SmolSwarm-9B-Q4_K_M.gguf",
     "bytes": 5680522464,
+    "thinking": false
+  },
+  "ornith-1.5-9b": {
+    "file": "Ornith-1.5-9B-Q4_0.gguf",
+    "url": "https://huggingface.co/bartowski/Ornith-1.5-9B-GGUF/resolve/main/Ornith-1.5-9B-Q4_0.gguf",
+    "bytes": 5482832768
+  },
+  "lfm3-1.7b": {
+    "file": "LFM3-1.7B-QAD-Q4_0.gguf",
+    "url": "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/main/LFM3-1.7B-QAD-Q4_0.gguf",
+    "bytes": 1049615680,
+    "thinking": false
+  },
+  "gemma4-e2b": {
+    "file": "gemma-4-E2B_q4_0-it.gguf",
+    "url": "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/main/gemma-4-E2B_q4_0-it.gguf",
+    "bytes": 3349516256,
     "thinking": false
   }
 }

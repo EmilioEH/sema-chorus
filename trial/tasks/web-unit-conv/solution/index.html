@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Unit Convert</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 420px; margin: 24px auto; padding: 0 16px; background: #121212; color: #f1f1f1; }
+  label { display: block; font-size: 13px; color: #aaa; margin-top: 12px; }
+  input, select, button { width: 100%; box-sizing: border-box; font-size: 16px; padding: 10px; margin-top: 4px; border-radius: 8px; border: 1px solid #333; background: #1e1e1e; color: #f1f1f1; }
+  .row { display: flex; gap: 8px; align-items: end; }
+  .row > div { flex: 1; }
+  #swap { width: auto; padding: 10px 14px; cursor: pointer; }
+  #result { font-size: 32px; font-weight: 700; margin-top: 20px; padding: 16px; background: #1b1b1b; border-radius: 10px; text-align: center; }
+</style>
+</head>
+<body>
+  <h1>Unit Convert</h1>
+  <label for="category">Category</label>
+  <select id="category">
+    <option value="length">Length</option>
+    <option value="weight">Weight</option>
+    <option value="temp">Temperature</option>
+  </select>
+  <label for="value">Value</label>
+  <input id="value" type="number" step="any" placeholder="Enter value">
+  <div class="row">
+    <div>
+      <label for="from">From</label>
+      <select id="from"></select>
+    </div>
+    <button id="swap" type="button" title="Swap units">⇄</button>
+    <div>
+      <label for="to">To</label>
+      <select id="to"></select>
+    </div>
+  </div>
+  <div id="result">—</div>
+<script>
+const UNITS = {
+  length: { units: ['m', 'ft', 'in', 'cm'], toBase: { m: 1, ft: 0.3048, in: 0.0254, cm: 0.01 }, def: ['m', 'ft'] },
+  weight: { units: ['kg', 'lb', 'g', 'oz'], toBase: { kg: 1, lb: 0.45359237, g: 0.001, oz: 0.028349523125 }, def: ['kg', 'lb'] },
+  temp: { units: ['C', 'F'], def: ['C', 'F'] }
+};
+const catEl = document.getElementById('category');
+const valEl = document.getElementById('value');
+const fromEl = document.getElementById('from');
+const toEl = document.getElementById('to');
+const resEl = document.getElementById('result');
+
+function populate() {
+  const cfg = UNITS[catEl.value];
+  for (const sel of [fromEl, toEl]) {
+    sel.innerHTML = '';
+    for (const u of cfg.units) {
+      const o = document.createElement('option');
+      o.value = u;
+      o.textContent = u;
+      sel.appendChild(o);
+    }
+  }
+  fromEl.value = cfg.def[0];
+  toEl.value = cfg.def[1];
+  update();
+}
+
+function fmt(n) {
+  const rounded = Math.round((n + Number.EPSILON) * 100) / 100;
+  return String(Object.is(rounded, -0) ? 0 : Number(rounded.toFixed(2)));
+}
+
+function convert(cat, v, from, to) {
+  if (cat === 'temp') {
+    if (from === to) return v;
+    return from === 'C' ? (v * 9 / 5) + 32 : (v - 32) * 5 / 9;
+  }
+  const base = v * UNITS[cat].toBase[from];
+  return base / UNITS[cat].toBase[to];
+}
+
+function update() {
+  const raw = valEl.value.trim();
+  if (raw === '') { resEl.textContent = '—'; return; }
+  const v = Number(raw);
+  if (!Number.isFinite(v) || (catEl.value !== 'temp' && v < 0)) { resEl.textContent = '—'; return; }
+  resEl.textContent = fmt(convert(catEl.value, v, fromEl.value, toEl.value));
+}
+
+catEl.addEventListener('change', populate);
+valEl.addEventListener('input', update);
+fromEl.addEventListener('change', update);
+toEl.addEventListener('change', update);
+document.getElementById('swap').addEventListener('click', () => {
+  const tmp = fromEl.value;
+  fromEl.value = toEl.value;
+  toEl.value = tmp;
+  update();
+});
+populate();
+</script>
+</body>
+</html>

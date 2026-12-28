@@ -1,0 +1,28 @@
+{
+ "contracts": "index.html, style.css, app.js; ids: ingredients, from(4), to(4), result, copy, status",
+ "steps": [
+  {
+   "title": "Create Recipe Scaler markup and styles",
+   "files": [
+    "index.html",
+    "style.css"
+   ],
+   "what_to_do": "Add #ingredients textarea, #from and #to number inputs (default 4), #result ul, #copy button, and #status element with clean offline CSS.",
+   "done_when": [
+    "All required IDs exist and from/to start at 4"
+   ]
+  },
+  {
+   "title": "Implement scaling, fraction formatting, copy, and saving",
+   "files": [
+    "app.js"
+   ],
+   "what_to_do": "Parse whole numbers, decimals, fractions, mixed numbers, and ranges at start of each non-empty line. Scale by to/from, format using closest of 1/4, 1/3, 1/2, 2/3, 3/4 (floor >0 to 1/4; >=10 whole number), collapse equal range ends, copy result setting #status='Copied', persist boxes in localStorage, and leave unchanged if from/to < 1 or empty.",
+   "done_when": [
+    "Parses and scales all number styles and ranges live",
+    "Minimum positive output is 1/4 and >=10 rounds to whole",
+    "Copy writes 'Copied' to #status and inputs persist on reload"
+   ]
+  }
+ ]
+}

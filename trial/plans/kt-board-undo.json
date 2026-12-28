@@ -1,0 +1,29 @@
+{
+ "contracts": "package board; Board, Edit(Add, Move, Write, Delete), Note, Arrow, History(start, limit)",
+ "steps": [
+  {
+   "title": "Fix arrow deletion in Board.kt",
+   "files": [
+    "Board.kt"
+   ],
+   "what_to_do": "Update Delete in Board.with so any Arrow whose from or to matches the deleted item id is also removed.",
+   "done_when": [
+    "Deleting a note removes arrows pointing from or to it",
+    "Existing board tests still pass"
+   ]
+  },
+  {
+   "title": "Add History class in History.kt",
+   "files": [
+    "History.kt"
+   ],
+   "what_to_do": "Create History(start: Board, limit: Int = 50) with board, canUndo, canRedo, apply(edit, atMillis), undo(), and redo(). Merge consecutive Move edits on the same item within 500 ms, ignore no-op edits, drop step if drag ends where it started, and enforce limit.",
+   "done_when": [
+    "No-op edits do not record history or clear redo",
+    "Consecutive moves on same item within 500 ms collapse into one undo step",
+    "Drag ending at start leaves no undo step",
+    "History enforces limit and restores deleted items with arrows in original order"
+   ]
+  }
+ ]
+}

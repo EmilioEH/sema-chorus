@@ -1,0 +1,28 @@
+{
+ "contracts": "package notes; Note(title, body, pinned, updated), tagsIn, tagCounts, search",
+ "steps": [
+  {
+   "title": "Add tag parsing and counts in Tags.kt",
+   "files": [
+    "Tags.kt"
+   ],
+   "what_to_do": "Implement tagsIn(text) finding lowercase #tags starting with a letter after start/whitespace/'(', preserving first-seen order, and tagCounts(notes) sorted by count desc then name asc.",
+   "done_when": [
+    "tagsIn ignores C#sharp and #1 and lowercases valid tags",
+    "tagCounts sorts by descending count then alphabetically"
+   ]
+  },
+  {
+   "title": "Upgrade search in Search.kt",
+   "files": [
+    "Search.kt"
+   ],
+   "what_to_do": "Update search(notes, query) to support case-insensitive terms, quoted phrases (including unclosed quote), #tag filters, minus exclusions (-word, -#tag, -\"phrase\"), empty query returning all, and ordering by title match then pinned then newest updated. Do not edit Note.kt.",
+   "done_when": [
+    "Plain words, quoted phrases, #tags, and minus exclusions all work",
+    "Lone '-' is ignored and empty query returns all notes",
+    "Results sort title matches first, then pinned, then newest updated"
+   ]
+  }
+ ]
+}
