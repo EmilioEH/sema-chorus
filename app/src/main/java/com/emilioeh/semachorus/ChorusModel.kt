@@ -127,7 +127,7 @@ class ChorusModel(app: Application, brain: Brain, start: World?, private val fil
         action()
         undo = says to before
         forget?.cancel()
-        forget = viewModelScope.launch { delay(6000); undo = null }
+        forget = viewModelScope.launch { delay(10_000); undo = null }
     }
     fun takeBack() { undo?.let { director.replace(it.second) }; settle() }
     private fun settle() { forget?.cancel(); undo = null }

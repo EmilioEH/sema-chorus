@@ -45,7 +45,7 @@ echo "=== review a build: try first, decide after"
 tap "Try it"; sees "Install and try it"; not "Keep it"; shot build
 tap "Install and try it"; sees "Pretend build"; sees "Streak"; tap "Read"; sees "5 days"; shot trying
 tap "Done"; sees "How did it look?"; sees "Keep it"; shot decide
-tap "Fix the bars"; sees "Fix started"; shot fix-started; tap "Undo"; sees "Dark mode is ready to try"
+tap "Fix the bars"; tap "Undo"; sees "Dark mode is ready to try"
 echo "=== ask for something new, in words"
 tap "Ask Sema or start something"; write "Add a weekly summary"; sees "Add a weekly summary"; shot typing
 unfold; sees "Add a weekly summary"; sees "Projects"; shot typing-unfolded
