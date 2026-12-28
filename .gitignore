@@ -16,3 +16,4 @@ speedtest/ui.xml
 speedtest/server.log
 speedtest/broken
 speedtest/*.apk
+app/*.apk

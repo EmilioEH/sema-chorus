@@ -1,0 +1,154 @@
+package com.emilioeh.semachorus
+
+import kotlinx.serialization.Serializable
+
+/** Everything the app knows. It is one plain value, so it can be saved, restored and tested whole. */
+@Serializable
+data class World(
+    val projects: List<Project> = emptyList(),
+    val jobs: List<Job> = emptyList(),
+    val items: List<Item> = emptyList(),
+    val chat: List<Msg> = emptyList(),
+    val settings: Settings = Settings(),
+    val trouble: Trouble = Trouble(),
+    val nextId: Int = 100,
+    val welcomed: Boolean = false,
+)
+
+@Serializable
+data class Project(
+    val id: String,
+    val name: String,
+    val about: String,
+    val notes: List<Note> = emptyList(),
+    val repo: String? = null,
+    /** The last build that was made: 4 means 0.4. */
+    val lastBuild: Int = 0,
+)
+
+@Serializable
+data class Note(val id: Int, val who: String, val text: String, val problem: Boolean = false)
+
+@Serializable
+enum class Phase { ASKING, PLANNING, PLAN_READY, WORKING, REVIEW, DONE, DROPPED }
+
+@Serializable
+enum class Hat(val label: String) { PLANNER("Planner"), BUILDER("Builder"), CHECKER("Checker") }
+
+@Serializable
+enum class StepState { QUEUED, WORKING, WAITING, STUCK, DONE, SKIPPED }
+
+/** Steps with the same [group] run side by side. With one agent, every step has its own group. */
+@Serializable
+data class Step(
+    val id: Int,
+    val short: String,
+    val title: String,
+    val who: Hat = Hat.BUILDER,
+    val group: Int,
+    val state: StepState = StepState.QUEUED,
+    val log: List<String> = emptyList(),
+    /** You answered the question this step stopped for. */
+    val answered: Boolean = false,
+)
+
+/** What the made-up build looks like when you try it. */
+@Serializable
+enum class Look { HABIT_CHART, HABIT_SETTINGS, RECIPE_ICONS, LIST }
+
+@Serializable
+data class PlanDoc(val youGet: List<String>, val notNow: List<String>, val watchFor: String)
+
+@Serializable
+data class Job(
+    val id: Int,
+    val projectId: String,
+    val title: String,
+    /** Your exact words. The planner gets these, not a summary. */
+    val ask: String,
+    val answers: List<String> = emptyList(),
+    val phase: Phase = Phase.ASKING,
+    val steps: List<Step> = emptyList(),
+    val plan: PlanDoc? = null,
+    val team: Boolean = false,
+    val paused: Boolean = false,
+    val look: Look = Look.LIST,
+    /** Set once you asked for a fix. The next build has it. */
+    val fixing: Boolean = false,
+    val fixed: Boolean = false,
+    val newProject: Boolean = false,
+)
+
+@Serializable
+enum class Kind { BUILD, QUESTION, PICK, PLAN, STUCK }
+
+@Serializable
+data class Option(val label: String, val detail: String)
+
+@Serializable
+data class Finding(val text: String, val problem: Boolean = false)
+
+/** Something in the Inbox. */
+@Serializable
+data class Item(
+    val id: Int,
+    val projectId: String,
+    val jobId: Int,
+    val kind: Kind,
+    val title: String,
+    val sub: String,
+    val body: String = "",
+    val options: List<Option> = emptyList(),
+    val findings: List<Finding> = emptyList(),
+    /** What the fix button says, when Sema found a problem. */
+    val fix: String? = null,
+    val build: Int = 0,
+    val tried: Boolean = false,
+    val stepId: Int? = null,
+    val outcome: String? = null,
+    val at: Long = 0,
+) {
+    val open get() = outcome == null
+}
+
+@Serializable
+enum class Await { WHERE, CLARIFY, LIGHT }
+
+/** One line of the conversation. There is one conversation; a project shows its own part of it. */
+@Serializable
+data class Msg(
+    val id: Int,
+    val mine: Boolean,
+    val text: String,
+    val at: Long,
+    val projectId: String? = null,
+    /** Mine, and not answered yet. */
+    val waiting: Boolean = false,
+    /** The screen this was said on, or the question it answers. */
+    val aboutItem: Int? = null,
+    val replyTo: Int? = null,
+    val chips: List<String> = emptyList(),
+    val await: Await? = null,
+    val awaitJob: Int? = null,
+    val awaitItem: Int? = null,
+    val said: String? = null,
+    val opens: Int? = null,
+    val seen: Boolean = false,
+)
+
+@Serializable
+enum class Shade(val label: String) { DARK("Dark"), LIGHT("Light"), PHONE("Match phone") }
+
+@Serializable
+data class Settings(val theme: Shade = Shade.DARK, val team: Boolean = false)
+
+/** The real app reads these from the phone. Here you can switch them on to see the screens. */
+@Serializable
+data class Trouble(
+    val hot: Boolean = false,
+    val lowBattery: Boolean = false,
+    val offline: Boolean = false,
+    val stickNext: Boolean = false,
+) {
+    val stops get() = hot || lowBattery
+}

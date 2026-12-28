@@ -1,0 +1,163 @@
+package com.emilioeh.semachorus.ui
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.emilioeh.semachorus.*
+
+@Composable
+fun ReviewPage(ui: Ui, itemId: Int, beside: Boolean) {
+    val item = ui.world.item(itemId)
+    val job = ui.world.job(item?.jobId)
+    if (item == null || job == null) { LaunchedEffect(itemId) { ui.model.here = ui.here.copy(places = ui.here.places.filterNot { it == Place.Review(itemId) }) }; return }
+    val project = ui.world.project(item.projectId)?.name ?: ""
+    /** Your decision, with a few seconds to take it back. Then the next thing. */
+    fun decide(says: String, action: () -> Unit) { ui.model.act(says, action); ui.model.here = ui.here.copy(places = ui.here.places.filterNot { it == Place.Review(itemId) }) }
+
+    Column(Modifier.fillMaxSize()) {
+        val sub = if (item.kind == Kind.BUILD) "$project, build ${buildName(item.build)}" + (if (item.tried && item.open) ", tried" else "") else project
+        Header(ui, job.title, sub, pushed = !beside, menu = false)
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
+            Column(Modifier.widthIn(max = 620.dp)) {
+                if (!item.open) Outcome(ui, item)
+                when (item.kind) {
+                    Kind.BUILD -> Build(ui, item, job, ::decide)
+                    Kind.PLAN -> PlanPage(ui, item, job, ::decide)
+                    Kind.PICK -> Pick(ui, item, ::decide)
+                    Kind.QUESTION, Kind.STUCK -> Choices(ui, item, job, ::decide)
+                }
+            }
+        }
+        if (item.kind == Kind.PLAN && item.open) {
+            Thin()
+            Row(Modifier.padding(horizontal = 20.dp, vertical = 6.dp).widthIn(max = 620.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Pill("Change it", { ui.words.requestFocus() }, Modifier.weight(1f), Fill.OUTLINE, big = true)
+                Pill("Start", { decide("Started") { ui.director.approve(item.id) } }, Modifier.weight(1f), Fill.SOLID, big = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Outcome(ui: Ui, item: Item) {
+    Row(Modifier.fillMaxWidth().padding(bottom = 14.dp).clip(RoundedCornerShape(14.dp)).background(paint.raised).padding(start = 16.dp, end = 6.dp).heightIn(min = 50.dp), verticalAlignment = Alignment.CenterVertically) {
+        Dot(Signal.READY)
+        Say("${item.outcome}, ${ago(item.at, ui.now)}", Type.small, modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp))
+        if (ui.director.canReopen(item.id)) Pill("Reopen", { ui.director.reopen(item.id) }, fill = Fill.PLAIN)
+    }
+}
+
+@Composable
+private fun Findings(item: Item) {
+    Heading("Look closely at", Modifier.padding(top = 16.dp, bottom = 6.dp))
+    item.findings.forEach { f ->
+        Row(Modifier.padding(vertical = 4.dp)) {
+            Box(Modifier.padding(top = 7.dp)) { Dot(if (f.problem) Signal.PROBLEM else Signal.READY, 7.dp) }
+            Say(f.text, modifier = Modifier.padding(start = 12.dp))
+        }
+    }
+}
+
+@Composable
+private fun Build(ui: Ui, item: Item, job: Job, decide: (String, () -> Unit) -> Unit) {
+    var dropping by remember { mutableStateOf(false) }
+    val tryIt = { ui.model.open(Place.TryBuild(item.id)) }
+    ToyPicture(ui.world, item, Modifier.height(206.dp).clickable(role = Role.Button, onClickLabel = "Try it", onClick = tryIt))
+    Findings(item)
+    Spacer(Modifier.height(14.dp))
+    if (!item.open) { Pill("Open this build", tryIt, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true); return }
+    if (!item.tried) { Pill("Install and try it", tryIt, Modifier.fillMaxWidth(), Fill.SOLID, big = true); return }
+    Say("How did it look?", Type.row)
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val keep = { decide("Kept") { ui.director.keep(item.id) } }
+        val fix = item.fix
+        if (fix != null) {
+            Pill("Keep it", keep, Modifier.weight(1f), Fill.OUTLINE, big = true)
+            Pill(fix, { decide("Fix started") { ui.director.fix(item.id, fix) } }, Modifier.weight(1f), Fill.SOLID, big = true)
+        } else {
+            Pill("Change something", { ui.words.requestFocus() }, Modifier.weight(1f), Fill.OUTLINE, big = true)
+            Pill("Keep it", keep, Modifier.weight(1f), Fill.SOLID, big = true)
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Pill("Try it again", tryIt, fill = Fill.PLAIN)
+        Pill("Throw it away", { dropping = true }, fill = Fill.PLAIN)
+    }
+    if (dropping) Ask("Throw this build away?", "${ui.world.project(item.projectId)?.name} stays as it was before “${job.title}”.", { dropping = false }) {
+        Pill("Throw it away", { dropping = false; decide("Thrown away") { ui.director.drop(item.id) } }, Modifier.fillMaxWidth(), Fill.SOLID, big = true)
+        Pill("Not now", { dropping = false }, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true)
+    }
+}
+
+@Composable
+private fun Choices(ui: Ui, item: Item, job: Job, decide: (String, () -> Unit) -> Unit) {
+    Say(item.title, Type.big.copy(fontSize = Type.big.fontSize * .85f))
+    Spacer(Modifier.height(8.dp))
+    if (item.body.isNotEmpty()) Say(item.body, color = paint.muted)
+    if (item.kind == Kind.STUCK) {
+        val log = job.steps.firstOrNull { it.id == item.stepId }?.log.orEmpty()
+        if (item.open && log.isNotEmpty()) { Heading("What happened", Modifier.padding(top = 14.dp, bottom = 4.dp)); log.forEach { Say(it, Type.small) } }
+    }
+    Spacer(Modifier.height(14.dp))
+    item.options.forEach { o ->
+        val chosen = item.outcome?.endsWith(o.label) == true
+        Column(
+            Modifier.fillMaxWidth().padding(bottom = 10.dp).clip(RoundedCornerShape(16.dp)).background(paint.card).border(1.dp, if (chosen) paint.text else paint.line, RoundedCornerShape(16.dp))
+                .clickable(item.open, role = Role.Button) { decide("Answered: ${o.label}") { ui.director.decide(item.id, o.label) } }.padding(16.dp),
+        ) {
+            Say(o.label, Type.row, if (item.open || chosen) paint.text else paint.muted)
+            Spacer(Modifier.height(2.dp))
+            Say(o.detail, Type.small, paint.muted)
+        }
+    }
+}
+
+@Composable
+private fun Pick(ui: Ui, item: Item, decide: (String, () -> Unit) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        item.options.forEachIndexed { i, o ->
+            Column(Modifier.weight(1f)) {
+                Box(Modifier.fillMaxWidth().height(230.dp).clip(RoundedCornerShape(16.dp)).border(1.dp, if (item.outcome?.endsWith(o.label) == true) paint.text else paint.line, RoundedCornerShape(16.dp))) { RecipeList(large = i == 1, still = true) }
+                Spacer(Modifier.height(10.dp))
+                Say(o.label, Type.row)
+                Say(o.detail, Type.small, paint.muted)
+                if (item.open) Pill("Use ${o.label.lowercase()}", { decide("Answered: ${o.label}") { ui.director.decide(item.id, o.label) } }, Modifier.fillMaxWidth(), if (i == 1) Fill.SOLID else Fill.OUTLINE, big = true)
+            }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    Say(item.body, color = paint.muted)
+}
+
+@Composable
+private fun PlanPage(ui: Ui, item: Item, job: Job, decide: (String, () -> Unit) -> Unit) {
+    Heading("You asked")
+    Say("“${job.ask}”", modifier = Modifier.padding(top = 4.dp, bottom = 16.dp))
+    job.plan?.let { p ->
+        Heading("What you get")
+        p.youGet.forEach { Row(Modifier.padding(top = 6.dp)) { Box(Modifier.padding(top = 3.dp)) { Icon(Mark.CHECK, null, paint.muted, 15.dp) }; Say(it, modifier = Modifier.padding(start = 10.dp)) } }
+    }
+    Heading("Steps", Modifier.padding(top = 18.dp, bottom = 2.dp))
+    job.steps.filter { it.who != Hat.PLANNER }.forEachIndexed { i, s ->
+        Row(Modifier.padding(vertical = 5.dp)) {
+            Say("${i + 1}", Type.body, paint.muted, Modifier.width(24.dp))
+            Column {
+                Say(s.title)
+                val beside = job.steps.filter { it.group == s.group && it.id != s.id }
+                if (job.team) Say(s.who.label + (if (beside.isNotEmpty()) ", side by side with step ${job.steps.filter { it.who != Hat.PLANNER }.indexOf(beside[0]) + 1}" else ""), Type.small, paint.muted)
+            }
+        }
+    }
+    job.plan?.let { p ->
+        Heading("Not in this version", Modifier.padding(top = 14.dp))
+        p.notNow.forEach { Say(it, modifier = Modifier.padding(top = 5.dp)) }
+        Heading("Watch for", Modifier.padding(top = 18.dp))
+        Say(p.watchFor, modifier = Modifier.padding(top = 5.dp))
+    }
+}
