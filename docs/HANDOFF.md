@@ -10,7 +10,7 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 ## Waiting on Emilio
 
-Nothing right now. The model tests decide between one agent and the team.
+`sema-test-18.apk` is ready on PR #2 (`antigravity/model-tests`, [Actions run 52314860660](https://github.com/EmilioEH/sema-chorus/actions/runs/52314860660)). Install it on your Fold 8 and run Step 1: test the 5 new models one at a time with cool-down, plus coder + talking model pairs. PR #2 stays open until you test and say yes to merge.
 
 ## Next
 
@@ -31,6 +31,7 @@ Nothing right now. The model tests decide between one agent and the team.
 
 ## Log
 
+- **Dec 28, Antigravity:** opened PR #2 (`antigravity/model-tests`) with Step 1 speedtest app (`sema-test-18.apk`, engine `b13729` verified to include Hexagon PRs #30627 & #33347): adds Bonsai 2.5 27B Q2_0, Ornith 1.5 9B Q4_0, Gemma 4 12B Q4_0, LFM3 1.7B QAD Q4_0, and Gemma 4 E2B Q4_0 (+ Qwen3.5 9B/4B baselines), per-model chat templates, all-in-one model test, and `:talker` pair RAM co-residency test. Tested: HF checksums (7/7), `trial` unit tests (25/25), Android JVM unit tests + NDK build, and Pixel Fold emulator screens (`build` & `screens` green on run 52314860660). Not yet tested on the real Fold 8. No long trial runs started.
 - **Dec 28:** Emilio handed the model tests to Antigravity.
 - **Dec 28, Claude:** added `AGENTS.md` and this file.
 - **Dec 28:** saved UI research, locked decisions and mocks.
