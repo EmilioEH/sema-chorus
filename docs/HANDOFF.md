@@ -10,18 +10,20 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 ## Waiting on Emilio
 
-- Given the trial result, is the first version built around one agent, or around the team?
+Nothing right now. The model tests decide between one agent and the team.
 
 ## Next
 
-1. Write the UI spec from the locked decisions.
-2. Build the first test app with one full loop. Starts after Emilio's answer above.
+1. Model tests, following [model-tests-plan.md](model-tests-plan.md) (Antigravity).
+2. Settle the UI with Emilio (Claude).
+3. Build the first test app with one full loop, once the UI and the models are chosen.
 
 ## Claimed
 
 | Piece | Who | Branch | Since |
 |---|---|---|---|
-| Nothing yet | | | |
+| Model tests | Antigravity | `antigravity/model-tests` | December 28 |
+| UI design | Claude | none yet | December 28 |
 
 ## Files that need a fix
 
@@ -29,6 +31,7 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 ## Log
 
+- **Dec 28:** Emilio handed the model tests to Antigravity.
 - **Dec 28, Claude:** added `AGENTS.md` and this file.
 - **Dec 28:** saved UI research, locked decisions and mocks.
 - **Dec 27 to 28:** fixed five fairness bugs in the team trial (pull request 1), ran the rematch, recorded the 4B and 9B phone tests, added the icon.
