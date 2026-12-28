@@ -79,4 +79,95 @@ class PlanTest {
         assertEquals("crashed. ggml: ASSERT(x) failed", whyFailed(Ended("", "hello\nggml: ASSERT(x) failed\nbye", null, false)))
         assertEquals("took too long and was stopped", whyFailed(Ended("", "", null, true)))
     }
+
+    @Test fun definesAllSevenStep1Models() {
+        assertEquals(7, MODELS.size)
+        assertEquals(7, MODELS.map { it.id }.toSet().size)
+        assertEquals(7, MODELS.map { it.file }.toSet().size)
+        assertTrue(MODELS.all { it.sha256.matches(Regex("[0-9a-f]{64}")) && it.bytes > 0 })
+        assertEquals(setOf("bonsai-27b-q2_0", "ornith-9b-q4_0", "gemma4-12b-q4_0", "9b-q4_0", "4b-q4_0"),
+            MODELS.filter { it.role == Role.CODER }.map { it.id }.toSet())
+        assertEquals(setOf("lfm3-1.7b-q4_0", "gemma4-e2b-q4_0"),
+            MODELS.filter { it.role == Role.TALKER }.map { it.id }.toSet())
+        assertEquals(ChatFormat.GEMMA4, MODELS.first { it.id == "gemma4-12b-q4_0" }.chat)
+        assertEquals(ChatFormat.GEMMA4, MODELS.first { it.id == "gemma4-e2b-q4_0" }.chat)
+        assertEquals(ChatFormat.LFM3, MODELS.first { it.id == "lfm3-1.7b-q4_0" }.chat)
+    }
+
+    @Test fun buildsIsolatedModelSpeedPlanAndTalkerHoldStep() {
+        val bigSteps = modelSpeedPlan("/bonsai.gguf", 7_673_194_848L, "/p.txt", chips)
+        assertTrue(bigSteps.any { it.id == "read-AI" && "-p" in it.args && "512,4096" in it.args })
+        assertTrue(bigSteps.any { it.id == "read-AI-16k" && "16384" in it.args })
+        val togetherBig = bigSteps.first { it.id == "together" }
+        assertEquals("4096", togetherBig.args[togetherBig.args.indexOf("-c") + 1])
+        assertTrue(bigSteps.filter { it.chip == Chip.AI }.all { it.env == AI_SETTINGS })
+
+        val smallSteps = modelSpeedPlan("/ornith.gguf", 5_482_832_768L, "/p.txt", chips)
+        val togetherSmall = smallSteps.first { it.id == "together" }
+        assertEquals("8192", togetherSmall.args[togetherSmall.args.indexOf("-c") + 1])
+
+        val holdAi = talkerHoldStep("/talker.gguf", Chip.AI, "HTP0:0")
+        assertTrue(listOf("-lm", "none", "-no-cnv", "-i", "--in-prefix").all { it in holdAi.args })
+        assertEquals(AI_SETTINGS, holdAi.env)
+        assertTrue("-ngl" in holdAi.args)
+
+        val holdCpu = talkerHoldStep("/talker.gguf", Chip.PROCESSOR, "none")
+        assertEquals(emptyMap<String, String>(), holdCpu.env)
+        assertFalse("-ngl" in holdCpu.args)
+
+        val basePair = pairCoderSteps("/c.gguf", "/p.txt", "HTP0:0", "base", includeAnswer = false)
+        assertEquals(2, basePair.size)
+        val withAnsPair = pairCoderSteps("/c.gguf", "/p.txt", "HTP0:0", "ai-pair", includeAnswer = true)
+        assertEquals(3, withAnsPair.size)
+    }
+
+    @Test fun formatsModelTestAndPairReports() {
+        val q = Question("password", "Password", 12, factPrompt(), listOf(listOf("persimmon")))
+        val aiSet = modelAnswerSettings().first { it.chip == Chip.AI }
+        val cpuSet = modelAnswerSettings().first { it.chip == Chip.PROCESSOR }
+        val mr = ModelTestResults(
+            model = "Bonsai 2.5 27B (Q2_0)",
+            role = Role.CODER,
+            totalRamMb = 12288,
+            found = Chip.entries.toSet(),
+            answers = listOf(Answer(aiSet, q, " PERSIMMON.", 5.0, null, 200.0, 10.0), Answer(cpuSet, q, " PERSIMMON.", 20.0, null, 30.0, 5.0)),
+            readings = listOf(Reading(Chip.AI, Step.Kind.READ, 4096, 1000.0), Reading(Chip.AI, Step.Kind.WRITE, 4096, 10.0)),
+            together = listOf(Together(1, 10.0), Together(4, 18.0)),
+            memoryMb = mapOf(Chip.AI to 8192),
+            lowestFreeMb = mapOf(Chip.AI to 3072),
+            batteryStart = 31.0,
+            batteryEnd = 35.0,
+            warmest = 2,
+        )
+        val mLines = modelTestLines(mr).toMap()
+        assertTrue(mLines.getValue("AI chip answers").startsWith("All 1 right. 1 of 1 match"))
+        assertTrue(mLines.getValue("Memory used").contains("8.0 GB") && mLines.getValue("Memory used").contains("lowest free 3.0 GB"))
+        assertEquals("Finished — all 1 right on the AI chip", modelTestEnding(mr, false).first)
+        val mShare = modelTestShare(mr, "SM-F971U1", "b13729", 1)
+        assertTrue(mShare.contains("Sema Model Test") && mShare.contains("AI READ 4096: 1000.0") && mShare.contains("PERSIMMON"))
+
+        val pr = PairResults(
+            coder = "Qwen3.5 9B",
+            talker = "LFM3 1.7B",
+            totalRamMb = 12288,
+            baselineReadings = listOf(Reading(Chip.AI, Step.Kind.READ, 4096, 2000.0), Reading(Chip.AI, Step.Kind.WRITE, 4096, 12.0)),
+            baselineRamMb = 6656,
+            baselineFreeMb = 4096,
+            cases = listOf(
+                PairCase("Talker in RAM (processor) + Coder on AI chip", Chip.PROCESSOR, true, 4.2, 1400, true, 8192, 2048,
+                    listOf(Reading(Chip.AI, Step.Kind.READ, 4096, 1800.0), Reading(Chip.AI, Step.Kind.WRITE, 4096, 12.0)), "PERSIMMON."),
+                PairCase("Both on AI chip", Chip.AI, true, 3.1, 1500, false, problem = "killed"),
+            ),
+            batteryStart = 31.0,
+            batteryEnd = 34.0,
+            warmest = 1,
+        )
+        val pLines = pairLines(pr).toMap()
+        assertTrue(pLines.getValue("Talker in RAM (processor) + Coder on AI chip").contains("10% slower"))
+        assertTrue(pLines.getValue("Talker in RAM (processor) + Coder on AI chip").contains("same speed"))
+        assertTrue(pLines.getValue("Talker in RAM (processor) + Coder on AI chip").contains("Password check: right."))
+        assertTrue(pLines.getValue("Both on AI chip").contains("Does NOT fit"))
+        assertEquals("Finished — pair fit in memory", pairEnding(pr, false).first)
+        assertTrue(pairShare(pr, "SM-F971U1", "b13729").contains("PAIR PROCESSOR: loaded=true"))
+    }
 }

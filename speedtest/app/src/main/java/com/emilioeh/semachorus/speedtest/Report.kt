@@ -103,3 +103,245 @@ fun ending(r: Results, leftTheApp: Boolean): Pair<String, String> {
 }
 
 const val STOPPED = "You stopped the test, so there are no results. Nothing is broken. You can run it again, and it starts from the beginning."
+
+// ---------- Step 1: all-in-one model test & pair co-residency test ----------
+
+data class ModelTestResults(
+    val model: String,
+    val role: Role,
+    val totalRamMb: Int,
+    val found: Set<Chip> = emptySet(),
+    val answers: List<Answer> = emptyList(),
+    val readings: List<Reading> = emptyList(),
+    val gpuAnswer: String? = null,
+    val together: List<Together> = emptyList(),
+    val memoryMb: Map<Chip, Int> = emptyMap(),
+    val lowestFreeMb: Map<Chip, Int> = emptyMap(),
+    val problems: Map<String, String> = emptyMap(),
+    val batteryStart: Double? = null,
+    val batteryEnd: Double? = null,
+    val warmest: Int = 0,
+) {
+    fun read(chip: Chip, size: Int) = readings.firstOrNull { it.chip == chip && it.kind == Step.Kind.READ && it.size == size }?.speed
+    fun write(chip: Chip, depth: Int) = readings.firstOrNull { it.chip == chip && it.kind == Step.Kind.WRITE && it.size == depth }?.speed
+}
+
+private fun formatGb(mb: Int) = "%.1f GB".format(java.util.Locale.US, mb / 1024.0)
+
+private fun answerScore(list: List<Answer>): Pair<Int, Int> =
+    list.sumOf { a -> a.right.count { it } } to list.sumOf { a -> a.right.size }
+
+private fun matchesCpuCount(mine: List<Answer>, all: List<Answer>): Int = mine.count { a ->
+    all.any { it.setting.chip == Chip.PROCESSOR && it.question.id == a.question.id && it.problem == null && a.problem == null && it.text.trim() == a.text.trim() }
+}
+
+fun modelTestLines(r: ModelTestResults): List<Pair<String, String>> {
+    val lines = mutableListOf<Pair<String, String>>()
+    val aiAnswers = r.answers.filter { it.setting.chip == Chip.AI }
+    val cpuAnswers = r.answers.filter { it.setting.chip == Chip.PROCESSOR }
+    if (aiAnswers.isNotEmpty()) {
+        val (right, total) = answerScore(aiAnswers)
+        val failed = aiAnswers.count { it.problem != null }
+        val same = if (cpuAnswers.isNotEmpty()) " ${matchesCpuCount(aiAnswers, r.answers)} of ${aiAnswers.size} match the processor word for word." else ""
+        val failTxt = if (failed > 0) " $failed of ${aiAnswers.size} runs didn't work." else ""
+        lines += "AI chip answers" to ((if (right == total) "All $total right." else "$right of $total right.") + failTxt + same)
+    } else if (Chip.AI !in r.found) {
+        lines += "AI chip" to "This app can't reach it on this phone."
+    } else {
+        lines += "AI chip answers" to "Didn't finish."
+    }
+    if (cpuAnswers.isNotEmpty()) {
+        val (right, total) = answerScore(cpuAnswers)
+        val failed = cpuAnswers.count { it.problem != null }
+        val failTxt = if (failed > 0) " $failed of ${cpuAnswers.size} runs didn't work." else ""
+        lines += "Processor answers" to ((if (right == total) "All $total right." else "$right of $total right.") + failTxt)
+    }
+    r.gpuAnswer?.let { lines += "Graphics chip password check" to if (answerIsRight(it)) "Right." else "Wrong." }
+    val reads4k = listOfNotNull(
+        r.read(Chip.AI, LONG_PROMPT)?.let { "AI chip: ${time(LONG_PROMPT / it)} (${"%.0f".format(java.util.Locale.US, it)} tok/s)" },
+        r.read(Chip.GRAPHICS, LONG_PROMPT)?.let { "Graphics chip: ${time(LONG_PROMPT / it)} (${"%.0f".format(java.util.Locale.US, it)} tok/s)" },
+    )
+    if (reads4k.isNotEmpty()) lines += "Reading 400 lines (4K)" to reads4k.joinToString("\n")
+    r.read(Chip.AI, 16384)?.let { lines += "Reading long text (16K, AI chip)" to "${time(16384.0 / it)} (${"%.0f".format(java.util.Locale.US, it)} tok/s)" }
+    val writes = listOfNotNull(
+        (r.write(Chip.AI, LONG_PROMPT) ?: r.write(Chip.AI, 0))?.let { "AI chip: ${time(1000.0 / it)} (${"%.1f".format(java.util.Locale.US, it)} tok/s)" },
+        r.write(Chip.GRAPHICS, 0)?.let { "Graphics chip: ${time(1000.0 / it)} (${"%.1f".format(java.util.Locale.US, it)} tok/s)" },
+        r.write(Chip.PROCESSOR, 0)?.let { "Processor: ${time(1000.0 / it)} (${"%.1f".format(java.util.Locale.US, it)} tok/s)" },
+    )
+    if (writes.isNotEmpty()) lines += "Writing 100 lines" to writes.joinToString("\n")
+    val one = r.together.firstOrNull { it.agents == 1 }
+    val most = r.together.maxByOrNull { it.agents }
+    if (one != null && most != null && most.agents > 1 && one.total > 0) {
+        val gain = most.total / one.total
+        lines += "${most.agents} agents at once" to when {
+            gain >= 1.2 -> "Together they write ${"%.1f".format(java.util.Locale.US, gain)} times as much as one agent."
+            gain > 0.9 -> "No gain. They write about the same as one agent alone."
+            else -> "Slower. Taking turns is better."
+        }
+    }
+    if (r.memoryMb.isNotEmpty()) {
+        val totalStr = if (r.totalRamMb > 0) " (of ${formatGb(r.totalRamMb)})" else ""
+        lines += "Memory used" to r.memoryMb.entries.sortedBy { it.key }.joinToString("\n") { (chip, used) ->
+            val free = r.lowestFreeMb[chip]?.let { ", lowest free ${formatGb(it)}" } ?: ""
+            "${chip.title}: ${formatGb(used)}$free$totalStr"
+        }
+    }
+    val rise = if (r.batteryStart != null && r.batteryEnd != null) ", and the battery went from %.0f to %.0f °C".format(java.util.Locale.US, r.batteryStart, r.batteryEnd) else ""
+    lines += "Heat" to "At its warmest the phone was ${WARMTH.getOrElse(r.warmest) { "too hot" }}$rise."
+    return lines
+}
+
+fun modelTestEnding(r: ModelTestResults, leftTheApp: Boolean): Pair<String, String> {
+    val send = "Tap Copy the results, then paste them into your Sema chat."
+    val left = if (leftTheApp) " You left the app during the test, so speeds may look slower." else ""
+    val aiAnswers = r.answers.filter { it.setting.chip == Chip.AI }
+    val (aiRight, aiTotal) = answerScore(aiAnswers)
+    return when {
+        r.readings.isEmpty() && r.answers.none { it.problem == null } ->
+            "The test didn't work" to "No chip could run this model. $send"
+        r.problems.isNotEmpty() ->
+            "Finished, but ${if (r.problems.size == 1) "1 part" else "${r.problems.size} parts"} didn't work" to
+                "That's useful to know too.$left $send"
+        aiTotal > 0 && aiRight == aiTotal ->
+            "Finished — all $aiTotal right on the AI chip" to "Everything ran.$left $send"
+        else ->
+            "Finished" to "Check the answers below for details.$left $send"
+    }
+}
+
+fun modelTestShare(r: ModelTestResults, phone: String, build: String, questionsVersion: Int): String = buildString {
+    appendLine("Sema Model Test")
+    appendLine("$phone, ${r.model} (${r.role.title}), engine $build, questions $questionsVersion")
+    appendLine()
+    for ((title, text) in modelTestLines(r)) appendLine("$title: ${text.replace("\n", "; ")}")
+    appendLine()
+    appendLine("Numbers (tokens per second)")
+    for (x in r.readings) appendLine("${x.chip} ${x.kind} ${x.size}: ${"%.1f".format(java.util.Locale.US, x.speed)}")
+    for (t in r.together) appendLine("AI TOGETHER ${t.agents}: ${"%.1f".format(java.util.Locale.US, t.total)}")
+    r.gpuAnswer?.let { appendLine("GRAPHICS PASSWORD: ${it.trim().take(200).ifEmpty { "(nothing)" }}") }
+    if (r.answers.isNotEmpty()) {
+        appendLine()
+        appendLine("Answers")
+        for ((question, mine) in r.answers.groupBy { it.question }) {
+            appendLine("Question: ${question.title}")
+            for (a in mine) {
+                appendLine("[${a.setting.title}, ${a.right.count { it }} of ${a.right.size}, ${"%.1f".format(java.util.Locale.US, a.seconds)} s, reads ${a.read ?: "?"}, writes ${a.write ?: "?"}] " +
+                    (a.problem?.let { "FAILED: $it " } ?: "") + a.text.trim().take(700).ifEmpty { "(nothing)" })
+            }
+        }
+    }
+    if (r.problems.isNotEmpty()) {
+        appendLine()
+        appendLine("What went wrong")
+        for ((step, why) in r.problems) appendLine("$step: $why")
+    }
+}
+
+data class PairCase(
+    val label: String,
+    val talkerChip: Chip,
+    val talkerLoaded: Boolean,
+    val talkerLoadSeconds: Double? = null,
+    val talkerRamMb: Int? = null,
+    val talkerSurvived: Boolean = false,
+    val combinedRamMb: Int? = null,
+    val lowestFreeMb: Int? = null,
+    val readings: List<Reading> = emptyList(),
+    val passwordAnswer: String? = null,
+    val problem: String? = null,
+) {
+    fun read(size: Int) = readings.firstOrNull { it.kind == Step.Kind.READ && it.size == size }?.speed
+    fun write(depth: Int) = readings.firstOrNull { it.kind == Step.Kind.WRITE && it.size == depth }?.speed
+}
+
+data class PairResults(
+    val coder: String,
+    val talker: String,
+    val totalRamMb: Int,
+    val baselineReadings: List<Reading> = emptyList(),
+    val baselineRamMb: Int? = null,
+    val baselineFreeMb: Int? = null,
+    val cases: List<PairCase> = emptyList(),
+    val batteryStart: Double? = null,
+    val batteryEnd: Double? = null,
+    val warmest: Int = 0,
+    val problems: Map<String, String> = emptyMap(),
+) {
+    fun baseRead(size: Int) = baselineReadings.firstOrNull { it.kind == Step.Kind.READ && it.size == size }?.speed
+    fun baseWrite(depth: Int) = baselineReadings.firstOrNull { it.kind == Step.Kind.WRITE && it.size == depth }?.speed
+}
+
+private fun slowdownText(label: String, base: Double?, paired: Double?): String? {
+    if (base == null || paired == null || base <= 0.0) return null
+    val pct = ((1.0 - paired / base) * 100.0).roundToInt()
+    val word = when {
+        pct > 1 -> "$pct% slower"
+        pct < -1 -> "${-pct}% faster"
+        else -> "same speed"
+    }
+    return "$label: ${"%.1f".format(java.util.Locale.US, paired)} tok/s ($word vs ${"%.1f".format(java.util.Locale.US, base)} alone)"
+}
+
+fun pairLines(r: PairResults): List<Pair<String, String>> {
+    val lines = mutableListOf<Pair<String, String>>()
+    val baseParts = listOfNotNull(
+        r.baseRead(LONG_PROMPT)?.let { "Reads 4K at ${"%.0f".format(java.util.Locale.US, it)} tok/s" },
+        (r.baseWrite(LONG_PROMPT) ?: r.baseWrite(0))?.let { "Writes at ${"%.1f".format(java.util.Locale.US, it)} tok/s" },
+        r.baselineRamMb?.let { "Uses ${formatGb(it)}" },
+        r.baselineFreeMb?.let { "lowest free ${formatGb(it)}" },
+    )
+    lines += "Coder alone (${r.coder})" to if (baseParts.isEmpty()) "Didn't run." else baseParts.joinToString(" · ")
+    for (c in r.cases) {
+        val text = when {
+            !c.talkerLoaded -> "Talking model did not load: ${c.problem ?: "unknown reason"}."
+            !c.talkerSurvived -> "Does NOT fit comfortably — the talking model was stopped while the coder ran." +
+                (c.problem?.let { " ($it)" } ?: "")
+            else -> buildList {
+                add("Both fit in ${formatGb(r.totalRamMb)}.")
+                c.combinedRamMb?.let { add("Combined peak: ${formatGb(it)}" + (c.lowestFreeMb?.let { f -> " (lowest free ${formatGb(f)})" } ?: "") + ".") }
+                slowdownText("Reading 4K", r.baseRead(LONG_PROMPT), c.read(LONG_PROMPT))?.let(::add)
+                slowdownText("Writing 4K", r.baseWrite(LONG_PROMPT), c.write(LONG_PROMPT))?.let(::add)
+                c.passwordAnswer?.let { add("Password check: ${if (answerIsRight(it)) "right" else "wrong"}.") }
+                c.problem?.let { add("Note: $it") }
+            }.joinToString(" ")
+        }
+        lines += c.label to text
+    }
+    val rise = if (r.batteryStart != null && r.batteryEnd != null) ", and the battery went from %.0f to %.0f °C".format(java.util.Locale.US, r.batteryStart, r.batteryEnd) else ""
+    lines += "Heat" to "At its warmest the phone was ${WARMTH.getOrElse(r.warmest) { "too hot" }}$rise."
+    return lines
+}
+
+fun pairEnding(r: PairResults, leftTheApp: Boolean): Pair<String, String> {
+    val send = "Tap Copy the results, then paste them into your Sema chat."
+    val left = if (leftTheApp) " You left the app during the test." else ""
+    val fit = r.cases.filter { it.talkerLoaded && it.talkerSurvived && it.readings.isNotEmpty() }
+    return when {
+        r.baselineReadings.isEmpty() -> "The pair test didn't work" to "The coder could not run alone. $send"
+        fit.isNotEmpty() -> "Finished — pair fit in memory" to "${fit.size} of ${r.cases.size} pair modes kept both models alive.$left $send"
+        else -> "Finished — pair did not fit" to "Neither pair mode kept both models alive together.$left $send"
+    }
+}
+
+fun pairShare(r: PairResults, phone: String, build: String): String = buildString {
+    appendLine("Sema Pair Test")
+    appendLine("$phone, Coder: ${r.coder}, Talking: ${r.talker}, Total RAM: ${formatGb(r.totalRamMb)}, engine $build")
+    appendLine()
+    for ((title, text) in pairLines(r)) appendLine("$title: $text")
+    appendLine()
+    appendLine("Numbers (tokens per second)")
+    for (x in r.baselineReadings) appendLine("BASELINE ${x.kind} ${x.size}: ${"%.1f".format(java.util.Locale.US, x.speed)}")
+    r.baselineRamMb?.let { appendLine("BASELINE RAM_MB: $it (lowest free ${r.baselineFreeMb ?: "?"} MB)") }
+    for (c in r.cases) {
+        val tag = c.talkerChip.name
+        appendLine("PAIR $tag: loaded=${c.talkerLoaded}, load_s=${c.talkerLoadSeconds?.let { "%.1f".format(java.util.Locale.US, it) } ?: "?"}, talker_ram_mb=${c.talkerRamMb ?: "?"}, survived=${c.talkerSurvived}, combined_ram_mb=${c.combinedRamMb ?: "?"}, lowest_free_mb=${c.lowestFreeMb ?: "?"}")
+        for (x in c.readings) appendLine("PAIR $tag ${x.kind} ${x.size}: ${"%.1f".format(java.util.Locale.US, x.speed)}")
+        c.passwordAnswer?.let { appendLine("PAIR $tag ANSWER: ${it.trim().take(200).ifEmpty { "(nothing)" }}") }
+        c.problem?.let { appendLine("PAIR $tag PROBLEM: $it") }
+    }
+    if (r.problems.isNotEmpty()) {
+        appendLine()
+        appendLine("What went wrong")
+        for ((step, why) in r.problems) appendLine("$step: $why")
+    }
+}

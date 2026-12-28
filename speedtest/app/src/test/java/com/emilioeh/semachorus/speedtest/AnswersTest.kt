@@ -53,4 +53,25 @@ class AnswersTest {
         assertEquals("Finished", answerEnding(all.filter { it.setting.id !in listOf("ai-hostbuf", "ai-repaired") }, false).first)
         assertEquals("The test didn't work", answerEnding(all.map { it.copy(text = "", problem = "crashed") }, false).first)
     }
+
+    @Test fun formatsPromptsForEachChatFamily() {
+        val raw = test.questions.first { it.id == "password" }.prompt
+        for (fmt in ChatFormat.entries) assertEquals(raw, formatPromptForChat(raw, fmt))
+
+        val codePrompt = test.questions.first { it.id == "code" }.prompt
+        assertEquals(codePrompt, formatPromptForChat(codePrompt, ChatFormat.QWEN))
+
+        val gemma = formatPromptForChat(codePrompt, ChatFormat.GEMMA4)
+        assertTrue(gemma.startsWith("<|turn>user\n") && gemma.endsWith("<turn|>\n<|turn>model\n<|channel>thought\n<channel|>"))
+        assertTrue(!gemma.contains("<|im_start|>"))
+
+        val lfm = formatPromptForChat(codePrompt, ChatFormat.LFM3)
+        assertTrue(lfm.startsWith("<|im_start|>user\n") && lfm.endsWith("<|im_start|>assistant\n<think></think>"))
+
+        val plan = modelAnswerPlan(test.questions, "/m.gguf", { it.id }, chips)
+        assertEquals(6, plan.size)
+        assertEquals(setOf(Chip.AI, Chip.PROCESSOR), plan.map { it.first.chip }.toSet())
+        assertTrue(plan.all { it.third.limitSeconds == 240 })
+        assertTrue(plan.filter { it.first.chip == Chip.AI }.all { it.third.env == AI_SETTINGS })
+    }
 }
