@@ -1,4 +1,4 @@
-# Fold 8 Answer Test Results (4B & 9B)
+# Fold 8 Test Results (4B & 9B)
 
 **Device:** Samsung Galaxy Z Fold 8 (`samsung SM-F971U1`, Android 17, 12 GB RAM, 256 GB storage, Snapdragon 8 Elite Gen 5 / Adreno 840 / Hexagon NPU)  
 **Test app:** Sema Test `0.1.17` (`speedtest/`, commit `a285018`)  
@@ -36,8 +36,36 @@ Every single chip and setting scored **11 / 11** and matched the CPU **3 / 3 wor
 
 ---
 
+## Qwen3.5 9B Speed, Memory, Parallelism & Heat Test (`Q4_0`, AI-chip build)
+
+### Reading & Writing Speed
+
+| Chip | Read 512 (tok/s) | Read 4096 (tok/s) | Read 16384 (tok/s) | 400 lines read | Write 0 (tok/s) | Write 4096 (tok/s) | 100 lines write |
+|---|---|---|---|---|---|---|---|
+| **AI chip (Hexagon)** | **2,117.1** | **1,972.1** | **1,489.5** | **2.1 s** | **12.6** | **12.0** | **83 s** |
+| Graphics chip (OpenCL) | 294.4 | 179.8 | — | 23 s | 11.5 | 8.3 | 2 min |
+| Processor (CPU) | 57.2 | 33.7 | — | 2 min | 9.1 | 6.4 | 3 min |
+
+### Parallel Agents on AI Chip (`AI TOGETHER`)
+
+| Simultaneous Agents | Combined Write Speed (tok/s) | Speedup vs 1 Agent |
+|---|---|---|
+| 1 | 11.7 | 1.00× |
+| **2** | **20.5** | **1.75×** |
+| **4** | **27.3** | **2.33×** *(better scaling than 4B's 1.9×)* |
+
+### Memory, Heat & Sanity Check
+
+- **Peak memory used:** AI chip **6.5 GB**, Graphics chip **6.3 GB**, Processor **4.9 GB** (fits comfortably inside Fold 8's 12 GB RAM).
+- **Heat:** Reached Android's severe thermal status ("very hot") during back-to-back all-chip stress; battery temperature stayed safe (**31 °C → 36 °C**).
+- **Password sanity check:** Right (`PERSIMMON.`) on all 3 chips.
+
+---
+
 ## Hardware Decisions Locked In
 
 1. **Default Fold 8 backend:** **Hexagon AI chip with shared memory OFF (`GGML_HEXAGON_HOSTBUF=0`)**. It is the only fast setting with **100% accuracy parity (11/11, 3/3 word-for-word CPU match)** across *both* 4B and 9B, while delivering ~2,000–3,100 tok/s prefill and the fastest decode on the phone (~22.4 tok/s on 4B, ~12.4 tok/s on 9B).
-2. **`Qwen3.5-9B` is viable as the primary on-device model:** It fits in the Fold 8's 12 GB RAM and runs at ~12.4 tok/s decode / ~2,030 tok/s prefill (~10–17 minutes per full coding task based on `2026-12-27-double-budget-and-9b` token averages: Solo 7,203 written / 8,112 read ≈ 9.8 min; Team 12,488 written / 19,506 read ≈ 17.0 min).
-3. **Next phone measurement:** 10-minute `Qwen3.5-9B` speed test (exact peak RAM usage and whether parallel slots accelerate 9B on the Hexagon NPU).
+2. **`Qwen3.5-9B` is confirmed viable as the primary Fold 8 model:** Uses **6.5 GB** peak RAM, reads 400 lines in **2.1 s** (`1,489.5 tok/s` even at 16K context), and writes at `12.0–12.6 tok/s` (~10–17 minutes per full coding task based on `2026-12-27-double-budget-and-9b` token averages: Solo 7,203 written / 8,112 read ≈ 9.8 min; Team 12,488 written / 19,506 read ≈ 17.0 min).
+3. **Parallelism is a major advantage for Chorus:** Running **2 parallel slots (`20.5 tok/s`, 1.75×)** makes dual-Architect and dual-Fix-Idea steps nearly as fast in wall-clock time as a single call; **4 slots hits `27.3 tok/s` (2.33×)**. Default to **2 parallel slots** (strong speedup with lower RAM/heat), with an optional 4-slot mode when plugged in and cool.
+4. **Thermal guardrails required:** Pause cleanly between agent turns whenever Android reports `THERMAL_STATUS_SEVERE` until it cools back to `MODERATE` (the same guardrail proven in `speedtest`).
+
