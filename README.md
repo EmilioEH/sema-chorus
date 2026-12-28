@@ -11,7 +11,7 @@ Before the app gets built, two things are being tested:
 1. **[The trial](trial/)**: does a team really do better than one agent? Both get the same coding jobs, the same model and the same limits.
    - Baseline runs (`2026-12-27-full-4b` and `2026-12-27-double-budget-and-9b`): Solo scored 34% / 39% (4B 1×/2×) and **49% (9B)**; the unpatched Team trailed by ~10–11 points.
    - **PR #1 (merged):** Fixed 5 Chorus harness fairness bugs found in the 59-run audit (`25/25` unit tests passing).
-   - **Active rematch:** `2026-12-28-fair-chorus-9b-and-smolswarm` (fixed Team vs Solo on `qwen3.5-9b` and `smolswarm-9b`).
+   - **Rematch finished:** `2026-12-28-fair-chorus-9b-and-smolswarm` (fixed Team vs Solo). One agent still beat the team on both models: **53% against 43%** of checks passed on `qwen3.5-9b`, and **55% against 43%** on `smolswarm-9b`. No run got a job fully right.
 2. **The phone speed & answer test**: how fast can the phone read and write, and can an ordinary app use its AI chip accurately?
    - **[Fold 8 Test Results (4B & 9B)](docs/fold8-test-results.md)**:
      - **Accuracy:** Hexagon AI chip with shared memory OFF (`GGML_HEXAGON_HOSTBUF=0`) scored **11/11** (3/3 word-for-word CPU match) on **both** 4B (~3,135 tok/s read, ~22 tok/s write) and **9B** (~2,031 tok/s read, ~12.4 tok/s write).
