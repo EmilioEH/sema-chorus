@@ -1,0 +1,139 @@
+{
+ "task": "kt-budget-split",
+ "kind": "kotlin",
+ "size": "small",
+ "arm": "build_only",
+ "seed": 1,
+ "model": "smolswarm-9b",
+ "valid": true,
+ "end": "finished",
+ "passed": 9,
+ "total": 10,
+ "score": 0.9,
+ "solved": false,
+ "changed": true,
+ "budget": {
+  "written": 711,
+  "read": 1836,
+  "cached": 0,
+  "calls": 2,
+  "max_written": 12000,
+  "max_read": 90000,
+  "seconds": 269.7
+ },
+ "team": {
+  "steps": 0,
+  "plans": 0,
+  "fix_votes": 0,
+  "scope_requests": 0,
+  "scope_refused": 0,
+  "referee": [
+   "complete"
+  ],
+  "review_problems": 0,
+  "steps_failed": 0
+ },
+ "board": [
+  {
+   "who": "Tester",
+   "kind": "checkpoint",
+   "text": "Step 1 works: Add split and balance helpers to Split.kt"
+  }
+ ],
+ "plan": {
+  "contracts": "package budget; Expense(payer, totalCents, among), formatCents, equalSplit, weightedSplit, netBalances",
+  "steps": [
+   {
+    "title": "Add split and balance helpers to Split.kt",
+    "files": [
+     "Split.kt"
+    ],
+    "what_to_do": "Implement equalSplit (remainder pennies first, throw on duplicates), weightedSplit (largest remainder method), and netBalances skipping invalid expenses. Keep formatCents working.",
+    "done_when": [
+     "equalSplit sums to totalCents and throws IllegalArgumentException on duplicates",
+     "weightedSplit assigns leftover pennies by largest remainder",
+     "netBalances credits payer, debits shares, skips bad expenses, and sums to 0",
+     "formatCents still passes existing tests"
+    ]
+   }
+  ]
+ },
+ "hidden": [
+  {
+   "name": "equal split exact",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "equal split remainder goes first",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "equal split zero and two pennies",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "equal split invalid inputs",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "equal split duplicates throw",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "weighted split exact",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "weighted split largest remainder wins",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "weighted split invalid",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "net balances sum to zero",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "net balances skips bad expenses",
+   "ok": false,
+   "error": "java.lang.NullPointerException"
+  }
+ ],
+ "files": {
+  "Split.kt": "package budget\n\ndata class Expense(val payer: String, val totalCents: Int, val among: List<String>)\n\nfun formatCents(cents: Int): String {\n    val sign = if (cents < 0) \"-\" else \"\"\n    val abs = if (cents < 0) -cents else cents\n    return \"$sign\" + \"$\" + \"${abs / 100}.${(abs % 100).toString().padStart(2, '0')}\"\n}\n\nfun equalSplit(totalCents: Int, people: List<String>): Map<String, Int> {\n    if (people.isEmpty() || totalCents < 0) return emptyMap()\n    val seen = mutableSetOf<String>()\n    for (name in people) {\n        if (seen.contains(name)) throw IllegalArgumentException(\"Duplicate name: $name\")\n        seen.add(name)\n    }\n    val base = totalCents / people.size\n    val remainder = totalCents % people.size\n    val result = mutableMapOf<String, Int>()\n    for (i in people.indices) {\n        result[people[i]] = base + (if (i < remainder) 1 else 0)\n    }\n    return result\n}\n\nfun weightedSplit(totalCents: Int, weights: Map<String, Int>): Map<String, Int> {\n    if (weights.isEmpty() || totalCents < 0 || weights.any { it.value <= 0 }) return emptyMap()\n    val totalWeight = weights.values.sum()\n    if (totalWeight == 0) return emptyMap()\n    val result = mutableMapOf<String, Int>()\n    val remainders = mutableListOf<Pair<Double, String>>()\n    for ((name, w) in weights) {\n        val share = (totalCents.toLong() * w) / totalWeight\n        result[name] = share.toInt()\n        val remainder = ((totalCents.toLong() * w) % totalWeight).toDouble()\n        remainders.add(remainder to name)\n    }\n    val leftover = totalCents - result.values.sum()\n    remainders.sortByDescending { it.first }\n    for (i in 0 until leftover) {\n        val (_, name) = remainders[i]\n        result[name] = result[name]!! + 1\n    }\n    return result\n}\n\nfun netBalances(expenses: List<Expense>, people: List<String>): Map<String, Int> {\n    if (people.isEmpty()) return emptyMap()\n    val result = mutableMapOf<String, Int>()\n    for (p in people) result[p] = 0\n    for (expense in expenses) {\n        if (expense.totalCents <= 0 || expense.among.isEmpty()) continue\n        val validAmong = expense.among.filter { it in people }\n        if (validAmong.isEmpty()) continue\n        val split = equalSplit(expense.totalCents, validAmong)\n        result[expense.payer] = result[expense.payer]!! + expense.totalCents\n        for ((name, amount) in split) {\n            result[name] = result[name]!! - amount\n        }\n    }\n    return result\n}\n"
+ },
+ "log": [
+  {
+   "role": "builder step 1",
+   "seconds": 229.7,
+   "written": 710,
+   "read": 931,
+   "cached": 0,
+   "finish": "stop",
+   "think": 0,
+   "prompt_tail": "\n   - Using `data class Expense(val payer: String, val totalCents: Int, val among: List<String>)`.\n   - Each expense credits `payer` with `+totalCents` and debits each participant in `among` using `equalSplit(totalCents, among)`.\n   - Skip expenses with `totalCents <= 0`, empty `among`, or names missing from `people`. Return a map containing every person in `people` (default `0`).\n\nThe team's whiteboard:\n(empty)\n\nYour step (1 of 1): Add split and balance helpers to Split.kt\nWhat to do: Implement equalSplit (remainder pennies first, throw on duplicates), weightedSplit (largest remainder method), and netBalances skipping invalid expenses. Keep formatCents working.\nShared names: package budget; Expense(payer, totalCents, among), formatCents, equalSplit, weightedSplit, netBalances\nFiles you own: Split.kt\nIt is done when:\n- equalSplit sums to totalCents and throws IllegalArgumentException on duplicates\n- weightedSplit assigns leftover pennies by largest remainder\n- netBalances credits payer, debits shares, skips bad expenses, and sums to 0\n- formatCents still passes existing tests\n\nThe project's files:\n<file path=\"Split.kt\">\npackage budget\n\ndata class Expense(val payer: String, val totalCents: Int, val among: List<String>)\n\nfun formatCents(cents: Int): String {\n    val sign = if (cents < 0) \"-\" else \"\"\n    val abs = if (cents < 0) -cents else cents\n    return \"$sign\" + \"$\" + \"${abs / 100}.${(abs % 100).toString().padStart(2, '0')}\"\n}\n\n</file>\n\nDo your step now, then write <done/>.",
+   "reply": "<write path=\"Split.kt\">\npackage budget\n\ndata class Expense(val payer: String, val totalCents: Int, val among: List<String>)\n\nfun formatCents(cents: Int): String {\n    val sign = if (cents < 0) \"-\" else \"\"\n    val abs = if (cents < 0) -cents else cents\n    return \"$sign\" + \"$\" + \"${abs / 100}.${(abs % 100).toString().padStart(2, '0')}\"\n}\n\nfun equalSplit(totalCents: Int, people: List<String>): Map<String, Int> {\n    if (people.isEmpty() || totalCents < 0) return emptyMap()\n    val seen = mutableSetOf<String>()\n    for (name in people) {\n        if (seen.contains(name)) throw IllegalArgumentException(\"Duplicate name: $name\")\n        seen.add(name)\n    }\n    val base = totalCents / people.size\n    val remainder = totalCents % people.size\n    val result = mutableMapOf<String, Int>()\n    for (i in people.indices) {\n        result[people[i]] = base + (if (i < remainder) 1 else 0)\n    }\n    return result\n}\n\nfun weightedSplit(totalCents: Int, weights: Map<String, Int>): Map<String, Int> {\n    if (weights.isEmpty() || totalCents < 0 || weights.any { it.value <= 0 }) return emptyMap()\n    val totalWeight = weights.values.sum()\n    if (totalWeight == 0) return emptyMap()\n    val result = mutableMapOf<String, Int>()\n    val remainders = mutableListOf<Pair<Double, String>>()\n    for ((name, w) in weights) {\n        val share = (totalCents.toLong() * w) / totalWeight\n        result[name] = share.toInt()\n        val remainder = ((totalCents.toLong() * w) % totalWeight).toDouble()\n        remainders.add(remainder to name)\n    }\n    val leftover = totalCents - result.values.sum()\n    remainders.sortByDescending { it.first }\n    for (i in 0 until leftover) {\n        val (_, name) = remainders[i]\n        result[name] = result[name]!! + 1\n    }\n    return result\n}\n\nfun netBalances(expenses: List<Expense>, people: List<String>): Map<String, Int> {\n    if (people.isEmpty()) return emptyMap()\n    val result = mutableMapOf<String, Int>()\n    for (p in people) result[p] = 0\n    for (expense in expenses) {\n        if (expense.totalCents <= 0 || expense.among.isEmpty()) continue\n        val validAmong = expense.among.filter { it in people }\n        if (validAmong.isEmpty()) continue\n        val split = equalSplit(expense.totalCents, validAmong)\n        result[expense.payer] = result[expense.payer]!! + expense.totalCents\n        for ((name, amount) in split) {\n            result[name] = result[name]!! - amount\n        }\n    }\n    return result\n}\n</write>\n<done/>",
+   "thoughts": ""
+  },
+  {
+   "role": "referee",
+   "written": 1,
+   "read": 905,
+   "cached": 0,
+   "prompt_tail": "       val share = (totalCents.toLong() * w) / totalWeight\n+        result[name] = share.toInt()\n+        val remainder = ((totalCents.toLong() * w) % totalWeight).toDouble()\n+        remainders.add(remainder to name)\n+    }\n+    val leftover = totalCents - result.values.sum()\n+    remainders.sortByDescending { it.first }\n+    for (i in 0 until leftover) {\n+        val (_, name) = remainders[i]\n+        result[name] = result[name]!! + 1\n+    }\n+    return result\n+}\n+\n+fun netBalances(expenses: List<Expense>, people: List<String>): Map<String, Int> {\n+    if (people.isEmpty()) return emptyMap()\n+    val result = mutableMapOf<String, Int>()\n+    for (p in people) result[p] = 0\n+    for (expense in expenses) {\n+        if (expense.totalCents <= 0 || expense.among.isEmpty()) continue\n+        val validAmong = expense.among.filter { it in people }\n+        if (validAmong.isEmpty()) continue\n+        val split = equalSplit(expense.totalCents, validAmong)\n+        result[expense.payer] = result[expense.payer]!! + expense.totalCents\n+        for ((name, amount) in split) {\n+            result[name] = result[name]!! - amount\n+        }\n+    }\n+    return result\n+}\n\nResult of running the project: It compiles and all 2 tests already in the project pass.\n\nWhat is the state of this step?\n\nA. The step is complete: every point is covered.\n\nB. Nearly there: something small in the list is missing or wrong.\n\nC. Stuck: this is the wrong approach and needs a person.\n\nAnswer with one letter only.",
+   "reply": "{\"A\": 0.834, \"B\": 0.117, \"C\": 0.048}",
+   "guessed": false
+  }
+ ]
+}

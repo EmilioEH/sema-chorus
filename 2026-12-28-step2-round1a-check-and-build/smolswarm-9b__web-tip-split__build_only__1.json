@@ -1,0 +1,129 @@
+{
+ "task": "web-tip-split",
+ "kind": "web",
+ "size": "small",
+ "arm": "build_only",
+ "seed": 1,
+ "model": "smolswarm-9b",
+ "valid": true,
+ "end": "finished",
+ "passed": 7,
+ "total": 8,
+ "score": 0.875,
+ "solved": false,
+ "changed": true,
+ "budget": {
+  "written": 1535,
+  "read": 2725,
+  "cached": 0,
+  "calls": 2,
+  "max_written": 12000,
+  "max_read": 90000,
+  "seconds": 422.2
+ },
+ "team": {
+  "steps": 0,
+  "plans": 0,
+  "fix_votes": 0,
+  "scope_requests": 0,
+  "scope_refused": 0,
+  "referee": [
+   "complete"
+  ],
+  "review_problems": 0,
+  "steps_failed": 0
+ },
+ "board": [
+  {
+   "who": "Tester",
+   "kind": "checkpoint",
+   "text": "Step 1 works: Build Tip Split in index.html"
+  }
+ ],
+ "plan": {
+  "contracts": "Single-file index.html; ids: bill, tip, tip-15, tip-18, tip-20, people, round-up, tip-amount, total, each",
+  "steps": [
+   {
+    "title": "Build Tip Split in index.html",
+    "files": [
+     "index.html"
+    ],
+    "what_to_do": "Create offline Tip Split app with bill/tip(18)/people(2) inputs, quick buttons tip-15/tip-18/tip-20, round-up checkbox, live update rounding each share up to next cent (or whole dollar when checked), and $0.00 fallback for invalid/empty/negative bill or people < 1.",
+    "done_when": [
+     "Defaults tip=18, people=2, outputs $0.00",
+     "Quick buttons update tip input and totals",
+     "Per-person share rounds up to cent or whole dollar without pushing exact values up",
+     "Empty/negative bill or people < 1 shows $0.00 everywhere"
+    ]
+   }
+  ]
+ },
+ "hidden": [
+  {
+   "name": "starting values",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "basic sum",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "rounds up to a cent",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "exact cents are not pushed up",
+   "ok": false,
+   "error": "each: expected $1.10 but saw $1.11"
+  },
+  {
+   "name": "quick buttons",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "round to whole dollars",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "whole dollars stay the same",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "bad input",
+   "ok": true,
+   "error": ""
+  }
+ ],
+ "files": {
+  "index.html": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <title>Tip Split</title>\n    <style>\n        body {\n            font-family: Arial, sans-serif;\n            max-width: 400px;\n            margin: 50px auto;\n            padding: 20px;\n            background-color: #f5f5f5;\n        }\n        h1 {\n            text-align: center;\n            color: #333;\n        }\n        .input-group {\n            margin-bottom: 15px;\n        }\n        label {\n            display: block;\n            margin-bottom: 5px;\n            font-weight: bold;\n        }\n        input[type=\"number\"] {\n            width: 100%;\n            padding: 10px;\n            font-size: 16px;\n            border: 1px solid #ccc;\n            border-radius: 4px;\n            box-sizing: border-box;\n        }\n        .quick-buttons {\n            display: flex;\n            gap: 10px;\n            margin-top: 10px;\n        }\n        button {\n            flex: 1;\n            padding: 10px;\n            font-size: 14px;\n            border: none;\n            border-radius: 4px;\n            cursor: pointer;\n            background-color: #4CAF50;\n            color: white;\n        }\n        button:hover {\n            background-color: #45a049;\n        }\n        .results {\n            margin-top: 20px;\n            padding: 15px;\n            background-color: white;\n            border-radius: 4px;\n            box-shadow: 0 2px 4px rgba(0,0,0,0.1);\n        }\n        .result-item {\n            margin-bottom: 10px;\n            font-size: 18px;\n        }\n        .result-item:last-child {\n            margin-bottom: 0;\n        }\n        .checkbox-group {\n            margin-top: 15px;\n        }\n        .checkbox-group label {\n            display: flex;\n            align-items: center;\n            font-weight: normal;\n            cursor: pointer;\n        }\n        .checkbox-group input {\n            margin-right: 10px;\n        }\n    </style>\n</head>\n<body>\n    <h1>Tip Split</h1>\n    \n    <div class=\"input-group\">\n        <label for=\"bill\">Bill Amount</label>\n        <input type=\"number\" id=\"bill\" placeholder=\"Enter bill amount\">\n    </div>\n    \n    <div class=\"input-group\">\n        <label for=\"tip\">Tip Percentage</label>\n        <input type=\"number\" id=\"tip\" value=\"18\">\n        <div class=\"quick-buttons\">\n            <button id=\"tip-15\">15%</button>\n            <button id=\"tip-18\">18%</button>\n            <button id=\"tip-20\">20%</button>\n        </div>\n    </div>\n    \n    <div class=\"input-group\">\n        <label for=\"people\">Number of People</label>\n        <input type=\"number\" id=\"people\" value=\"2\">\n    </div>\n    \n    <div class=\"checkbox-group\">\n        <label for=\"round-up\">\n            <input type=\"checkbox\" id=\"round-up\">\n            Round up to whole dollar\n        </label>\n    </div>\n    \n    <div class=\"results\">\n        <div class=\"result-item\">Tip Amount: <span id=\"tip-amount\">$0.00</span></div>\n        <div class=\"result-item\">Total: <span id=\"total\">$0.00</span></div>\n        <div class=\"result-item\">Each Person: <span id=\"each\">$0.00</span></div>\n    </div>\n\n    <script>\n        const billInput = document.getElementById('bill');\n        const tipInput = document.getElementById('tip');\n        const peopleInput = document.getElementById('people');\n        const roundUpCheckbox = document.getElementById('round-up');\n        \n        const tipAmountDisplay = document.getElementById('tip-amount');\n        const totalDisplay = document.getElementById('total');\n        const eachDisplay = document.getElementById('each');\n        \n        const tipButtons = document.querySelectorAll('.quick-buttons button');\n        \n        function formatMoney(value) {\n            if (value === null || value === undefined || isNaN(value)) {\n                return '$0.00';\n            }\n            return '$' + value.toFixed(2);\n        }\n        \n        function formatWholeDollar(value) {\n            if (value === null || value === undefined || isNaN(value)) {\n                return '$0';\n            }\n            return '$' + Math.ceil(value);\n        }\n        \n        function calculate() {\n            const bill = parseFloat(billInput.value);\n            const tipPercent = parseFloat(tipInput.value);\n            const people = parseInt(peopleInput.value);\n            const roundUp = roundUpCheckbox.checked;\n            \n            if (bill === null || isNaN(bill) || bill < 0 || people === null || isNaN(people) || people < 1) {\n                tipAmountDisplay.textContent = formatMoney(0);\n                totalDisplay.textContent = formatMoney(0);\n                eachDisplay.textContent = formatMoney(0);\n                return;\n            }\n            \n            const tipAmount = bill * (tipPercent / 100);\n            const total = bill + tipAmount;\n            let each = total / people;\n            \n            if (roundUp) {\n                each = Math.ceil(each);\n            } else {\n                each = Math.ceil(each * 100) / 100;\n            }\n            \n            tipAmountDisplay.textContent = formatMoney(tipAmount);\n            totalDisplay.textContent = formatMoney(total);\n            eachDisplay.textContent = formatMoney(each);\n        }\n        \n        function setTip(percent) {\n            tipInput.value = percent;\n            calculate();\n        }\n        \n        billInput.addEventListener('input', calculate);\n        tipInput.addEventListener('input', calculate);\n        peopleInput.addEventListener('input', calculate);\n        roundUpCheckbox.addEventListener('change', calculate);\n        \n        tipButtons.forEach(button => {\n            button.addEventListener('click', () => {\n                const percent = parseInt(button.id.replace('tip-', ''));\n                setTip(percent);\n            });\n        });\n        \n        calculate();\n    </script>\n</body>\n</html>\n"
+ },
+ "log": [
+  {
+   "role": "builder step 1",
+   "seconds": 317.6,
+   "written": 1534,
+   "read": 814,
+   "cached": 0,
+   "finish": "stop",
+   "think": 0,
+   "prompt_tail": " `id=\"tip-15\"`, `id=\"tip-18\"` and `id=\"tip-20\"`.\n- The results update on their own as I type. No \"calculate\" button.\n- Show the tip amount in `id=\"tip-amount\"`, the total in `id=\"total\"` and what each person pays in `id=\"each\"`. Always as dollars with two decimals, like `$12.50`.\n- Each person's share is rounded up to the next cent, so the group never pays too little. For example, $10.00 with no tip for 3 people is `$3.34` each.\n- A checkbox `id=\"round-up\"`: when it is on, each person's share is rounded up to the next whole dollar instead, like `$4.00`.\n- If the bill is empty or below zero, or there are fewer than 1 people, show `$0.00` in all three places. Never show `NaN`.\n\nThe team's whiteboard:\n(empty)\n\nYour step (1 of 1): Build Tip Split in index.html\nWhat to do: Create offline Tip Split app with bill/tip(18)/people(2) inputs, quick buttons tip-15/tip-18/tip-20, round-up checkbox, live update rounding each share up to next cent (or whole dollar when checked), and $0.00 fallback for invalid/empty/negative bill or people < 1.\nShared names: Single-file index.html; ids: bill, tip, tip-15, tip-18, tip-20, people, round-up, tip-amount, total, each\nFiles you own: index.html\nIt is done when:\n- Defaults tip=18, people=2, outputs $0.00\n- Quick buttons update tip input and totals\n- Per-person share rounds up to cent or whole dollar without pushing exact values up\n- Empty/negative bill or people < 1 shows $0.00 everywhere\n\nThe project is empty.\n\nDo your step now, then write <done/>.",
+   "reply": "<write path=\"index.html\">\n<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <title>Tip Split</title>\n    <style>\n        body {\n            font-family: Arial, sans-serif;\n            max-width: 400px;\n            margin: 50px auto;\n            padding: 20px;\n            background-color: #f5f5f5;\n        }\n        h1 {\n            text-align: center;\n            color: #333;\n        }\n        .input-group {\n            margin-bottom: 15px;\n        }\n        label {\n            display: block;\n            margin-bottom: 5px;\n            font-weight: bold;\n        }\n        input[type=\"number\"] {\n            width: 100%;\n            padding: 10px;\n            font-size: 16px;\n            border: 1px solid #ccc;\n            border-radius: 4px;\n            box-sizing: border-box;\n        }\n        .quick-buttons {\n            display: flex;\n            gap: 10px;\n            margin-top: 10px;\n        }\n        button {\n            flex: 1;\n            padding: 10px;\n            font-size: 14px;\n            border: none;\n            border-radius: 4px;\n            cursor: pointer;\n            background-color: #4CAF50;\n            color: white;\n        }\n        button:hover {\n            background-color: #45a049;\n        }\n        .results {\n            margin-top: 20px;\n            padding: 15px;\n            background-color: white;\n            border-radius: 4px;\n            box-shadow: 0 2px 4px rgba(0,0,0,0.1);\n        }\n        .result-item {\n            margin-bottom: 10px;\n            font-size: 18px;\n        }\n        .result-item:last-child {\n            margin-bottom: 0;\n        }\n        .checkbox-group {\n            margin-top: 15px;\n        }\n        .checkbox-group label {\n            display: flex;\n            align-items: center;\n            font-weight: normal;\n            cursor: pointer;\n        }\n        .checkbox-group input {\n            margin-right: 10px;\n        }\n    </style>\n</head>\n<body>\n    <h1>Tip Split</h1>\n    \n    <div class=\"input-group\">\n        <label for=\"bill\">Bill Amount</label>\n        <input type=\"number\" id=\"bill\" placeholder=\"Enter bill amount\">\n    </div>\n    \n    <div class=\"input-group\">\n        <label for=\"tip\">Tip Percentage</label>\n        <input type=\"number\" id=\"tip\" value=\"18\">\n        <div class=\"quick-buttons\">\n            <button id=\"tip-15\">15%</button>\n            <button id=\"tip-18\">18%</button>\n            <button id=\"tip-20\">20%</button>\n        </div>\n    </div>\n    \n    <div class=\"input-group\">\n        <label for=\"people\">Number of People</label>\n        <input type=\"number\" id=\"people\" value=\"2\">\n    </div>\n    \n    <div class=\"checkbox-group\">\n        <label for=\"round-up\">\n            <input type=\"checkbox\" id=\"round-up\">\n            Round up to whole dollar\n        </label>\n    </div>\n    \n    <div class=\"results\">\n        <div class=\"result-item\">Tip Amount: <span id=\"tip-amount\">$0.00</span></div>\n        <div class=\"result-item\">Total: <span id=\"total\">$0.00</span></div>\n        <div class=\"result-item\">Each Person: <span id=\"each\">$0.00</span></div>\n    </div>\n\n    <script>\n        const billInput = document.getElementById('bill');\n        const tipInput = document.getElementById('tip');\n        const peopleInput = document.getElementById('people');\n        const roundUpCheckbox = document.getElementById('round-up');\n        \n        const tipAmountDisplay = document.getElementById('tip-amount');\n        const totalDisplay = document.getElementById('total');\n        const eachDisplay = document.getElementById('each');\n        \n        const tipButtons = document.querySelectorAll('.quick-buttons button');\n        \n        function formatMoney(value) {\n            if (value === null || value === undefined || isNaN(value)) {\n                return '$0.00';\n            }\n            return '$' + value.toFixed(2);\n        }\n        \n        function formatWholeDollar(value) {\n            if (value === null || value === undefined || isNaN(value)) {\n                return '$0';\n            }\n            return '$' + Math.ceil(value);\n        }\n        \n        function calculate() {\n            const bill = parseFloat(billInput.value);\n            const tipPercent = parseFloat(tipInput.value);\n            const people = parseInt(peopleInput.value);\n            const roundUp = roundUpCheckbox.checked;\n            \n            if (bill === null || isNaN(bill) || bill < 0 || people === null || isNaN(people) || people < 1) {\n                tipAmountDisplay.textContent = formatMoney(0);\n                totalDisplay.textContent = formatMoney(0);\n                eachDisplay.textContent = formatMoney(0);\n                return;\n            }\n            \n            const tipAmount = bill * (tipPercent / 100);\n            const total = bill + tipAmount;\n            let each = total / people;\n            \n            if (roundUp) {\n                each = Math.ceil(each);\n            } else {\n                each = Math.ceil(each * 100) / 100;\n            }\n            \n            tipAmountDisplay.textContent = formatMoney(tipAmount);\n            totalDisplay.textContent = formatMoney(total);\n            eachDisplay.textContent = formatMoney(each);\n        }\n        \n        function setTip(percent) {\n            tipInput.value = percent;\n            calculate();\n        }\n        \n        billInput.addEventListener('input', calculate);\n        tipInput.addEventListener('input', calculate);\n        peopleInput.addEventListener('input', calculate);\n        roundUpCheckbox.addEventListener('change', calculate);\n        \n        tipButtons.forEach(button => {\n            button.addEventListener('click', () => {\n                const percent = parseInt(button.id.replace('tip-', ''));\n                setTip(percent);\n            });\n        });\n        \n        calculate();\n    </script>\n</body>\n</html>\n</write>\n\n<done/>",
+   "thoughts": ""
+  },
+  {
+   "role": "referee",
+   "written": 1,
+   "read": 1911,
+   "cached": 0,
+   "prompt_tail": "          const tipAmount = bill * (tipPercent / 100);\n+            const total = bill + tipAmount;\n+            let each = total / people;\n+            \n+            if (roundUp) {\n+                each = Math.ceil(each);\n+            } else {\n+                each = Math.ceil(each * 100) / 100;\n+            }\n+            \n+            tipAmountDisplay.textContent = formatMoney(tipAmount);\n+            totalDisplay.textContent = formatMoney(total);\n+            eachDisplay.textContent = formatMoney(each);\n+        }\n+        \n+        function setTip(percent) {\n+            tipInput.value = percent;\n+            calculate();\n+        }\n+        \n+        billInput.addEventListener('input', calculate);\n+        tipInput.addEventListener('input', calculate);\n+        peopleInput.addEventListener('input', calculate);\n+        roundUpCheckbox.addEventListener('change', calculate);\n+        \n+        tipButtons.forEach(button => {\n+            button.addEventListener('click', () => {\n+                const percent = parseInt(button.id.replace('tip-', ''));\n+                setTip(percent);\n+            });\n+        });\n+        \n+        calculate();\n+    </script>\n+</body>\n+</html>\n\nResult of running the project: The page opened with no errors.\n\nWhat is the state of this step?\n\nA. The step is complete: every point is covered.\n\nB. Nearly there: something small in the list is missing or wrong.\n\nC. Stuck: this is the wrong approach and needs a person.\n\nAnswer with one letter only.",
+   "reply": "{\"A\": 0.854, \"B\": 0.133, \"C\": 0.012}",
+   "guessed": false
+  }
+ ]
+}

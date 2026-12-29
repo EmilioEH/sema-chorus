@@ -1,0 +1,139 @@
+{
+ "task": "kt-streak-calc",
+ "kind": "kotlin",
+ "size": "small",
+ "arm": "build_only",
+ "seed": 1,
+ "model": "smolswarm-9b",
+ "valid": true,
+ "end": "finished",
+ "passed": 10,
+ "total": 10,
+ "score": 1.0,
+ "solved": true,
+ "changed": true,
+ "budget": {
+  "written": 674,
+  "read": 1724,
+  "cached": 0,
+  "calls": 2,
+  "max_written": 12000,
+  "max_read": 90000,
+  "seconds": 272.3
+ },
+ "team": {
+  "steps": 0,
+  "plans": 0,
+  "fix_votes": 0,
+  "scope_requests": 0,
+  "scope_refused": 0,
+  "referee": [
+   "complete"
+  ],
+  "review_problems": 0,
+  "steps_failed": 0
+ },
+ "board": [
+  {
+   "who": "Tester",
+   "kind": "checkpoint",
+   "text": "Step 1 works: Add currentStreak and longestStreak to Streaks.kt"
+  }
+ ],
+ "plan": {
+  "contracts": "package habits; isWeekend(day), currentStreak(completedDays, today, pauseWeekends), longestStreak(completedDays, pauseWeekends)",
+  "steps": [
+   {
+    "title": "Add currentStreak and longestStreak to Streaks.kt",
+    "files": [
+     "Streaks.kt"
+    ],
+    "what_to_do": "Keep isWeekend working. Implement currentStreak ignoring future/negative days and bridging missed Sat/Sun when pauseWeekends is true, plus longestStreak on unsorted lists with duplicates.",
+    "done_when": [
+     "currentStreak ignores days > today and negative days",
+     "pauseWeekends bridges missed Sat/Sun without adding them, and counts completed weekend days",
+     "longestStreak handles unsorted duplicates and weekday gaps still break streaks",
+     "isWeekend passes existing tests"
+    ]
+   }
+  ]
+ },
+ "hidden": [
+  {
+   "name": "current empty and negative",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "current basic consecutive",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "current missing today returns zero",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "current ignores future days",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "current weekend pause bridges missed sat sun",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "current weekend pause counts completed weekend",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "current on weekend day with pause",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "longest unsorted and duplicates",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "longest weekend pause bridges multiple weeks",
+   "ok": true,
+   "error": ""
+  },
+  {
+   "name": "longest weekday gap still breaks",
+   "ok": true,
+   "error": ""
+  }
+ ],
+ "files": {
+  "Streaks.kt": "package habits\n\n/** Day 0 is Monday, so mod 7 == 5 is Saturday and 6 is Sunday. */\nfun isWeekend(day: Int): Boolean {\n    if (day < 0) return false\n    val dow = day % 7\n    return dow == 5 || dow == 6\n}\n\n/**\n * Counts consecutive completed days ending at `today`, ignoring any days greater than `today`.\n * When `today` is not completed yet, return `0` unless `pauseWeekends` is true and `today` is a weekend day.\n * When `pauseWeekends` is true, missed Saturday/Sunday days neither break the streak nor add to the count.\n * Completed weekend days do add 1 to the streak.\n */\nfun currentStreak(completedDays: Set<Int>, today: Int, pauseWeekends: Boolean = false): Int {\n    if (today < 0) return 0\n    \n    var count = 0\n    var currentDay = today\n    \n    // If today is not completed, we need to handle the pauseWeekends logic\n    if (!completedDays.contains(today)) {\n        if (!pauseWeekends || !isWeekend(today)) {\n            // Today is not completed and we're not pausing (or today is a weekday)\n            return 0\n        }\n        // Today is a weekend and pauseWeekends is true, so we walk back past it\n        currentDay = today - 1\n    }\n    \n    // Count backwards from currentDay\n    while (currentDay >= 0) {\n        if (!completedDays.contains(currentDay)) {\n            // Check if this is a weekend day and we should pause\n            if (isWeekend(currentDay) && pauseWeekends) {\n                // Weekend day missed, skip it (don't break streak, don't add to count)\n                currentDay -= 1\n                continue\n            }\n            // Non-weekend gap or non-paused weekend breaks the streak\n            break\n        }\n        count++\n        currentDay -= 1\n    }\n    \n    return count\n}\n\n/**\n * Finds the longest streak anywhere in the history using the same weekend rules as currentStreak.\n * Accepts unsorted lists with possible duplicates. Ignores negative days.\n */\nfun longestStreak(completedDays: List<Int>, pauseWeekends: Boolean = false): Int {\n    if (completedDays.isEmpty()) return 0\n    \n    val completedSet = completedDays.filter { it >= 0 }.toSet()\n    if (completedSet.isEmpty()) return 0\n    \n    var maxStreak = 0\n    var currentDay = completedSet.max()!!\n    \n    while (currentDay >= 0) {\n        val streak = currentStreak(completedSet, currentDay, pauseWeekends)\n        if (streak > maxStreak) {\n            maxStreak = streak\n        }\n        currentDay -= 1\n    }\n    \n    return maxStreak\n}\n"
+ },
+ "log": [
+  {
+   "role": "builder step 1",
+   "seconds": 195.0,
+   "written": 673,
+   "read": 834,
+   "cached": 0,
+   "finish": "stop",
+   "think": 0,
+   "prompt_tail": "add to the streak count; *completed* weekend days **do** add `1` to the streak.\n   - Ignore negative days. Return `0` for empty input or `today < 0`.\n\n2. `fun longestStreak(completedDays: List<Int>, pauseWeekends: Boolean = false): Int`\n   - Accepts unsorted lists with possible duplicates (ignore negative days).\n   - Finds the longest streak anywhere in the history using the same weekend rules as `currentStreak`.\n   - Return `0` for empty input.\n\nThe team's whiteboard:\n(empty)\n\nYour step (1 of 1): Add currentStreak and longestStreak to Streaks.kt\nWhat to do: Keep isWeekend working. Implement currentStreak ignoring future/negative days and bridging missed Sat/Sun when pauseWeekends is true, plus longestStreak on unsorted lists with duplicates.\nShared names: package habits; isWeekend(day), currentStreak(completedDays, today, pauseWeekends), longestStreak(completedDays, pauseWeekends)\nFiles you own: Streaks.kt\nIt is done when:\n- currentStreak ignores days > today and negative days\n- pauseWeekends bridges missed Sat/Sun without adding them, and counts completed weekend days\n- longestStreak handles unsorted duplicates and weekday gaps still break streaks\n- isWeekend passes existing tests\n\nThe project's files:\n<file path=\"Streaks.kt\">\npackage habits\n\n/** Day 0 is Monday, so mod 7 == 5 is Saturday and 6 is Sunday. */\nfun isWeekend(day: Int): Boolean {\n    if (day < 0) return false\n    val dow = day % 7\n    return dow == 5 || dow == 6\n}\n\n</file>\n\nDo your step now, then write <done/>.",
+   "reply": "<write path=\"Streaks.kt\">\npackage habits\n\n/** Day 0 is Monday, so mod 7 == 5 is Saturday and 6 is Sunday. */\nfun isWeekend(day: Int): Boolean {\n    if (day < 0) return false\n    val dow = day % 7\n    return dow == 5 || dow == 6\n}\n\n/**\n * Counts consecutive completed days ending at `today`, ignoring any days greater than `today`.\n * When `today` is not completed yet, return `0` unless `pauseWeekends` is true and `today` is a weekend day.\n * When `pauseWeekends` is true, missed Saturday/Sunday days neither break the streak nor add to the count.\n * Completed weekend days do add 1 to the streak.\n */\nfun currentStreak(completedDays: Set<Int>, today: Int, pauseWeekends: Boolean = false): Int {\n    if (today < 0) return 0\n    \n    var count = 0\n    var currentDay = today\n    \n    // If today is not completed, we need to handle the pauseWeekends logic\n    if (!completedDays.contains(today)) {\n        if (!pauseWeekends || !isWeekend(today)) {\n            // Today is not completed and we're not pausing (or today is a weekday)\n            return 0\n        }\n        // Today is a weekend and pauseWeekends is true, so we walk back past it\n        currentDay = today - 1\n    }\n    \n    // Count backwards from currentDay\n    while (currentDay >= 0) {\n        if (!completedDays.contains(currentDay)) {\n            // Check if this is a weekend day and we should pause\n            if (isWeekend(currentDay) && pauseWeekends) {\n                // Weekend day missed, skip it (don't break streak, don't add to count)\n                currentDay -= 1\n                continue\n            }\n            // Non-weekend gap or non-paused weekend breaks the streak\n            break\n        }\n        count++\n        currentDay -= 1\n    }\n    \n    return count\n}\n\n/**\n * Finds the longest streak anywhere in the history using the same weekend rules as currentStreak.\n * Accepts unsorted lists with possible duplicates. Ignores negative days.\n */\nfun longestStreak(completedDays: List<Int>, pauseWeekends: Boolean = false): Int {\n    if (completedDays.isEmpty()) return 0\n    \n    val completedSet = completedDays.filter { it >= 0 }.toSet()\n    if (completedSet.isEmpty()) return 0\n    \n    var maxStreak = 0\n    var currentDay = completedSet.max()!!\n    \n    while (currentDay >= 0) {\n        val streak = currentStreak(completedSet, currentDay, pauseWeekends)\n        if (streak > maxStreak) {\n            maxStreak = streak\n        }\n        currentDay -= 1\n    }\n    \n    return maxStreak\n}\n</write>\n\n<done/>",
+   "thoughts": ""
+  },
+  {
+   "role": "referee",
+   "written": 1,
+   "read": 890,
+   "cached": 0,
+   "prompt_tail": "nd we should pause\n+            if (isWeekend(currentDay) && pauseWeekends) {\n+                // Weekend day missed, skip it (don't break streak, don't add to count)\n+                currentDay -= 1\n+                continue\n+            }\n+            // Non-weekend gap or non-paused weekend breaks the streak\n+            break\n+        }\n+        count++\n+        currentDay -= 1\n+    }\n+    \n+    return count\n+}\n+\n+/**\n+ * Finds the longest streak anywhere in the history using the same weekend rules as currentStreak.\n+ * Accepts unsorted lists with possible duplicates. Ignores negative days.\n+ */\n+fun longestStreak(completedDays: List<Int>, pauseWeekends: Boolean = false): Int {\n+    if (completedDays.isEmpty()) return 0\n+    \n+    val completedSet = completedDays.filter { it >= 0 }.toSet()\n+    if (completedSet.isEmpty()) return 0\n+    \n+    var maxStreak = 0\n+    var currentDay = completedSet.max()!!\n+    \n+    while (currentDay >= 0) {\n+        val streak = currentStreak(completedSet, currentDay, pauseWeekends)\n+        if (streak > maxStreak) {\n+            maxStreak = streak\n+        }\n+        currentDay -= 1\n+    }\n+    \n+    return maxStreak\n+}\n\nResult of running the project: It compiles and all 2 tests already in the project pass.\n\nWhat is the state of this step?\n\nA. The step is complete: every point is covered.\n\nB. Nearly there: something small in the list is missing or wrong.\n\nC. Stuck: this is the wrong approach and needs a person.\n\nAnswer with one letter only.",
+   "reply": "{\"A\": 0.47, \"B\": 0.417, \"C\": 0.113}",
+   "guessed": false
+  }
+ ]
+}
