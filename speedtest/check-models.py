@@ -5,7 +5,7 @@ import sys
 
 plan = open("app/src/main/java/com/emilioeh/semachorus/speedtest/Plan.kt", encoding="utf-8").read()
 found = re.findall(r'hf\("([^"]+)", "([^"]+)"\), ([\d_]+),\s*"([0-9a-f]{64})"', plan)
-assert len(found) == 7, f"expected 7 models, found {len(found)}"
+assert len(found) == 9, f"expected 9 models, found {len(found)}"
 bad = 0
 for repo, file, size, checksum in found:
     c = http.client.HTTPSConnection("huggingface.co", timeout=30)

@@ -80,17 +80,19 @@ class PlanTest {
         assertEquals("took too long and was stopped", whyFailed(Ended("", "", null, true)))
     }
 
-    @Test fun definesAllSevenStep1Models() {
-        assertEquals(7, MODELS.size)
-        assertEquals(7, MODELS.map { it.id }.toSet().size)
-        assertEquals(7, MODELS.map { it.file }.toSet().size)
+    @Test fun definesAllNineModels() {
+        assertEquals(9, MODELS.size)
+        assertEquals(9, MODELS.map { it.id }.toSet().size)
+        assertEquals(9, MODELS.map { it.file }.toSet().size)
         assertTrue(MODELS.all { it.sha256.matches(Regex("[0-9a-f]{64}")) && it.bytes > 0 })
         assertEquals(setOf("bonsai-27b-q2_0", "ornith-9b-q4_0", "gemma4-12b-q4_0", "9b-q4_0", "4b-q4_0"),
             MODELS.filter { it.role == Role.CODER }.map { it.id }.toSet())
-        assertEquals(setOf("lfm3-1.7b-q4_0", "gemma4-e2b-q4_0"),
+        assertEquals(setOf("lfm3-1.7b-q4_0", "gemma4-e2b-q4_0", "gemma4-e4b-q4_0", "bonsai2-9b-q2_0"),
             MODELS.filter { it.role == Role.TALKER }.map { it.id }.toSet())
         assertEquals(ChatFormat.GEMMA4, MODELS.first { it.id == "gemma4-12b-q4_0" }.chat)
         assertEquals(ChatFormat.GEMMA4, MODELS.first { it.id == "gemma4-e2b-q4_0" }.chat)
+        assertEquals(ChatFormat.GEMMA4, MODELS.first { it.id == "gemma4-e4b-q4_0" }.chat)
+        assertEquals(ChatFormat.QWEN, MODELS.first { it.id == "bonsai2-9b-q2_0" }.chat)
         assertEquals(ChatFormat.LFM3, MODELS.first { it.id == "lfm3-1.7b-q4_0" }.chat)
     }
 
