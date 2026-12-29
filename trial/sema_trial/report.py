@@ -11,6 +11,21 @@ import random
 # Measured Fold 8 9B AI-chip speeds (GGML_HEXAGON_HOSTBUF=0) from docs/fold8-test-results.md:
 # Qwen3.5-9B: ~1,972 read / 12.0-12.6 write; Ornith-1.5-9B: ~2,261 read / 11.9-12.5 write.
 PHONE_READ, PHONE_WRITE = 2100, 12
+TIE_GAP_POINTS = 17
+MODELS_JSON = pathlib.Path(__file__).resolve().parent.parent / "models.json"
+
+
+def _load_models():
+    try:
+        return json.loads(MODELS_JSON.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _model_label(name, models):
+    if models.get(name, {}).get("provisional") and "(provisional)" not in name:
+        return f"{name} (provisional)"
+    return name
 
 
 def load(folder):
@@ -68,6 +83,8 @@ def _avg(rows, fn):
 
 
 def text(rows):
+    models = _load_models()
+    saw_provisional = any(models.get(r.get("model"), {}).get("provisional") for r in rows)
     out = ["# Team against one agent", ""]
 
     # Round 2: Solo vs Team pairs
@@ -77,7 +94,7 @@ def text(rows):
         c = compare(mine)
         s, t = c["arms"]["solo"], c["arms"]["chorus"]
         lost = sum(not r["valid"] for r in mine)
-        out += [f"## {model}", "", verdict(c), "",
+        out += [f"## {_model_label(model, models)}", "", verdict(c), "",
                 "| | One agent | Team |", "|---|---|---|",
                 f"| Checks passed | {s['score']:.0%} | {t['score']:.0%} |",
                 f"| Jobs fully right | {s['solved']:.0%} | {t['solved']:.0%} |",
@@ -112,34 +129,54 @@ def text(rows):
         out += [f"## {title}", "",
                 "| Model | Runs | Checks passed | Jobs fully right | Tokens written | Tokens read | Guess min |",
                 "|---|---|---|---|---|---|---|"]
+        model_scores = []
         for model in sorted({r["model"] for r in sub}):
             mine = [r for r in sub if r["model"] == model]
+            avg_score = _avg(mine, lambda r: r["score"])
+            avg_solved = _avg(mine, lambda r: int(r["solved"]))
+            model_scores.append((avg_score, avg_solved, model))
             a_stats = {"read": _avg(mine, lambda r: r["budget"]["read"]),
                        "written": _avg(mine, lambda r: r["budget"]["written"])}
             out.append(
-                f"| {model} | {len(mine)} | {_avg(mine, lambda r: r['score']):.0%} | "
-                f"{_avg(mine, lambda r: int(r['solved'])):.0%} | "
+                f"| {_model_label(model, models)} | {len(mine)} | {avg_score:.0%} | "
+                f"{avg_solved:.0%} | "
                 f"{a_stats['written']:,.0f} | {a_stats['read']:,.0f} | {phone_minutes(a_stats):.0f} min |"
             )
         out.append("")
+        reps = collections.Counter((r["model"], r["task"]) for r in sub)
+        min_reps = min(reps.values()) if reps else 0
+        if arm != "plan_only" and min_reps < 3:
+            note = (f"Note ({min_reps} repeat(s) per job): seeds differed by ~23 points on average in the rematch. "
+                    f"Treat gaps under {TIE_GAP_POINTS} points as a tie and rerun close models with 3 repeats before picking a winner.")
+            if len(model_scores) >= 2:
+                top, second = sorted(model_scores, reverse=True)[:2]
+                gap_pts = round((top[0] - second[0]) * 100)
+                if gap_pts < TIE_GAP_POINTS:
+                    note += f" Current top gap ({_model_label(top[2], models)} vs {_model_label(second[2], models)}): {gap_pts} points — within the {TIE_GAP_POINTS}-point tie band."
+                else:
+                    note += f" Current top gap ({_model_label(top[2], models)} vs {_model_label(second[2], models)}): {gap_pts} points."
+            out += [note, ""]
 
     # Round 1 Check suite
     check_rows = [r for r in rows if r["arm"] == "check_suite" and r["valid"] and r.get("check")]
     if check_rows:
         out += ["## Round 1 — Check suite (12 clean + 12 broken)", "",
-                "| Model | Role | Bugs caught | Missed bugs | Clean approved | False alarms | Balanced accuracy |",
-                "|---|---|---|---|---|---|---|"]
+                "| Model | Role | Bugs caught | Missed bugs | Wrong reason | Clean approved | False alarms | Balanced accuracy |",
+                "|---|---|---|---|---|---|---|---|"]
         for r in sorted(check_rows, key=lambda x: (x["model"], x["seed"])):
             for role_key in ("reviewer", "referee"):
                 part = r["check"].get(role_key)
                 if not part:
                     continue
                 out.append(
-                    f"| {r['model']} | {role_key} | {part['bugs_caught']}/{part['bugs_total']} | "
-                    f"{part['missed_bugs']} | {part['clean_approved']}/{part['clean_total']} | "
+                    f"| {_model_label(r['model'], models)} | {role_key} | {part['bugs_caught']}/{part['bugs_total']} | "
+                    f"{part['missed_bugs']} | {part.get('wrong_reason_flags', 0)} | {part['clean_approved']}/{part['clean_total']} | "
                     f"{part['false_alarms']} | {part['balanced_accuracy']:.0%} |"
                 )
         out.append("")
+
+    if saw_provisional:
+        out += ["Provisional models have not passed Step 1 on the Fold 8 (`SmolSwarm-9B` runs as `Q4_K_M` while `Qwen3.5-9B` and `Ornith-1.5-9B` run as `Q4_0`).", ""]
 
     return "\n".join(out)
 

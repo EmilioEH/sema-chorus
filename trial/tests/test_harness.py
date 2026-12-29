@@ -355,27 +355,112 @@ class Step2AndTalkTests(unittest.TestCase):
         import json as _json
         from sema_trial import step2
         calls = {"rev": 0, "ref": 0}
+        replies = [
+            # case 1: kt-duration-text__clean -> false alarm
+            [{"file": "Durations.kt", "problem": "Unrelated style nit"}],
+            # case 2: kt-duration-text__bug -> matches planted minus sign bug
+            [{"file": "Durations.kt", "problem": "formatDuration drops the leading minus sign for negative durations"}],
+            # case 3: web-tip-split__clean -> clean approved
+            [],
+            # case 4: web-tip-split__bug -> flagged for WRONG reason
+            [{"file": "index.html", "problem": "Button padding looks cramped on mobile"}],
+            # case 5: web-tally-undo__clean -> clean approved
+            [],
+            # case 6: web-tally-undo__bug -> right words but WRONG file
+            [{"file": "style.css", "problem": "undo history keeps only 5 steps instead of 20"}],
+        ]
 
         class FakeCheckLLM:
             def chat(self, role, messages, **kw):
                 calls["rev"] += 1
-                # Flag 1st bug, miss 2nd bug; false-alarm 1st clean, approve 2nd clean.
-                idx = calls["rev"]
-                flag = idx in (1, 2)  # case 1 clean (FA), case 2 bug (caught); case 3 clean (ok), case 4 bug (missed)
-                return _json.dumps({"problems": [{"file": "x", "problem": "p"}] if flag else []}), "stop"
+                return _json.dumps({"problems": replies[calls["rev"] - 1]}), "stop"
 
             def score_options(self, role, question, options):
                 calls["ref"] += 1
                 # Approve all clean (odd), catch all bugs (even)
                 return [0.1, 0.8, 0.1] if calls["ref"] % 2 == 0 else [0.9, 0.05, 0.05]
 
-        res = step2.run_check_suite(FakeCheckLLM(), run.load_task, task_names=["kt-duration-text", "web-tip-split"])
+        res = step2.run_check_suite(FakeCheckLLM(), run.load_task,
+                                    task_names=["kt-duration-text", "web-tip-split", "web-tally-undo"])
         rev = res["reviewer"]
-        self.assertEqual((1, 1, 1, 1), (rev["bugs_caught"], rev["missed_bugs"], rev["clean_approved"], rev["false_alarms"]))
+        self.assertEqual((1, 2, 2, 2, 1),
+                         (rev["bugs_caught"], rev["missed_bugs"], rev["wrong_reason_flags"],
+                          rev["clean_approved"], rev["false_alarms"]))
         self.assertAlmostEqual(0.5, rev["balanced_accuracy"])
+        # Problem text is preserved in each row.
+        self.assertEqual("Button padding looks cramped on mobile", rev["cases"][3]["problems"][0]["problem"])
+        self.assertTrue(rev["cases"][1]["matched_bug"])
+        self.assertTrue(rev["cases"][3]["wrong_reason"])
+        self.assertTrue(rev["cases"][5]["wrong_reason"])
         ref = res["referee"]
-        self.assertEqual((2, 0, 2, 0), (ref["bugs_caught"], ref["missed_bugs"], ref["clean_approved"], ref["false_alarms"]))
+        self.assertEqual((3, 0, 3, 0), (ref["bugs_caught"], ref["missed_bugs"], ref["clean_approved"], ref["false_alarms"]))
         self.assertAlmostEqual(1.0, ref["balanced_accuracy"])
+
+        # Rescore from saved result["log"] matches identically.
+        saved = {
+            "task": "all",
+            "model": "m",
+            "arm": "check_suite",
+            "check": {"reviewer": {"bugs_caught": 3, "bugs_total": 3}},
+            "log": [{"role": "reviewer", "reply": _json.dumps({"problems": p})} for p in replies],
+        }
+        # Only pass the 3 selected tasks via monkeypatching CHECK_MUTATIONS.
+        subset = [m for m in step2.CHECK_MUTATIONS if m["task"] in ("kt-duration-text", "web-tip-split", "web-tally-undo")]
+        with mock.patch.object(step2, "CHECK_MUTATIONS", subset):
+            updated, old_rev, new_rev = step2.rescore_check_result(saved, run.load_task)
+        self.assertEqual(3, old_rev["bugs_caught"])
+        self.assertEqual(1, new_rev["bugs_caught"])
+        self.assertEqual(2, new_rev["wrong_reason_flags"])
+        self.assertEqual(3, updated["passed"])
+        self.assertEqual(6, updated["total"])
+
+    def test_step_check_and_build_ignore_later_step_missing_files(self):
+        from sema_trial import chorus, step2
+        ws_clean = lambda p: p.strip().lstrip("./")
+        ok, msg = chorus._step_check(
+            False, "The page opened with problems:\n- missing file: /app.js",
+            {"app.js"}, True, ws_clean)
+        self.assertTrue(ok)
+        self.assertIn("later steps", msg)
+
+        ok2, msg2 = chorus._step_check(
+            False, "The page opened with problems:\n- missing file: /typo.js",
+            {"app.js"}, True, ws_clean)
+        self.assertFalse(ok2)
+        self.assertIn("/typo.js", msg2)
+
+        ok3, msg3 = chorus._step_check(
+            False, "The page opened with problems:\n- missing file: /app.js\n- error in the code: boom",
+            {"app.js"}, True, ws_clean)
+        self.assertFalse(ok3)
+        self.assertNotIn("/app.js", msg3)
+        self.assertIn("boom", msg3)
+
+        # Full Team.build on web-pomodoro step 1 should not trip on missing /app.js or ask for scope.
+        task = run.load_task("web-pomodoro")
+        pl = step2.load_plan("web-pomodoro")
+
+        class FakeBuildLLM:
+            def chat(self, role, messages, **kw):
+                return '<write path="index.html">\n<html><body><script src="app.js"></script></body></html>\n</write>\n<done/>', "stop"
+
+            def score_options(self, role, question, options):
+                return [0.9, 0.05, 0.05]
+
+        def missing_app_js(t, work):
+            if not (pathlib.Path(work) / "app.js").exists():
+                return False, "The page opened with problems:\n- missing file: /app.js"
+            return True, "The page opened with no errors."
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch("sema_trial.chorus.visible", missing_app_js):
+            ws = Workspace(pathlib.Path(task["dir"]) / "start", pathlib.Path(tmp) / "work")
+            kept = []
+            team = chorus.Team(task, ws, FakeBuildLLM(), lambda p: kept.append(p))
+            res = team.build(pl, 0)
+        self.assertTrue(res)
+        self.assertEqual(0, team.stats["scope_requests"])
+        self.assertFalse(any(p["kind"] == "defect" for p in team.board.posts))
+        self.assertFalse(kept[-1])  # raw keep_good stays False until app.js actually exists
 
     def test_plan_only_build_only_build_from_plan_and_mix(self):
         import json as _json
@@ -444,24 +529,30 @@ class Step2AndTalkTests(unittest.TestCase):
             {"task": "t1", "seed": 1, "arm": "chorus", "model": "m", "valid": True, "kind": "web", "size": "small",
              "score": 1.0, "solved": True, "end": "finished", "passed": 2, "total": 2,
              "budget": {"written": 2000, "read": 8000, "cached": 0, "calls": 8, "seconds": 12}},
-            {"task": "t1", "seed": 1, "arm": "build_only", "model": "m", "valid": True, "kind": "web", "size": "small",
-             "score": 1.0, "solved": True, "end": "finished", "passed": 2, "total": 2,
+            {"task": "t1", "seed": 1, "arm": "build_only", "model": "qwen3.5-9b-q4_0", "valid": True, "kind": "web", "size": "small",
+             "score": 0.60, "solved": False, "end": "finished", "passed": 6, "total": 10,
+             "budget": {"written": 1500, "read": 4000, "cached": 0, "calls": 4, "seconds": 8}},
+            {"task": "t1", "seed": 1, "arm": "build_only", "model": "smolswarm-9b", "valid": True, "kind": "web", "size": "small",
+             "score": 0.50, "solved": False, "end": "finished", "passed": 5, "total": 10,
              "budget": {"written": 1500, "read": 4000, "cached": 0, "calls": 4, "seconds": 8}},
             {"task": "t1", "seed": 1, "arm": "mix", "model": "q+o+s", "valid": True, "kind": "web", "size": "small",
              "score": 1.0, "solved": True, "end": "finished", "passed": 2, "total": 2,
              "budget": {"written": 1800, "read": 6000, "cached": 0, "calls": 6, "seconds": 10}},
-            {"task": "all", "seed": 1, "arm": "check_suite", "model": "m", "valid": True, "kind": "check", "size": "all",
+            {"task": "all", "seed": 1, "arm": "check_suite", "model": "smolswarm-9b", "valid": True, "kind": "check", "size": "all",
              "score": 0.75, "solved": False, "end": "finished", "passed": 18, "total": 24,
              "budget": {"written": 3000, "read": 20000, "cached": 0, "calls": 48, "seconds": 30},
              "check": {
-                 "reviewer": {"bugs_caught": 9, "bugs_total": 12, "missed_bugs": 3,
+                 "reviewer": {"bugs_caught": 9, "bugs_total": 12, "missed_bugs": 3, "wrong_reason_flags": 2,
                               "clean_approved": 9, "clean_total": 12, "false_alarms": 3, "balanced_accuracy": 0.75},
                  "referee": {"bugs_caught": 6, "bugs_total": 12, "missed_bugs": 6,
                              "clean_approved": 10, "clean_total": 12, "false_alarms": 2, "balanced_accuracy": 0.6667},
              }},
         ]
         md = report.text(rows)
-        for phrase in ("Jobs fully right", "Round 1 — Build", "Round 3 — Best-role Mix", "Round 1 — Check suite", "9/12", "False alarms"):
+        for phrase in ("Jobs fully right", "Round 1 — Build", "Round 3 — Best-role Mix", "Round 1 — Check suite",
+                       "9/12", "False alarms", "Wrong reason", "smolswarm-9b (provisional)",
+                       "Provisional models have not passed Step 1", "within the 17-point tie band",
+                       "rerun close models with 3 repeats"):
             self.assertIn(phrase, md)
 
     def test_talk_test_blind_render_hides_model_names(self):

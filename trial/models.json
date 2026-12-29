@@ -18,7 +18,9 @@
     "file": "SmolSwarm-9B-Q4_K_M.gguf",
     "url": "https://huggingface.co/HuggingFaceSwarms/SmolSwarm-9B-GGUF/resolve/main/SmolSwarm-9B-Q4_K_M.gguf",
     "bytes": 5680522464,
-    "thinking": false
+    "thinking": false,
+    "provisional": true,
+    "provisional_note": "No Fold 8 Step 1 phone test yet; runs as Q4_K_M while Qwen3.5 9B and Ornith 1.5 9B run as Q4_0."
   },
   "ornith-1.5-9b": {
     "file": "Ornith-1.5-9B-Q4_0.gguf",

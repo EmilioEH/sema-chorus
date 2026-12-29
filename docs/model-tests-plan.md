@@ -39,6 +39,10 @@ The last rematch had 7 jobs, too few to pick winners. Add more jobs first.
 
 Before: 0 of 175 runs got a job fully right, and the team's checker never failed a step. Report "jobs fully right" as well as the average.
 
+- **Repeats / 17-point tie rule (Dec 28):** Seeds of the same job differed by ~23 points on average in the rematch. Treat gaps under ~17 points as a tie, and rerun close models with 3 repeats (ask Emilio before starting).
+- **Provisional models (Dec 28):** `SmolSwarm-9B` has no Fold 8 Step 1 result and runs as `Q4_K_M` while `Qwen3.5-9B` and `Ornith-1.5-9B` run as `Q4_0`. Mark its scores provisional until it passes Step 1.
+- **Check scoring (Dec 28):** Count a broken case as caught only when the listed problem matches the planted bug (same file and bug description); save the full problem text in each row.
+
 ## Step 3: talking test
 
 Same short chats for both talking models: does it ask a good question when a request is unclear, report progress from saved state without inventing anything, and pass Emilio's exact words to the planner? Then show Emilio replies without names so he can pick.

@@ -17,9 +17,17 @@
 
 - **Zero format leaks:** `0/4` replies had stray thinking/format tags (vs `2/4` replies on `LFM3 1.7B` emitting raw `</think>` and repeating text until hitting the 512-token limit).
 - **No hallucinated handoffs:** On Scenario 2 (status update from saved state), `Gemma 4 E2B` stated progress plainly, said no build exists yet, and surfaced the open decision without inventing a `PLANNER_HANDOFF:` block.
-- **Exact handoff:** On Scenario 3, `Gemma 4 E2B` confirmed in one line and passed all 6 requested details and constraints verbatim. `LFM3 1.7B` asked redundant questions about details already given, then repeated itself.
+- **Exact handoff:** On Scenario 3, `Gemma 4 E2B` confirmed in one line and preserved all 6 requested details and constraints, though it **reworded the request rather than copying it verbatim**. `LFM3 1.7B` asked redundant questions about details already given, then repeated itself.
 - **Fact-based pushback:** On Scenario 4, `Gemma 4 E2B` pushed back concisely using the Fold 8 RAM limits.
 - **Follow-up prompt tuning:** On Scenario 1 (unclear request), `Gemma 4 E2B` asked only 1 clarifying question instead of 2–3. Tune the system prompt during app integration so vague requests reliably get 2–3 sharp questions.
+
+## `LFM3` `</think>` Verification (December 28, 2026)
+
+Checked directly against `llama-server b13729` and `LFM3-1.7B-QAD-Q4_0.gguf` on Scenario 2:
+
+- `/apply-template` with `{}` ends in `<|im_start|>assistant\n<think>` (351 prompt tokens; with `enable_thinking: true`, `reasoning_content` held 417 chars and `content` was empty).
+- `/apply-template` with `chat_template_kwargs: {"enable_thinking": false}` ends in `<|im_start|>assistant\n<think></think>` (352 prompt tokens; `reasoning_content` was empty and the answer started straight in `content`) — byte-for-byte identical to `--reasoning off` and `reasoning_budget: 0`.
+- **Conclusion:** LFM3's thinking really **was** off during the test. The stray `</think>` in 2 of 4 replies came from `LFM3 1.7B` itself.
 
 ## Fold 8 Hardware Trade-Off (from [fold8-test-results.md](fold8-test-results.md))
 
@@ -30,4 +38,5 @@
 
 ## App Integration Note (`ai/Brain.kt`)
 
-Because a 9B coder (~6.6 GB RAM) and the talking model cannot stay loaded together on the 12 GB Fold 8 (`10.8 GB` usable RAM), they must take turns in memory regardless of which talking model is chosen. On its own, `Gemma 4 E2B (Q4_0)` leaves comfortable free memory (~1.2–2.1 GB free on AI chip, ~4.8–4.9 GB free on CPU), stays warm, and writes cleanly without format leaks.
+- Because a 9B coder (~6.6 GB RAM) and the talking model cannot stay loaded together on the 12 GB Fold 8 (`10.8 GB` usable RAM), they must take turns in memory regardless of which talking model is chosen. On its own, `Gemma 4 E2B (Q4_0)` leaves comfortable free memory (~1.2–2.1 GB free on AI chip, ~4.8–4.9 GB free on CPU), stays warm, and writes cleanly without format leaks.
+- **Pass Emilio's original message directly to the planner:** because `Gemma 4 E2B` reworded Scenario 3 instead of copying it verbatim, the app itself should forward Emilio's original text (plus any clarifying Q&A) straight to the planner rather than relying on the talking model to relay requirements word for word.

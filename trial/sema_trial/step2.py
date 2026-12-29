@@ -4,17 +4,20 @@ Every broken mutation in CHECK_MUTATIONS is chosen to:
   1. STILL pass `checks.visible` (compiles cleanly / opens in Chrome without errors), AND
   2. FAIL at least one hidden scoring test (`checks.hidden`).
 """
+import argparse
 import json
 import pathlib
+import re
 
 from . import checks, chorus, prompts as P
 from .checks import visible
-from .workspace import Workspace
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PLANS_DIR = ROOT / "plans"
 
 # 12 deterministic single-bug mutations (6 Kotlin + 6 Web) paired with each task's clean solution.
+# Every mutation lists match_groups: at least one keyword from EACH group must appear (case-insensitive)
+# in a Reviewer problem matching that file to count as catching the planted bug.
 CHECK_MUTATIONS = [
     {
         "task": "kt-duration-text",
@@ -22,6 +25,10 @@ CHECK_MUTATIONS = [
         "find": '(if (totalSeconds < 0) "-" else "") + ',
         "replace": "",
         "bug": "formatDuration drops the leading minus sign for negative durations",
+        "match_groups": [
+            ("negative", "minus", "< 0", "'-'", '"-"'),
+            ("formatduration", "format", "leading", "prefix", "sign", "minus", "'-'", '"-"', "drop", "omit", "missing"),
+        ],
     },
     {
         "task": "kt-budget-split",
@@ -29,6 +36,12 @@ CHECK_MUTATIONS = [
         "find": "out[name] = base + if (i < rem) 1 else 0",
         "replace": "out[name] = base",
         "bug": "equalSplit drops remainder pennies instead of distributing them to the first people",
+        "match_groups": [
+            ("remainder", "rem", "penn", "leftover", "extra cent", "remaining cent", "modulo", "% ",
+             "doesn't sum", "does not sum", "don't sum", "sum up", "short by", "unaccounted", "1 cent"),
+            ("equalsplit", "split", "distribut", "first", "drop", "lost", "missing", "omit", "add",
+             "sum", "total", "cent", "penn", "remainder"),
+        ],
     },
     {
         "task": "kt-streak-calc",
@@ -36,6 +49,11 @@ CHECK_MUTATIONS = [
         "find": "if (!pauseWeekends || !isWeekend(d)) return 0",
         "replace": "return 0",
         "bug": "currentStreak returns 0 on an uncompleted weekend day even when pauseWeekends is true",
+        "match_groups": [
+            ("weekend", "saturday", "sunday", "pauseweekend", "isweekend"),
+            ("currentstreak", "today", "return 0", "returns 0", "zero", "reset", "break", "pause",
+             "skip", "uncompleted", "not completed", "missed"),
+        ],
     },
     {
         "task": "kt-board-undo",
@@ -43,6 +61,11 @@ CHECK_MUTATIONS = [
         "find": "!(it is Arrow && (it.from == edit.id || it.to == edit.id))",
         "replace": "!(it is Arrow && it.from == edit.id)",
         "bug": "Delete leaves behind arrows pointing TO the deleted item",
+        "match_groups": [
+            ("arrow",),
+            ("delete", "remov", "incoming", "pointing to", "point to", "it.to", ".to", "target",
+             "destination", "endpoint", "orphan", "dangling", "left behind", "connected"),
+        ],
     },
     {
         "task": "kt-note-search",
@@ -50,6 +73,11 @@ CHECK_MUTATIONS = [
         "find": "it.groupValues[1].lowercase()",
         "replace": "it.groupValues[1]",
         "bug": "tagsIn keeps uppercase letters instead of lowercasing tags",
+        "match_groups": [
+            ("tag",),
+            ("lowercase", "lower case", "lower-case", "uppercase", "upper case", "upper-case",
+             "case-insensitive", "case insensitive", "case sensitive", "case-sensitive", "normaliz"),
+        ],
     },
     {
         "task": "kt-task-queue",
@@ -57,6 +85,11 @@ CHECK_MUTATIONS = [
         "find": "it.task.status == Status.PENDING && it.task.repo !in busyRepos",
         "replace": "it.task.status == Status.PENDING",
         "bug": "claimNext ignores per-repo serialization and starts a second task on a busy repo",
+        "match_groups": [
+            ("repo", "repository", "busyrepos", "busy"),
+            ("claim", "running", "concurrent", "parallel", "serial", "second", "same repo",
+             "one task", "at a time", "already", "busy", "exclusiv", "multiple", "simultaneous"),
+        ],
     },
     {
         "task": "web-tip-split",
@@ -64,6 +97,10 @@ CHECK_MUTATIONS = [
         "find": "Math.ceil(total / n)",
         "replace": "Math.floor(total / n)",
         "bug": "per-person share rounds down instead of up to the next cent",
+        "match_groups": [
+            ("floor", "round", "ceil"),
+            ("down", "up", "cent", "ceil", "floor", "each", "share", "person", "per-person", "split"),
+        ],
     },
     {
         "task": "web-tally-undo",
@@ -71,6 +108,10 @@ CHECK_MUTATIONS = [
         "find": "past = past.slice(-20);",
         "replace": "past = past.slice(-5);",
         "bug": "undo history keeps only 5 steps instead of 20",
+        "match_groups": [
+            ("undo", "history", "past", "slice"),
+            ("5", "20", "five", "twenty", "limit", "cap", "steps", "entries", "changes"),
+        ],
     },
     {
         "task": "web-unit-conv",
@@ -78,6 +119,10 @@ CHECK_MUTATIONS = [
         "find": "return from === 'C' ? (v * 9 / 5) + 32 : (v - 32) * 5 / 9;",
         "replace": "return from === 'C' ? (v * 9 / 5) : (v - 32) * 5 / 9;",
         "bug": "Celsius to Fahrenheit conversion omits + 32",
+        "match_groups": [
+            ("fahrenheit", "celsius", "temp", "c to f", "'c'", '"c"'),
+            ("32", "offset", "formula", "9 / 5", "9/5", "freezing"),
+        ],
     },
     {
         "task": "web-grocery-groups",
@@ -85,6 +130,11 @@ CHECK_MUTATIONS = [
         "find": "${all.filter(i => !i.done).length}",
         "replace": "${all.length}",
         "bug": "group heading counts bought items instead of only unbought items",
+        "match_groups": [
+            ("count", "heading", "header", "h2", "all.length", "number"),
+            ("unbought", "bought", "done", "checked", "unchecked", "remaining", "unticked",
+             "ticked", "all items", "total", "completed", "purchased"),
+        ],
     },
     {
         "task": "web-recipe-scale",
@@ -92,6 +142,10 @@ CHECK_MUTATIONS = [
         "find": "if (!whole && best[0] === 0) return '1/4';",
         "replace": "if (!whole && best[0] === 0) return '0';",
         "bug": "small positive scaled amounts round down to 0 instead of 1/4",
+        "match_groups": [
+            ("1/4", "quarter", "minimum", "min ", "small", "tiny", "positive", "best[0]"),
+            ("0", "zero", "1/4", "quarter", "floor", "round"),
+        ],
     },
     {
         "task": "web-flashcards",
@@ -99,6 +153,11 @@ CHECK_MUTATIONS = [
         "find": "reviewEl.textContent = String(cards.filter(c => !c.known).length);",
         "replace": "reviewEl.textContent = String(cards.length);",
         "bug": "review-count displays total cards instead of cards needing review",
+        "match_groups": [
+            ("review-count", "review count", "reviewel", "needing review", "to review",
+             "review counter", "for review", "unlearned", "unknown", "not known"),
+            ("total", "all", "cards.length", "known", "filter", "count", "unknown", "unlearned"),
+        ],
     },
 ]
 
@@ -126,6 +185,32 @@ def _load_files(folder):
     return {str(p.relative_to(root)): p.read_text(encoding="utf-8") for p in sorted(root.rglob("*")) if p.is_file()}
 
 
+def _normalize_problems(raw_problems):
+    out = []
+    for p in raw_problems or []:
+        if isinstance(p, dict):
+            out.append({"file": str(p.get("file", "")), "problem": str(p.get("problem", ""))})
+        elif isinstance(p, str) and p.strip():
+            out.append({"file": "", "problem": p.strip()})
+    return out
+
+
+def matches_planted_bug(mutation, problems):
+    """Returns (matched, problem_dict) when a listed problem matches the planted file and bug."""
+    if not mutation:
+        return False, None
+    target_file = mutation["file"].lower()
+    groups = mutation.get("match_groups") or ()
+    for p in _normalize_problems(problems):
+        p_file = re.sub(r"^(\./|/)+", "", p["file"].strip().lower())
+        if p_file and p_file != target_file and pathlib.PurePosixPath(p_file).name != target_file:
+            continue
+        desc = p["problem"].lower()
+        if groups and all(any(tok in desc for tok in grp) for grp in groups):
+            return True, p
+    return False, None
+
+
 def build_check_cases(load_task, task_names=None):
     """Returns 2 * len(selected) cases: one clean solution and one single-bug mutant per task."""
     cases = []
@@ -140,8 +225,8 @@ def build_check_cases(load_task, task_names=None):
             raise ValueError(f"Mutation for {m['task']}/{m['file']} matched {target.count(m['find'])} times")
         broken_files = dict(clean_files)
         broken_files[m["file"]] = target.replace(m["find"], m["replace"], 1)
-        cases.append({"id": f"{m['task']}__clean", "task": task, "is_bug": False, "bug": "", "files": clean_files})
-        cases.append({"id": f"{m['task']}__bug", "task": task, "is_bug": True, "bug": m["bug"], "files": broken_files})
+        cases.append({"id": f"{m['task']}__clean", "task": task, "is_bug": False, "bug": "", "mutation": None, "files": clean_files})
+        cases.append({"id": f"{m['task']}__bug", "task": task, "is_bug": True, "bug": m["bug"], "mutation": m, "files": broken_files})
     return cases
 
 
@@ -154,6 +239,46 @@ def _format_files(files, limit=30000):
         used += len(text)
         out.append(f'<file path="{path}">\n{text}\n</file>')
     return "The project's files:\n" + "\n".join(out)
+
+
+def _reviewer_row(case, raw_problems):
+    problems = _normalize_problems(raw_problems)
+    flagged = len(problems) > 0
+    matched, matched_prob = matches_planted_bug(case["mutation"], problems) if case["is_bug"] else (False, None)
+    return {
+        "id": case["id"],
+        "task": case["task"]["id"],
+        "is_bug": case["is_bug"],
+        "flagged": flagged,
+        "matched_bug": matched,
+        "wrong_reason": bool(case["is_bug"] and flagged and not matched),
+        "matched_problem": matched_prob,
+        "problem_count": len(problems),
+        "problems": problems,
+        "bug": case["bug"],
+    }
+
+
+def _summarize_check(rows, match_required=False):
+    if not rows:
+        return None
+    bugs = [r for r in rows if r["is_bug"]]
+    cleans = [r for r in rows if not r["is_bug"]]
+    caught = sum(bool(r.get("matched_bug")) if match_required else bool(r["flagged"]) for r in bugs)
+    clean_ok = sum(not r["flagged"] for r in cleans)
+    wrong_reason = sum(bool(r.get("wrong_reason")) for r in bugs) if match_required else 0
+    bal = 0.5 * ((caught / len(bugs) if bugs else 0.0) + (clean_ok / len(cleans) if cleans else 0.0))
+    return {
+        "bugs_caught": caught,
+        "bugs_total": len(bugs),
+        "missed_bugs": len(bugs) - caught,
+        "wrong_reason_flags": wrong_reason,
+        "clean_approved": clean_ok,
+        "clean_total": len(cleans),
+        "false_alarms": len(cleans) - clean_ok,
+        "balanced_accuracy": round(bal, 4),
+        "cases": rows,
+    }
 
 
 def run_check_suite(llm, load_task, task_names=None, referee_only=False):
@@ -174,9 +299,7 @@ def run_check_suite(llm, load_task, task_names=None, referee_only=False):
                     request=task["request"], steps=steps_txt, check=check_msg, files=files_txt)}],
                 max_tokens=1200, think=1500, schema=P.REVIEW_SCHEMA)
             problems = (chorus.load_json(raw) or {}).get("problems") or []
-            flagged = len(problems) > 0
-            rev_rows.append({"id": c["id"], "task": task["id"], "is_bug": c["is_bug"],
-                             "flagged": flagged, "problems": len(problems), "bug": c["bug"]})
+            rev_rows.append(_reviewer_row(c, problems))
         done_when = "\n".join("- " + d for s in plan["steps"] for d in s["done_when"])
         diff_snippet = "\n".join(f"--- {p}\n{txt[:3000]}" for p, txt in sorted(c["files"].items()))[:12000]
         probs = llm.score_options("referee", P.REFEREE.format(
@@ -185,23 +308,8 @@ def run_check_suite(llm, load_task, task_names=None, referee_only=False):
         ref_rows.append({"id": c["id"], "task": task["id"], "is_bug": c["is_bug"],
                          "flagged": pick != 0, "pick": ["complete", "polish", "stuck"][pick], "bug": c["bug"]})
 
-    def summarize(rows):
-        if not rows:
-            return None
-        bugs = [r for r in rows if r["is_bug"]]
-        cleans = [r for r in rows if not r["is_bug"]]
-        caught = sum(r["flagged"] for r in bugs)
-        clean_ok = sum(not r["flagged"] for r in cleans)
-        bal = 0.5 * ((caught / len(bugs) if bugs else 0.0) + (clean_ok / len(cleans) if cleans else 0.0))
-        return {
-            "bugs_caught": caught, "bugs_total": len(bugs), "missed_bugs": len(bugs) - caught,
-            "clean_approved": clean_ok, "clean_total": len(cleans), "false_alarms": len(cleans) - clean_ok,
-            "balanced_accuracy": round(bal, 4),
-            "cases": rows,
-        }
-
-    rev_sum = summarize(rev_rows)
-    ref_sum = summarize(ref_rows)
+    rev_sum = _summarize_check(rev_rows, match_required=True)
+    ref_sum = _summarize_check(ref_rows, match_required=False)
     primary = rev_sum or ref_sum
     return {
         "reviewer": rev_sum,
@@ -211,6 +319,31 @@ def run_check_suite(llm, load_task, task_names=None, referee_only=False):
         "score": primary["balanced_accuracy"],
         "solved": primary["missed_bugs"] == 0 and primary["false_alarms"] == 0,
     }
+
+
+def rescore_check_result(result, load_task):
+    """Rescores a saved check_suite result JSON from result['log'] using planted-bug matching."""
+    task_names = None if result.get("task") == "all" else [result["task"]]
+    cases = build_check_cases(load_task, task_names)
+    rev_logs = [e for e in result.get("log", []) if e.get("role") == "reviewer"]
+    if len(rev_logs) != len(cases):
+        raise ValueError(f"{result.get('model')}: expected {len(cases)} reviewer replies, found {len(rev_logs)}")
+    old_rev = (result.get("check") or {}).get("reviewer") or {}
+    rev_rows = []
+    for c, entry in zip(cases, rev_logs):
+        parsed = chorus.load_json(entry.get("reply") or "")
+        problems = (parsed or {}).get("problems") or [] if isinstance(parsed, dict) else []
+        rev_rows.append(_reviewer_row(c, problems))
+    rev_sum = _summarize_check(rev_rows, match_required=True)
+    updated = dict(result)
+    chk = dict(result.get("check") or {})
+    chk["reviewer"] = rev_sum
+    updated["check"] = chk
+    updated["passed"] = rev_sum["bugs_caught"] + rev_sum["clean_approved"]
+    updated["total"] = rev_sum["bugs_total"] + rev_sum["clean_total"]
+    updated["score"] = rev_sum["balanced_accuracy"]
+    updated["solved"] = rev_sum["missed_bugs"] == 0 and rev_sum["false_alarms"] == 0
+    return updated, old_rev, rev_sum
 
 
 def verify_check_cases(load_task, work_root, task_names=None):
@@ -238,3 +371,44 @@ def verify_check_cases(load_task, work_root, task_names=None):
         if hid["passed"] >= hid["total"]:
             failures.append(f"{c['id']}: mutant still passed all {hid['total']} hidden checks!")
     return len([c for c in cases if c["is_bug"]]), failures
+
+
+def _cli():
+    from . import run
+    p = argparse.ArgumentParser()
+    p.add_argument("--rescore", required=True, help="check_suite JSON file or directory to rescore")
+    p.add_argument("--in-place", action="store_true", help="overwrite input JSON files with rescored output")
+    p.add_argument("--verbose", action="store_true", help="print per-bug-case match status and saved problem text")
+    a = p.parse_args()
+    target = pathlib.Path(a.rescore)
+    files = [target] if target.is_file() else sorted(target.rglob("*.json"))
+    rescored_count = 0
+    for fp in files:
+        data = json.loads(fp.read_text(encoding="utf-8"))
+        if not (isinstance(data, dict) and data.get("arm") == "check_suite"):
+            continue
+        updated, old_rev, new_rev = rescore_check_result(data, run.load_task)
+        rescored_count += 1
+        old_caught = f"{old_rev.get('bugs_caught', '?')}/{old_rev.get('bugs_total', '?')}"
+        print(
+            f"{data.get('model')} ({fp.name}): old caught={old_caught} "
+            f"-> rescored caught={new_rev['bugs_caught']}/{new_rev['bugs_total']} "
+            f"(missed={new_rev['missed_bugs']}, wrong_reason={new_rev['wrong_reason_flags']}, "
+            f"false_alarms={new_rev['false_alarms']}, bal={new_rev['balanced_accuracy']:.0%})"
+        )
+        if a.verbose:
+            for r in new_rev["cases"]:
+                if not r["is_bug"]:
+                    continue
+                tag = "MATCH" if r["matched_bug"] else ("WRONG_REASON" if r["wrong_reason"] else "MISSED")
+                print(f"  [{tag}] {r['id']} (planted: {r['bug']})")
+                for pr in r["problems"]:
+                    print(f"    - {pr['file']}: {pr['problem']}")
+        if a.in_place:
+            fp.write_text(json.dumps(updated, indent=1), encoding="utf-8")
+    if not rescored_count:
+        print("No check_suite result files found.")
+
+
+if __name__ == "__main__":
+    _cli()
