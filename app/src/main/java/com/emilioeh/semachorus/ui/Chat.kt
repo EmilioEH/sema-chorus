@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -31,17 +32,19 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
+import androidx.compose.ui.text.style.TextAlign
 import com.emilioeh.semachorus.*
 import kotlinx.coroutines.launch
 
 const val HalfChat = .58f
 
 /** Where a half-typed message belongs. */
-fun Ui.draftKey() = model.openItem?.let { "item$it" } ?: model.chatProject ?: "inbox"
+fun Ui.draftKey() = item?.let { "item$it" } ?: project ?: "sema"
 
 private fun Ui.hint(): String {
-    val item = world.item(model.openItem)
-    val project = world.project(model.chatProject)
+    val item = world.item(item)
+    val project = world.project(project)
     return when {
         item != null && item.open -> when (item.kind) {
             Kind.BUILD -> if (item.tried) "Say what to change" else "Ask about this build"
@@ -57,27 +60,30 @@ private fun Ui.hint(): String {
 
 @Composable
 fun Bar(ui: Ui, modifier: Modifier = Modifier) {
+    // On the Sema page the chat is already open.
+    val page = ui.here.top == Place.Sema
+    val open = page || ui.here.chat
     val key = ui.draftKey()
     val text = ui.model.draft(key)
-    val project = ui.model.chatProject
-    val unread = !ui.here.chat && ui.world.chat.any { !it.mine && !it.seen && (project == null || it.projectId == project) }
+    val project = ui.project
+    val unread = !open && ui.world.chat.any { !it.mine && !it.seen && (project == null || it.projectId == project) }
     val empty = text.isBlank()
     val focus = LocalFocusManager.current
     // Sending puts the keyboard away, so your work shows again above the chat.
-    val act = { focus.clearFocus(); if (empty) ui.model.showChat(true) else ui.model.send(key) }
+    val act = { focus.clearFocus(); ui.settleOnItem(); if (empty) ui.model.showChat(true) else ui.model.send(key) }
     var pulled by remember { mutableFloatStateOf(0f) }
     Row(
         modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
-            .draggable(rememberDraggableState { pulled += it }, Orientation.Vertical, onDragStopped = { if (pulled < -40) ui.model.showChat(true); pulled = 0f })
-            .clip(RoundedCornerShape(25.dp)).background(paint.card).border(1.dp, if (ui.here.chat) paint.edge.copy(alpha = .6f) else paint.line, RoundedCornerShape(25.dp)),
+            .draggable(rememberDraggableState { pulled += it }, Orientation.Vertical, enabled = !page, onDragStopped = { if (pulled < -40) { ui.settleOnItem(); ui.model.showChat(true) }; pulled = 0f })
+            .clip(RoundedCornerShape(25.dp)).background(paint.card).border(1.dp, if (open) paint.edge.copy(alpha = .6f) else paint.line, RoundedCornerShape(25.dp)),
         verticalAlignment = Alignment.Bottom,
     ) {
         Field(text, { ui.model.type(key, it) }, ui.hint(), Modifier.weight(1f).padding(start = 18.dp, top = 14.dp, bottom = 14.dp).focusRequester(ui.words), send = { if (!empty) act() })
-        val off = empty && ui.here.chat
+        val off = empty && open
         val says = if (empty) (if (unread) "Open the chat, new message" else "Open the chat") else "Send"
         Box(Modifier.size(50.dp).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, enabled = !off, role = Role.Button, onClickLabel = says, onClick = act), contentAlignment = Alignment.Center) {
-            Box(Modifier.size(34.dp).alpha(if (off) .35f else 1f).clip(CircleShape).background(if (empty && !ui.here.chat) paint.raised else paint.text), contentAlignment = Alignment.Center) {
-                Icon(Mark.UP, says, if (empty && !ui.here.chat) paint.text else paint.back, 17.dp)
+            Box(Modifier.size(34.dp).alpha(if (off) .35f else 1f).clip(CircleShape).background(if (empty && !open) paint.raised else paint.text), contentAlignment = Alignment.Center) {
+                Icon(Mark.UP, says, if (empty && !open) paint.text else paint.back, 17.dp)
             }
             if (unread) Box(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 7.dp)) { Box(Modifier.size(10.dp).clip(CircleShape).background(paint.card), contentAlignment = Alignment.Center) { Box(Modifier.size(7.dp).clip(CircleShape).background(paint.text)) } }
         }
@@ -88,9 +94,8 @@ fun Bar(ui: Ui, modifier: Modifier = Modifier) {
 @Composable
 fun BoxScope.ChatSheet(ui: Ui, room: Dp, bar: Dp) {
     val density = LocalDensity.current
-    val top = with(density) { WindowInsets.statusBars.getTop(density).toDp() }
     val typing = WindowInsets.ime.getBottom(density) > 0
-    val full = with(density) { (room - top - 6.dp).toPx() }
+    val full = with(density) { (room - 6.dp).toPx() }
     val half = with(density) { (room * HalfChat).toPx() }
     val target = if (!ui.here.chat) 0f else if (ui.here.chatTall || typing) full else half
     val height = remember { Animatable(target) }
@@ -147,33 +152,44 @@ fun BoxScope.ChatSheet(ui: Ui, room: Dp, bar: Dp) {
                 },
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(36.dp, 4.dp).clip(CircleShape).background(paint.edge)) }
-        Conversation(ui, Modifier.weight(1f))
+        Conversation(ui, Modifier.weight(1f), paint.card)
         Spacer(Modifier.height(bar))
     }
 }
 
+private val PearlRoom = 34.dp
+
+/** The words, drawn on [back]. The list can scroll behind something at the bottom that is [below] high. */
 @Composable
-fun Conversation(ui: Ui, modifier: Modifier) {
-    val project = ui.model.chatProject
+fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp) {
+    val project = ui.project
     val all = ui.world.chat.filter { project == null || it.projectId == project }
     LaunchedEffect(all.size, project) { ui.director.seen(project) }
+    // One pearl moves: the one next to the newest thing Sema said, or next to what it is about to say.
+    val pearl = rememberPearl(!ui.world.trouble.stops && (ui.busy != Busy.NOTHING || all.any { it.waiting }))
     if (all.isEmpty()) {
-        Box(modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
-            Say("Say what to build, or ask how the work is going.", color = paint.muted)
+        BoxWithConstraints(modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, bottom = below), contentAlignment = Alignment.Center) {
+            val size = min(132.dp, maxHeight * .4f)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Pearl(size, back, pearl)
+                Spacer(Modifier.height(size * .3f))
+                Say("Say what to build, or ask how the work is going.", color = paint.muted, align = TextAlign.Center)
+            }
         }
         return
     }
+    val newest = if (all.any { it.waiting }) null else all.lastOrNull { !it.mine }?.id
     val list = rememberLazyListState()
     LaunchedEffect(all.last().id) { list.scrollToItem(0) }
-    LazyColumn(modifier.fillMaxWidth(), list, PaddingValues(horizontal = 18.dp, vertical = 10.dp), reverseLayout = true) {
-        item(key = "waiting") { Waiting(ui, all) }
+    LazyColumn(modifier.fillMaxWidth(), list, PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 10.dp + below), reverseLayout = true) {
+        item(key = "waiting") { Waiting(ui, all, pearl, back) }
         itemsIndexed(all.asReversed(), key = { _, m -> m.id }) { i, msg ->
             val before = all.getOrNull(all.size - 2 - i)
             Column(Modifier.fillMaxWidth()) {
-                if (before == null || dayWord(before.at, ui.now) != dayWord(msg.at, ui.now)) Heading(dayWord(msg.at, ui.now), Modifier.padding(top = 8.dp, bottom = 8.dp))
+                if (before == null || dayWord(before.at, ui.now) != dayWord(msg.at, ui.now)) Heading(dayWord(msg.at, ui.now), Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 8.dp))
                 if (project == null && msg.projectId != null && msg.projectId != before?.projectId)
-                    Say(ui.world.project(msg.projectId)?.name ?: "", Type.small, paint.faint, Modifier.padding(top = 4.dp, bottom = 4.dp))
-                Line(ui, msg)
+                    Say(ui.world.project(msg.projectId)?.name ?: "", Type.small, paint.faint, Modifier.padding(start = PearlRoom, top = 4.dp, bottom = 4.dp))
+                Line(ui, msg, pearl.takeIf { msg.id == newest }, back)
             }
         }
     }
@@ -181,7 +197,7 @@ fun Conversation(ui: Ui, modifier: Modifier) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Line(ui: Ui, msg: Msg) {
+private fun Line(ui: Ui, msg: Msg, pearl: PearlState?, back: Color) {
     val focus = LocalFocusManager.current
     if (msg.mine) {
         Box(Modifier.fillMaxWidth().padding(start = 40.dp, top = 6.dp, bottom = 8.dp), contentAlignment = Alignment.CenterEnd) {
@@ -189,29 +205,53 @@ private fun Line(ui: Ui, msg: Msg) {
         }
         return
     }
-    Column(Modifier.padding(top = 5.dp, bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-        Say(msg.text)
-        val item = ui.world.item(msg.opens)
-        if (item != null && item.id != ui.model.openItem) Pill(if (item.open) item.button else "Open", { ui.model.open(Place.Review(item.id)); ui.model.showChat(false) }, fill = Fill.OUTLINE)
-        if (msg.chips.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { msg.chips.forEach { c -> Pill(c, { focus.clearFocus(); ui.model.chip(msg, c) }, fill = Fill.OUTLINE) } }
+    Row(Modifier.padding(top = 5.dp, bottom = 8.dp)) {
+        Box(Modifier.width(PearlRoom)) { Pearl(24.dp, back, pearl) }
+        Column(Modifier.weight(1f).padding(top = 1.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+            Say(msg.text)
+            val item = ui.world.item(msg.opens)
+            if (item != null && item.id != ui.item) ItemCard(ui, item)
+            if (msg.chips.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { msg.chips.forEach { c -> Pill(c, { focus.clearFocus(); ui.model.chip(msg, c) }, fill = Fill.OUTLINE) } }
+        }
+    }
+}
+
+/** What a message is about, one tap away. */
+@Composable
+private fun ItemCard(ui: Ui, item: Item) {
+    val go = { ui.model.open(Place.Review(item.id)); ui.model.showChat(false) }
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        Modifier.padding(top = 8.dp, bottom = 2.dp).fillMaxWidth().clip(shape).background(if (ui.here.top == Place.Sema) paint.card else paint.raised.copy(alpha = .5f)).border(1.dp, paint.line, shape)
+            .clickable(role = Role.Button, onClickLabel = if (item.open) item.button else "Open", onClick = go).padding(start = 14.dp, end = 10.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Dot(if (item.open) item.signal else Signal.READY)
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Say(if (item.open) item.title else ui.world.doneTitle(item), Type.row, lines = 2)
+            Say(if (item.open) ui.world.project(item.projectId)?.name ?: "" else item.outcome ?: "", Type.small, paint.muted, lines = 1)
+        }
+        Pill(if (item.open) item.button else "Open", go)
     }
 }
 
 /** Why there is no answer yet. While the model that writes code is loaded, the one that talks can't be. */
 @Composable
-private fun Waiting(ui: Ui, all: List<Msg>) {
+private fun Waiting(ui: Ui, all: List<Msg>, pearl: PearlState, back: Color) {
     if (all.none { it.waiting }) return
     val job = ui.world.jobs.firstOrNull { j -> j.phase == Phase.PLANNING || j.steps.any { it.state == StepState.WORKING } }
-    Column(Modifier.padding(top = 2.dp, bottom = 6.dp)) {
-        when {
-            ui.world.trouble.stops -> Say("Your message is saved. I'll answer when the phone is ready again.", Type.small, paint.muted)
-            ui.busy == Busy.WORKING && job != null -> {
-                Row { Box(Modifier.padding(top = 5.dp)) { Dot(Signal.WORKING) }; Spacer(Modifier.width(10.dp))
-                    Say("I'm in the middle of “${job.title}”. I can work or talk, not both at once. I'll answer after this step.", Type.small, paint.muted) }
-                Pill("Answer now", { ui.director.answerNow() }, fill = Fill.OUTLINE)
-                Say("That stops the step. It starts over after.", Type.small, paint.faint)
+    Row(Modifier.padding(top = 5.dp, bottom = 8.dp)) {
+        Box(Modifier.width(PearlRoom)) { Pearl(24.dp, back, pearl) }
+        Column(Modifier.weight(1f).padding(top = 3.dp)) {
+            when {
+                ui.world.trouble.stops -> Say("Your message is saved. I'll answer when the phone is ready again.", Type.small, paint.muted)
+                ui.busy == Busy.WORKING && job != null -> {
+                    Say("I'm in the middle of “${job.title}”. I can work or talk, not both at once. I'll answer after this step.", Type.small, paint.muted)
+                    Pill("Answer now", { ui.director.answerNow() }, fill = Fill.OUTLINE)
+                    Say("That stops the step. It starts over after.", Type.small, paint.faint)
+                }
+                else -> Say("Sema is answering", Type.small, paint.muted)
             }
-            else -> Row(verticalAlignment = Alignment.CenterVertically) { Dot(Signal.WORKING); Spacer(Modifier.width(10.dp)); Say("Sema is answering", Type.small, paint.muted) }
         }
     }
 }

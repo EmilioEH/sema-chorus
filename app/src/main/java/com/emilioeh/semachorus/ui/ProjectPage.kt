@@ -25,9 +25,9 @@ import com.emilioeh.semachorus.*
 @Composable
 fun ProjectPage(ui: Ui, place: Place.InProject) {
     val project = ui.world.project(place.id)
-    if (project == null) { LaunchedEffect(place) { ui.model.open(Place.Inbox) }; return }
+    if (project == null) { LaunchedEffect(place) { ui.model.open(Place.Projects) }; return }
     Column(Modifier.fillMaxSize()) {
-        Header(ui, project.name, ui.world.statusLine(project.id), pushed = false) { Ring(ui.world.ring(project.id)); Spacer(Modifier.width(10.dp)) }
+        Header(ui, project.name, ui.world.statusLine(project.id), pushed = !ui.rail) { Ring(ui.world.ring(project.id)); Spacer(Modifier.width(10.dp)) }
         Row(Modifier.padding(horizontal = 10.dp)) {
             Tab.entries.forEach { t ->
                 val on = t == place.tab

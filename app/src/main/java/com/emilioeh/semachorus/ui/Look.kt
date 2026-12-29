@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.sp
 import com.emilioeh.semachorus.R
 import com.emilioeh.semachorus.Signal
 
-/** Quiet neutral surfaces. Color only ever means status. */
+/** Quiet neutral surfaces. Color only ever means status, except on the pearl, which is Sema. */
 class Paint(
     val dark: Boolean,
     val back: Color, val panel: Color, val card: Color, val raised: Color,

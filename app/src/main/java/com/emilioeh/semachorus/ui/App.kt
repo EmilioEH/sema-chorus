@@ -1,12 +1,7 @@
 package com.emilioeh.semachorus.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.*
 import androidx.compose.foundation.*
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -27,13 +22,28 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.saveable.SaveableStateHolder
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.view.WindowCompat
 import com.emilioeh.semachorus.*
 import com.emilioeh.semachorus.R
 
 /** What every screen gets. */
-class Ui(val model: ChorusModel, val world: World, val busy: Busy, val now: Long, val rail: Boolean, val explain: () -> Unit, val words: FocusRequester) {
+class Ui(
+    val model: ChorusModel, val world: World, val busy: Busy, val now: Long,
+    /** The side list shows, on the open screen. */
+    val rail: Boolean,
+    /** The height the floating bar takes from the bottom of a page, or zero. */
+    val tabs: Dp,
+    /** What the words in the bar are about. */
+    val item: Int?,
+    val explain: () -> Unit, val words: FocusRequester,
+) {
+    val project get() = world.item(item)?.projectId ?: model.chatProject
+    /** The open Inbox shows its first item without a tap. Talking about it picks it. */
+    fun settleOnItem() { if (item != null && model.openItem == null) model.open(Place.Review(item)) }
     val here get() = model.here
     val director get() = model.director
 }
@@ -67,37 +77,47 @@ private fun Shell(model: ChorusModel, world: World, busy: Busy) {
     val top = here.top
     if (top is Place.TryBuild) { TryPage(model, world, top.itemId); return }
 
+    // Opening anything puts the keyboard away.
+    val focus = LocalFocusManager.current
+    LaunchedEffect(here.places) { focus.clearFocus() }
+
     BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.navigationBars).only(WindowInsetsSides.Horizontal))) {
         val open = maxWidth >= 600.dp
-        val side = open && here.chat
-        // The projects panel gives way when the work and the chat need the room.
+        val side = open && here.chat && here.hasChat
+        // The side list gives way when the work and the chat need the room.
         val rail = open && maxWidth - (if (side) ChatWidth else 0.dp) - RailWidth >= 340.dp
         val main = maxWidth - (if (side) ChatWidth else 0.dp) - (if (rail) RailWidth else 0.dp)
-        val ui = Ui(model, world, busy, System.currentTimeMillis(), rail, { explaining = true }, words)
-        val talks = top is Place.Inbox || top is Place.InProject || top is Place.Review
+        val home = top == Place.Sema || top == Place.Inbox || top == Place.Projects
+        val gap = tabsGap()
+        // The Inbox and the chosen item, next to each other.
+        val pair = main >= 620.dp && here.base == Place.Inbox && (top is Place.Inbox || top is Place.Review)
+        val item = model.openItem ?: if (pair) world.waitingItems().firstOrNull()?.id else null
+        val ui = Ui(model, world, busy, System.currentTimeMillis(), rail, if (home && !open) TabsHeight + gap else 0.dp, item, { explaining = true }, words)
         Row(Modifier.fillMaxSize()) {
             if (rail) {
-                Box(Modifier.width(RailWidth).fillMaxHeight().background(paint.panel)) { Panel(ui, null) }
+                Box(Modifier.width(RailWidth).fillMaxHeight().background(paint.panel)) { Panel(ui) }
                 Upright()
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
-                val body: @Composable (Modifier) -> Unit = { m -> Column(m.statusBarsPadding()) { Trouble(world); keep.Page(ui, top, main >= 620.dp) } }
-                if (talks && !side) WithBar(ui, sheet = !open, body = body) else body(Modifier.fillMaxSize().then(if (talks) Modifier.navigationBarsPadding() else Modifier.imePadding()))
-                Undo(model, Modifier.align(Alignment.BottomCenter))
+                Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                    Trouble(world)
+                    Box(Modifier.weight(1f).fillMaxWidth()) { keep.Page(ui, top, pair, sheet = !open, side = side) }
+                }
+                if (home && !open) Tabs(ui, gap, Modifier.align(Alignment.BottomCenter))
+                Undo(model, if (top == Place.Inbox) ui.tabs + 12.dp else ui.tabs + 74.dp, Modifier.align(Alignment.BottomCenter))
             }
             if (side) {
                 Upright()
                 Column(Modifier.width(ChatWidth).fillMaxHeight().background(paint.card).statusBarsPadding()) {
                     Row(Modifier.height(56.dp).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Say(world.project(model.chatProject)?.let { "Sema, about ${it.name}" } ?: "Sema", Type.row, modifier = Modifier.weight(1f), lines = 1)
+                        Say(world.project(ui.project)?.let { "Sema, about ${it.name}" } ?: "Sema", Type.row, modifier = Modifier.weight(1f), lines = 1)
                         IconButton(Mark.CLOSE, "Close the chat", { model.showChat(false) }, color = paint.muted)
                     }
-                    Conversation(ui, Modifier.weight(1f))
+                    Conversation(ui, Modifier.weight(1f), paint.card)
                     Bar(ui, Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom)))
                 }
             }
         }
-        if (!rail) Drawer(ui, here.panel)
     }
     if (explaining) Explain(model) { explaining = false }
 }
@@ -106,22 +126,25 @@ private fun Shell(model: ChorusModel, world: World, busy: Busy) {
 private fun Upright() = Box(Modifier.width(1.dp).fillMaxHeight().background(paint.line))
 
 @Composable
-private fun androidx.compose.runtime.saveable.SaveableStateHolder.Page(ui: Ui, top: Place, wide: Boolean) {
-    if (wide && ui.here.base == Place.Inbox && (top is Place.Inbox || top is Place.Review)) {
-        val chosen = (top as? Place.Review)?.itemId ?: ui.world.waitingItems().firstOrNull()?.id
+private fun SaveableStateHolder.Page(ui: Ui, top: Place, pair: Boolean, sheet: Boolean, side: Boolean) {
+    /** A build or a project, with the bar under it unless the chat is open beside it. */
+    @Composable fun work(content: @Composable () -> Unit) = if (side) Box(Modifier.fillMaxSize().navigationBarsPadding()) { content() } else WithBar(ui, sheet) { Box(it) { content() } }
+    if (pair) {
         Row {
-            Box(Modifier.width(320.dp)) { SaveableStateProvider("inbox") { InboxPage(ui, chosen) } }
+            Box(Modifier.width(320.dp)) { SaveableStateProvider("inbox") { InboxPage(ui, ui.item) } }
             Upright()
-            Box(Modifier.weight(1f)) { if (chosen != null) SaveableStateProvider("review$chosen") { ReviewPage(ui, chosen, beside = true) } else NothingWaiting(ui) }
+            Box(Modifier.weight(1f)) { if (ui.item != null) work { SaveableStateProvider("review${ui.item}") { ReviewPage(ui, ui.item, beside = true) } } else NothingWaiting(ui) }
         }
         return
     }
     when (top) {
+        Place.Sema -> SaveableStateProvider("sema") { SemaPage(ui) }
         Place.Inbox -> SaveableStateProvider("inbox") { InboxPage(ui, null) }
-        is Place.InProject -> SaveableStateProvider("project${top.id}") { ProjectPage(ui, top) }
-        is Place.Review -> SaveableStateProvider("review${top.itemId}") { ReviewPage(ui, top.itemId, beside = false) }
-        Place.NewProject -> SaveableStateProvider("new") { NewProjectPage(ui) }
-        Place.Options -> SaveableStateProvider("options") { OptionsPage(ui) }
+        Place.Projects -> SaveableStateProvider("projects") { ProjectsPage(ui) }
+        is Place.InProject -> work { SaveableStateProvider("project${top.id}") { ProjectPage(ui, top) } }
+        is Place.Review -> work { SaveableStateProvider("review${top.itemId}") { ReviewPage(ui, top.itemId, beside = false) } }
+        Place.NewProject -> Box(Modifier.imePadding()) { SaveableStateProvider("new") { NewProjectPage(ui) } }
+        Place.Options -> Box(Modifier.imePadding()) { SaveableStateProvider("options") { OptionsPage(ui) } }
         is Place.TryBuild -> {}
     }
 }
@@ -142,47 +165,49 @@ private fun WithBar(ui: Ui, sheet: Boolean, body: @Composable (Modifier) -> Unit
     }
 }
 
+/** [home] is one of the three pages, which carry the settings button unless the side list has it. */
 @Composable
-fun Header(ui: Ui, title: String, sub: String?, pushed: Boolean, menu: Boolean = true, tag: Boolean = true, end: @Composable RowScope.() -> Unit = {}) {
+fun Header(ui: Ui, title: String, sub: String?, pushed: Boolean, home: Boolean = false, tag: Boolean = true, end: @Composable RowScope.() -> Unit = {}) {
+    val gear = home && !ui.rail
     Column {
-        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = if (pushed || (menu && !ui.rail)) 4.dp else 20.dp, end = 10.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(start = if (pushed) 4.dp else 20.dp, end = if (gear) 4.dp else 10.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (pushed) IconButton(Mark.BACK, "Back", { ui.model.back() })
-            else if (menu && !ui.rail) IconButton(Mark.MENU, "Projects", { ui.model.here = ui.here.copy(panel = true) })
             Column(Modifier.weight(1f)) {
                 Say(title, Type.title, lines = 1)
                 if (sub != null) Say(sub, Type.small, paint.muted, lines = 1)
             }
             end()
             if (tag) SampleTag(ui.explain)
+            if (gear) IconButton(Mark.GEAR, "Settings", { ui.model.open(Place.Options) }, color = paint.muted)
         }
         Thin()
     }
 }
 
-/** Inbox and projects: always there on the open screen, behind the menu button on the cover screen. */
+/** The same three pages as the floating bar, with every project one tap away. For the open screen. */
 @Composable
-private fun Panel(ui: Ui, close: (() -> Unit)?) {
+private fun Panel(ui: Ui) {
     val world = ui.world
-    val base = ui.here.base
+    val top = ui.here.top
+    val project = ui.here.places.filterIsInstance<Place.InProject>().lastOrNull()?.id
+    val aside = top == Place.Options || top == Place.NewProject
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 8.dp)) {
-        Row(Modifier.height(56.dp).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(R.drawable.ic_stat_sema), null, Modifier.size(20.dp), colorFilter = ColorFilter.tint(paint.text))
-            Spacer(Modifier.width(10.dp))
-            Say("Sema", Type.title, modifier = Modifier.weight(1f))
-            if (close != null) IconButton(Mark.CLOSE, "Close projects", close, color = paint.muted)
+        Spacer(Modifier.height(6.dp))
+        HomePage.entries.forEach { page ->
+            val on = !aside && project == null && ui.here.base == page.place
+            PanelRow(on, { ui.model.open(page.place) }) {
+                PageIcon(ui, page, on, if (on) paint.text else paint.muted, if (on) paint.raised else paint.panel)
+                Spacer(Modifier.width(10.dp))
+                Say(page.label, Type.row, modifier = Modifier.weight(1f))
+                val waiting = world.waitingItems().size
+                if (page == HomePage.INBOX && waiting > 0) Say("$waiting", Type.small, paint.muted)
+            }
         }
-        val waiting = world.waitingItems()
-        PanelRow(base == Place.Inbox && ui.here.top !is Place.Options && ui.here.top !is Place.NewProject, { ui.model.open(Place.Inbox) }) {
-            Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { Dot(waiting.firstOrNull()?.signal ?: Signal.READY) }
-            Spacer(Modifier.width(10.dp))
-            Say("Inbox", Type.row, modifier = Modifier.weight(1f))
-            if (waiting.isNotEmpty()) Say("${waiting.size}", Type.small, paint.muted)
-        }
-        Heading("Projects", Modifier.padding(start = 10.dp, top = 16.dp, bottom = 6.dp))
+        Thin(Modifier.padding(horizontal = 10.dp, vertical = 8.dp))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            if (world.projects.isEmpty()) Say("None yet.", Type.small, paint.muted, Modifier.padding(10.dp))
+            if (world.projects.isEmpty()) Say("No projects yet.", Type.small, paint.muted, Modifier.padding(10.dp))
             world.projects.forEach { p ->
-                PanelRow((base as? Place.InProject)?.id == p.id && ui.here.top !is Place.Options && ui.here.top !is Place.NewProject, { ui.model.open(Place.InProject(p.id)) }) {
+                PanelRow(!aside && project == p.id, { ui.model.open(Place.InProject(p.id)) }) {
                     Ring(world.ring(p.id))
                     Spacer(Modifier.width(10.dp))
                     Column(Modifier.weight(1f)) {
@@ -202,20 +227,7 @@ private fun Panel(ui: Ui, close: (() -> Unit)?) {
 @Composable
 private fun PanelRow(chosen: Boolean, onClick: () -> Unit, content: @Composable RowScope.() -> Unit) =
     Row(Modifier.fillMaxWidth().padding(vertical = 2.dp).clip(RoundedCornerShape(12.dp)).background(if (chosen) paint.raised else Color.Transparent)
-        .clickable(role = Role.Tab, onClick = onClick).heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, content = content)
-
-@Composable
-private fun Drawer(ui: Ui, shown: Boolean) {
-    val close = { ui.model.here = ui.model.here.copy(panel = false) }
-    val moves = LocalMotion.current
-    AnimatedVisibility(shown, enter = if (moves) fadeIn() else EnterTransition.None, exit = if (moves) fadeOut() else ExitTransition.None) {
-        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .55f)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close projects", onClick = close))
-    }
-    AnimatedVisibility(shown, enter = if (moves) slideInHorizontally { -it } else EnterTransition.None, exit = if (moves) slideOutHorizontally { -it } else ExitTransition.None) {
-        var pulled by remember { mutableFloatStateOf(0f) }
-        Box(Modifier.width(290.dp).fillMaxHeight().background(paint.panel).draggable(rememberDraggableState { pulled += it }, Orientation.Horizontal, onDragStopped = { if (pulled < -80) close(); pulled = 0f })) { Panel(ui, close) }
-    }
-}
+        .clickable(role = Role.Tab, onClick = onClick).semantics { selected = chosen }.heightIn(min = 48.dp).padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically, content = content)
 
 /** The phone's own limits, said plainly at the top of every page. */
 @Composable
@@ -234,9 +246,9 @@ private fun Trouble(world: World) {
 }
 
 @Composable
-private fun Undo(model: ChorusModel, modifier: Modifier) {
+private fun Undo(model: ChorusModel, up: Dp, modifier: Modifier) {
     val undo = model.undo ?: return
-    Row(modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom)).padding(bottom = 74.dp).clip(RoundedCornerShape(24.dp)).background(paint.raised).border(1.dp, paint.line, RoundedCornerShape(24.dp))
+    Row(modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom)).padding(bottom = up).clip(RoundedCornerShape(24.dp)).background(paint.raised).border(1.dp, paint.line, RoundedCornerShape(24.dp))
         .padding(start = 18.dp, end = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
         Say(undo.first, Type.small)
         Pill("Undo", { model.takeBack() }, fill = Fill.PLAIN)

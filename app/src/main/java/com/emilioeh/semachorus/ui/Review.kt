@@ -22,7 +22,7 @@ fun ReviewPage(ui: Ui, itemId: Int, beside: Boolean) {
 
     Column(Modifier.fillMaxSize()) {
         val sub = if (item.kind == Kind.BUILD) "$project, build ${buildName(item.build)}" + (if (item.tried && item.open) ", tried" else "") else project
-        Header(ui, job.title, sub, pushed = !beside, menu = false)
+        Header(ui, job.title, sub, pushed = !beside)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
             Column(Modifier.widthIn(max = 620.dp)) {
                 if (!item.open) Outcome(ui, item)

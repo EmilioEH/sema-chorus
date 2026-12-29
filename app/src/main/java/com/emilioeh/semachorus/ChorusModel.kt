@@ -24,10 +24,12 @@ import java.io.File
 @Serializable
 enum class Tab(val label: String) { NOW("Now"), PLAN("Plan"), NOTES("Notes") }
 
-/** Where you are. The first place is Inbox or a project; anything opened on top of it follows. */
+/** Where you are. The first place is one of the three pages; anything opened on top of it follows. */
 @Serializable
 sealed interface Place {
+    @Serializable data object Sema : Place
     @Serializable data object Inbox : Place
+    @Serializable data object Projects : Place
     @Serializable data class InProject(val id: String, val tab: Tab = Tab.NOW) : Place
     @Serializable data class Review(val itemId: Int) : Place
     @Serializable data class TryBuild(val itemId: Int) : Place
@@ -38,14 +40,15 @@ sealed interface Place {
 /** Your place and anything half typed. It lives outside the screens, so folding the phone can't lose it. */
 @Serializable
 data class Here(
-    val places: List<Place> = listOf(Place.Inbox),
+    val places: List<Place> = listOf(Place.Sema),
     val chat: Boolean = false,
     val chatTall: Boolean = false,
-    val panel: Boolean = false,
     val drafts: Map<String, String> = emptyMap(),
 ) {
     val top get() = places.last()
     val base get() = places.first()
+    /** The chat slides up over a build or a project. The Sema page is the chat itself. */
+    val hasChat get() = top is Place.InProject || top is Place.Review
 }
 
 @Serializable
@@ -82,32 +85,34 @@ class ChorusModel(app: Application, brain: Brain, start: World?, private val fil
     // ---- places ----
 
     fun open(place: Place) {
-        val base = place is Place.Inbox || place is Place.InProject
-        here = here.copy(places = if (base) listOf(place) else here.places.filter { it::class != place::class } + place, panel = false)
+        here = when (place) {
+            Place.Sema, Place.Inbox, Place.Projects -> here.copy(places = listOf(place), chat = false, chatTall = false)
+            is Place.InProject -> here.copy(places = listOf(Place.Projects, place))
+            else -> here.copy(places = here.places.filter { it::class != place::class } + place)
+        }
     }
 
     /** From an Inbox row on the open screen: swaps the review beside the list. */
     fun review(itemId: Int) = open(Place.Review(itemId))
 
-    val canGoBack get() = here.panel || here.chat || here.places.size > 1 || here.base != Place.Inbox
+    val canGoBack get() = here.places.size > 1 || here.base != Place.Sema
     fun back() {
         here = when {
-            here.panel -> here.copy(panel = false)
-            here.chat && here.top !is Place.TryBuild -> here.copy(chat = false, chatTall = false)
+            here.chat && here.hasChat -> here.copy(chat = false, chatTall = false)
             here.places.size > 1 -> here.copy(places = here.places.dropLast(1))
-            else -> here.copy(places = listOf(Place.Inbox))
+            else -> here.copy(places = listOf(Place.Sema))
         }
     }
 
     // ---- the bar ----
 
     val openItem get() = here.places.filterIsInstance<Place.Review>().lastOrNull()?.itemId
-    val chatProject get() = world.value.item(openItem)?.projectId ?: (here.base as? Place.InProject)?.id
+    val chatProject get() = world.value.item(openItem)?.projectId ?: here.places.filterIsInstance<Place.InProject>().lastOrNull()?.id
 
     fun draft(key: String) = here.drafts[key] ?: ""
     fun type(key: String, text: String) { here = here.copy(drafts = if (text.isEmpty()) here.drafts - key else here.drafts + (key to text)) }
 
-    fun showChat(on: Boolean, tall: Boolean = false) { here = here.copy(chat = on, chatTall = on && tall, panel = false) }
+    fun showChat(on: Boolean, tall: Boolean = false) { here = here.copy(chat = on, chatTall = on && tall) }
 
     fun send(key: String) {
         val text = draft(key)
@@ -115,7 +120,7 @@ class ChorusModel(app: Application, brain: Brain, start: World?, private val fil
         type(key, "")
         settle()
         director.say(text, chatProject, openItem)
-        showChat(true, here.chatTall)
+        if (here.hasChat) showChat(true, here.chatTall)
     }
 
     fun chip(msg: Msg, text: String) { settle(); director.say(text, msg.projectId, openItem, msg.id) }

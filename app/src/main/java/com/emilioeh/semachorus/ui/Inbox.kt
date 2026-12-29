@@ -16,8 +16,9 @@ fun InboxPage(ui: Ui, chosen: Int?) {
     val waiting = ui.world.waitingItems()
     val done = ui.world.doneItems()
     Column(Modifier.fillMaxSize()) {
-        Header(ui, "Inbox", null, pushed = false, tag = chosen == null)
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        Header(ui, "Inbox", null, pushed = false, home = true, tag = chosen == null)
+        // The end of the list can scroll clear of the floating bar.
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp + ui.tabs)) {
             if (ui.world.projects.isEmpty()) {
                 Nothing("Nothing here yet", "Tell Sema what you want to build, or connect a project you already have.") { Pill("New project", { ui.model.open(Place.NewProject) }, fill = Fill.SOLID) }
                 return@Column
@@ -38,7 +39,7 @@ private fun quiet(world: World): String {
 
 @Composable
 fun NothingWaiting(ui: Ui) = Column(Modifier.fillMaxSize()) {
-    Header(ui, "", null, pushed = false, menu = false)
+    Header(ui, "", null, pushed = false)
     Nothing("Nothing needs you", "When Sema has a question or a build, it opens here.") {}
 }
 

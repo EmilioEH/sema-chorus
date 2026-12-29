@@ -44,11 +44,14 @@ fun Heading(text: String, modifier: Modifier = Modifier) = Say(text, Type.small,
 @Composable
 fun Thin(modifier: Modifier = Modifier) = Box(modifier.fillMaxWidth().height(1.dp).background(paint.line))
 
+/** False when the phone's "Remove animations" setting is on. */
+@Composable
+fun moves() = LocalMotion.current && remember { android.animation.ValueAnimator.areAnimatorsEnabled() }
+
 @Composable
 fun pulse(on: Boolean): Float {
     // With "Remove animations" on, a working dot stays at full color instead of stopping half faded.
-    val moves = LocalMotion.current && remember { android.animation.ValueAnimator.areAnimatorsEnabled() }
-    if (!on || !moves) return 1f
+    if (!on || !moves()) return 1f
     val a by rememberInfiniteTransition(label = "pulse").animateFloat(1f, .4f, infiniteRepeatable(tween(1000), RepeatMode.Reverse), label = "pulse")
     return a
 }
@@ -98,7 +101,7 @@ fun Pill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, fill:
     }
 }
 
-enum class Mark { MENU, BACK, CLOSE, UP, PLUS, DOWN, CHECK, GEAR }
+enum class Mark { BACK, NEXT, CLOSE, UP, PLUS, DOWN, CHECK, GEAR }
 
 @Composable
 fun Icon(mark: Mark, says: String?, color: Color = paint.text, size: Dp = 20.dp) {
@@ -109,8 +112,8 @@ private fun DrawScope.draw(mark: Mark, c: Color) {
     val w = 1.7.dp.toPx(); val s = size.width
     fun line(x1: Float, y1: Float, x2: Float, y2: Float) = drawLine(c, Offset(x1 * s, y1 * s), Offset(x2 * s, y2 * s), w, StrokeCap.Round)
     when (mark) {
-        Mark.MENU -> { line(.1f, .25f, .9f, .25f); line(.1f, .5f, .9f, .5f); line(.1f, .75f, .9f, .75f) }
         Mark.BACK -> { line(.66f, .12f, .3f, .5f); line(.3f, .5f, .66f, .88f) }
+        Mark.NEXT -> { line(.34f, .12f, .7f, .5f); line(.7f, .5f, .34f, .88f) }
         Mark.CLOSE -> { line(.2f, .2f, .8f, .8f); line(.2f, .8f, .8f, .2f) }
         Mark.UP -> { line(.5f, .82f, .5f, .18f); line(.22f, .46f, .5f, .18f); line(.78f, .46f, .5f, .18f) }
         Mark.PLUS -> { line(.5f, .15f, .5f, .85f); line(.15f, .5f, .85f, .5f) }
