@@ -7,27 +7,5 @@
   "start_commit": "e16ef2a0cd95ac2ccfab31f81b07854b0028f80f",
   "real_commit": "4dde5f6",
   "native_libs": "voice-notes",
-  "start_patches": [
-    {
-      "file": "app/src/main/java/com/emilioeh/voicenotes/ui/ItemRows.kt",
-      "find": "fun dayLabel(ms: Long): String {\n    val cal = java.util.Calendar.getInstance()",
-      "replace": "internal var phoneDay: () -> java.time.LocalDate = { java.time.LocalDate.now() }\n\nfun dayLabel(ms: Long): String {\n    val _d = phoneDay()\n    val cal = java.util.Calendar.getInstance().apply { set(_d.year, _d.monthValue - 1, _d.dayOfMonth) }"
-    },
-    {
-      "file": "app/src/main/java/com/emilioeh/voicenotes/ui/TodayScreen.kt",
-      "find": "val today = remember(version) { LocalDate.now() }",
-      "replace": "val today = remember(version) { phoneDay() }"
-    },
-    {
-      "file": "app/src/main/java/com/emilioeh/voicenotes/ui/RecapScreen.kt",
-      "find": "val today = remember(version) { LocalDate.now() }",
-      "replace": "val today = remember(version) { phoneDay() }"
-    },
-    {
-      "file": "app/src/main/java/com/emilioeh/voicenotes/ui/TodosScreen.kt",
-      "find": "val today = remember(version) { LocalDate.now() }",
-      "replace": "val today = remember(version) { phoneDay() }"
-    }
-  ],
   "hidden_checks": 4
 }

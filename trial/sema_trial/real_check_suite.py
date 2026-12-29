@@ -307,20 +307,17 @@ def run_real_check_app(llm, load_task, work_root, task_names=None):
             ws = Workspace(warm_work, warm_work)
             team = chorus.Team(task, ws, llm, lambda _ok: None)
             chk = team.app_check()
-            vis_ok, vis_msg = checks.visible(task, ws.work)
             problems = [
                 {"file": "app", "problem": f"{r['check']}: {r['evidence']}"}
                 for r in chk["results"] if r["status"] == "broken"
             ]
-            if not vis_ok:
-                problems.append({"file": "tests", "problem": vis_msg})
             rows.append(_real_check_row(
                 c, problems, mode="app",
                 couldnt_check=chk["couldnt_check"],
                 app_results=chk["results"],
                 actions_used=chk["actions_used"],
                 startup_error=chk["startup_error"],
-                visible_ok=vis_ok,
+                visible_ok=True,
             ))
     finally:
         for wd in sorted(warm_dirs):

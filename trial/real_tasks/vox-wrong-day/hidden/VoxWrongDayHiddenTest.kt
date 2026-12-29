@@ -19,7 +19,6 @@ import com.emilioeh.voicenotes.data.OutputType
 import com.emilioeh.voicenotes.data.Recording
 import com.emilioeh.voicenotes.data.Segment
 import com.emilioeh.voicenotes.ui.AppViewModel
-import com.emilioeh.voicenotes.ui.phoneDay
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -29,9 +28,11 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.LocalDate
-import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import java.util.TimeZone
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w480dp-h758dp-notnight")
@@ -47,9 +48,22 @@ class VoxWrongDayHiddenTest {
     private fun weekday(d: LocalDate): String =
         d.format(DateTimeFormatter.ofPattern("EEEE", Locale.getDefault()))
 
-    private fun seedTodayRecording(c: VoiceNotesApp, day: LocalDate) {
+    private fun overnightZones(): Pair<TimeZone, TimeZone> {
+        val utcHour = ZonedDateTime.now(ZoneOffset.UTC).hour
+        val off1 = when {
+            utcHour in 11..22 -> 22 - utcHour
+            utcHour == 23 -> -1
+            else -> -2 - utcHour
+        }
+        val off2 = off1 + 3
+        val z1 = TimeZone.getTimeZone(String.format(Locale.US, "GMT%+03d:00", off1))
+        val z2 = TimeZone.getTimeZone(String.format(Locale.US, "GMT%+03d:00", off2))
+        return z1 to z2
+    }
+
+    private fun seedTodayRecording(c: VoiceNotesApp, day: LocalDate, zone: TimeZone) {
         c.store.recordings.value.forEach { c.store.delete(it.id) }
-        val ms = day.atTime(9, 30).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val ms = day.atTime(9, 0).atZone(zone.toZoneId()).toInstant().toEpochMilli()
         val rec = c.store.create("Morning walk note", "recorded", "wav", createdAt = ms, titleBy = Recording.TITLE_AI)
         c.store.save(rec.copy(durationMs = 60_000L))
         c.store.saveTranscript(rec.id, listOf(Segment(0, 4_000, "Sunny morning.", 0)), model = "seeded", language = "en")
@@ -68,8 +82,8 @@ class VoxWrongDayHiddenTest {
         throw AssertionError("Never showed: $label")
     }
 
-    private fun scrollTodayToRecent() {
-        waitFor("today-list") { compose.onAllNodesWithText(weekday(phoneDay()), substring = true).fetchSemanticsNodes().isNotEmpty() }
+    private fun scrollTodayToRecent(day1: LocalDate) {
+        waitFor("today-list") { compose.onAllNodesWithText(weekday(day1), substring = true).fetchSemanticsNodes().isNotEmpty() }
         repeat(4) {
             if (compose.onAllNodesWithText("Morning walk note", substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()) {
                 return
@@ -84,56 +98,67 @@ class VoxWrongDayHiddenTest {
     }
 
     @Test fun todayWeekdayUpdatesAfterOvernightResume() {
-        val now = LocalDate.now()
+        val origTz = TimeZone.getDefault()
+        val (z1, z2) = overnightZones()
         try {
-            phoneDay = { now }
+            TimeZone.setDefault(z1)
+            val day1 = LocalDate.now()
+            val day2 = day1.plusDays(1)
             ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java)).use { s ->
                 compose.mainClock.advanceTimeBy(500)
-                s.onActivity { a -> seedTodayRecording(ViewModelProvider(a)[AppViewModel::class.java].core, now) }
-                waitFor("initial weekday") { compose.onAllNodesWithText(weekday(now), substring = true).fetchSemanticsNodes().isNotEmpty() }
-                phoneDay = { now.plusDays(1) }
+                s.onActivity { a -> seedTodayRecording(ViewModelProvider(a)[AppViewModel::class.java].core, day1, z1) }
+                waitFor("initial weekday") { compose.onAllNodesWithText(weekday(day1), substring = true).fetchSemanticsNodes().isNotEmpty() }
+                TimeZone.setDefault(z2)
                 s.moveToState(Lifecycle.State.STARTED)
                 s.moveToState(Lifecycle.State.RESUMED)
-                waitFor("next weekday") { compose.onAllNodesWithText(weekday(now.plusDays(1)), substring = true).fetchSemanticsNodes().isNotEmpty() }
+                waitFor("next weekday") { compose.onAllNodesWithText(weekday(day2), substring = true).fetchSemanticsNodes().isNotEmpty() }
             }
         } finally {
-            phoneDay = { LocalDate.now() }
+            TimeZone.setDefault(origTz)
         }
     }
 
     @Test fun libraryMovesYesterdaysRecordingToYesterday() {
-        val now = LocalDate.now()
+        val origTz = TimeZone.getDefault()
+        val (z1, z2) = overnightZones()
         try {
-            phoneDay = { now }
+            TimeZone.setDefault(z1)
+            val day1 = LocalDate.now()
             ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java)).use { s ->
                 compose.mainClock.advanceTimeBy(500)
-                s.onActivity { a -> seedTodayRecording(ViewModelProvider(a)[AppViewModel::class.java].core, now) }
-                waitFor("tab-library") { compose.onAllNodesWithText(weekday(now), substring = true).fetchSemanticsNodes().isNotEmpty() }
-                phoneDay = { now.plusDays(1) }
+                s.onActivity { a -> seedTodayRecording(ViewModelProvider(a)[AppViewModel::class.java].core, day1, z1) }
+                waitFor("initial weekday") { compose.onAllNodesWithText(weekday(day1), substring = true).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithTag("tab-library").performClick()
+                waitFor("Today header in Library") {
+                    compose.onAllNodes(hasText("Today") and hasAnyAncestor(hasTestTag("library-list"))).fetchSemanticsNodes().isNotEmpty()
+                }
+                TimeZone.setDefault(z2)
                 s.moveToState(Lifecycle.State.STARTED)
                 s.moveToState(Lifecycle.State.RESUMED)
-                compose.mainClock.advanceTimeBy(500)
-                compose.onNodeWithTag("tab-library").performClick()
-                waitFor("Yesterday header in Library") { compose.onAllNodesWithText("Yesterday").fetchSemanticsNodes().isNotEmpty() }
+                waitFor("Yesterday header in Library") {
+                    compose.onAllNodes(hasText("Yesterday") and hasAnyAncestor(hasTestTag("library-list"))).fetchSemanticsNodes().isNotEmpty()
+                }
                 assertTrue(
                     "Expected no 'Today' heading inside library-list for yesterday's recording",
                     compose.onAllNodes(hasText("Today") and hasAnyAncestor(hasTestTag("library-list"))).fetchSemanticsNodes().isEmpty(),
                 )
             }
         } finally {
-            phoneDay = { LocalDate.now() }
+            TimeZone.setDefault(origTz)
         }
     }
 
     @Test fun recentRowOnTodayShowsYesterdayAfterOvernightResume() {
-        val now = LocalDate.now()
+        val origTz = TimeZone.getDefault()
+        val (z1, z2) = overnightZones()
         try {
-            phoneDay = { now }
+            TimeZone.setDefault(z1)
+            val day1 = LocalDate.now()
             ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java)).use { s ->
                 compose.mainClock.advanceTimeBy(500)
-                s.onActivity { a -> seedTodayRecording(ViewModelProvider(a)[AppViewModel::class.java].core, now) }
-                scrollTodayToRecent()
-                phoneDay = { now.plusDays(1) }
+                s.onActivity { a -> seedTodayRecording(ViewModelProvider(a)[AppViewModel::class.java].core, day1, z1) }
+                scrollTodayToRecent(day1)
+                TimeZone.setDefault(z2)
                 s.moveToState(Lifecycle.State.STARTED)
                 s.moveToState(Lifecycle.State.RESUMED)
                 waitFor("Yesterday label on Today screen") {
@@ -141,23 +166,27 @@ class VoxWrongDayHiddenTest {
                 }
             }
         } finally {
-            phoneDay = { LocalDate.now() }
+            TimeZone.setDefault(origTz)
         }
     }
 
     @Test fun sameDayRecordingStillLabeledToday() {
-        val now = LocalDate.now()
+        val origTz = TimeZone.getDefault()
+        val (z1, _) = overnightZones()
         try {
-            phoneDay = { now }
+            TimeZone.setDefault(z1)
+            val day1 = LocalDate.now()
             ActivityScenario.launch<MainActivity>(Intent(app, MainActivity::class.java)).use { s ->
                 compose.mainClock.advanceTimeBy(500)
-                s.onActivity { a -> seedTodayRecording(ViewModelProvider(a)[AppViewModel::class.java].core, now) }
-                waitFor("initial weekday") { compose.onAllNodesWithText(weekday(now), substring = true).fetchSemanticsNodes().isNotEmpty() }
+                s.onActivity { a -> seedTodayRecording(ViewModelProvider(a)[AppViewModel::class.java].core, day1, z1) }
+                waitFor("initial weekday") { compose.onAllNodesWithText(weekday(day1), substring = true).fetchSemanticsNodes().isNotEmpty() }
                 compose.onNodeWithTag("tab-library").performClick()
-                waitFor("Today header in Library") { compose.onAllNodesWithText("Today").fetchSemanticsNodes().isNotEmpty() }
+                waitFor("Today header in Library") {
+                    compose.onAllNodes(hasText("Today") and hasAnyAncestor(hasTestTag("library-list"))).fetchSemanticsNodes().isNotEmpty()
+                }
             }
         } finally {
-            phoneDay = { LocalDate.now() }
+            TimeZone.setDefault(origTz)
         }
     }
 }

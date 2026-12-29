@@ -4,7 +4,6 @@ from .actions import apply, has_app_actions, has_lookups, parse
 from .checks import visible
 
 CONTEXT_CHARS = 38_000  # about 12,000 tokens, which leaves room for a reply in 16,000
-MAX_CALLS_ANDROID = 24
 
 
 def run(task, ws, llm, keep_good):
@@ -16,7 +15,7 @@ def run(task, ws, llm, keep_good):
 
     messages = fresh()
     is_android = task["kind"] == "android"
-    think, idle, fails, reviews, calls = 3000, 0, 0, 0, 0
+    think, idle, fails, reviews = 3000, 0, 0, 0
     passed, report = None, ""
     session = None
 
@@ -30,7 +29,6 @@ def run(task, ws, llm, keep_good):
         while True:
             text, finish = llm.chat("solo", messages, think=think)
             think = 0
-            calls += 1
             actions, done, problems = parse(text)
             notes, changed = apply(ws, actions)
             looked_up = has_lookups(actions)
@@ -71,8 +69,6 @@ def run(task, ws, llm, keep_good):
                 messages = [system, {"role": "user", "content": P.SOLO_REVIEW.format(
                     request=task["request"], files=P.show_files(ws))}]
                 continue
-            if is_android and calls >= MAX_CALLS_ANDROID:
-                return "stopped: reached call limit"
             if idle >= 4:
                 return "stopped: no changes four times in a row"
 

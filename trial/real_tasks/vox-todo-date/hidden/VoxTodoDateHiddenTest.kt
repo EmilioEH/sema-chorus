@@ -1,7 +1,9 @@
 package com.emilioeh.voicenotes
 
 import android.Manifest
+import android.content.DialogInterface
 import android.content.Intent
+import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -26,6 +28,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
+import java.time.LocalDate
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w480dp-h758dp-notnight")
@@ -33,8 +37,10 @@ class VoxTodoDateHiddenTest {
     @get:Rule val compose = createEmptyComposeRule()
     private val app get() = ApplicationProvider.getApplicationContext<VoiceNotesApp>()
 
-    private val schedulePattern = Regex("""\b(schedule|date|calendar|due|day|when|plan|pick|set)\b""", RegexOption.IGNORE_CASE)
+    private val schedulePattern = Regex("""\b(schedule|date|calendar|due|day|when|plan|pick|set|unscheduled|no date|add date)\b""", RegexOption.IGNORE_CASE)
     private val avoidPattern = Regex("""\b(switch|notes|to-dos|show done|hide done|all|record|settings|source|jump|play|more|delete)\b""", RegexOption.IGNORE_CASE)
+    private val confirmPattern = Regex("""^\s*(ok|save|set|schedule|done|confirm|apply)\s*$""", RegexOption.IGNORE_CASE)
+    private val navExcludePattern = Regex("""\b(tab-today|switch-|library)\b""", RegexOption.IGNORE_CASE)
 
     @Before fun setUp() {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS, Manifest.permission.RECORD_AUDIO)
@@ -54,11 +60,35 @@ class VoxTodoDateHiddenTest {
         )
     }
 
+    private fun textOf(n: SemanticsNode): String =
+        n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
+
+    private fun tagOf(n: SemanticsNode): String =
+        n.config.getOrNull(SemanticsProperties.TestTag).orEmpty()
+
     private fun labelOf(n: SemanticsNode): String {
-        val text = n.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
+        val text = textOf(n)
         val desc = n.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
-        val tag = n.config.getOrNull(SemanticsProperties.TestTag).orEmpty()
+        val tag = tagOf(n)
         return "$text $desc $tag".trim()
+    }
+
+    private fun isNavNode(n: SemanticsNode): Boolean {
+        val tag = tagOf(n)
+        val label = labelOf(n)
+        return tag == "tab-today" || navExcludePattern.containsMatchIn(tag) || navExcludePattern.containsMatchIn(label)
+    }
+
+    private fun clickableNodes(): List<SemanticsNode> = compose.onAllNodes(
+        SemanticsMatcher("clickable") { it.config.contains(SemanticsActions.OnClick) },
+        useUnmergedTree = false,
+    ).fetchSemanticsNodes()
+
+    private fun clickAt(index: Int) {
+        compose.onAllNodes(
+            SemanticsMatcher("clickable") { it.config.contains(SemanticsActions.OnClick) },
+            useUnmergedTree = false,
+        )[index].performClick()
     }
 
     private fun waitForTodos() {
@@ -72,52 +102,117 @@ class VoxTodoDateHiddenTest {
         compose.mainClock.advanceTimeBy(500)
     }
 
+    private fun isPickerOpen(): Boolean {
+        if (ShadowDialog.getLatestDialog()?.isShowing == true) return true
+        val nodes = clickableNodes()
+        if (nodes.any { n ->
+                if (isNavNode(n)) return@any false
+                val lbl = labelOf(n)
+                lbl.contains("Tomorrow", ignoreCase = true) || lbl.contains("Today", ignoreCase = true)
+            }) return true
+        if (nodes.any { n ->
+                if (isNavNode(n)) return@any false
+                val t = textOf(n).trim()
+                confirmPattern.matches(t) || t.equals("Cancel", ignoreCase = true)
+            }) return true
+        return false
+    }
+
     private fun openDatePicker(): Boolean {
-        val clickable = compose.onAllNodes(
-            SemanticsMatcher("clickable") { it.config.contains(SemanticsActions.OnClick) },
-            useUnmergedTree = false,
-        ).fetchSemanticsNodes()
+        val clickable = clickableNodes()
         val idx = clickable.indexOfFirst {
             val l = labelOf(it)
-            schedulePattern.containsMatchIn(l) && !avoidPattern.containsMatchIn(l)
+            schedulePattern.containsMatchIn(l) && !avoidPattern.containsMatchIn(l) && !isNavNode(it)
         }
         if (idx >= 0) {
-            compose.onAllNodes(
-                SemanticsMatcher("clickable") { it.config.contains(SemanticsActions.OnClick) },
-                useUnmergedTree = false,
-            )[idx].performClick()
-            repeat(20) {
+            clickAt(idx)
+            repeat(25) {
                 compose.mainClock.advanceTimeBy(150)
-                if (compose.onAllNodesWithText("Tomorrow", substring = true).fetchSemanticsNodes().isNotEmpty() ||
-                    compose.onAllNodesWithText("Today", substring = true).fetchSemanticsNodes().isNotEmpty()) {
-                    return true
-                }
+                shadowOf(Looper.getMainLooper()).idle()
+                if (isPickerOpen()) return true
             }
         }
         return false
     }
 
     private fun pickToday(): Boolean {
-        val nodes = compose.onAllNodes(
-            SemanticsMatcher("Today option") {
-                it.config.contains(SemanticsActions.OnClick) &&
-                    labelOf(it).contains("Today", ignoreCase = true)
-            },
-            useUnmergedTree = false,
-        ).fetchSemanticsNodes()
-        if (nodes.isEmpty()) return false
-        compose.onAllNodes(
-            SemanticsMatcher("Today option") {
-                it.config.contains(SemanticsActions.OnClick) &&
-                    labelOf(it).contains("Today", ignoreCase = true)
-            },
-            useUnmergedTree = false,
-        )[0].performClick()
-        repeat(25) {
+        val today = LocalDate.now()
+        // Case 1: Android framework DatePickerDialog.
+        val dialog = ShadowDialog.getLatestDialog()
+        if (dialog is android.app.DatePickerDialog && dialog.isShowing) {
+            dialog.updateDate(today.year, today.monthValue - 1, today.dayOfMonth)
+            dialog.getButton(DialogInterface.BUTTON_POSITIVE)?.performClick()
+            shadowOf(Looper.getMainLooper()).idle()
+            repeat(25) {
+                compose.mainClock.advanceTimeBy(150)
+                Thread.sleep(20)
+            }
+            return true
+        }
+
+        // Case 2: Compose quick-pick sheet OR Material 3 / custom DatePickerDialog.
+        var acted = false
+        var todayIdx = -1
+        var dayIdx = -1
+        val dayStr = today.dayOfMonth.toString()
+        repeat(20) {
+            shadowOf(Looper.getMainLooper()).idle()
+            val nodes = clickableNodes()
+            todayIdx = nodes.indexOfFirst { n ->
+                !isNavNode(n) && labelOf(n).contains("Today", ignoreCase = true)
+            }
+            if (todayIdx >= 0) return@repeat
+            dayIdx = nodes.indexOfFirst { n ->
+                !isNavNode(n) && textOf(n).trim() == dayStr
+            }
+            if (dayIdx >= 0) return@repeat
             compose.mainClock.advanceTimeBy(150)
             Thread.sleep(20)
         }
-        return true
+        if (todayIdx >= 0) {
+            clickAt(todayIdx)
+            acted = true
+            repeat(20) {
+                compose.mainClock.advanceTimeBy(150)
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(20)
+            }
+        } else if (dayIdx >= 0) {
+            clickAt(dayIdx)
+            acted = true
+            repeat(20) {
+                compose.mainClock.advanceTimeBy(150)
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(20)
+            }
+        }
+
+        // If a confirm button (OK/Save/Set/Schedule/Done/Confirm/Apply) is visible, click it.
+        // Match only visible text (not icon-only contentDescription="Schedule" on todo rows).
+        var confirmIdx = -1
+        repeat(5) {
+            shadowOf(Looper.getMainLooper()).idle()
+            confirmIdx = clickableNodes().indexOfFirst { n ->
+                if (isNavNode(n) || tagOf(n) == "schedule") return@indexOfFirst false
+                val t = textOf(n).trim()
+                if (t.isEmpty() || Regex("""(show|hide|marked)\s+done""", RegexOption.IGNORE_CASE).containsMatchIn(t)) {
+                    return@indexOfFirst false
+                }
+                confirmPattern.matches(t)
+            }
+            if (confirmIdx >= 0) return@repeat
+            compose.mainClock.advanceTimeBy(100)
+        }
+        if (confirmIdx >= 0) {
+            clickAt(confirmIdx)
+            acted = true
+            repeat(25) {
+                compose.mainClock.advanceTimeBy(150)
+                shadowOf(Looper.getMainLooper()).idle()
+                Thread.sleep(20)
+            }
+        }
+        return acted
     }
 
     private fun isUnderToday(todoText: String): Boolean {
@@ -126,7 +221,8 @@ class VoxTodoDateHiddenTest {
             useUnmergedTree = true,
         ).fetchSemanticsNodes()
         val todayNode = all.firstOrNull { n ->
-            n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.equals("Today", ignoreCase = true) }
+            tagOf(n) != "tab-today" &&
+                n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.equals("Today", ignoreCase = true) }
         } ?: return false
         val soonNode = all.firstOrNull { n ->
             n.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text.equals("Next 7 days", ignoreCase = true) }

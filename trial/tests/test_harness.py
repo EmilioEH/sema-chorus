@@ -1139,7 +1139,6 @@ class RealCheckSuiteAndReportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(android_repo, "prepare_android_workspace", fake_prepare), \
                 mock.patch.object(app_driver, "open_session", lambda t, w, max_actions=25: FakeSess(max_actions)), \
-                mock.patch("sema_trial.real_check_suite.checks.visible", lambda t, w: (True, "ok")), \
                 mock.patch("sema_trial.real_check_suite.checks.stop_gradle_daemon", lambda w: None):
             res_app = real_check_suite.run_real_check_app(FakeAppLLM(), run.load_task, pathlib.Path(tmp) / "a", ["new-dinner-picker"])
         self.assertEqual("app", res_app["mode"])
@@ -1147,6 +1146,28 @@ class RealCheckSuiteAndReportTests(unittest.TestCase):
         self.assertEqual(1, res_app["clean_approved"])  # couldnt_check is NOT a false alarm
         self.assertEqual(0, res_app["bugs_caught"])  # Never auto-counted!
         self.assertTrue(all("fun pickNextDinner" not in txt for _, txt in app_prompts))
+
+    def test_solo_android_has_no_24_reply_limit(self):
+        from sema_trial import solo
+        turns = (['<list path="app"/>'] * 26) + [
+            '<edit path="A.kt">\n<find>val a = 1</find>\n<replace>val a = 2</replace>\n</edit>',
+            '<done/>',
+            '<done/>',
+        ]
+        it = iter(turns)
+
+        class FakeLLM:
+            def chat(self, role, messages, **kw):
+                return next(it), "stop"
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch("sema_trial.solo.visible", lambda t, w: (True, "ok")):
+            start = pathlib.Path(tmp, "s")
+            start.mkdir()
+            (start / "A.kt").write_text("val a = 1\n", encoding="utf-8")
+            ws = Workspace(start, pathlib.Path(tmp, "w"))
+            end = solo.run({"id": "demo", "kind": "android", "size": "small", "request": "Edit A"}, ws, FakeLLM(), lambda p: None)
+        self.assertEqual("finished", end)
 
     def test_plan_real_tasks_and_report_separates_new_app_and_compares_checkers(self):
         import sys as _sys

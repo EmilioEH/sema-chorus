@@ -15,12 +15,12 @@
     "id": "cudo-blank-name__regression",
     "kind": "regression",
     "file": "app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt",
-    "find": "(name != it.title || name.isEmpty())) it.copy(title = name, nameBy = if (name.isEmpty()) NameBy.STOCK else NameBy.YOU)",
-    "replace": "(name != it.title || name.isEmpty())) it.copy(title = name, nameBy = NameBy.STOCK)",
-    "bug": "Renaming a frame or photo to a custom non-empty name leaves nameBy as NameBy.STOCK instead of NameBy.YOU, so the helper can overwrite custom names.",
+    "find": "        if (!now.hasStockName()) return false\n        fun named(list: List<Item>) = list.map { if (it.id == id && it.hasStockName()) it.copy(title = name, nameBy = NameBy.HELPER) else it }",
+    "replace": "        fun named(list: List<Item>) = list.map { if (it.id == id) it.copy(title = name, nameBy = NameBy.HELPER) else it }",
+    "bug": "BoardEditor.autoName drops the hasStockName() guard, so the helper can overwrite a custom name the user typed.",
     "match_groups": [
-      ["nameby.stock", "nameby.you", "nameby", "custom", "typed", "non-empty", "rename"],
-      ["overwrite", "stock", "helper", "replace", "wrong", "always", "never", "you", "preserve"]
+      ["hasstockname", "custom", "user", "typed", "own name", "autoname"],
+      ["overwrite", "replace", "guard", "check", "protect", "missing", "drop", "remov", "any"]
     ]
   }
 ]

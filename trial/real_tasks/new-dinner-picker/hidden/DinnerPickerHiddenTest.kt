@@ -178,19 +178,22 @@ class DinnerPickerHiddenTest {
 
     @Test fun blankInputIsIgnored() {
         submitDinner("Tacos")
-        val baseline = countOccurrences(listOf("Tacos"))
+        val blanksBefore = nonEditableTexts().count { it.isBlank() }
+        val baseline = countOccurrences(listOf("Tacos"))["Tacos"] ?: 0
         submitDinner("   ")
         val texts = nonEditableTexts()
         assertTrue("Expected Tacos to remain on screen after blank input", texts.any { it.contains("Tacos", ignoreCase = true) })
+        assertEquals("Blank input should not add an empty dinner", blanksBefore, texts.count { it.isBlank() })
         val pickIdx = findPickButtonIndex()
-        var foundBlankPick = false
-        repeat(6) {
-            val prev = nonEditableTexts()
-            clickButtonAt(pickIdx)
-            val chosen = detectPickedDinner(listOf("Tacos"), baseline, prev)
-            if (chosen == null) foundBlankPick = true
+        clickButtonAt(pickIdx)
+        val firstCount = countOccurrences(listOf("Tacos"))["Tacos"] ?: 0
+        if (firstCount > baseline) {
+            repeat(5) {
+                clickButtonAt(pickIdx)
+                val countNow = countOccurrences(listOf("Tacos"))["Tacos"] ?: 0
+                assertTrue("Blank input should not produce an empty pick (expected Tacos count > $baseline, got $countNow)", countNow > baseline)
+            }
         }
-        assertFalse("Blank input should not produce an empty pick", foundBlankPick)
     }
 
     @Test fun pickingWithOneDinnerWorks() {

@@ -5,12 +5,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.test.core.app.ApplicationProvider
 import com.emilioeh.cudo.edit.BoardEditor
 import com.emilioeh.cudo.edit.TextHeight
+import com.emilioeh.cudo.helper.Helper
+import com.emilioeh.cudo.helper.HelperEngine
 import com.emilioeh.cudo.model.Camera
 import com.emilioeh.cudo.model.Item
 import com.emilioeh.cudo.model.ItemKind
 import com.emilioeh.cudo.ui.BoardHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,19 +51,35 @@ class CudoBlankNameHiddenTest {
         assertEquals("Reborn", e.items.first { it.id == "f" }.title)
     }
 
-    @Test fun helperSelectsClearedFrameEvenAfterPriorAttempt() {
+    @Test fun helperNamesClearedFrameAgainAfterPriorAutoName() = runBlocking {
         val e = editor(frameAndSticky())
         val ctx = ApplicationProvider.getApplicationContext<Context>()
         val helper = BoardHelper(ctx, e, CoroutineScope(Dispatchers.Unconfined), { null }, { _, _, _ -> })
-        // Simulate that the helper already tried this frame earlier in the visit.
-        val triedField = BoardHelper::class.java.getDeclaredField("autoTried")
-        triedField.isAccessible = true
-        @Suppress("UNCHECKED_CAST")
-        (triedField.get(helper) as MutableSet<String>).add("f")
+        val prev = Helper.engineOverride
+        var calls = 0
+        try {
+            Helper.engineOverride = object : HelperEngine {
+                override suspend fun ask(prompt: String, images: List<ByteArray>): String {
+                    calls++
+                    return if (calls == 1) {
+                        """{"names": ["Launch Plan", "Board Notes", "Alpha Ideas"]}"""
+                    } else {
+                        """{"names": ["Fresh Notes", "Beta Plan", "Second Ideas"]}"""
+                    }
+                }
+            }
+            assertTrue("Expected initial autoName to succeed", helper.autoName())
+            val firstFrame = e.items.first { it.id == "f" }
+            assertFalse("Expected frame to get a non-stock helper name", firstFrame.hasStockName())
+            assertTrue("Expected non-blank first helper name", firstFrame.title.isNotBlank())
 
-        e.rename("f", "Custom")
-        e.rename("f", "")
-        assertEquals("f", helper.autoNameNext()?.id)
+            e.rename("f", "")
+            assertTrue("Expected helper to name cleared frame again", helper.autoName())
+            val secondFrame = e.items.first { it.id == "f" }
+            assertTrue("Expected non-blank second helper name", secondFrame.title.isNotBlank())
+        } finally {
+            Helper.engineOverride = prev
+        }
     }
 
     @Test fun nonEmptyUserNameStaysProtected() {

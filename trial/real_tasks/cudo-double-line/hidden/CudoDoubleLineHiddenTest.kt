@@ -9,6 +9,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import com.emilioeh.cudo.edit.BoardEditor
 import com.emilioeh.cudo.edit.TextHeight
@@ -102,6 +103,7 @@ class CudoDoubleLineHiddenTest {
 
     @Test @Config(qualifiers = "w711dp-h942dp-xxhdpi") fun modeUndoRedoStillFunctional() {
         val editor = makeEditor()
+        var ed: BoardEditor? = null
         compose.setContent {
             CudoTheme(dark = true) {
                 BoardScreen(
@@ -110,6 +112,7 @@ class CudoDoubleLineHiddenTest {
                     onSaveItems = {},
                     onRename = {},
                     onBack = {},
+                    onEditor = { ed = it },
                 )
             }
         }
@@ -119,6 +122,12 @@ class CudoDoubleLineHiddenTest {
         compose.onNodeWithContentDescription("Mode:", substring = true).assertExists()
         compose.onNodeWithContentDescription("Undo").assertExists()
         compose.onNodeWithContentDescription("Redo").assertExists()
+        compose.runOnUiThread { ed!!.place(ItemKind.Box, 200f, 200f) }
+        compose.waitForIdle()
+        assertEquals("Expected 2 items after placing a box", 2, ed!!.items.size)
+        compose.onNodeWithContentDescription("Undo").performClick()
+        compose.waitForIdle()
+        assertEquals("Expected Undo button to restore 1 item", 1, ed!!.items.size)
     }
 
     @Test @Config(qualifiers = "w416dp-h657dp-xxhdpi") fun boardScreenCapturesCoverShot() {

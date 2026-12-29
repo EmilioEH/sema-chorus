@@ -126,13 +126,18 @@ def check_mutations_one(name, prove_root):
             continue
         try:
             target.write_text(orig.replace(m["find"], m["replace"], 1), encoding="utf-8")
-            cmd = [str(warm_work / "gradlew"), "-p", str(warm_work), ":app:compileDebugKotlin", "--console=plain"]
-            code, out, err = checks._run(cmd, 240, env=checks._android_env())
+            hid = checks.hidden(task, warm_work)
             elapsed = round(time.monotonic() - t0, 1)
-            if code != 0:
-                results.append({"id": m["id"], "ok": False, "error": checks._shorten_gradle_error(out + "\n" + err, warm_work), "elapsed": elapsed})
+            res = hid.get("results") or []
+            compile_fail = any(r.get("name") == "compile" and not r.get("ok") for r in res)
+            failed_tests = [r["name"].split(".")[-1] for r in res if not r.get("ok")]
+            if compile_fail or not res:
+                err_msg = res[0].get("error", "no test results") if res else "no test results"
+                results.append({"id": m["id"], "ok": False, "hid": f"{hid['passed']}/{hid['total']}", "failed": [], "error": f"compile/run error: {err_msg}", "elapsed": elapsed})
+            elif hid["passed"] >= hid["total"] or not failed_tests:
+                results.append({"id": m["id"], "ok": False, "hid": f"{hid['passed']}/{hid['total']}", "failed": [], "error": f"mutant unexpectedly passed {hid['passed']}/{hid['total']} hidden checks", "elapsed": elapsed})
             else:
-                results.append({"id": m["id"], "ok": True, "error": "", "elapsed": elapsed})
+                results.append({"id": m["id"], "ok": True, "hid": f"{hid['passed']}/{hid['total']}", "failed": failed_tests, "error": "", "elapsed": elapsed})
         finally:
             target.write_text(orig, encoding="utf-8")
     return name, warm_work, results
@@ -158,7 +163,9 @@ def main():
                     warm_dirs.add(wd)
                 for r in mut_rows:
                     status = "ok  " if r["ok"] else "BAD "
-                    print(f"{status} {r['id']}: {r.get('elapsed', 0.0)}s", flush=True)
+                    hid_s = r.get("hid", "?/?")
+                    fail_s = ",".join(r.get("failed") or [])
+                    print(f"{status} {r['id']}: hid={hid_s} failed=[{fail_s}] | {r.get('elapsed', 0.0)}s", flush=True)
                     if not r["ok"]:
                         print(f"     {r['error']}", flush=True)
                         failed = True

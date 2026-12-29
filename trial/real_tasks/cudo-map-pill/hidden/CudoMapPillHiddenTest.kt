@@ -49,8 +49,9 @@ class CudoMapPillHiddenTest {
     )
 
     private val foldPattern = Regex("""\b(hide|fold|collapse|minimi[sz]e|shrink)\b""", RegexOption.IGNORE_CASE)
-    private val unfoldPattern = Regex("""\b(show|open|expand|unfold|restore)\b.*\bmap\b|\b(expand|unfold)\b|show\s+map""", RegexOption.IGNORE_CASE)
+    private val unfoldPattern = Regex("""^\s*(mini\s*map|minimap|map)(\s*[·•,\-:]?\s*(zoom\s*)?\d+%)?\s*$|\b(show|open|expand|unfold|restore)\b.*\bmap\b|\b(expand|unfold)\b|show\s+map""", RegexOption.IGNORE_CASE)
     private val ignorePattern = Regex("""\b(back|menu|undo|redo|fit|settings|options|helper|layers|add|duplicate|delete|rename|more|style|board|zoom\s+\d+%,\s+tap)\b""", RegexOption.IGNORE_CASE)
+    private val unfoldExcludePattern = Regex("""\b(hide|fold|collapse|tap to move|back|menu|undo|redo|fit|settings|options|helper|layers)\b""", RegexOption.IGNORE_CASE)
 
     @Before fun clearPrefs() {
         val ctx = ApplicationProvider.getApplicationContext<Context>()
@@ -80,7 +81,11 @@ class CudoMapPillHiddenTest {
         val nodes = clickableNodes()
         return nodes.indexOfFirst { node ->
             val lbl = nodeLabel(node)
-            lbl.isNotBlank() && unfoldPattern.containsMatchIn(lbl) && !Regex("""\b(back|menu|undo|redo|settings|options|helper|layers)\b""", RegexOption.IGNORE_CASE).containsMatchIn(lbl)
+            val text = node.config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
+            val desc = node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()
+            lbl.isNotBlank() &&
+                !unfoldExcludePattern.containsMatchIn(lbl) &&
+                (unfoldPattern.containsMatchIn(text) || unfoldPattern.containsMatchIn(desc) || unfoldPattern.containsMatchIn(lbl))
         }
     }
 
@@ -92,13 +97,13 @@ class CudoMapPillHiddenTest {
         compose.waitForIdle()
     }
 
-    private fun mountBoard(gen: () -> Int) {
+    private fun mountBoard(camera: Camera = Camera(0f, 0f, 1f), gen: () -> Int) {
         compose.setContent {
             val g = gen()
             key(g) {
                 CudoTheme(dark = true) {
                     BoardScreen(
-                        Board("b1", "Test board", now, now, colorIndex = 0, camera = Camera(0f, 0f, 1f), items = sampleItems),
+                        Board("b1", "Test board", now, now, colorIndex = 0, camera = camera, items = sampleItems),
                         onSaveCamera = {},
                         onSaveItems = {},
                         onRename = {},
@@ -164,5 +169,34 @@ class CudoMapPillHiddenTest {
         compose.waitForIdle()
         assertTrue("Expected map to stay unfolded after reopen", findFoldIndex() >= 0)
         assertNull(if (findUnfoldIndex() >= 0) true else null)
+    }
+
+    @Test @Config(qualifiers = "w416dp-h657dp-xxhdpi") fun fitBoardStillWorks() {
+        var savedCam = Camera(5000f, 5000f, 3f)
+        compose.setContent {
+            CudoTheme(dark = true) {
+                BoardScreen(
+                    Board("b1", "Test board", now, now, colorIndex = 0, camera = Camera(5000f, 5000f, 3f), items = sampleItems),
+                    onSaveCamera = { savedCam = it },
+                    onSaveItems = {},
+                    onRename = {},
+                    onBack = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+        val zoomBefore = clickableNodes().map { nodeLabel(it) }.firstOrNull { it.contains("300%") }
+        assertNotNull("Expected initial 300% zoom readout on mini map", zoomBefore)
+        val fitIdx = clickableNodes().indexOfFirst { nodeLabel(it).contains("Fit board", ignoreCase = true) }
+        assertTrue("Expected Fit board button on mini map", fitIdx >= 0)
+        clickAt(fitIdx)
+        compose.mainClock.advanceTimeBy(1500)
+        compose.waitForIdle()
+        val labelsAfter = clickableNodes().map { nodeLabel(it) }
+        val zoomAfterMatch = labelsAfter.firstNotNullOfOrNull { Regex("""(\d+)%""").find(it)?.groupValues?.get(1)?.toIntOrNull() }
+        assertTrue(
+            "Expected Fit board to zoom out from 300% (savedCam=$savedCam, labels=$labelsAfter)",
+            (zoomAfterMatch != null && zoomAfterMatch < 250) || savedCam.zoom < 2.5f || kotlin.math.abs(savedCam.centerX) < 1000f,
+        )
     }
 }
