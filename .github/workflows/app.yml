@@ -23,9 +23,11 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.14.3", cache-read-only: false } # so a busy library server matters less
+      - name: Get the engine for the talking model
+        run: app/get-engine.sh phone
       - name: Build
         working-directory: app
-        run: gradle --no-daemon assembleDebug && cp build/outputs/apk/debug/*.apk "sema-chorus-$GITHUB_RUN_NUMBER.apk"
+        run: gradle --no-daemon assembleRelease && cp build/outputs/apk/release/*-unsigned.apk "sema-chorus-$GITHUB_RUN_NUMBER-unsigned.apk"
       # The test library fetches Android itself on its own, and a busy library server sometimes says no.
       - uses: actions/cache@v4
         with: { path: ~/.m2/repository/org/robolectric, key: robolectric-15 }
@@ -44,9 +46,14 @@ jobs:
           P
       - uses: actions/upload-artifact@v4
         with: { name: app, path: "app/sema-chorus-*.apk" }
-      # Not zipped, so a phone can download it and open it right away.
-      - uses: actions/upload-artifact@v7
-        with: { path: "app/sema-chorus-*.apk", archive: false }
+      # The permanent key is never on GitHub, so this file can't be installed yet. See app/README.md, "Signed builds".
+      - name: Hand the unsigned app over on the app-unsigned branch
+        run: |
+          mkdir /tmp/apk && cp app/sema-chorus-*-unsigned.apk /tmp/apk/ && cd /tmp/apk && sha256sum *.apk | tee SHA256
+          echo "${GITHUB_SHA}" > COMMIT
+          git init -q -b app-unsigned && git add -A
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Unsigned build $GITHUB_RUN_NUMBER of ${GITHUB_SHA:0:7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" app-unsigned
       - name: Keep the pictures on the app-shots branch
         if: always()
         run: |
@@ -58,14 +65,20 @@ jobs:
 
   # A person's way through the whole app, on an emulator that folds and unfolds.
   walk:
-    needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 50
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with: { name: app, path: app }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - uses: actions/cache@v4
+        with: { path: app/engine-emulator, key: "engine-emulator-${{ hashFiles('app/get-engine.sh') }}" }
+      - name: Build the app for the emulator's processor
+        working-directory: app
+        run: ./get-engine.sh emulator && gradle --no-daemon assembleRelease -Pemulator && cp build/outputs/apk/release/*.apk emulator.apk
       - name: Let the emulator use the fast mode
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -78,7 +91,7 @@ jobs:
           profile: pixel_6
           disk-size: 6G
           working-directory: app
-          script: ./try-on-emulator.sh "$(ls sema-chorus-*.apk)"
+          script: ./try-on-emulator.sh emulator.apk
       - name: Keep the pictures on the app-walk branch
         if: always()
         run: |

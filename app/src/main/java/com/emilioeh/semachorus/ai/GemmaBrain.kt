@@ -1,0 +1,220 @@
+package com.emilioeh.semachorus.ai
+
+import com.emilioeh.semachorus.*
+import com.emilioeh.semachorus.talk.*
+
+/**
+ * Sema's own voice: Gemma 4 on the phone. It answers you, asks the questions before a plan and names new projects.
+ * Until the model is downloaded, and for planning, building and checking, [sample] still makes things up.
+ *
+ * A message takes a few short turns. First the model says what the message means, by picking from a list that the app
+ * wrote. Then, only if you were asking or talking, it writes the answer, with the few rules that fit that kind of talk.
+ * Your request itself is never reworded: the planner gets your exact words.
+ */
+class GemmaBrain(private val talker: Talker, private val sample: Brain, private val ready: () -> Boolean, private val now: () -> Long = System::currentTimeMillis, private val note: (String) -> Unit = {}) : Brain by sample {
+    // Only when that is all you say. "Wait, what does step 2 do?" is a question.
+    private val pause = Regex("^(please )?(pause|stop|hold on|wait)( please| now| it| that| the work| working)*[.! ]*$", RegexOption.IGNORE_CASE)
+    private val goOn = Regex("^(please )?(resume|continue|go on|carry on|keep going)( please| now| the work| working)*[.! ]*$", RegexOption.IGNORE_CASE)
+
+    override suspend fun reply(said: Msg, world: World): Reply {
+        // "Build it, or just talking?" takes a yes or a no. Anything else is simply the next thing you say.
+        if (Prompts.openQuestion(said, world)?.await == Await.BUILD) return when (Fixed.yesOrNo(said.text)) {
+            true -> Reply("", does = Does.TakeAsAnswer); false -> Reply("Good. Talking is free.", light = true); null -> reply(said.copy(replyTo = null), world)
+        }
+        if (Moods.inDanger(said.text)) return Reply(Moods.HELP, does = Does.Listen)
+        if (!ready()) return sample.reply(said, world)
+        val question = Prompts.openQuestion(said, world)
+        // These need no AI, so they are right every time.
+        Fixed.firstWords(said, world)?.let { return it }
+        if (question?.await == Await.CLARIFY && Fixed.justBuild(said.text)) return Reply("", does = Does.JustBuild)
+        if (question != null && said.text in question.chips) return Reply("", does = Does.TakeAsAnswer)
+        Fixed.rename(said, world)?.let { return it }
+        if (question?.await == Await.CLARIFY && Interview.unsure(said.text)) return Reply("", does = Does.TakeAsAnswer)
+        if (pause.matches(said.text)) return Fixed.paused
+        if (goOn.matches(said.text)) return Fixed.goingOn
+        if (question == null && Prompts.isOverview(said.text)) return Reply(world.report(said.projectId))
+        return try {
+            if (question == null && Moods.isHard(said.text)) return talk(said, world, null)
+            if (running(world) == null || question != null) SmallTalk.line(said, world)?.let { return Reply(it + ((if (question == null && !hello.matches(said.text.trim())) null else pickUp(said, world, question, Mood.PLAY))?.let { p -> "\n\n$p" } ?: ""), light = true) }
+            if (question == null) SmallTalk.accepted(said, world)?.let { return Reply("", does = Does.StartIdea(it)) }
+            Prompts.count(said.text, world)?.let { return Reply(it) }
+            world.item(said.aboutItem)?.takeIf { it.open }?.let { Prompts.stuck(said.text, it) }?.let { return Reply(it) }
+            if (question == null && Prompts.isQuestion(said.text)) Truth.choice(said, world)?.let { item ->
+                if (Truth.compares(said.text) && item.body.isNotBlank()) return Reply(item.body)
+                if (Truth.prefers(said.text)) return Reply(Truth.prefer(item.options[talker.choose(Truth.pickOption(item), Truth.letters().take(item.options.size)).let { l -> l.indices.maxBy { l[it] } }], item))
+            }
+            val calm = question == null && world.item(said.aboutItem)?.open != true
+            if (question == null && Prompts.isScolded(said.text)) return Reply(if (said.id % 2 == 0) "That's on me. Tell me what you wanted, and I'll start from there." else "Fair. What did I miss? Say it your way, and I'll go from that.")
+            if (Prompts.wantsToInstall(said.text)) return Reply(Prompts.NOT_REAL)
+            if (calm && Prompts.isDisputed(said.text)) return Prompts.disputed(said.text, world)?.let { Reply(it) } ?: aboutWork(said, world)
+            if (calm && Prompts.isLongAgo(said.text)) return Reply(Prompts.NO_MEMORY)
+            if (question?.await == Await.CLARIFY && !Prompts.isQuestion(said.text) && world.projects.none { it.id != question.projectId && said.text.contains(it.name, ignoreCase = true) }) {
+                val likely = talker.choose(Interview.heard(question.asks ?: question.text, said, world.job(question.awaitJob)), "ABC")
+                note("[answer %.2f aside %.2f asks %.2f]".format(likely[0], likely[1], likely[2]))
+                return when (Interview.heard(likely)) {
+                    Interview.Heard.ANSWER -> Reply("", does = Does.TakeAsAnswer)
+                    Interview.Heard.ASIDE -> talk(said, world, question)
+                    Interview.Heard.ASKS_BACK -> aboutWork(said, world)
+                }
+            }
+            val meanings = Prompts.meanings(said, world)
+            val means = Prompts.decide(said, world, meanings, talker.choose(Prompts.pick(said, world, meanings, now()), Prompts.letters(meanings.size)))
+            when (val does = means.does) {
+                null, Does.Nothing -> when {
+                    means.reply == Prompts.CANT && Prompts.isTelling(said.text) -> talk(said, world, question)
+                    means.reply != null -> Reply(means.reply)
+                    // "When I open the Habit App it's slow" is a complaint, and a job.
+                    means.reply == null && calm && !Prompts.isQuestion(said.text) && world.projects.count { said.text.contains(it.name, ignoreCase = true) } == 1 && talker.choose(Prompts.wantsWork(said), "AB")[0] > .6f ->
+                        Reply("", does = Does.Start(world.projects.first { said.text.contains(it.name, ignoreCase = true) }.id))
+                    means.chat && question == null && isAboutWork(said, world) && !(calm && Moods.isOpinion(said.text)) -> aboutWork(said, world)
+                    // "What's holding up the recipe icons?" can look like chat. "An easy recipe for dinner?" is.
+                    means.chat && calm && !Moods.isOpinion(said.text) && (world.names(said.text) || Prompts.isQuestion(said.text) && Truth.names(said, world)) -> known(said, world, sure = false) ?: talk(said, world, null)
+                    means.chat || calm && Moods.isOpinion(said.text) -> talk(said, world, question)
+                    // "What's the tallest mountain?" can look like a question about the work, and then the only answer is "I don't know".
+                    calm && said.projectId == null && !nearWork.containsMatchIn(said.text) && !world.names(said.text) && !Truth.names(said, world) && talker.choose(Moods.pick(said, world), Moods.letters())[Mood.KNOW.ordinal] > .6f -> talk(said, world, null)
+                    else -> aboutWork(said, world)
+                }
+                // "I'm supposed to be cleaning the garage" is not a job for Sema.
+                // Right after a joke, "got a better one?" is about the joke, however much it sounds like an order.
+                Does.AskWhere, is Does.Start, Does.StartNewProject -> if (calm && !world.names(said.text) && !Prompts.wantsApp(said.text) && (!Prompts.isOrder(said.text) || moreOfIt.containsMatchIn(said.text)) && lastWasLight(said, world)?.let { talker.choose(Prompts.wantsWork(said, it), "AB").also { l -> note("[work after small talk %.2f]".format(l[0])) }[0] < .5f } == true) talk(said, world, null)
+                    else if (calm && !Prompts.isOrder(said.text) && !world.names(said.text) && talker.choose(Prompts.wantsWork(said), "AB").also { note("[work %.2f]".format(it[0])) }[0] < .35f) talk(said, world, null)
+                    else if (calm && !Prompts.isOrder(said.text) && !Prompts.wantsApp(said.text) && talker.choose(Prompts.asksOrTells(said), "AB").also { note("[asks %.2f]".format(it[0])) }[0] > .6f) aboutWork(said, world)
+                    else if (does == Does.StartNewProject && !Prompts.saysBuild(said.text)) Fixed.askBuild
+                    else if (does == Does.AskWhere) Fixed.askWhere(world) else Reply("", does = does)
+                is Does.Pause -> if (does.on) Fixed.paused else Fixed.goingOn
+                // "Could you save it somewhere else?" is your idea for the step that is stuck, not a tap on "Try another way".
+                is Does.Choose -> Reply("", does = if (world.item(said.aboutItem)?.kind == Kind.STUCK && does.label.startsWith("Try") && Prompts.ownWay(said.text)) Does.TakeAsAnswer else does)
+                else -> Reply("", does = does)
+            }
+        } catch (e: TalkFailed) { Reply(e.message!!) }
+    }
+
+    private fun running(world: World) = world.jobs.firstOrNull { j -> j.steps.any { it.state == StepState.WORKING } }
+
+    // "Did you finish it?" gets the truth, never a joke.
+    private val aboutDone = Regex("\\b(did|have|has|are|is|was|were) (you|u|it|we|the|my|that|this)\\b.*\\b(done|finish(ed)?|ready|built|build|made|make|fix(ed)?|start(ed)?|change[d]?|gone|safe|saved|lost|broken?|broke|push(ed)?)\\b", RegexOption.IGNORE_CASE)
+    private val nearWork = Regex("\\b(it|this|that|these|they|you|your|u|we|my|our|i|me|sema|gemma|apps?|builds?|projects?|plans?|inbox|steps?|jobs?|work|phone|data|settings?|start|done|finished|waiting|running|checks?|passed)\\b", RegexOption.IGNORE_CASE)
+    private val pointing = Regex("\\b(it|this|that|these|those|they|my|now|happened|broke|break|here)\\b", RegexOption.IGNORE_CASE)
+    private fun isAboutWork(said: Msg, world: World): Boolean {
+        val asks = Prompts.isQuestion(said.text) || Regex("^(explain|tell me (about|what|why|how))\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text.trim())
+        return asks && (aboutDone.containsMatchIn(said.text) || world.item(said.aboutItem)?.open == true && pointing.containsMatchIn(said.text) || world.names(said.text))
+    }
+    private fun World.names(text: String) = (projects.map { it.name } + jobs.filter { it.live }.map { it.title }).any { text.contains(it, ignoreCase = true) }
+
+    private val moreOfIt = Regex("\\b(one|ones|another|it|that|this|again|more)\\b", RegexOption.IGNORE_CASE)
+    private fun lastWasLight(said: Msg, world: World) = world.chat.lastOrNull { it.id < said.id && !it.mine }?.takeIf { it.light }?.text
+
+    private suspend fun aboutWork(said: Msg, world: World) = known(said, world) ?: Reply(written(said, Prompts.answer(said, world, now()), null) ?: "I don't have an answer to that.")
+
+    /** What the saved work answers completely is written by the app, so nothing gets concluded that isn't there. */
+    private suspend fun known(said: Msg, world: World, sure: Boolean = true): Reply? {
+        if (Prompts.openQuestion(said, world) != null) return null
+        val likely = talker.choose(Truth.pick(said, world), Truth.letters())
+        val asks = Truth.decide(said, likely)
+        note("[$asks %.2f]".format(likely.max()))
+        if (asks == Asks.OTHER) return null
+        var jobs = Truth.jobs(said, world)
+        // "How long do I boil an egg?" is not about any job.
+        if (!sure && asks <= Asks.TIME && jobs.isNullOrEmpty()) return null
+        if (jobs == null && asks <= Asks.TIME && !Truth.unknownApp(said, world)) {
+            val all = world.jobs.filter { it.phase != Phase.DROPPED && (said.projectId == null || it.projectId == said.projectId) }.sortedBy { it.live }.takeLast(8)
+            if (all.isNotEmpty()) { val which = talker.choose(Truth.pickJob(said, world, all), Truth.letters().take(all.size + 2)); note("[which job %.2f]".format(which.max())); which.indices.maxBy { which[it] }.let { if (it < all.size && which[it] > Truth.SURE) jobs = listOf(all[it]) else if (it <= all.size) jobs = Truth.all(world) } }
+        }
+        return Truth.answer(asks, jobs, said, world)?.let { Reply(it) }
+    }
+
+    // "Are you ChatGPT?" and "did you push it?" are about Sema and this app. The answers are in the saved facts and rules.
+    private val aboutSema = Regex("\\b(you|your|yours|u|ur|sema)\\b", RegexOption.IGNORE_CASE)
+
+    private suspend fun talk(said: Msg, world: World, question: Msg?): Reply {
+        Moods.yesAnd(said.text)?.let { return Reply(it) }
+        val mood = Moods.decide(said, talker.choose(Moods.pick(said, world), Moods.letters()))
+        if (mood == Mood.CANT) return Reply(Prompts.CANT)
+        if (mood == Mood.KNOW && aboutSema.containsMatchIn(said.text)) return aboutWork(said, world)
+        if (mood == Mood.KNOW && question == null && nearWork.containsMatchIn(said.text)) known(said, world, sure = false)?.let { return it }
+        val before = if (mood == Mood.PLAY) world.chat.filter { !it.mine }.takeLast(6).map { it.text } else emptyList()
+        var text = written(said, Moods.answer(said, world, mood), mood, before) ?: Moods.instead(mood)
+        var sure = 1f
+        if (mood == Mood.KNOW && !Moods.admits(text)) {
+            sure = talker.choose(Moods.sure(said, text), "AB")[0]
+            if (sure < Moods.SURE) { note("[thrown out: $text]"); text = Moods.DONT_KNOW }
+        }
+        // A made-up reason sounds sure of itself. Then a short opinion without one is better.
+        if (mood == Mood.IDEA && Moods.isOpinion(said.text)) {
+            sure = talker.choose(Moods.holds(said, text), "AB")[0]
+            if (sure < Moods.HOLDS) { note("[thrown out %.2f: $text]".format(sure)); text = if (Moods.eitherOr(said.text)) Moods.instead(mood) else talker.choose(Moods.verdict(said, world), "ABC").let { l -> Moods.gut[l.indices.maxBy { l[it] }] } }
+        }
+        note("[$mood${if (sure < 1f) " %.2f".format(sure) else ""}]")
+        if (mood == Mood.LOW) return Reply(text, does = Does.Listen)
+        return Reply(text + (pickUp(said, world, question, mood)?.let { "\n\n$it" } ?: ""), light = mood == Mood.PLAY)
+    }
+
+    /** Up to three tries. [mood] is null for words about the work. */
+    private suspend fun written(said: Msg, prompt: String, mood: Mood?, before: List<String> = emptyList()): String? {
+        val taken = before + if (mood == Mood.PLAY || mood == Mood.IDEA || mood == Mood.LOW) Moods.lines else emptyList()
+        repeat(3) { n ->
+            val text = Manners.tidy(Prompts.clean(talker.say(prompt, heat = mood?.heat ?: .2f, seed = said.id + n * 31)), mood)
+            if (text.isNotBlank() && Manners.broken(text) == null && Manners.fits(text, mood) && !Manners.copied(text, taken)) return text
+            note("[again: $text]")
+        }
+        return null
+    }
+
+    private val hello = Regex("^(hi|hey|hello|yo|morning|good (morning|afternoon|evening)|sup|hiya|what's up)( there| again| sema)*[.! ]*$", RegexOption.IGNORE_CASE)
+
+    /** You wandered off in the middle of something. Sema plays along, and the app remembers where you were. Once, not every time. */
+    private fun pickUp(said: Msg, world: World, question: Msg?, mood: Mood): String? {
+        if (mood == Mood.WRONG) return null
+        if (question != null) {
+            if (question.asks != null) return null
+            val name = world.project(question.projectId)?.takeIf { !it.unnamed }?.name
+            return "Back to ${name ?: "your app"}: ${Regex("(?<=[.!?])\\s+").split(question.text).last()}"
+        }
+        if (said.aboutItem != null || mood != Mood.PLAY) return null
+        val last = world.chat.lastOrNull { it.id < said.id && !it.mine }
+        val item = when {
+            last?.projectId != null -> world.waitingItems(last.projectId).firstOrNull()
+            hello.matches(said.text.trim().replace('’', '\'')) -> world.waitingItems(said.projectId).firstOrNull()
+            else -> null
+        } ?: return null
+        val job = world.job(item.jobId)?.title ?: return null
+        return when (item.kind) {
+            Kind.BUILD -> "Also, “$job” is ready whenever you want to try it."
+            Kind.PLAN -> "Also, the plan for “$job” is ready whenever you want to read it."
+            Kind.QUESTION, Kind.PICK -> "Also, “$job” can go on once you pick."
+            Kind.STUCK -> "Also, “$job” is still stuck, whenever you want to look at it."
+        }
+    }
+
+    override suspend fun nextQuestion(job: Job, world: World): Question? {
+        if (!ready()) return sample.nextQuestion(job, world)
+        val aim = Interview.next(job) ?: return null
+        // Without a question the plan just gets written. That is better than losing the request.
+        return try {
+            if (aim == Interview.Aim.PURPOSE || aim == Interview.Aim.ANYTHING) return Interview.instead(aim, job)?.copy(aim = aim.name)
+            if (aim == Interview.Aim.CHANGE) {
+                // Pushing back starts with what you're after.
+                Interview.catches(job.ask)?.let { return Question("One catch with that: $it. What are you hoping it does for you?", aim = aim.name) }
+                val clear = talker.choose(Interview.clear(job, world), "AB")[0]
+                note("[clear %.2f]".format(clear))
+                if (clear > Interview.CLEAR) return null
+            }
+            val prompt = Interview.ask(job, world, aim)
+            for (n in 0..2) {
+                val wrote = talker.say(prompt, most = 130, heat = .3f, seed = job.id + n * 31)
+                Interview.question(wrote, aim)?.takeIf { Manners.broken(it.text) == null }?.let { q -> return q.copy(text = (if (aim == Interview.Aim.FIRST) Interview.warning(job)?.let { "$it " }.orEmpty() else "") + q.text, aim = aim.name) }
+                note("[again: $wrote]")
+            }
+            Interview.instead(aim)?.copy(aim = aim.name)
+        } catch (e: TalkFailed) { null }
+    }
+
+    override suspend fun name(job: Job, world: World): String? {
+        if (!ready()) return sample.name(job, world)
+        if (!Interview.subject(job)) return null
+        return try {
+            for (n in 0..1) { val wrote = talker.say(Interview.name(job), most = 12, heat = .2f, seed = job.id + n * 31); Interview.readName(wrote, job)?.let { return it }; note("[name again: $wrote]") }
+            Interview.plainName(job)
+        } catch (e: TalkFailed) { Interview.plainName(job) }
+    }
+}

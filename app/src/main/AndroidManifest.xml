@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- No permissions, not even internet: this version is all sample data. -->
+    <!-- Only to download the model Sema talks with. Nothing you say or make is sent anywhere. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:name="android.app.Application"
@@ -11,6 +12,10 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/App">
+
+        <!-- The doors to the AI chip and the graphics chip. Not required, so the app still opens without them. -->
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
 
         <!-- Folding, unfolding and turning the phone never restart the screen. -->
         <activity
@@ -24,5 +29,11 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The talking model. In its own process, so Android can close it without closing the app. -->
+        <service
+            android:name=".talk.TalkService"
+            android:exported="false"
+            android:process=":talker" />
     </application>
 </manifest>

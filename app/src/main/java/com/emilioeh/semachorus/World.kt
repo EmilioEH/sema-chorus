@@ -24,6 +24,8 @@ data class Project(
     val repo: String? = null,
     /** The last build that was made: 4 means 0.4. */
     val lastBuild: Int = 0,
+    /** Sema hasn't found a name yet, so [name] is only a stand-in. */
+    val unnamed: Boolean = false,
 )
 
 @Serializable
@@ -77,6 +79,10 @@ data class Job(
     val fixing: Boolean = false,
     val fixed: Boolean = false,
     val newProject: Boolean = false,
+    /** What Sema asked before the plan, word for word. The first answers belong to these, in the same order. */
+    val asked: List<String> = emptyList(),
+    /** What each of those questions was after. */
+    val aims: List<String> = emptyList(),
 )
 
 @Serializable
@@ -107,12 +113,16 @@ data class Item(
     val stepId: Int? = null,
     val outcome: String? = null,
     val at: Long = 0,
+    /** Bad news in three parts: what broke, how that works underneath, what to try next. */
+    val broke: String = "",
+    val why: String = "",
+    val next: String = "",
 ) {
     val open get() = outcome == null
 }
 
 @Serializable
-enum class Await { WHERE, CLARIFY, LIGHT }
+enum class Await { WHERE, CLARIFY, LIGHT, BUILD }
 
 /** One line of the conversation. There is one conversation; a project shows its own part of it. */
 @Serializable
@@ -132,7 +142,13 @@ data class Msg(
     val awaitJob: Int? = null,
     val awaitItem: Int? = null,
     val said: String? = null,
+    /** The open question, when this message says something else first. */
+    val asks: String? = null,
+    /** What the question is after, see Interview.Aim. */
+    val aim: String? = null,
     val opens: Int? = null,
+    /** Small talk or a joke, so what comes next is probably more of that. */
+    val light: Boolean = false,
     val seen: Boolean = false,
 )
 

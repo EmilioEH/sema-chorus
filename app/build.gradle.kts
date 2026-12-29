@@ -17,8 +17,21 @@ android {
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1.$versionCode"
+        // The emulator is a computer, so its test build gets the engine for that. The Fold never needs it.
+        ndk { abiFilters += if (providers.gradleProperty("emulator").isPresent) "x86_64" else "arm64-v8a" }
+        externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
     }
-    buildFeatures { compose = true; buildConfig = true }
+    buildTypes {
+        // GitHub never has the permanent key. The Fold's build leaves it unsigned and gets signed in private.
+        // The emulator's build is only for tests, so any key will do.
+        release { signingConfig = if (providers.gradleProperty("emulator").isPresent) signingConfigs.getByName("debug") else null }
+    }
+    lint.checkReleaseBuilds = false
+    buildFeatures { compose = true; buildConfig = true; aidl = true }
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
+    // The engine looks for its parts by file name, so they are unpacked when you install the app.
+    // The AI chip opens its half by file path too, and it isn't an Android library, so nothing may be taken out of it.
+    packaging.jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/libggml-htp-*.so" }
     sourceSets["main"].res.srcDir("../assets/icon/android/res") // the icon Emilio chose, kept in one place
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -26,7 +39,11 @@ android {
     }
     testOptions.unitTests {
         isIncludeAndroidResources = true
-        all { it.maxHeapSize = "3g" }
+        all {
+            it.maxHeapSize = "3g"
+            // For TalkCheck, which talks to the real model. See the "talk" job.
+            System.getenv("TALK")?.let { lib -> it.systemProperty("java.library.path", lib) }
+        }
     }
 }
 

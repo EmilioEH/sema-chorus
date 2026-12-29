@@ -114,7 +114,7 @@ fun World.report(projectId: String?): String {
         if (busy.isEmpty()) add("Nothing is running right now.")
         if (open.isNotEmpty()) add(
             if (open.size == 1) "One thing needs you: ${open[0].title}" + if (open[0].title.last() in "?.") "" else "."
-            else "${open.size} things need you. The first is “${open[0].title}”."
+            else "${open.size} things need you: " + open.take(3).joinToString(", ") { "“${it.title}”" } + if (open.size > 3) " and ${open.size - 3} more." else "."
         )
     }
     return parts.joinToString(" ")
@@ -143,6 +143,7 @@ fun ago(at: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
 /** Turns "can you add a dark mode to the habit app please" into "Add a dark mode". */
 fun shortTitle(said: String, projectName: String? = null, max: Int = 34): String {
     var t = said.trim().trimEnd('.', '!', '?')
+    t = t.replace(Regex("^((ok|okay|so|well|um|yo|alright|then|now)[, ]+)+", RegexOption.IGNORE_CASE), "").replace(Regex(",? +then$", RegexOption.IGNORE_CASE), "")
     t = t.replace(Regex("^(hey |hi )?(sema[, ]+)?((can|could|would) you |please |i want (you )?to |i'd like (you )?to |i want |let's )+", RegexOption.IGNORE_CASE), "")
     if (projectName != null) t = t.replace(Regex(",? *\\b(to|in|for|on) (the |my )?${Regex.escape(projectName)}\\b", RegexOption.IGNORE_CASE), "")
     t = t.replace(Regex(",? *please$", RegexOption.IGNORE_CASE), "").trim().lineSequence().first()

@@ -1,6 +1,7 @@
 package com.emilioeh.semachorus.ai
 
 import com.emilioeh.semachorus.*
+import com.emilioeh.semachorus.talk.Interview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -16,6 +17,8 @@ class SampleBrain(private val pace: Long = 1) : Brain {
     private val request = Regex("^(can|could|would|will) you\\b", RegexOption.IGNORE_CASE)
     private val newApp = Regex("\\b(new (app|project)|(build|make|create|start) (me )?(an? )?([a-z]+ ){0,3}(app|tracker|game|timer|website|site))\\b", RegexOption.IGNORE_CASE)
 
+    private val known = setOf("A list", "A calendar", "One big button", "Cover screen", "Open screen", "Both")
+
     override suspend fun reply(said: Msg, world: World): Reply {
         wait(1100)
         val text = said.text.trim()
@@ -23,16 +26,16 @@ class SampleBrain(private val pace: Long = 1) : Brain {
         val screen = world.item(said.aboutItem)?.takeIf { it.open }
         val fromChip = question != null && question.chips.any { it == text }
 
-        // The first words in a new project are always the idea for it.
-        if (said.projectId != null && world.jobsOf(said.projectId).isEmpty() && world.project(said.projectId)?.repo == null)
-            return Reply("", does = Does.Start(said.projectId))
+        Fixed.firstWords(said, world)?.let { return it }
         if (!fromChip) {
             if (status.containsMatchIn(text)) return Reply(world.report(said.projectId))
-            if (pause.containsMatchIn(text)) return Reply("Paused. Say “continue” when you want me to go on.", does = Does.Pause(true))
-            if (resume.containsMatchIn(text)) return Reply("Carrying on.", does = Does.Pause(false))
+            if (pause.containsMatchIn(text)) return Fixed.paused
+            if (resume.containsMatchIn(text)) return Fixed.goingOn
         }
+        Fixed.rename(said, world)?.let { return it }
+        if (question?.await == Await.CLARIFY && Fixed.justBuild(text)) return Reply("", does = Does.JustBuild)
         if (question?.await != null) return Reply("", does = Does.TakeAsAnswer)
-        if (thanks.matches(text)) return Reply("Ready when you are. What should I work on?")
+        if (thanks.matches(text)) return Reply("Hey. What are we getting into?")
 
         val build = screen?.takeIf { it.kind == Kind.BUILD }
             ?: world.waitingItems(said.projectId).firstOrNull { it.kind == Kind.BUILD && said.projectId != null && Regex("bar|bright|chart|contrast", RegexOption.IGNORE_CASE).containsMatchIn(text) }
@@ -40,7 +43,7 @@ class SampleBrain(private val pace: Long = 1) : Brain {
             return Reply("Yes. Do you mostly check it outdoors, or in a dark room?", listOf("Outdoors", "Dark room", "Both"), Does.AskAboutLight(build.id))
 
         val asks = text.endsWith("?") && !request.containsMatchIn(text)
-        if (asks) return Reply("I can't answer that yet. My replies are written in advance until a real model is connected. You can ask how the work is going, or give me something to build.")
+        if (asks) return Reply("I can't answer that yet. My replies are written in advance until you download the model I talk with, in Settings. You can ask how the work is going, or give me something to build.")
         if (screen != null) return Reply("", does = Does.TakeAsAnswer)
 
         val named = world.projects.firstOrNull { text.contains(it.name, ignoreCase = true) || text.contains(it.name.removeSuffix(" App") + " app", ignoreCase = true) }
@@ -48,14 +51,17 @@ class SampleBrain(private val pace: Long = 1) : Brain {
         return when {
             home != null -> Reply("", does = Does.Start(home))
             newApp.containsMatchIn(text) || world.projects.isEmpty() -> Reply("", does = Does.StartNewProject)
-            else -> Reply("Where should this go?", world.projects.take(3).map { it.name } + "New project", Does.AskWhere)
+            else -> Fixed.askWhere(world)
         }
     }
 
-    override suspend fun firstQuestion(job: Job, world: World): Question? {
+    override suspend fun name(job: Job, world: World) = Interview.plainName(job)
+
+    override suspend fun nextQuestion(job: Job, world: World): Question? {
+        if (job.asked.isNotEmpty()) return null
         wait(500)
-        return if (job.newProject) Question("Good, that's a clear start. What should you see first when you open it?", listOf("A list", "A calendar", "One big button"))
-        else Question("I can do that. Which screen matters most for it?", listOf("Cover screen", "Open screen", "Both"))
+        return if (job.newProject) Question("What should you see first when you open it?", listOf("A list", "A calendar", "One big button"))
+        else Question("Which screen matters most for this?", listOf("Cover screen", "Open screen", "Both"))
     }
 
     override suspend fun plan(job: Job, world: World): Plan {
@@ -75,8 +81,11 @@ class SampleBrain(private val pace: Long = 1) : Brain {
         val first = job.answers.firstOrNull()?.trimEnd('.')
         val get = buildList {
             if (job.newProject) add("A first version of $name that opens and works offline") else add("${job.title}, in $name")
-            if (first != null) add(if (job.newProject) "It opens on: ${first.replaceFirstChar { it.lowercase() }}" else "Made for " + if (first == "Both") "both screens" else "the ${first.replaceFirstChar { it.lowercase() }}")
-            addAll(job.answers.drop(1).map { "Your change: $it" })
+            // A real question can have any answer, so it is repeated as it was said.
+            if (first != null && first !in known) add("You said: $first")
+            else if (first != null) add(if (job.newProject) "It opens on: ${first.replaceFirstChar { it.lowercase() }}" else "Made for " + if (first == "Both") "both screens" else "the ${first.replaceFirstChar { it.lowercase() }}")
+            val asked = job.asked.size.coerceAtLeast(1)
+            addAll(job.answers.drop(1).mapIndexed { i, it -> if (i + 1 < asked) "You said: $it" else "Your change: $it" })
             add("A build you can try before anything is kept")
         }
         return Plan(job.title, steps, PlanDoc(get, listOf("Changes to other screens", "Anything that needs an account"), "Long names may not fit on the cover screen. I'll check that before you get the build."))
@@ -100,7 +109,7 @@ class SampleBrain(private val pace: Long = 1) : Brain {
         if (world.trouble.stickNext) {
             emit(Work.Line("Tried twice, same error"))
             wait(1200)
-            emit(Work.Stuck("Stuck on “${step.title}”", "I tried this twice and got the same error both times. I stopped so I don't waste your battery. Another way may work, or we can leave this step out."))
+            emit(Work.Stuck("Stuck on “${step.title}”", "This step broke twice in the same place.", "The app saves everything it has each time one thing changes, so two quick changes trip over each other, and the second one gets lost.", "Next I'd save only the thing that changed."))
             return@flow
         }
         emit(Work.Line(lines[0]))

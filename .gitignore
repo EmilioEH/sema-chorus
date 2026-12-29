@@ -18,3 +18,10 @@ speedtest/broken
 speedtest/*.apk
 app/*.apk
 app/ui.xml
+app/src/main/cpp/llama/
+app/src/main/jniLibs/
+app/src/main/assets/
+app/engine-emulator/
+app/talk-check.txt
+app/voice-check.txt
+*.p12
