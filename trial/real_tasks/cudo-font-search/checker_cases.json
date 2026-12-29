@@ -1,0 +1,26 @@
+[
+  {
+    "id": "cudo-font-search__missing_part",
+    "kind": "missing_part",
+    "file": "app/src/main/java/com/emilioeh/cudo/ui/Fonts.kt",
+    "find": "                isBuiltIn(it.name) -> 0",
+    "replace": "                isBuiltIn(it.name) -> 3",
+    "bug": "Built-in fonts are sorted last (priority 3) instead of first (priority 0) when searching fonts.",
+    "match_groups": [
+      ["built-in", "builtin", "isbuiltin"],
+      ["last", "end", "after", "bottom", "order", "sort", "-> 3", "priority", "first", "wrong"]
+    ]
+  },
+  {
+    "id": "cudo-font-search__regression",
+    "kind": "regression",
+    "file": "app/src/main/java/com/emilioeh/cudo/ui/Fonts.kt",
+    "find": "(category == null || it.category == category) && ",
+    "replace": "",
+    "bug": "Font search ignores the selected category filter and returns fonts from every category.",
+    "match_groups": [
+      ["category", "filter"],
+      ["ignore", "drop", "missing", "removed", "all categories", "not filtered", "doesn't filter", "does not filter", "unused", "broken"]
+    ]
+  }
+]

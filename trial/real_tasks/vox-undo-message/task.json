@@ -1,0 +1,11 @@
+{
+  "kind": "android",
+  "category": "fix",
+  "size": "small",
+  "title": "Vox Motif: fast undo messages replace previous",
+  "repo": "EmilioEH/voice-notes",
+  "start_commit": "d1fc622dac1308a090ed5da830ac2ddb1732a11c",
+  "real_commit": "35270a1",
+  "native_libs": "voice-notes",
+  "hidden_checks": 3
+}

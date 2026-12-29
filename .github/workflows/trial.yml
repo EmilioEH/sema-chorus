@@ -92,6 +92,29 @@ jobs:
           key: model-${{ matrix.job.checker_file }}
           fail-on-cache-miss: true
       - run: cd trial/tools && npm ci
+      - uses: actions/setup-java@v4
+        if: matrix.job.android == true
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        if: matrix.job.android == true
+      - name: Install Android SDK 36 and build-tools 35.0.0
+        if: matrix.job.android == true
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+      - uses: actions/cache@v4
+        if: matrix.job.android == true
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ${{ runner.temp }}/sema-real-jobs-cache/vox-libs
+          key: android-gradle-vox-${{ hashFiles('trial/real_tasks/new-dinner-picker/start/build.gradle.kts', 'trial/real_tasks/*/task.json') }}
+          restore-keys: |
+            android-gradle-vox-
+      - name: Configure Android cache env
+        if: matrix.job.android == true
+        run: echo "SEMA_REPO_CACHE=${{ runner.temp }}/sema-real-jobs-cache" >> "$GITHUB_ENV"
       - name: Get llama.cpp
         env:
           GH_TOKEN: ${{ github.token }}

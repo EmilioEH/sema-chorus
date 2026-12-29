@@ -1,11 +1,13 @@
 """Every word the agents are told. Both arms get the same rules for changing files."""
-from .actions import HELP
+from .actions import APP_HELP, HELP, LOOKUP_HELP
 
 ENV = {
     "web": "The project is a small static web app: plain HTML, CSS and JavaScript, opened from index.html. "
            "There is no build step and no internet, so use no outside libraries, fonts or images.",
     "kotlin": "The project is plain Kotlin (standard library only, no Android classes, no coroutines). "
               "Every .kt file is compiled together.",
+    "android": "The project is an Android app in Kotlin and Jetpack Compose. Changes are checked with Gradle unit "
+               "and screen tests (Robolectric). Use the lookup tags to explore files before editing.",
 }
 
 SOLO = """You are a careful programmer. You do the whole job yourself: plan it, write it, check it.
@@ -150,6 +152,78 @@ The reviewer found these problems:
 
 Fix them, then write <done/>."""
 
+APP_CHECK_PLAN_SYS = """You are the checker in a small team. Write a short test checklist from the user's request alone. You have not seen any code."""
+
+APP_CHECK_PLAN_ASK = """The request:
+{request}
+
+Write 3 to 6 short, checkable lines covering what the request asks for and that existing behavior still works."""
+
+CHECKLIST_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["checks"],
+    "properties": {
+        "checks": {
+            "type": "array",
+            "minItems": 3,
+            "maxItems": 6,
+            "items": {"type": "string"},
+        }
+    },
+}
+
+APP_CHECK_USE_SYS = """You are the checker in a small team. Use the live Android app to test each item on the checklist.
+Reply with ONE <app .../> tag at a time to interact with the app, or <done/> when you have tested everything you can.
+{app_help}"""
+
+APP_CHECK_USE_ASK = """Checklist to test:
+{checklist}
+
+Initial screen:
+{screen}
+
+Reply with ONE <app .../> action now."""
+
+APP_CHECK_REPORT_ASK = """Based ONLY on what the app actually showed during testing, mark every checklist item as:
+- "works" (you saw it work on screen)
+- "broken" (you saw it fail on screen; you MUST quote concrete screen evidence)
+- "couldnt_check" (you could not reach or verify it; never mark it as works)
+
+Checklist:
+{checklist}"""
+
+APP_CHECK_RESULTS_SCHEMA = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["results"],
+    "properties": {
+        "results": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["check", "status", "evidence"],
+                "properties": {
+                    "check": {"type": "string"},
+                    "status": {"type": "string", "enum": ["works", "broken", "couldnt_check"]},
+                    "evidence": {"type": "string"},
+                },
+            },
+        }
+    },
+}
+
+APP_FIX_ASK = """The request:
+{request}
+
+{files}
+
+The live app check and existing tests found these problems:
+{problems}
+
+Fix them, then write <done/>."""
+
 NOTHING = "Nothing was changed. Use the tags to change files, or write <done/> if the work is finished."
 CUT = "Your reply was cut off because it was too long. Parts with complete tags were saved. Continue with smaller pieces."
 
@@ -159,11 +233,22 @@ def env(task):
 
 
 def show_files(ws, paths=None, limit=30000):
-    """The current files as text, smallest cut possible when they are too long."""
+    """The current files as text, or a concise overview for large projects when paths is None."""
     every = ws.files()
-    chosen = [f for f in every if paths is None or f in paths]
     if not every:
         return "The project is empty."
+    if paths is None:
+        total_chars = sum(len(ws.read(f)) for f in every)
+        if total_chars > limit:
+            top = sorted({f.split("/", 1)[0] + ("/" if "/" in f else "") for f in every})
+            shown = ", ".join(top[:40]) + (f", ... ({len(top) - 40} more)" if len(top) > 40 else "")
+            kb = max(1, round(total_chars / 1024))
+            return (
+                f'This project has {len(every)} files (~{kb} KB). '
+                'Start with <search query="..."/> to find relevant code, or <list path="app/src"/> and <read path="..." start="1" end="120"/> before editing.'
+                f'\nTop-level entries: {shown}'
+            )
+    chosen = [f for f in every if paths is None or f in paths]
     out, used = [], 0
     for f in chosen:
         text = ws.read(f)
@@ -177,4 +262,9 @@ def show_files(ws, paths=None, limit=30000):
 
 
 def system(template, task):
-    return template.format(env=env(task), help=HELP)
+    text = template.format(env=env(task), help=HELP)
+    if task["kind"] == "android":
+        text += "\n\n" + LOOKUP_HELP
+        if template is SOLO:
+            text += "\n\n" + APP_HELP
+    return text

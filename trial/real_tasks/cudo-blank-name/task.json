@@ -1,0 +1,10 @@
+{
+  "kind": "android",
+  "category": "feature",
+  "size": "medium",
+  "title": "Cudo: helper renames cleared frame",
+  "repo": "EmilioEH/cudo",
+  "start_commit": "5ecefff16f4571d76adde179cc6b7ebd217d648f",
+  "real_commit": "ca5eb80",
+  "hidden_checks": 4
+}

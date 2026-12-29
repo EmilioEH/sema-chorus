@@ -1,0 +1,26 @@
+[
+  {
+    "id": "cudo-map-pill__missing_part",
+    "kind": "missing_part",
+    "file": "app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt",
+    "find": "                            prefs.edit().putBoolean(PREF_MAP_FOLDED, it).apply()",
+    "replace": "                            // forgot to persist mapFolded",
+    "bug": "Folding the mini map is not saved to preferences, so it does not remember the folded state after reopening.",
+    "match_groups": [
+      ["fold", "collapse", "pill", "map", "minimap"],
+      ["remember", "persist", "save", "pref", "reopen", "restart", "reset"]
+    ]
+  },
+  {
+    "id": "cudo-map-pill__regression",
+    "kind": "regression",
+    "file": "app/src/main/java/com/emilioeh/cudo/ui/MiniMap.kt",
+    "find": "                    .weight(1f)\n                    .fillMaxHeight()\n                    .clickable(role = Role.Button) { editor.fitBoard() }\n                    .semantics { contentDescription = \"Fit board\" },",
+    "replace": "                    .weight(1f)\n                    .fillMaxHeight()\n                    .clickable(role = Role.Button) { }\n                    .semantics { contentDescription = \"Fit board\" },",
+    "bug": "The Fit board button on the mini map does nothing when tapped.",
+    "match_groups": [
+      ["fit board", "fitboard", "fit all", "fitall", "zoom to fit", "fit"],
+      ["no-op", "noop", "nothing", "broken", "doesn't", "does not", "empty", "ignored", "disabled", "work"]
+    ]
+  }
+]

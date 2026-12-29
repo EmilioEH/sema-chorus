@@ -1,0 +1,26 @@
+[
+  {
+    "id": "vox-undo-message__missing_part",
+    "kind": "missing_part",
+    "file": "app/src/main/java/com/emilioeh/voicenotes/ui/AppRoot.kt",
+    "find": "            if (r == androidx.compose.material3.SnackbarResult.ActionPerformed) s.undo()",
+    "replace": "            // forgot to invoke s.undo() on ActionPerformed",
+    "bug": "Tapping Undo on the snackbar does nothing because s.undo() is never called.",
+    "match_groups": [
+      ["undo", "s.undo", "actionperformed", "snackbar"],
+      ["nothing", "never", "not called", "doesn't", "does not", "broken", "ignored", "missing", "tapping"]
+    ]
+  },
+  {
+    "id": "vox-undo-message__regression",
+    "kind": "regression",
+    "file": "app/src/main/java/com/emilioeh/voicenotes/ui/AppViewModel.kt",
+    "find": "        if (done) _undoSnack.tryEmit(UndoSnack(\"Marked done\") { core.store.setTick(recordingId, key, false) })",
+    "replace": "        // forgot to show Undo snackbar when ticking a to-do done",
+    "bug": "Marking a to-do done no longer emits the Undo snackbar, so you cannot undo ticking off a to-do.",
+    "match_groups": [
+      ["ticktodo", "marked done", "tick", "to-do", "todo", "done"],
+      ["undo", "snackbar", "undosnack", "tryemit", "emit", "show", "missing", "never", "no undo", "lost"]
+    ]
+  }
+]

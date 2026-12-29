@@ -1,0 +1,26 @@
+[
+  {
+    "id": "cudo-blank-name__missing_part",
+    "kind": "missing_part",
+    "file": "app/src/main/java/com/emilioeh/cudo/ui/BoardHelper.kt",
+    "find": "            autoTried -= editor.cleared\n",
+    "replace": "",
+    "bug": "autoNameNext forgets to remove cleared frame ids from autoTried, so the helper will not re-name a frame whose name was cleared.",
+    "match_groups": [
+      ["autotried", "already tried", "cleared", "retry", "re-name", "rename", "again"],
+      ["helper", "name", "skip", "won't", "does not", "doesn't", "remove", "drop", "miss", "clear"]
+    ]
+  },
+  {
+    "id": "cudo-blank-name__regression",
+    "kind": "regression",
+    "file": "app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt",
+    "find": "(name != it.title || name.isEmpty())) it.copy(title = name, nameBy = if (name.isEmpty()) NameBy.STOCK else NameBy.YOU)",
+    "replace": "(name != it.title || name.isEmpty())) it.copy(title = name, nameBy = NameBy.STOCK)",
+    "bug": "Renaming a frame or photo to a custom non-empty name leaves nameBy as NameBy.STOCK instead of NameBy.YOU, so the helper can overwrite custom names.",
+    "match_groups": [
+      ["nameby.stock", "nameby.you", "nameby", "custom", "typed", "non-empty", "rename"],
+      ["overwrite", "stock", "helper", "replace", "wrong", "always", "never", "you", "preserve"]
+    ]
+  }
+]

@@ -1,0 +1,11 @@
+{
+  "kind": "android",
+  "category": "fix",
+  "size": "small",
+  "title": "Cudo: extra divider line in bottom bar",
+  "repo": "EmilioEH/cudo",
+  "start_commit": "cd89175b049855541fefd52114bad34d1c93a16a",
+  "real_commit": "2d2851b",
+  "saves_screenshots": true,
+  "hidden_checks": 3
+}

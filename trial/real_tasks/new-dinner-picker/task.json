@@ -1,0 +1,8 @@
+{
+  "kind": "android",
+  "category": "new-app",
+  "size": "medium",
+  "title": "Dinner picker (new app)",
+  "hidden_checks": 6,
+  "report_separately": true
+}

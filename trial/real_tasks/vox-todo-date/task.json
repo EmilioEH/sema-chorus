@@ -1,0 +1,11 @@
+{
+  "kind": "android",
+  "category": "feature",
+  "size": "large",
+  "title": "Vox Motif: set date on undated to-do",
+  "repo": "EmilioEH/voice-notes",
+  "start_commit": "007131bdf42235c7f19c085944fcdc61c6fa26f1",
+  "real_commit": "268b69b",
+  "native_libs": "voice-notes",
+  "hidden_checks": 4
+}

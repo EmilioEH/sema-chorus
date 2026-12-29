@@ -1,0 +1,26 @@
+[
+  {
+    "id": "cudo-group-box__missing_part",
+    "kind": "missing_part",
+    "file": "app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt",
+    "find": "            if (picked.size > 1) {\n                com.emilioeh.cudo.model.itemsBounds(picked)?.let { b ->\n                    drawGroupBox(",
+    "replace": "            if (picked.size > 1 && editor.pickedGroup == null) {\n                com.emilioeh.cudo.model.itemsBounds(picked)?.let { b ->\n                    drawGroupBox(",
+    "bug": "When a group is selected, drawGroupBox is skipped so no single outer box is drawn around the group.",
+    "match_groups": [
+      ["group", "pickedgroup", "drawgroupbox"],
+      ["box", "outline", "bounds", "missing", "not drawn", "skip", "hide", "no box", "no outline", "== null"]
+    ]
+  },
+  {
+    "id": "cudo-group-box__regression",
+    "kind": "regression",
+    "file": "app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt",
+    "find": "                if (grouped) break",
+    "replace": "                if (picked.size > 1) break",
+    "bug": "Multi-selecting ungrouped items hides their individual selection outlines instead of only doing so for groups.",
+    "match_groups": [
+      ["ungroup", "multi-select", "multiple", "picked.size", "not a group", "non-group", "individual"],
+      ["outline", "selection", "drawselection", "box", "hide", "hidden", "skip", "missing", "break"]
+    ]
+  }
+]

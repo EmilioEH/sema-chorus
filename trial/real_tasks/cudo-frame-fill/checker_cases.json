@@ -1,0 +1,26 @@
+[
+  {
+    "id": "cudo-frame-fill__missing_part",
+    "kind": "missing_part",
+    "file": "app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt",
+    "find": "                fillArgb = Look.NONE,\n",
+    "replace": "",
+    "bug": "New frames still start with a default background fill instead of Look.NONE (no background color).",
+    "match_groups": [
+      ["new frame", "frame"],
+      ["fill", "background", "color", "none", "transparent", "default", "look.none"]
+    ]
+  },
+  {
+    "id": "cudo-frame-fill__regression",
+    "kind": "regression",
+    "file": "app/src/main/java/com/emilioeh/cudo/ui/ItemPanel.kt",
+    "find": "    return listOf(ArcItem(\"None\", null, \"No color\", swatch = Look.NONE, on = current == Look.NONE, weight = 0.8f) { set(Look.NONE) }) +\n        FRAME_TINTS.map",
+    "replace": "    return FRAME_TINTS.map",
+    "bug": "The None (no color) option is missing from the frame fill color choices, so you cannot clear a frame's background color.",
+    "match_groups": [
+      ["none", "no color", "clear", "remove", "transparent", "look.none"],
+      ["frame", "fill", "color", "option", "choice", "swatch", "picker", "missing", "drop"]
+    ]
+  }
+]

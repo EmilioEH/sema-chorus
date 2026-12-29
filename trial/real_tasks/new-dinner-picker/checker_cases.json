@@ -1,0 +1,26 @@
+[
+  {
+    "id": "new-dinner-picker__missing_part",
+    "kind": "missing_part",
+    "file": "app/src/main/java/com/emilioeh/dinnerpicker/MainActivity.kt",
+    "find": "    val candidates = dinners.filter { it != lastPicked }.ifEmpty { dinners }\n    return candidates[random.nextInt(candidates.size)]",
+    "replace": "    return dinners[random.nextInt(dinners.size)]",
+    "bug": "pickNextDinner ignores lastPicked, so it can pick the same dinner twice in a row.",
+    "match_groups": [
+      ["lastpicked", "same", "repeat", "twice", "consecutive", "row", "previous"],
+      ["ignore", "filter", "pick", "can", "allow", "twice", "row", "again", "duplicate", "exclude"]
+    ]
+  },
+  {
+    "id": "new-dinner-picker__regression",
+    "kind": "regression",
+    "file": "app/src/main/java/com/emilioeh/dinnerpicker/MainActivity.kt",
+    "find": "        if (clean.isEmpty()) return\n",
+    "replace": "",
+    "bug": "addDinner does not reject empty or whitespace-only input, so blank dinners get added to the list.",
+    "match_groups": [
+      ["empty", "blank", "whitespace", "trim", "isempty"],
+      ["add", "allow", "list", "reject", "ignore", "guard", "check", "skip", "missing", "dinner"]
+    ]
+  }
+]
