@@ -26,6 +26,8 @@ After trying build 6, also on December 28 (his "Build it into the app"):
 - **Three pages with a floating bottom bar:** Sema (the whole chat, where new work starts), Inbox (what needs him, no chat bar) and Projects. The bar hides inside a build or a project, where the chat slides up as before. Unfolded, the side list stays, with Sema on top.
 - **Sema is a pearl.** It rests, with small idle moves now and then. While Sema works, it shoots into a corner, the icon's four lines whip out and weave, and they wind up into a new pearl. This is the one place where the icon colors don't mean a status.
 
+On December 29 he tried build 17 on his Fold 8 and said "Lgtm".
+
 ## Chosen by Claude, open to change
 
 1. **Inbox:** short rows with one button. A review has its own screen: try the build first, then keep it or ask for a fix.
