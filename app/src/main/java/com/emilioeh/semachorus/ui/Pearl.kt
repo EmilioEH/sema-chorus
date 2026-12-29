@@ -34,6 +34,7 @@ const val PEARL_GOES_TOP_LEFT = true
 enum class Idle(val seconds: Float) { ROLL(1.9f), HOP(1.5f), RIBBON(2f), BEAD(2.1f), SHIMMER(2.2f) }
 
 /** How long one round of thinking takes. */
+var skip = ""
 const val THINKING = 2.55f
 private const val BLEND = .18f
 private const val R0 = 132f
@@ -102,7 +103,7 @@ fun Pearl(size: Dp, back: Color, state: PearlState? = null, modifier: Modifier =
     val dark = paint.dark
     val art = remember { PearlArt() }
     // Its own layer, so a move redraws the pearl and nothing around it.
-    Box(modifier.size(size).graphicsLayer().drawBehind {
+    Box(modifier.size(size).then(if (skip == "layer") Modifier else Modifier.graphicsLayer()).drawBehind {
         val k = this.size.width / (2 * R0)
         withTransform({
             translate(this@drawBehind.size.width / 2 - 256 * k, this@drawBehind.size.height / 2 - 256 * k)
@@ -180,16 +181,16 @@ private class PearlArt {
     private fun DrawScope.pearl(p: Pose, dark: Boolean, flip: Boolean = false) {
         if (p.r < 1) return
         withTransform({ translate(p.x, p.y); scale(p.r, p.r, Offset.Zero) }) {
-            withTransform({ scale(1.4f, 1.4f, Offset.Zero) }) { drawCircle(halo, 1f, Offset.Zero) }
+            if (skip != "halo") withTransform({ scale(1.4f, 1.4f, Offset.Zero) }) { drawCircle(halo, 1f, Offset.Zero) }
             val turn = Math.toDegrees(p.a.toDouble()).toFloat()
             withTransform({ rotate(turn, Offset.Zero); scale(p.sx, p.sy, Offset.Zero); rotate(-turn, Offset.Zero); if (flip) scale(-1f, 1f, Offset.Zero) }) {
-                spot(body, -.12f, -.14f, 1.12f)
-                spots.forEachIndexed { i, (angle, brush) ->
+                if (skip != "body") spot(body, -.12f, -.14f, 1.12f)
+                if (skip != "spots") spots.forEachIndexed { i, (angle, brush) ->
                     val an = angle + p.roll + p.shine * 2.4f; val d = lp(.72f, .5f, p.shine)
                     spot(brush, cos(an) * d, sin(an) * d, lp(.62f, .8f, p.shine), lp(if (i == 3) .16f else .24f, .78f, p.shine))
                 }
-                spot(glint, -.34f + .3f * sin(p.roll), -.38f + .16f * (1 - cos(p.roll)), .44f)
-                drawCircle(rim, 1f, Offset.Zero)
+                if (skip != "glint") spot(glint, -.34f + .3f * sin(p.roll), -.38f + .16f * (1 - cos(p.roll)), .44f)
+                if (skip != "rim") drawCircle(rim, 1f, Offset.Zero)
                 // On a light page the bright rim would melt into the background.
                 if (!dark) drawCircle(Color(0xB3A092A6), .97f, Offset.Zero, style = Stroke(.06f))
             }

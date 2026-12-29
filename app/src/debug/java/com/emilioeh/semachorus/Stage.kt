@@ -18,6 +18,7 @@ class Stage : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val move = intent.getStringExtra("move") ?: "still"; val dp = intent.getIntExtra("dp", 24)
+        skip = intent.getStringExtra("skip") ?: ""
         setContent { Paper(true) {
             val s = remember { PearlState() }
             var tick by remember { mutableFloatStateOf(0f) }
