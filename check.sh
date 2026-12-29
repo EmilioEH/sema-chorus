@@ -26,6 +26,8 @@ now=$(adb shell ls -la /sdcard/Android/data/$app/files/models); echo "$now"; [ "
 tap "Projects"; tap "Recipe Box"; tap "Notes"; sees "Metric only"; shot note-kept
 echo "All good: it updated and kept the note and the model."
 echo "=== extra: does the phone's own engine answer here?"
-pages; tap "Sema"; tap "Ask Sema or start something"; write "Thanks"; tap "Send"
-for _ in $(seq 1 60); do look; has "Sema is " || break; sleep 5; done; shot answer
-grep -oE ' text="[^"]{8,}"' ui.xml | tail -8; adb logcat -d | grep -iE "sematalk|ggml|SIGILL|Fatal signal" | tail -5 || true
+pages; tap "Sema"; tap "Ask Sema or start something"; write "Good name for a pantry app"; tap "Send"
+for _ in $(seq 1 180); do look; has "Sema is " || break; sleep 5; done; shot answer
+echo "on the screen:"; grep -oE ' text="[^"]{8,}"' ui.xml
+adb logcat -d | grep -iE "SIGILL|Fatal signal|libggml|libllama|libsematalk" | grep -v "Punching" | tail -8 | cut -c1-200 || true
+has "stopped" && fail "x"; has "talking model" && fail "the phone's engine did not work"; echo "The phone's own engine answered."
