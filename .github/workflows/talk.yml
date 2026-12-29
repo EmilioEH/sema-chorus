@@ -50,7 +50,7 @@ jobs:
           export GEMMA="$GITHUB_WORKSPACE/$FILE" TALK="$GITHUB_WORKSPACE/talk-build" ENGINE="$GITHUB_WORKSPACE/app/src/main/cpp/llama/computer"
           export PART=${{ matrix.part }}
           LD_LIBRARY_PATH="$ENGINE" gradle --no-daemon testDebugUnitTest --tests '*TalkCheck*' --tests '*VoiceCheck*' > gradle.log 2>&1 || { tail -60 gradle.log; bad=1; }
-          cat talk-check.txt voice-check.txt 2>/dev/null; exit ${bad:-0}
+          cat talk-check.txt voice-check.txt 2>/dev/null || true; exit ${bad:-0}
 
   # The app itself, downloading the model and answering with it, on an emulator.
   in-the-app:
