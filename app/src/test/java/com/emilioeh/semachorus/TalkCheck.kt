@@ -53,7 +53,7 @@ class TalkCheck {
 
     private fun name(m: Meaning) = if (m.reply == Prompts.CANT) "can't" else when (val d = m.does) {
         null -> "talk"; Does.Nothing -> "button"; Does.AskWhere -> "ask where"; is Does.Start -> "start ${d.projectId}"; Does.StartNewProject -> "new"
-        is Does.Pause -> if (d.on) "pause" else "go on"; Does.TakeAsAnswer -> "answer"; is Does.Where -> "where ${d.projectId ?: "new"}"; is Does.Choose -> "choose ${d.label}"; is Does.AskAboutLight -> "light"
+        is Does.Pause -> if (d.on) "pause" else "go on"; Does.TakeAsAnswer -> "answer"; is Does.Where -> "where ${d.projectId ?: "new"}"; is Does.Choose -> "choose ${d.label}"; is Does.AskAboutLight -> "light"; Does.JustBuild -> "just build"; Does.Listen -> "listen"
     }
 
     private val routes = listOf(

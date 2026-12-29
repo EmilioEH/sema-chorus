@@ -38,6 +38,7 @@ import org.robolectric.annotation.GraphicsMode
 private object Still : Brain {
     override suspend fun reply(said: Msg, world: World): Reply = awaitCancellation()
     override suspend fun nextQuestion(job: Job, world: World): Question? = awaitCancellation()
+    override suspend fun name(job: Job, world: World): String? = null
     override suspend fun plan(job: Job, world: World): Plan = awaitCancellation()
     override fun work(step: Step, job: Job, world: World): Flow<Work> = flow { emit(Work.Line("Changed 2 files")); awaitCancellation() }
 }
