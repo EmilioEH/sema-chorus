@@ -1,0 +1,64 @@
+name: Voice, a second look
+
+# One model writes and another one checks, see trial/voice/check.py.
+# The computers here are not the phone, so the speeds only compare the models with each other.
+on:
+  push:
+    branches: [claude/voice-models]
+    paths: ["trial/voice/check.py", "trial/voice/untrue.json", ".github/workflows/voice-check.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: { group: "voice-check-${{ github.ref }}", cancel-in-progress: true }
+
+env:
+  LLAMA: b13729
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: m6, part: 0, parts: 2 }
+          - { id: m6, part: 1, parts: 2 }
+          - { id: m4, part: 0, parts: 4 }
+          - { id: m4, part: 1, parts: 4 }
+          - { id: m4, part: 2, parts: 4 }
+          - { id: m4, part: 3, parts: 4 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - &engine
+        name: Get the engine
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download "$LLAMA" -R ggml-org/llama.cpp -p "llama-$LLAMA-bin-ubuntu-x64.tar.gz" -D dl
+          mkdir llama && tar xzf dl/*.tar.gz -C llama
+      - name: Get the model
+        run: trial/voice/get-model.sh ${{ matrix.id }} model.gguf
+      - name: Check the answers
+        run: python3 trial/voice/check.py check --server "$(find "$PWD/llama" -name llama-server -type f | head -1)" --model model.gguf --id ${{ matrix.id }} --part ${{ matrix.part }} --parts ${{ matrix.parts }} --out checks-${{ matrix.id }}-${{ matrix.part }}.jsonl
+      - uses: actions/upload-artifact@v4
+        with: { name: "checks-${{ matrix.id }}-${{ matrix.part }}", path: "checks-*.jsonl" }
+      - if: always()
+        run: tail -20 server.log || true
+
+  retry:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - *engine
+      - name: Get the model
+        run: trial/voice/get-model.sh m4 model.gguf
+      - uses: actions/download-artifact@v4
+        with: { pattern: "checks-*", path: found }
+      - name: Write the flagged answers again
+        run: python3 trial/voice/check.py retry --server "$(find "$PWD/llama" -name llama-server -type f | head -1)" --model model.gguf --found found
+      - if: always()
+        run: tail -20 server.log || true

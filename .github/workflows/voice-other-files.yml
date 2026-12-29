@@ -1,0 +1,36 @@
+name: Voice models, other files
+
+# The same test for two of the models in a file that keeps more of the original, see trial/voice/README.md.
+# The computers here are not the phone, so the speeds only compare the models with each other.
+on:
+  push:
+    branches: [claude/voice-models]
+    paths: ["trial/voice/models-other-files.json", ".github/workflows/voice-other-files.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: { group: "voice-other-${{ github.ref }}", cancel-in-progress: true }
+
+env:
+  LLAMA: b13729
+
+jobs:
+  answers:
+    strategy: { fail-fast: false, matrix: { id: [m6, m7] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the engine
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download "$LLAMA" -R ggml-org/llama.cpp -p "llama-$LLAMA-bin-ubuntu-x64.tar.gz" -D dl
+          mkdir llama && tar xzf dl/*.tar.gz -C llama
+      - name: Get the model
+        run: trial/voice/get-model.sh ${{ matrix.id }} model.gguf
+      - name: Ask it everything
+        run: python3 trial/voice/run.py --server "$(find "$PWD/llama" -name llama-server -type f | head -1)" --model model.gguf --id ${{ matrix.id }}
+      - if: always()
+        run: tail -40 server.log || true

@@ -1,0 +1,32 @@
+{
+ "m1": {
+  "name": "Gemma 4 E2B (Q4_0), used in the app today",
+  "repo": "google/gemma-4-E2B-it-qat-q4_0-gguf",
+  "file": "gemma-4-E2B_q4_0-it.gguf",
+  "bytes": 3349516256
+ },
+ "m2": {
+  "name": "Qwen3.5 4B (Q4_0)",
+  "repo": "unsloth/Qwen3.5-4B-GGUF",
+  "file": "Qwen3.5-4B-Q4_0.gguf",
+  "bytes": 2583221408
+ },
+ "m3": {
+  "name": "Gemma 4 E4B (Q4_0)",
+  "repo": "google/gemma-4-E4B-it-qat-q4_0-gguf",
+  "file": "gemma-4-E4B_q4_0-it.gguf",
+  "bytes": 5154941280
+ },
+ "m4": {
+  "name": "Qwen3.5 9B (Q4_0)",
+  "repo": "unsloth/Qwen3.5-9B-GGUF",
+  "file": "Qwen3.5-9B-Q4_0.gguf",
+  "bytes": 5379417312
+ },
+ "m5": {
+  "name": "Bonsai 2 9B (Q2_0)",
+  "repo": "prism-ml/Ternary-Bonsai-2-9B-gguf",
+  "file": "Ternary-Bonsai-2-9B-Q2_0.gguf",
+  "bytes": 2556640128
+ }
+}
