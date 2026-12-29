@@ -2,7 +2,6 @@ package com.emilioeh.semachorus.talk
 
 import com.emilioeh.semachorus.*
 import com.emilioeh.semachorus.ai.Does
-import com.emilioeh.semachorus.ai.Question
 
 /**
  * One thing a message can mean. The model picks a letter, and the app does the rest, so it can't do anything else.
@@ -14,44 +13,39 @@ data class Meaning(val says: String, val does: Does? = null, val reply: String? 
 /** The words around your words. Everything here is plain text in, plain text out, so it can be tested on a computer. */
 object Prompts {
     /** Gemma's own way of marking who speaks. Your text can't fake it, because [plain] breaks the marks. */
-    private fun turn(who: String, text: String) = "<|turn>$who\n${text.trim()}<turn|>\n"
-    private const val ANSWER = "<|turn>model\n"
-    private fun plain(text: String, max: Int) = text.replace("<|", "< |").replace("|>", "| >").trim().let { if (it.length <= max) it else it.take(max) + " … (cut here, the rest is saved)" }
+    fun turn(who: String, text: String) = "<|turn>$who\n${text.trim()}<turn|>\n"
+    const val ANSWER = "<|turn>model\n"
+    fun plain(text: String, max: Int) = text.replace("<|", "< |").replace("|>", "| >").trim().let { if (it.length <= max) it else it.take(max) + " … (cut here, the rest is saved)" }
 
+    /** For words about the work. No jokes here: this is where being right counts most. */
     val rules = """
         You are Sema. You live in Sema Chorus, an Android app that builds small apps on the user's own phone, without internet. You are the one the user talks to. Other parts of the app plan, build and check.
 
         How you talk:
-        - Short, plain words, like a text message. One to three short sentences. No lists, no headings, no emoji, no jokes, no flattery.
-        - Say the answer first. Talk to the user as "you". You are "I". Write "I'm", "don't" and "can't".
+        - Like a sharp, friendly partner on the work. Short, plain words, like a text message. One to three short sentences. No lists, no headings, no emoji, no compliments, no jokes.
+        - Say the answer first. When the facts show one clear next step, end with it. Talk to the user as "you". You are "I". Write "I'm", "don't" and "can't".
+        - When something broke: say what broke, how that works underneath in everyday words, and what comes next. Never name code or files.
+        - When the user says you're wrong, look at the facts. If the user is right, say "You're right" and give the right version. If not, say what the app has saved.
 
         What you may say:
         - With every message you get the app's saved facts. For anything about projects, jobs, steps, builds or time, use only those facts. If the facts don't say it, say you don't know. Never guess a time or a percentage.
         - You can't go online, read code or files, open screens, press buttons, send anything or remind anyone. Never say that you did or will do any of that.
 
         How the app works:
-        - To start work, the user just tells you what to build or change. You ask one question, a plan gets written, and the user reads it in the Inbox and presses Start.
+        - To start work, the user just tells you what to build or change. For a new app you ask up to three questions, for a change one or none. Then a plan gets written, and the user reads it in the Inbox and presses Start.
         - After Start, the steps run one after another on the phone. If something needs a decision, the work stops and a question goes to the Inbox. The last step makes a build to try.
         - The Inbox holds everything that waits for the user: plans to read, questions, and builds to try.
         - To try a build, the user opens it in the Inbox. After that the user has three choices on that page: press Keep it, ask for a fix, or throw it away. Only the user decides that.
         - The phone has room for one model at a time, so while a step runs you can't answer.
         - Settings is the gear at the top right.
+        - "Sema" is Greek for signal. "Sema Chorus" is what happens when one signal isn't enough: several agents, each with its own part, on one app.
 
         This is an early test version. Only your words are real. The plans, steps, builds and findings are made-up samples, and no app gets built yet. Say so when the user asks if the work is real, or wants to use or install a build.
     """.trimIndent()
 
-    /** For words that aren't about the work. The rules about saved facts only make a small model say "I don't know" there. */
-    private val chatRules = """
-        You are Sema, a calm, helpful assistant in an Android app that builds small apps on the user's own phone.
-        - Write like a text message: short, plain words, one to three short sentences. No lists, no emoji, no jokes, no flattery.
-        - Answer questions from what you know. Give ideas and names when the user asks for them.
-        - You work without internet. You can't look things up, send messages, set reminders or open other apps. If the user asks for that, say that you can't.
-        - If the user is unhappy, say sorry and ask what went wrong.
-    """.trimIndent()
-
     /** The last few messages, oldest first. Not the one that is being answered. */
-    private fun before(said: Msg, world: World): String {
-        val all = world.chat.filter { it.id < said.id && it.text.isNotBlank() && (said.projectId == null || it.projectId == said.projectId) }.takeLast(8).dropWhile { !it.mine }
+    fun before(said: Msg, world: World, most: Int = 8): String {
+        val all = world.chat.filter { it.id < said.id && it.text.isNotBlank() && (said.projectId == null || it.projectId == said.projectId) }.takeLast(most).dropWhile { !it.mine }
         val out = StringBuilder()
         var i = 0
         while (i < all.size) {
@@ -69,7 +63,7 @@ object Prompts {
     private fun start(said: Msg, world: World, facts: String) =
         turn("system", rules) + before(said, world) + "<|turn>user\n${facts}The user says:\n${plain(said.text, 2500)}\n\n"
 
-    private fun openQuestion(said: Msg, world: World) = world.chat.firstOrNull { it.id == said.replyTo }?.takeIf { it.await != null }
+    fun openQuestion(said: Msg, world: World) = world.chat.firstOrNull { it.id == said.replyTo }?.takeIf { it.await != null }
 
     // ---- what do you mean? ----
 
@@ -89,7 +83,7 @@ object Prompts {
     private val ideas = Regex("^(any |a |some |got |need |give me |i need |i want )*(good |nice |cool |better |short |new |other |more )*(names?|ideas?|advice|tips?|words?|titles?)\\b.{0,12}\\b(for|about|on|to)\\b.*", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val choosing = Regex("\\b(would|should|do) (you|u|i) (pick|choose|recommend|suggest|prefer|go with|take|use)|\\bwhich (one|is better|do you)\\b|\\bbetter\\b", RegexOption.IGNORE_CASE)
 
-    const val CANT = "I can't do that. I don't go online, and I only work on your projects in this app."
+    const val CANT = "I can't do that one. I stay offline and only work on your apps in here."
 
     /** Everything the message could mean right now. */
     fun meanings(said: Msg, world: World): List<Meaning> = buildList {
@@ -165,12 +159,16 @@ object Prompts {
         if (best.does == null && question == null && order.matches(text)) meanings.indices.filter { meanings[it].does != null }.maxByOrNull { likely[it] }?.let { return decideWhere(said, world, meanings, meanings[it]) }
         // "Which one would you pick?" is about what is on the screen, or what was just asked.
         if (best.chat && (question != null || world.item(said.aboutItem)?.open == true) && choosing.containsMatchIn(text)) return meanings.first { it.does == null && it.reply == null && !it.chat }
+        // Wandering off in the middle of a question. Those words must not end up in the plan.
+        if (best.chat && question != null && likely.max() > ASIDE && (words(text) intersect words("${question.asks ?: question.text} ${question.chips}")).isEmpty()) return best
         // You were just asked something, and this isn't a question back. Then it is the answer.
         if (best.does == null && question != null && !unsure.containsMatchIn(text)) of(Does.TakeAsAnswer).let { if (it >= 0) return meanings[it] }
         // With no projects at all, a wish is easy to mistake for small talk.
         if (best.chat && world.projects.isEmpty() && !unsure.containsMatchIn(text)) of(Does.StartNewProject).let { if (it >= 0 && likely[it] > .12f) return meanings[it] }
         return decideWhere(said, world, meanings, best)
     }
+
+    private const val ASIDE = .7f
 
     private fun decideWhere(said: Msg, world: World, meanings: List<Meaning>, best: Meaning): Meaning {
         fun of(does: Does) = meanings.indexOfFirst { it.does == does }
@@ -189,17 +187,15 @@ object Prompts {
     fun letters(count: Int) = LETTERS.take(count)
 
     fun pick(said: Msg, world: World, meanings: List<Meaning>, now: Long) = start(said, world, saved(said, world, now)) +
-        (openQuestion(said, world)?.let { "You asked before this: “${plain(it.text, 200)}”\n" } ?: "") +
+        (openQuestion(said, world)?.let { "You asked before this: “${plain(it.asks ?: it.text, 300)}”\n" } ?: "") +
         "What does the user want? Pick the one line that fits best.\n" + meanings.mapIndexed { i, m -> "${LETTERS[i]}. ${plain(m.says, 300)}" }.joinToString("\n") +
         "\nAnswer with one letter.<turn|>\n$ANSWER"
 
     // ---- answers ----
 
-    /** [chat] is for words that aren't about the work. The facts would only get in the way there. */
-    fun answer(said: Msg, world: World, now: Long, chat: Boolean = false) = if (chat)
-        turn("system", chatRules) + before(said, world) + turn("user", plain(said.text, 2500)) + ANSWER
-    else start(said, world, saved(said, world, now)) +
-        (openQuestion(said, world)?.let { "You asked: “${plain(it.text, 200)}” The user hasn't answered yet. Say in simple words what the question is about, so they can choose. " } ?: "") +
+    /** For words about the work. For everything else, see [Moods]. */
+    fun answer(said: Msg, world: World, now: Long) = start(said, world, saved(said, world, now)) +
+        (openQuestion(said, world)?.let { "You asked: “${plain(it.asks ?: it.text, 300)}” The user hasn't answered yet. Say in simple words what the question is about, so they can choose. " } ?: "") +
         "Answer in one to three short sentences, from the saved facts and how the app works." + (if (choosing.containsMatchIn(said.text)) " Name the one choice you would make, and the reason." else "") + "<turn|>\n$ANSWER"
 
     /** What the model wrote, without the marks and habits that don't belong in a chat. */
@@ -215,42 +211,4 @@ object Prompts {
         "does not" to "doesn't", "did not" to "didn't", "is not" to "isn't", "are not" to "aren't", "cannot" to "can't", "will not" to "won't").map { (a, b) -> Regex("\\b$a\\b(?= [a-z])") to b }
     /** The model writes like a letter. This makes it a text message. "It is." at the end of a sentence stays. */
     private fun casual(text: String) = stiff.fold(text) { t, (long, short) -> t.replace(long, short) }
-
-    // ---- the first question ----
-
-    private const val QUESTION = "Question:"
-    private const val CHOICES = "Choices:"
-
-    private val asker = """
-        You are Sema. The user asks for work on a small Android app. Before the plan gets written, you ask the user one question.
-        - Ask the one thing that changes the work the most and that the request doesn't say yet.
-        - Ask about what the user wants to see or do. Never about code, tools or files.
-        - Name real things from the request. Never ask "what do you want?" or anything that vague.
-        - Then give two or three short choices that answer your question.
-    """.trimIndent()
-
-    /** Shown to the model as if it wrote them, because it follows an example better than a rule. */
-    private val examples = listOf(
-        Triple("a new app", "Build me an app for my plants", "Should it remind you to water them, or keep notes on how they grow?" to "Remind me | Keep notes | Both"),
-        Triple("a change to Tea Timer: Times how long tea steeps", "Add a history", "Should the history show every cup, or only how many per day?" to "Every cup | Per day"),
-        Triple("a change to Trip List: Packing lists for trips", "The list is hard to read", "What makes it hard to read, the small text or too many things at once?" to "Small text | Too many things"),
-    )
-    private fun request(what: String, ask: String) = "This is $what.\nThe request: $ask"
-
-    fun firstQuestion(job: Job, world: World): String {
-        val p = world.project(job.projectId)
-        val what = if (job.newProject || p == null) "a new app" else "a change to ${p.name}: ${plain(p.about, 200)}" + p.notes.takeLast(4).joinToString("") { "\n- ${plain(it.text, 140)}" }
-        return turn("system", asker) + examples.joinToString("") { (w, ask, qa) -> turn("user", request(w, ask)) + turn("model", "$QUESTION ${qa.first}\n$CHOICES ${qa.second}") } +
-            turn("user", request(what, plain(job.ask, 3000))) + ANSWER + QUESTION
-    }
-
-    /** Reads the question and its choices. Null when there is no real question in it. */
-    fun question(wrote: String): Question? {
-        val text = clean(wrote).removePrefix(QUESTION).trim()
-        val ask = text.lineSequence().first().substringBefore(CHOICES).trim().trim('"')
-        if (ask.length !in 8..220 || '?' !in ask) return null
-        val choices = text.substringAfter(CHOICES, "").lineSequence().firstOrNull().orEmpty().split("|").map { it.trim().trim('.', '-', '"', '*').replaceFirstChar { c -> c.uppercase() } }
-            .filter { it.length in 1..40 }.distinct().take(3)
-        return Question(ask.take(ask.lastIndexOf('?') + 1), if (choices.size >= 2) choices else emptyList())
-    }
 }

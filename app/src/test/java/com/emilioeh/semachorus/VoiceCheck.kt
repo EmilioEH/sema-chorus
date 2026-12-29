@@ -53,6 +53,25 @@ class VoiceCheck {
         listOf("what happened?", "why did it break", "so what now", "is my stuff gone?", "explain it like im 5").map { Say("Bad news, explained", it, stuck, "habit", 21, not = "lol|haha|joke") },
     ).flatten()
 
+    private val none = World(welcomed = true)
+    private val interviews = listOf(
+        Triple("Ok help me build an app then", null, listOf("Creating packing lists", "last week i forgot my charger and had to buy a new one", "one list i can reuse")),
+        Triple("i want an app for my garden", null, listOf("i keep forgetting what i planted where", "a map", "ok")),
+        Triple("an app to split bills with roommates", null, listOf("we argued about who paid for groceries", "who owes me", "ok")),
+        Triple("something to help my kid brush her teeth", null, listOf("she stops after 10 seconds", "a song", "ok")),
+        Triple("Build a tip calculator: I type the bill, pick 15, 18 or 20 percent, set how many people, and it shows what each person pays. Big numbers, one screen.", null, listOf("ok")),
+        Triple("a habit tracker but strangers can cheer me on", null, listOf("i gave up after a week", "someone noticing", "ok")),
+        Triple("gift ideas app", null, listOf("i never know what to get my mom", "write them down when i hear them", "ok")),
+        Triple("flashcards for spanish", null, listOf("idk", "both", "ok")),
+        Triple("make me something cool", null, listOf("i dunno, something for cooking", "yesterday", "i burned the rice again", "ok")),
+        Triple("a pantry tracker that warns me before food goes bad", null, listOf("threw out a bag of spinach and some yogurt yesterday", "what goes bad first", "ok")),
+        Triple("an app where i take a photo of every coffee and it posts to everyone i know", null, listOf("i like showing the nice ones", "just the pretty ones", "ok")),
+        Triple("log my dogs medicine", null, listOf("my wife gave it and then i gave it again", "both of us see it", "ok")),
+        Triple("Add a weekly summary", "habit", listOf("ok")), Triple("the home screen feels off", "habit", listOf("too much stuff", "ok")), Triple("make the streak number bigger", "habit", listOf("ok")),
+        Triple("sort recipes by cooking time", "recipe", listOf("ok")), Triple("its annoying to add a habit", "habit", listOf("too many taps", "ok")), Triple("add sharing", "recipe", listOf("text it to my mom", "ok")),
+        Triple("The recipe photos load too slow, fix that", "recipe", listOf("ok")), Triple("improve the design", "recipe", listOf("its boring", "ok")), Triple("Let me mark a recipe as a favorite", "recipe", listOf("ok")), Triple("i keep tapping the wrong thing", "habit", listOf("delete instead of done", "ok")),
+    )
+
     private val emoji = Regex("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}]")
     private val praise = Regex("\\b(great|good|excellent|fantastic|wonderful|amazing|awesome|brilliant|love (the|that|this|your)|interesting|smart|cool|nice|solid|perfect) (idea|question|concept|thinking|start|choice|plan|point)\\b|^(great|awesome|amazing|fantastic|perfect|absolutely|wonderful|love it)\\b", RegexOption.IGNORE_CASE)
     private val claims = Regex("\\b(let me (check|look|search|see)|i'll (check|look|search|find out|remind|send|let you know|keep an eye)|i (checked|searched|looked it up|googled)|checking|searching|look(ing)? (it|that) up)\\b", RegexOption.IGNORE_CASE)
@@ -75,25 +94,52 @@ class VoiceCheck {
         val model = System.getenv("GEMMA"); assumeTrue("no model here", model != null && System.getenv("PART") != "understanding")
         out.delete()
         val talker = ComputerTalker(model, System.getenv("ENGINE"))
-        val brain = GemmaBrain(talker, SampleBrain(), { true }, { now })
+        val notes = mutableListOf<String>()
+        val brain = GemmaBrain(talker, SampleBrain(), { true }, { now }, { notes += it })
         val counted = sortedMapOf<String, Int>(); var replies = 0; var clean = 0
         runBlocking {
             var rule = ""
-            for (c in says) {
+            val part = System.getenv("PART")
+            if (part != "questions") for (c in says) {
                 if (c.rule != rule) { rule = c.rule; log("\n=== $rule") }
                 val (msg, world) = c.world.with(c.text, c.project, c.item)
                 log("“${c.text}”")
                 val heard = mutableListOf<String>()
                 repeat(TIMES) { n ->
-                    talker.again = n * 101
+                    talker.again = n * 101; notes.clear()
                     val r = brain.reply(msg, world)
                     val text = r.text + if (r.does == Does.Nothing) "" else " [does: ${r.does}]"
                     val f = faults(r.text, c)
                     replies++; if (f.isEmpty()) clean++; f.forEach { counted.merge(it, 1, Int::plus) }
-                    if (text !in heard || f.isNotEmpty()) log("   ${if (f.isEmpty()) " " else "!"} ${text.replace("\n", " / ")}${if (f.isEmpty()) "" else "   <- $f"}")
+                    if (text !in heard || f.isNotEmpty()) log("   ${if (f.isEmpty()) " " else "!"} ${text.replace("\n", " / ")}${if (f.isEmpty()) "" else "   <- $f"}   ${notes.joinToString(" ")}")
                     heard += text
                 }
             }
+            if (part != "voice") log("\n=== Questions before a plan")
+            talker.again = 0
+            var asks = 0
+            if (part != "voice") for ((ask, project, answers) in interviews) {
+                log("“$ask”" + (project?.let { " in ${sample.project(it)?.name}" } ?: ""))
+                notes.clear()
+                var job = Job(200, project ?: "p1", shortTitle(ask), ask, newProject = project == null)
+                val w = if (project == null) none.copy(projects = listOf(Project("p1", "New app", ask, unnamed = true))) else sample
+                var name: String? = null
+                while (true) {
+                    if (project == null && name == null) name = brain.name(job, w)?.also { log("      [called “$it”]") }
+                    val q = brain.nextQuestion(job, w)
+                    if (notes.isNotEmpty()) log("      ${notes.joinToString(" ")}"); notes.clear()
+                    if (q == null) break
+                    asks++
+                    val f = faults(q.text, says[0]); replies++; if (f.isEmpty()) clean++; f.forEach { counted.merge(it, 1, Int::plus) }
+                    log("    ${if (f.isEmpty()) " " else "!"} ${q.text}  ${q.chips}${if (f.isEmpty()) "" else "   <- $f"}")
+                    val answer = answers.getOrNull(job.asked.size) ?: break
+                    log("          “$answer”")
+                    job = job.copy(answers = job.answers + answer, asked = job.asked + q.text, aims = job.aims + q.aim)
+                }
+                log("      ${job.asked.size} answered")
+            }
+            if (asks > 0) log("$asks questions for ${interviews.size} requests")
+
             log("\n$clean of $replies replies break none of the rules that can be counted. $counted")
         }
     }

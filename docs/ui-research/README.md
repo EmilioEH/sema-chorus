@@ -29,8 +29,8 @@
      - **Brick `#E05432`** — Flag / Warning
 
 4. **Voice & Copy**
-   - Zero humor, zero therapist phrasing (`"Tell Sema anything"` was rejected).
-   - Direct straight shooter, nothing lost in prose, encouraging and challenging thought partner.
+   - Sema's voice follows [How Sema talks](../how-sema-talks.md) (approved December 29, 2026; it replaces "zero humor"). In short: right before charming, a curious researcher during work, playful only when Emilio wanders off topic, bad news explained in plain words.
+   - Still true: straight, nothing lost in prose, no therapist phrasing (`"Tell Sema anything"` was rejected).
 
 5. **Running & Pacing**
    - Always run right away on battery or plugged in, pausing only on real Fold 8 heat/battery safety cutoffs.

@@ -192,7 +192,7 @@ fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp) {
             Column(Modifier.fillMaxWidth()) {
                 if (before == null || dayWord(before.at, ui.now) != dayWord(msg.at, ui.now)) Heading(dayWord(msg.at, ui.now), Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 8.dp))
                 if (project == null && msg.projectId != null && msg.projectId != before?.projectId)
-                    Say(ui.world.project(msg.projectId)?.name ?: "", Type.small, paint.faint, Modifier.padding(start = PearlRoom, top = 4.dp, bottom = 4.dp))
+                    ui.world.project(msg.projectId)?.takeIf { !it.unnamed }?.let { Say(it.name, Type.small, paint.faint, Modifier.padding(start = PearlRoom, top = 4.dp, bottom = 4.dp)) }
                 Line(ui, msg, pearl.takeIf { msg.id == newest }, back)
             }
         }

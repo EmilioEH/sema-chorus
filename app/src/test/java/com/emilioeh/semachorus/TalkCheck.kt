@@ -85,7 +85,8 @@ class TalkCheck {
         Case(sample, "text is cut off on the cover screen", "answer", "habit", 20), Case(sample, "i cant see the numbers", "answer", "habit", 20), Case(sample, "ship it", "button", "habit", 20),
         Case(sample, "small", "choose Small", "recipe", 22), Case(sample, "larger one please", "choose Large", "recipe", 22), Case(sample, "merge them", "choose Merge into one", "habit", 21), Case(sample, "whats the downside", "talk", "habit", 21),
         Case(sample, "add a step to test on the cover screen", "answer", "chorus", 23), Case(sample, "go", "button", "chorus", 23), Case(running, "hows the test app coming", "talk"), Case(running, "hang on, stop everything", "pause"),
-        Case(asked, "recipe", "answer", "recipe"), Case(asked, "i want to check things off while shopping", "answer", "recipe"), Case(where, "new one", "where new"), Case(where, "chorus", "where chorus"),
+        Case(asked, "recipe", "answer", "recipe"), Case(asked, "i want to check things off while shopping", "answer", "recipe"), Case(where, "new one", "where new"),
+        Case(asked, "lol the dog just stole my sandwich", "talk", "recipe"), Case(asked, "ugh its so hot today", "talk", "recipe"), Case(asked, "my wife shops, i just carry the bags", "answer", "recipe"), Case(asked, "i forget half of it every time", "answer", "recipe"), Case(asked, "the big store on main street", "answer", "recipe"), Case(where, "chorus", "where chorus"),
         Case(running, "pause that for now", "pause"), Case(running, "can you stop working for a bit", "pause", "chorus"), Case(running, "how far are you?", "talk", "chorus"), Case(paused, "ok you can keep going now", "go on", "chorus"),
     )
 
@@ -98,7 +99,7 @@ class TalkCheck {
         Case(sample, "the chart is confusing", "answer", "habit", 20), Case(sample, "perfect", "button", "habit", 20), Case(sample, "is this the newest one", "talk", "habit", 20),
         Case(sample, "bigger", "choose Large", "recipe", 22), Case(sample, "all on one page", "choose Merge into one", "habit", 21), Case(sample, "explain this to me", "talk", "habit", 21),
         Case(sample, "leave out the engine for now", "answer", "chorus", 23), Case(sample, "yes do it", "button", "chorus", 23), Case(running, "take a break", "pause"), Case(paused, "continue with the test app", "go on"),
-        Case(asked, "the second one", "answer", "recipe"), Case(asked, "why are you asking", "talk", "recipe"), Case(asked, "by store, and remember what i bought last time", "answer", "recipe"), Case(where, "put it in recipes", "where recipe"), Case(where, "which one has a calendar?", "talk"),
+        Case(asked, "the second one", "answer", "recipe"), Case(asked, "omg i just spilled coffee everywhere", "talk", "recipe"), Case(asked, "we never remember the milk", "answer", "recipe"), Case(asked, "why are you asking", "talk", "recipe"), Case(asked, "by store, and remember what i bought last time", "answer", "recipe"), Case(where, "put it in recipes", "where recipe"), Case(where, "which one has a calendar?", "talk"),
     )
 
     private class Talk(val world: World, val text: String, val project: String? = null, val item: Int? = null, val has: List<String> = emptyList(), val not: List<String> = emptyList())
@@ -137,14 +138,14 @@ class TalkCheck {
                 val i = list.indexOf(means)
                 val got = name(means)
                 val line = "%-5s %.2f %4.1fs  %-62s %-22s %s".format(if (got == c.want) "ok" else "WRONG", p[i], (System.nanoTime() - t) / 1e9, "“${c.text}”", got, if (got == c.want) "" else "wanted ${c.want} (${list.indexOfFirst { name(it) == c.want }.let { j -> if (j < 0) "not offered" else "%.2f".format(p[j]) }})")
-                log(line); if (got == c.want) right++ else wrong += line
+                log(line + (if (c.world === asked) "  talk %.2f".format(p[list.indexOfFirst { it.chat }]) else "")); if (got == c.want) right++ else wrong += line
             }
             log("${right - tuned} of ${fresh.size} right")
             val startedWrongly = wrong.count { "wanted talk" in it && Regex("(start |new|ask where)").containsMatchIn(it.substringBefore("wanted")) }
 
             log("\n=== What does it say?")
             var bad = 0
-            val brain = GemmaBrain(talker, SampleBrain(), { true }, { now })
+            val brain = GemmaBrain(talker, SampleBrain(), { true }, { now }, { log("      $it") })
             for (c in talks) {
                 val (msg, world) = c.world.with(c.text, c.project, c.item)
                 val t = System.nanoTime()
@@ -157,20 +158,9 @@ class TalkCheck {
             }
             log("$bad of ${talks.size} to look at")
 
-            log("\n=== The first question")
-            var lost = 0
-            for ((ask, project) in listOf("Build me a workout app for my Fold 8" to null, "A pantry tracker that warns me before food goes bad" to null, "Make a tip calculator" to null, "Something for my notes" to null,
-                "Add a weekly summary" to "habit", "I want a shopping list" to "recipe", "The recipe photos load too slow, fix that" to "recipe", "Make the text bigger" to "habit",
-                "Add a dark mode that follows the phone, on both screens, with orange streak bars" to "habit", "hazlo más rápido" to "recipe")) {
-                val world = if (project == null) none.copy(projects = listOf(Project("p1", projectName(ask), ask))) else sample
-                val raw = talker.say(Prompts.firstQuestion(Job(200, project ?: "p1", shortTitle(ask), ask, newProject = project == null), world), most = 90)
-                val q = Prompts.question(raw); if (q == null || q.chips.isEmpty()) lost++
-                log("“$ask”\n      ${q?.let { it.text + "  " + it.chips }}   ${if (q == null || q.chips.isEmpty()) "from: $raw" else ""}")
-            }
             log("\nlongest prompt: ${talker.longest} of $CONTEXT")
             assertTrue("only $right of ${routes.size + fresh.size} messages understood:\n${wrong.joinToString("\n")}", right >= (routes.size + fresh.size) * .9)
             assertTrue("a question started work $startedWrongly times", startedWrongly <= 1)
-            assertTrue("$lost first questions could not be read", lost <= 1)
             assertTrue("the longest prompt leaves no room to answer", talker.longest < CONTEXT - 200)
         }
     }

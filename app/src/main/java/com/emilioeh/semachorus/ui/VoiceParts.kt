@@ -57,7 +57,7 @@ fun VoicePart(ui: Ui) {
         Say("Talks with you", Type.row)
         if (ui.voice == ModelState.Ready) {
             Say("${v.model.name}, on this phone", Type.small, paint.muted)
-            Say("It answers you and asks the first question about new work. It can't stay loaded next to the one that writes code, so later the two will take turns.", Type.small, paint.muted, Modifier.padding(top = 8.dp))
+            Say("It answers you and asks the questions before new work. It can't stay loaded next to the one that writes code, so later the two will take turns.", Type.small, paint.muted, Modifier.padding(top = 8.dp))
             Pill("Delete it", { sure = true }, fill = Fill.OUTLINE)
         } else { Spacer(Modifier.height(4.dp)); VoiceState(ui) }
     }

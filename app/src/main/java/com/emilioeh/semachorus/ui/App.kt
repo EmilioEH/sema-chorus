@@ -275,7 +275,7 @@ fun Ask(title: String, text: String, close: () -> Unit, buttons: @Composable Col
 @Composable
 private fun Explain(talks: Boolean, close: () -> Unit) = Ask(
     if (talks) "The work is sample data" else "This is sample data",
-    (if (talks) "Sema's replies and first questions are real. They come from the AI on this phone. The plans, steps and builds are still made up." else "The projects are made up, and Sema's replies were written in advance. No AI runs yet.") + " Steps take a few seconds here so you can see the whole path. Real work will take much longer.", close,
+    (if (talks) "Sema's replies and questions are real. They come from the AI on this phone. The plans, steps and builds are still made up." else "The projects are made up, and Sema's replies were written in advance. No AI runs yet.") + " Steps take a few seconds here so you can see the whole path. Real work will take much longer.", close,
 ) { Pill("OK", close, Modifier.fillMaxWidth(), Fill.SOLID, big = true) }
 
 /** The first thing you see after installing. */

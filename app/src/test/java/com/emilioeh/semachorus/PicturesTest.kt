@@ -37,7 +37,7 @@ import org.robolectric.annotation.GraphicsMode
 /** Stands still in the middle of a step, so a picture of it can be taken. */
 private object Still : Brain {
     override suspend fun reply(said: Msg, world: World): Reply = awaitCancellation()
-    override suspend fun firstQuestion(job: Job, world: World): Question? = awaitCancellation()
+    override suspend fun nextQuestion(job: Job, world: World): Question? = awaitCancellation()
     override suspend fun plan(job: Job, world: World): Plan = awaitCancellation()
     override fun work(step: Step, job: Job, world: World): Flow<Work> = flow { emit(Work.Line("Changed 2 files")); awaitCancellation() }
 }

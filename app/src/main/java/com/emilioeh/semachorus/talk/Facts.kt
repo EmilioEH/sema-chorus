@@ -63,7 +63,7 @@ private fun World.state(j: Job): String {
         }
     }
     val now = when (j.phase) {
-        Phase.ASKING -> " Waits for the user's answer to one question before the plan gets written."
+        Phase.ASKING -> " Waits for the user's answer to a question before the plan gets written."
         Phase.PLANNING -> if (j.paused) " Paused before the plan was written." else " The plan is being written."
         Phase.PLAN_READY -> " The plan has ${j.steps.size} steps and waits for the user to read it. Nothing is built yet."
         Phase.WORKING -> (if (j.paused) " Paused." else "") + if (item != null) ask(item) else ""

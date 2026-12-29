@@ -1,0 +1,150 @@
+package com.emilioeh.semachorus.talk
+
+import com.emilioeh.semachorus.*
+import com.emilioeh.semachorus.ai.Question
+
+/**
+ * The questions before a plan. For a new app at most three, one at a time, about real moments and not about features.
+ * The app decides what to ask about and when it is enough, so it can't turn into a string of questions. The model finds
+ * the words, and says what it takes from your last answer.
+ */
+object Interview {
+    /** What a question is after. */
+    enum class Aim(val about: String) {
+        PURPOSE("what the app is for"),
+        MOMENT("the last time this came up in the user's life, and what happened"),
+        TROUBLE("what made that annoying or hard"),
+        FIRST("one choice about the first screen that changes what gets built. Before you ask, say in one or two sentences what you'd build from the user's answers"),
+        CHANGE("the one thing about this change that isn't clear"),
+    }
+
+    private val filler = ("a an the i i'd i'm im id me my we us you your it its this that ok okay so hey hi yo well um then now please just really can could would will help want wanna need like let lets let's to for of on in with and or some something anything thing stuff " +
+        "build make create start do get have app apps application project tool program idea new small simple cool nice little android phone fold one sema whatever about maybe think thinking i've got").split(" ").toSet()
+    private fun content(text: String) = Regex("[\\p{L}\\p{N}']+").findAll(text.lowercase().replace('’', '\'')).map { it.value }.filter { it !in filler }.toList()
+    /** "Ok help me build an app then" says nothing about what it is for. */
+    fun hasSubject(text: String) = content(text).any { it.length > 2 }
+    fun subject(job: Job) = hasSubject(job.ask) || job.answers.any { hasSubject(it) && !unsure(it) }
+
+    private val dunno = Regex("^(hm+ |um+ |honestly |i |i'm |im )*(not sure|unsure|dunno|idk|don't know|dont know|no idea|you (pick|choose|decide)|whatever|either|anything|up to you|don't care|dont care|doesn't matter)\\b", RegexOption.IGNORE_CASE)
+    fun unsure(text: String) = dunno.containsMatchIn(text.trim().replace('’', '\'')) && text.length < 40
+
+    private val how = Regex("\\b(types?|tap|picks?|chooses?|shows?|see|sees|lists?|adds?|scans?|enters?|sets?|sorts?|reminds?|warns?|saves?|counts?|photos?|buttons?|screens?|swipe|tells?|splits?|adds up|total)\\b", RegexOption.IGNORE_CASE)
+
+    /** What to ask next, or null when there is enough. No AI in here, so three is always the most. */
+    fun next(job: Job): Aim? {
+        if (!job.newProject) return if (job.asked.isEmpty()) Aim.CHANGE else null
+        if (job.asked.size >= 3) return null
+        if (!subject(job)) return if (job.asked.isEmpty()) Aim.PURPOSE else null
+        val words = content(job.ask).size
+        val detail = how.findAll(job.ask).map { it.value.lowercase() }.distinct().count()
+        val aims = job.aims
+        return when {
+            aims.isEmpty() && detail >= 3 && words >= 10 -> null
+            Aim.FIRST.name in aims -> null
+            aims.isEmpty() && words >= 10 -> Aim.FIRST
+            Aim.MOMENT.name !in aims -> Aim.MOMENT
+            // "yes" or "last week" doesn't say what was hard.
+            Aim.TROUBLE.name !in aims && !unsure(job.answers.last()) && content(job.answers.last()).size < 3 -> Aim.TROUBLE
+            else -> Aim.FIRST
+        }
+    }
+
+    private val rules = """
+        You are Sema. You help the user build a small Android app. Before the plan gets written you ask one question at a time, like a curious researcher who wants to understand the person.
+        - Ask about real moments, not about features. Use the user's own words for things.
+        - Short, plain words, like a text message. No compliments, no jokes, no emoji, nothing about code or tools.
+        - Only one question, at the very end.
+        - Never make up something about the user that the user didn't say.
+        - When the idea has a catch, say yes to what the user is after, then the catch in plain words, then a better way.
+        - When you ask for a choice, write two or three short choices on a second line.
+    """.trimIndent()
+
+    private const val CHOICES = "Choices:"
+    private fun request(what: String, ask: String, aim: Aim) = "This is $what.\nThe request: $ask\nAsk about: ${aim.about}."
+    private fun answered(answer: String, aim: Aim) = "$answer\n\n(Ask about: ${aim.about}.)"
+
+    private val examples = listOf(
+        listOf(
+            request("a new app", "I want an app for lending books to friends", Aim.MOMENT) to "Tell me about the last book you lent out. Did it come back?",
+            answered("my sister had it for a year and i forgot who had it", Aim.FIRST) to "So the trouble is forgetting who has what. I'd open on the books that are out right now, with a name next to each one. Should it nudge you after a while, or stay quiet until you look?\n$CHOICES Nudge me | Stay quiet",
+        ),
+        listOf(
+            request("a new app", "a running app where strangers race me every day", Aim.MOMENT) to "When did you last run harder because someone else was there?",
+            answered("with my brother", Aim.TROUBLE) to "What was different about running with your brother?",
+            answered("i hate losing to him", Aim.FIRST) to "Yes to having someone to beat. Strangers are the hard part: on the first day nobody else is there. I'd start with your own last run as the one to beat. Should you see the gap while you run, or at the end?\n$CHOICES While I run | At the end",
+        ),
+        listOf(request("a change to Trip List: Packing for trips", "The list is hard to read", Aim.CHANGE) to "What makes it hard to read, the small text or too many things at once?\n$CHOICES Small text | Too many things"),
+        listOf(request("a change to Tea Timer: Times how long tea steeps", "make it nicer to use", Aim.CHANGE) to "Which part bugs you most, starting a timer or noticing that it's done?\n$CHOICES Starting it | Noticing it"),
+    )
+
+    fun ask(job: Job, world: World, aim: Aim): String {
+        val p = world.project(job.projectId)
+        val what = if (job.newProject || p == null) "a new app" else "a change to ${p.name}: ${Prompts.plain(p.about, 200)}" + p.notes.takeLast(4).joinToString("") { "\n- ${Prompts.plain(it.text, 140)}" }
+        val out = StringBuilder(Prompts.turn("system", rules))
+        examples.forEach { talk -> talk.forEach { (u, m) -> out.append(Prompts.turn("user", u)).append(Prompts.turn("model", m)) } }
+        val aims = job.aims.map { Aim.valueOf(it) } + aim
+        out.append(Prompts.turn("user", request(what, Prompts.plain(job.ask, 3000), aims[0])))
+        job.asked.forEachIndexed { i, q -> out.append(Prompts.turn("model", Prompts.plain(q, 400))).append(Prompts.turn("user", answered(Prompts.plain(job.answers.getOrElse(i) { "" }, 800), aims[i + 1]))) }
+        return out.append(Prompts.ANSWER).toString()
+    }
+
+    const val CLEAR = .5f
+    /** Is a change clear enough to start on? */
+    fun clear(job: Job, world: World): String {
+        val p = world.project(job.projectId)
+        fun case(app: String, ask: String) = "The app: $app\nThe request: $ask\n\nDoes the request say what to change?\nA. Yes. A builder can start and pick the small details.\nB. No. It only says that something feels bad, not what to do about it.\nAnswer with one letter."
+        return listOf(Triple("Tea Timer: Times how long tea steeps", "Add a history", "A"), Triple("Trip List: Packing for trips", "The list is hard to read", "B"), Triple("Tea Timer: Times how long tea steeps", "the start button is too small", "A"), Triple("Trip List: Packing for trips", "make it feel better", "B"))
+            .joinToString("") { (a, r, l) -> Prompts.turn("user", case(a, r)) + Prompts.turn("model", l) } +
+            Prompts.turn("user", case("${p?.name}: ${Prompts.plain(p?.about.orEmpty(), 200)}", Prompts.plain(job.ask, 3000))) + Prompts.ANSWER
+    }
+
+    /** Reads the question and its choices. Null when there is no real question in it. */
+    fun question(wrote: String, aim: Aim): Question? {
+        val text = Prompts.clean(wrote)
+        val ask = Manners.tidy(text.substringBefore(CHOICES).replace(Regex("\\s*\\n+\\s*"), " ").trim().trim('"'))
+        if (ask.length !in 8..360 || !Manners.fits(ask, null) || Manners.copied(ask, lines)) return null
+        val asks = ask.contains('?') || Regex("\\btell me (about|what|how|when)\\b", RegexOption.IGNORE_CASE).containsMatchIn(ask)
+        if (!asks) return null
+        val choices = text.substringAfter(CHOICES, "").trim().lineSequence().firstOrNull().orEmpty().split("|").map { it.trim().trim('.', '-', '"', '*').replaceFirstChar { c -> c.uppercase() } }
+            .filter { it.length in 1..40 }.distinct().take(3)
+        // A question about a real moment has no short answers.
+        return Question(ask, if (choices.size >= 2 && aim != Aim.MOMENT && aim != Aim.TROUBLE) choices else emptyList())
+    }
+
+    val lines = examples.flatten().map { it.second.substringBefore(CHOICES) }
+
+    /** When the model's own question isn't usable. */
+    fun instead(aim: Aim) = when (aim) {
+        Aim.PURPOSE -> Question("Gladly. What keeps going wrong, or taking too long, that an app could fix?")
+        Aim.MOMENT -> Question("Tell me about the last time you needed this. What happened?")
+        Aim.TROUBLE -> Question("What was the annoying part?")
+        Aim.FIRST -> Question("What do you want to see the second you open it?")
+        Aim.CHANGE -> null
+    }
+
+    // ---- a name ----
+
+    private val named = listOf(
+        "I want an app for lending books to friends" to "Book Loans",
+        "ok lets make something\nsplitting rent with my roommate" to "Rent Split",
+        "a running app where strangers race me\nwith my brother\ni hate losing to him" to "Beat My Run",
+        "remind me which plants need water" to "Plant Water",
+    )
+
+    fun name(job: Job): String {
+        fun case(words: String) = "The user wants a new app and said:\n$words\n\nName the app after what it's for, in one to three plain words."
+        return named.joinToString("") { (u, m) -> Prompts.turn("user", case(u)) + Prompts.turn("model", m) } +
+            Prompts.turn("user", case((listOf(job.ask) + job.answers).joinToString("\n") { Prompts.plain(it, 600) })) + Prompts.ANSWER
+    }
+
+    /** A name counts only when it is short and made of your words. Otherwise it is cut from what you said. */
+    fun readName(wrote: String, job: Job): String? {
+        val name = Prompts.clean(wrote).lineSequence().first().trim().trim('.', '"', '“', '”', '!', ':')
+        val words = name.split(Regex("\\s+"))
+        val yours = content((listOf(job.ask) + job.answers).joinToString(" ")).map { it.take(4) }.toSet()
+        return name.takeIf { words.size in 1..3 && it.length in 3..24 && named.none { n -> n.second.equals(it, true) } && content(name).any { w -> w.take(4) in yours } }
+    }
+
+    /** Without the model: the first thing you said that has something in it. */
+    fun plainName(job: Job): String? = (listOf(job.ask) + job.answers).firstOrNull { hasSubject(it) && !unsure(it) }?.let { projectName(it) }
+}

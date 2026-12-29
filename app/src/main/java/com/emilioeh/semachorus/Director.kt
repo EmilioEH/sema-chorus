@@ -2,7 +2,9 @@ package com.emilioeh.semachorus
 
 import com.emilioeh.semachorus.ai.Brain
 import com.emilioeh.semachorus.ai.Does
+import com.emilioeh.semachorus.ai.Fixed
 import com.emilioeh.semachorus.ai.Work
+import com.emilioeh.semachorus.talk.Interview
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job as Running
 import kotlinx.coroutines.channels.Channel
@@ -41,7 +43,7 @@ class Director(
     private fun go() { wake.trySend(Unit) }
 
     /** Starts from a saved world: a step that was cut off starts over. */
-    private fun settle(world: World) = world.copy(jobs = world.jobs.map { it.requeue() })
+    private fun settle(world: World) = world.withNames().copy(jobs = world.jobs.map { it.requeue() })
     private fun Job.requeue() = copy(steps = steps.map { if (it.state == StepState.WORKING) it.copy(state = StepState.QUEUED, log = emptyList()) else it })
 
     // ---- one thing at a time ----
@@ -103,8 +105,12 @@ class Director(
         val question = w.chat.firstOrNull { it.id == said.replyTo }
         when (val does = reply.does) {
             // Words that don't answer the open question leave it open, right under what Sema says back.
-            Does.Nothing -> if (question?.await == null) sema(reply.text, said.projectId, reply.chips)
-                else { settled(question); sema(reply.text, question.projectId, question.chips.ifEmpty { chipsOf(question) }, question.await, question.awaitJob, question.awaitItem, question.said, question.replyTo) }
+            Does.Nothing, Does.Listen -> if (question?.await == null) sema(reply.text, said.projectId, reply.chips) else {
+                settled(question)
+                val chips = if (reply.does == Does.Listen) emptyList() else question.chips.ifEmpty { chipsOf(question) }
+                sema(reply.text, question.projectId, chips, question.await, question.awaitJob, question.awaitItem, question.said, question.replyTo, asks = question.asks ?: question.text, aim = question.aim)
+            }
+            Does.JustBuild -> if (question != null) { settled(question); question.awaitJob?.let { w.job(it) }?.let { enough(it) } }
             Does.AskWhere -> sema(reply.text, null, reply.chips, Await.WHERE, said = said.text, replyTo = said.id)
             is Does.Start -> begin(does.projectId, said.text, listOf(said.id))
             Does.StartNewProject -> begin(makeProject(null, said.text), said.text, listOf(said.id))
@@ -144,8 +150,9 @@ class Director(
             }
             Await.CLARIFY -> {
                 settled(question)
-                question.awaitJob?.let { id -> job(id) { copy(answers = answers + said.text, phase = Phase.PLANNING) } }
-                sema("Got it. I'll write the plan and put it in your Inbox.", question.projectId)
+                val id = question.awaitJob ?: return
+                job(id) { copy(answers = answers + said.text, asked = asked + (question.asks ?: question.text), aims = aims + (question.aim ?: Interview.Aim.CHANGE.name)) }
+                w.job(id)?.let { ask(it) }
             }
             Await.LIGHT -> { settled(question); question.awaitItem?.let { fix(it, "Brighter bars, made for: ${said.text.lowercase()}") } }
             null -> {}
@@ -161,14 +168,32 @@ class Director(
         ask(job)
     }
 
+    /** The next question before the plan. Never more than three for a new app, or one for a change. */
     private suspend fun ask(job: Job) {
-        val question = brain.firstQuestion(job, w)
-        if (question == null) { job(job.id) { copy(phase = Phase.PLANNING) }; sema("Got it. I'll write the plan and put it in your Inbox.", job.projectId) }
-        else sema(question.text, job.projectId, question.chips, Await.CLARIFY, job = job.id)
+        call(job)
+        val question = if (job.asked.size >= if (job.newProject) 3 else 1) null else brain.nextQuestion(job, w)
+        if (question == null) enough(job)
+        else sema(question.text, job.projectId, question.chips + Fixed.JUST_BUILD, Await.CLARIFY, job = job.id, aim = question.aim)
     }
 
-    private fun sema(text: String, projectId: String?, chips: List<String> = emptyList(), await: Await? = null, job: Int? = null, item: Int? = null, said: String? = null, replyTo: Int? = null, opens: Int? = null) =
-        set { copy(nextId = nextId + 1, chat = chat + Msg(nextId, false, text, now(), projectId, chips = chips, await = await, awaitJob = job, awaitItem = item, said = said, replyTo = replyTo, opens = opens)) }
+    /** Gives a new project its name, as soon as you said what it is for. */
+    private suspend fun call(job: Job) {
+        if (w.project(job.projectId)?.unnamed != true) return
+        val name = brain.name(job, w) ?: return
+        val taken = w.projects.filter { it.id != job.projectId }.map { it.name.lowercase() }
+        val free = generateSequence(1) { it + 1 }.map { if (it == 1) name else "$name $it" }.first { it.lowercase() !in taken }
+        set { copy(projects = projects.map { if (it.id == job.projectId) it.copy(name = free, unnamed = false) else it }) }
+        job(job.id) { copy(title = free) }
+    }
+
+    private fun enough(job: Job) {
+        val project = w.project(job.projectId)
+        job(job.id) { copy(phase = Phase.PLANNING) }
+        sema((if (job.newProject && project?.unnamed == false && project.name == w.job(job.id)?.title) "That's enough to start. I'm calling it ${project.name}, and the plan" else "That's enough to start. The plan") + " goes to your Inbox. You can change anything in it.", job.projectId)
+    }
+
+    private fun sema(text: String, projectId: String?, chips: List<String> = emptyList(), await: Await? = null, job: Int? = null, item: Int? = null, said: String? = null, replyTo: Int? = null, opens: Int? = null, asks: String? = null, aim: String? = null) =
+        set { copy(nextId = nextId + 1, chat = chat + Msg(nextId, false, text, now(), projectId, chips = chips, await = await, awaitJob = job, awaitItem = item, said = said, replyTo = replyTo, opens = opens, asks = asks, aim = aim)) }
 
     /** Marks what is on the screen as read. */
     fun seen(projectId: String?) {
@@ -186,7 +211,7 @@ class Director(
         val plan = brain.plan(job, w)
         job(job.id) { copy(title = plan.title, steps = plan.steps, plan = plan.doc, phase = Phase.PLAN_READY) }
         add(Item(0, job.projectId, job.id, Kind.PLAN, "Plan ready: ${plan.title}", "${plan.steps.size} steps."))
-        sema("The plan has ${plan.steps.size} steps. Read it, and I'll start when you say so.", job.projectId, opens = w.items.last().id)
+        sema("The plan has ${plan.steps.size} steps and ends with a build you can try. Change anything you like, or press Start.", job.projectId, opens = w.items.last().id)
     }
 
     private suspend fun doSteps(job: Job, steps: List<Step>) {
@@ -207,14 +232,14 @@ class Director(
                 is Work.Asks -> {
                     end(StepState.WAITING)
                     add(Item(0, job.projectId, jobId, Kind.QUESTION, work.title, work.sub, work.body, work.options, stepId = stepId))
-                    sema("I need one answer from you to go on.", job.projectId, opens = w.items.last().id)
+                    sema("I got to a choice that's yours. The rest waits until you pick.", job.projectId, opens = w.items.last().id)
                 }
                 is Work.Stuck -> {
                     end(StepState.STUCK)
                     set { copy(trouble = trouble.copy(stickNext = false)) }
-                    add(Item(0, job.projectId, jobId, Kind.STUCK, work.title, "Nothing is lost.", work.body,
+                    add(Item(0, job.projectId, jobId, Kind.STUCK, work.title, "Nothing is lost.", "${work.broke} ${work.why} ${work.next}",
                         listOf(Option("Try another way", "Starts this step over."), Option("Leave this step out", "The rest of the plan goes on.")), stepId = stepId))
-                    sema("I'm stuck on “${step.title}”. The rest is safe.", job.projectId, opens = w.items.last().id)
+                    sema("I'm stuck on “${step.title}”. ${work.broke} ${work.why}\n\n${work.next} Or do you see another way?", job.projectId, opens = w.items.last().id)
                 }
                 is Work.Built -> {
                     end(StepState.DONE)
@@ -222,7 +247,7 @@ class Director(
                     set { copy(projects = projects.map { if (it.id == job.projectId) it.copy(lastBuild = build) else it }) }
                     job(jobId) { copy(phase = Phase.REVIEW, fixing = false) }
                     add(Item(0, job.projectId, jobId, Kind.BUILD, "${job.title} is ready to try", work.sub, findings = work.findings, fix = work.fix, build = build, stepId = stepId))
-                    sema("${job.title} is ready to try. ${work.sub}", job.projectId, opens = w.items.last().id)
+                    sema("${job.title} is ready to try. ${found(work.findings)}", job.projectId, opens = w.items.last().id)
                 }
             }
         }
@@ -232,7 +257,7 @@ class Director(
     private fun finish(jobId: Int) {
         val job = w.job(jobId) ?: return
         job(jobId) { copy(phase = Phase.DONE) }
-        sema("${job.title} is finished, without a build to try.", job.projectId)
+        sema("${job.title} is finished. You left the build out, so there's nothing to try yet.", job.projectId)
     }
 
     fun pause(jobId: Int, on: Boolean) {
@@ -256,7 +281,7 @@ class Director(
         val item = w.item(id)?.takeIf { it.open } ?: return
         close(id, "You said go")
         job(item.jobId) { copy(phase = Phase.WORKING, paused = false) }
-        sema("Starting now. I'll stop when I need you.", item.projectId)
+        sema(w.job(item.jobId)?.steps?.firstOrNull { it.state == StepState.QUEUED }?.let { "Starting with “${it.title}”. I'll only stop if something is yours to decide." } ?: "Starting now.", item.projectId)
         go()
     }
 
@@ -268,13 +293,13 @@ class Director(
             Kind.PLAN -> {
                 close(id, "You asked for a change")
                 job(item.jobId) { copy(phase = Phase.PLANNING, answers = answers + answer, steps = emptyList()) }
-                sema("I'll change the plan and put it back in your Inbox.", item.projectId)
+                sema("Changing the plan now. The new one goes back to your Inbox.", item.projectId)
             }
             Kind.STUCK -> {
                 val out = answer.startsWith("Leave")
                 close(id, if (out) "You left it out" else "You said: $answer")
                 item.stepId?.let { step(item.jobId, it) { copy(state = if (out) StepState.SKIPPED else StepState.QUEUED, log = emptyList()) } }
-                sema(if (out) "I'll leave that step out and go on." else "I'll start that step over, a different way.", item.projectId)
+                sema(if (out) "Leaving that step out. The rest goes on." else "Starting that step over, a different way.", item.projectId)
             }
             Kind.QUESTION, Kind.PICK -> {
                 close(id, "You chose: $answer")
@@ -293,7 +318,8 @@ class Director(
         val item = w.item(id)?.takeIf { it.open } ?: return
         close(id, "You kept it")
         job(item.jobId) { copy(phase = Phase.DONE) }
-        sema("Kept. ${w.job(item.jobId)?.title} is now part of ${w.project(item.projectId)?.name}.", item.projectId)
+        val title = w.job(item.jobId)?.title; val name = w.project(item.projectId)?.name
+        sema((if (title == name) "Kept. $name has its first version." else "Kept. $title is part of $name now.") + " Use it for a bit, and tell me the first thing that bugs you.", item.projectId)
         go()
     }
 
@@ -301,7 +327,7 @@ class Director(
         val item = w.item(id)?.takeIf { it.open } ?: return
         close(id, "You asked for a fix")
         job(item.jobId) { copy(answers = answers + words) }
-        more(item.jobId, words, "On it. The next build will have the change.")
+        more(item.jobId, words, "On it. The next build has the change.")
         go()
     }
 
@@ -309,7 +335,7 @@ class Director(
         val item = w.item(id)?.takeIf { it.open } ?: return
         close(id, "You threw it away")
         job(item.jobId) { copy(phase = Phase.DROPPED) }
-        sema("Thrown away. ${w.project(item.projectId)?.name} stays as it was.", item.projectId)
+        sema("Thrown away. ${w.project(item.projectId)?.name} stays as it was. Tell me what was off about it, and I'll try another way.", item.projectId)
         go()
     }
 
@@ -350,16 +376,15 @@ class Director(
     }
 
     private fun makeProject(name: String?, idea: String): String {
-        val title = name?.takeIf { it.isNotBlank() } ?: projectName(idea)
         val id = "p${w.nextId}"
-        set { copy(nextId = nextId + 1, projects = projects + Project(id, title.trim(), idea.trim(), listOf(Note(nextId, "You", idea.trim())))) }
+        set { copy(nextId = nextId + 1, projects = projects + Project(id, name?.trim()?.ifEmpty { null } ?: "New app", idea.trim(), listOf(Note(nextId, "You", idea.trim())), unnamed = name.isNullOrBlank())) }
         return id
     }
 
     fun connect(repo: String, about: String): String {
         val id = "p${w.nextId}"
         set { copy(nextId = nextId + 1, projects = projects + Project(id, repo, about, repo = repo)) }
-        sema("$repo is connected. What should I work on first?", id, listOf("Add a dark mode", "Make it fit the cover screen"))
+        sema("$repo is connected. What bugs you most about it right now?", id, listOf("Add a dark mode", "Make it fit the cover screen"))
         return id
     }
 
@@ -384,8 +409,33 @@ class Director(
     }
 }
 
+/** What the build check found, in one line. */
+private fun found(all: List<Finding>): String {
+    val bad = all.filter { it.problem }
+    return when (bad.size) {
+        0 -> "I found no problems. Try it anyway, you'll see things I can't."
+        1 -> "One problem: ${bad[0].text.replaceFirstChar { it.lowercase() }}. Try it first, then decide."
+        else -> "${bad.size} problems, and the first is that ${bad[0].text.replaceFirstChar { it.lowercase() }}. Try it first, then decide."
+    }
+}
+
+/**
+ * Older builds named a project after your first words, also when those said nothing, like "Ok help me build an app".
+ * Those get a name from your answers, everywhere the old one stands.
+ */
+fun World.withNames(): World = projects.fold(this) { w, p ->
+    val job = w.jobs.firstOrNull { it.projectId == p.id && it.newProject }
+    if (p.unnamed || p.repo != null || job == null || Interview.hasSubject(p.name) || !p.about.contains(p.name, ignoreCase = true)) return@fold w
+    val name = Interview.plainName(job) ?: return@fold w
+    val old = job.title
+    w.copy(projects = w.projects.map { if (it.id == p.id) it.copy(name = name) else it }, jobs = w.jobs.map { if (it.id == job.id) it.copy(title = name) else it },
+        items = w.items.map { if (it.jobId == job.id) it.copy(title = it.title.replace(old, name)) else it })
+}
+
 /** "Build me a pantry tracker" becomes "Pantry tracker". */
 fun projectName(idea: String): String {
-    val short = shortTitle(idea, max = 200).replace(Regex("^(build|make|create|start|add) (me )?((a|an|the|my) )?(new )?", RegexOption.IGNORE_CASE), "")
-    return short.substringBefore(" that ").substringBefore(" for ").substringBefore(" to ").substringBefore(",").trim().ifBlank { "New project" }.take(24).trim().replaceFirstChar { it.uppercase() }
+    val short = shortTitle(idea, max = 200).replace(Regex("^(help me |i need |i want |i'd like |maybe |something (to|for|that) )+", RegexOption.IGNORE_CASE), "")
+        .replace(Regex("^(build|building|make|making|create|creating|start|add) (me )?((a|an|the|my|some) )?(new )?", RegexOption.IGNORE_CASE), "").replace(Regex("^((a|an|the|my) )?(small |simple |little |new )*(app|project)( (for|to|that|about) )", RegexOption.IGNORE_CASE), "")
+    val core = short.lineSequence().first().substringBefore(" that ").substringBefore(" which ").substringBefore(" for ").substringBefore(" to ").substringBefore(" with ").substringBefore(",").trim().ifBlank { "New project" }
+    return (if (core.length <= 24) core else core.take(25).substringBeforeLast(' ')).trim().replace(Regex("( (on|in|of|my|the|a|an|and|or))+$", RegexOption.IGNORE_CASE), "").replaceFirstChar { it.uppercase() }
 }
