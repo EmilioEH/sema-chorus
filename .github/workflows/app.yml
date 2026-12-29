@@ -17,7 +17,19 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 12
-    strategy: { fail-fast: false, matrix: { move: [still, fly, lines, settle, RIBBON, SHIMMER, think] } }
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { move: dot, gpu: swiftshader_indirect, api: 35 }
+          - { move: grad, gpu: swiftshader_indirect, api: 35 }
+          - { move: gradalpha, gpu: swiftshader_indirect, api: 35 }
+          - { move: path, gpu: swiftshader_indirect, api: 35 }
+          - { move: think, gpu: swiftshader_indirect, api: 35, hwui: skiavk }
+          - { move: think, gpu: swangle_indirect, api: 35 }
+          - { move: think, gpu: lavapipe, api: 35 }
+          - { move: think, gpu: swiftshader_indirect, api: 34 }
+          - { move: think, gpu: swiftshader_indirect, api: 36 }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -26,4 +38,4 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        with: { api-level: 35, arch: x86_64, target: google_apis, profile: pixel_6, disk-size: 6G, working-directory: app, script: './try.sh pearl.apk ${{ matrix.move }} 24' }
+        with: { api-level: "${{ matrix.api }}", emulator-options: "-no-window -gpu ${{ matrix.gpu }} -no-snapshot -noaudio -no-boot-anim", arch: x86_64, target: google_apis, profile: pixel_6, disk-size: 6G, working-directory: app, script: './try.sh pearl.apk ${{ matrix.move }} 24 ${{ matrix.hwui }}' }
