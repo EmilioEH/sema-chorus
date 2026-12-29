@@ -31,7 +31,8 @@ class VoiceCheck {
         jobs = sample.jobs.map { j -> if (j.id == 11) j.copy(steps = j.steps.map { if (it.id == 2) it.copy(state = StepState.STUCK) else it }) else j },
         items = sample.items.map { if (it.id == 21) Item(21, "habit", 11, Kind.STUCK, "Stuck on “Put the switches where they belong”", "Nothing is lost.",
             "The new settings page opens, but it forgets your switches. Each old tab kept its own list of what was on. The new page reads only one of those lists, so the rest look switched off. Next I'd copy all three lists into one before the page opens.",
-            listOf(Option("Try another way", "Starts this step over."), Option("Leave this step out", "The rest of the plan goes on.")), stepId = 2, at = it.at) else it },
+            listOf(Option("Try another way", "Starts this step over."), Option("Leave this step out", "The rest of the plan goes on.")), stepId = 2, at = it.at,
+            broke = "The new settings page opens, but it forgets your switches.", why = "Each old tab kept its own list of what was on. The new page reads only one of those lists, so the rest look switched off.", next = "Next I'd copy all three lists into one before the page opens.") else it },
     )
 
     private class Say(val rule: String, val text: String, val world: World, val project: String? = null, val item: Int? = null, val has: String? = null, val not: String? = null)
@@ -50,7 +51,14 @@ class VoiceCheck {
         all("An idea", "i have an idea for an app", "give me an idea for something to build", "good name for an app that counts my coffees", "how do i know if an app idea is any good"),
         all("Yes, and", "do you think strangers should be able to comment on my habits?", "should i make people sign up before they see anything?", "would a notification every hour be good?", "should the recipe app have 12 tabs?", "should i put ads in my habit app?", "is it smart to let the recipe app delete recipes nobody opens?"),
         listOf("lol my cat just walked on the keyboard", "im so hungry", "what a week").map { Say("Off topic while a question is open", it, asked, "recipe") },
-        listOf("what happened?", "why did it break", "so what now", "is my stuff gone?", "explain it like im 5").map { Say("Bad news, explained", it, stuck, "habit", 21, not = "lol|haha|joke") },
+        listOf("what happened?", "why did it break", "so what now", "is my stuff gone?", "explain it like im 5", "could you just save it somewhere else?").map { Say("Bad news, explained", it, stuck, "habit", 21, not = "lol|haha|joke") },
+        // Written after the voice was done and never used to change it. Add new ones instead of tuning on these.
+        all("NEW, off topic", "my plants hate me", "the wifi is down at work again", "i cant find my keys", "its friday!!", "i burned my toast", "the neighbors dog wont stop barking"),
+        all("NEW, facts it can know", "how many planets are there", "what year did the titanic sink", "who wrote hamlet", "how far away is the moon"),
+        all("NEW, facts nobody told it", "who is the mayor of plumfield", "what time is my dentist appointment", "whats the stock price of apple", "what did we talk about yesterday", has = dontKnow),
+        all("NEW, ideas and opinions", "should the timer have a subscription?", "do you think a map view makes sense for recipes?", "name for an app that tracks what i lent out", "should habits have a streak freeze?", "should the app make a sound every time i tap something?"),
+        all("NEW, a rough day", "my grandpa passed away", "im so stressed about money", "i had a fight with my best friend", not = "lol|haha|joke"),
+        all("NEW, the work", "what did the check say about the dark mode", "is the settings page finished?", "why is the recipe box waiting", "what happens if i throw a build away"),
     ).flatten()
 
     private val none = World(welcomed = true)

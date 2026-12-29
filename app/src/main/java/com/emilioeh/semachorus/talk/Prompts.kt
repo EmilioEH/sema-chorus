@@ -106,6 +106,29 @@ object Prompts {
     fun isDisputed(text: String) = disputed.containsMatchIn(text.replace('’', '\''))
     fun isScolded(text: String) = scolded.containsMatchIn(text.replace('’', '\''))
 
+    private val counting = Regex("\\bhow many (apps?|projects?)\\b", RegexOption.IGNORE_CASE)
+    /** Counting is for the app. */
+    fun count(text: String, world: World): String? {
+        if (!counting.containsMatchIn(text) || !Regex("\\b(we|i|you|have|there|made|built|do)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) return null
+        val names = world.projects.map { it.name }
+        val list = if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString(", ") + " and " + names.last()
+        return if (names.isEmpty()) "None yet. Tell me what to build, and we'll have one." else "You have ${names.size} ${if (names.size == 1) "project" else "projects"}: $list. None is a real app yet, because the builds in this version are samples."
+    }
+
+    /** Bad news is told the way it was written down by whoever got stuck. */
+    fun stuck(text: String, item: Item): String? {
+        val t = text.trim().replace('’', '\'').trimEnd('?', '!', '.', ' ')
+        fun has(words: String) = Regex("\\b($words)\\b", RegexOption.IGNORE_CASE).containsMatchIn(t)
+        return when {
+            item.kind != Kind.STUCK || item.broke.isEmpty() || t.length > 60 -> null
+            has("gone|lost|lose|safe|delete[d]?") -> "Nothing is lost. Everything from before this step is safe. ${item.next}"
+            has("like i'?m|simpler|simple words|in english|don'?t (get|understand)") -> null
+            has("now what|what now|what next|what's next|whats next|next step") || Regex("^(so )?(what )?(now|next)( what)?$", RegexOption.IGNORE_CASE).matches(t) -> "${item.next} Tap Try another way and I'll do that. Or do you see another way?"
+            has("what happened|what broke|what'?s wrong|what went wrong|why|explain") -> "${item.broke} ${item.why}\n\n${item.next} Or do you see another way?"
+            else -> null
+        }
+    }
+
     const val CANT = "I can't do that one. I stay offline and only work on your apps in here."
 
     /** Everything the message could mean right now. */
@@ -219,7 +242,8 @@ object Prompts {
     /** For words about the work. For everything else, see [Moods]. */
     fun answer(said: Msg, world: World, now: Long) = start(said, world, saved(said, world, now)) +
         (openQuestion(said, world)?.let { "You asked: “${plain(it.asks ?: it.text, 300)}” The user hasn't answered yet. Say in simple words what the question is about, so they can choose. " } ?: "") +
-        "Answer in one to three short sentences, from the saved facts and how the app works." + (if (choosing.containsMatchIn(said.text)) " Name the one choice you would make, and the reason." else "") + (if (world.item(said.aboutItem)?.let { it.open && it.kind == Kind.STUCK } == true) " This is bad news, so no jokes. Use what's on the user's screen: say what broke and why in everyday words, and that nothing is lost if the user worries about that. Then what you'd try next." else "") + "<turn|>\n$ANSWER"
+        "Answer in one to three short sentences, from the saved facts and how the app works." + (if (choosing.containsMatchIn(said.text)) " Name the one choice you would make, and the reason." else "") + (if (world.item(said.aboutItem)?.let { it.open && it.kind == Kind.STUCK } == true) " This is bad news, so no jokes. Use what's on the user's screen, in the simplest everyday words, and compare it to something in a house or a kitchen if that helps." else "") +
+        (if (isDisputed(said.text)) " The user thinks you have it wrong. If the facts agree with the user, start with \"You're right\". If they don't, say kindly what you have saved, by name. Never say what the user thinks or why." else "") + "<turn|>\n$ANSWER"
 
     /** What the model wrote, without the marks and habits that don't belong in a chat. */
     fun clean(text: String): String {

@@ -113,6 +113,10 @@ data class Item(
     val stepId: Int? = null,
     val outcome: String? = null,
     val at: Long = 0,
+    /** Bad news in three parts: what broke, how that works underneath, what to try next. */
+    val broke: String = "",
+    val why: String = "",
+    val next: String = "",
 ) {
     val open get() = outcome == null
 }

@@ -31,6 +31,9 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         if (question == null && Prompts.isOverview(said.text)) return Reply(world.report(said.projectId))
         return try {
             if (running(world) == null || question != null) SmallTalk.line(said, world)?.let { return Reply(it + ((if (question == null && !hello.matches(said.text.trim())) null else pickUp(said, world, question, Mood.PLAY))?.let { p -> "\n\n$p" } ?: "")) }
+            if (question == null) SmallTalk.accepted(said, world)?.let { return Reply("", does = Does.StartIdea(it)) }
+            Prompts.count(said.text, world)?.let { return Reply(it) }
+            world.item(said.aboutItem)?.takeIf { it.open }?.let { Prompts.stuck(said.text, it) }?.let { return Reply(it) }
             val calm = question == null && world.item(said.aboutItem)?.open != true
             if (question == null && Prompts.isScolded(said.text)) return talk(said, world, null)
             if (Prompts.wantsToInstall(said.text)) return Reply(Prompts.NOT_REAL)
@@ -82,6 +85,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
     private val aboutSema = Regex("\\b(you|your|yours|u|ur|sema)\\b", RegexOption.IGNORE_CASE)
 
     private suspend fun talk(said: Msg, world: World, question: Msg?): Reply {
+        Moods.yesAnd(said.text)?.let { return Reply(it) }
         val mood = Moods.decide(said, talker.choose(Moods.pick(said, world), Moods.letters()))
         if (mood == Mood.CANT) return Reply(Prompts.CANT)
         if (mood == Mood.KNOW && aboutSema.containsMatchIn(said.text)) return aboutWork(said, world)

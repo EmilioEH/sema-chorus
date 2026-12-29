@@ -23,6 +23,7 @@ object SmallTalk {
         Bit("(are )?(you|u) (up|awake|there)", "Always. What's going on?", "Wide awake. It's one of my few talents."),
         Bit("how are (you|u)( doing)?( today)?|how'?s it hanging|how you doing", "Good. No meetings today, so, great.", "Can't complain. I tried once, there was no form for it."),
         Bit("(do )?(you|u) (ever )?(get )?(tired|sleep)( ever)?", "No, but I respect the concept. Naps look great.", "Never. I've seen people do it, and it looks expensive to skip."),
+        Bit("(whats|what'?s|what is) (you|u) up to|what (are|r) (you|u) (up to|doing)( today| now| right now)?|(whatcha|whatchu|wyd)( doing| up to)?", "Nothing heroic. I was hoping you'd show up with an idea.", "Keeping your apps company. They don't say much."),
         Bit("are (you|u) (single|married|dating anyone|taken)", "Single. I live in a phone, and the dating pool is mostly calculators.", "Single. The flashlight app is bright, but there's no spark."),
         Bit("what are (you|u) wearing", "Pearl finish. It goes with everything.", "Same thing as yesterday. When you're a pearl, you commit."),
         Bit("(do )?(you|u) like me", "I do. You bring the ideas, and I get to say “what if” all day.", "I do. You talk to your phone like it might have a point."),
@@ -64,6 +65,27 @@ object SmallTalk {
         "A diary for one plant. The plant writes it. It's mostly complaints about water.",
     )
 
+    private val useful = listOf(
+        "A “where did I put it” app. You say where the passport went, and next time it tells you.",
+        "A “last time” app: last haircut, last oil change, last call to your uncle. It just counts the days.",
+        "A waiting list: what you ordered, lent out or were promised, and how long it's been.",
+        "A gift list for each person. You add something the moment they mention it.",
+        "A one-question diary. It asks one thing every night, and shows what you said a year ago.",
+        "A tiny menu of dinners you already know how to cook. It picks one for you.",
+        "A parking spot app: one photo, one tap, and it clears itself when you're back in the car.",
+        "A “who paid last” app, so nobody has to bring it up.",
+    )
+    private const val GO = " Say the word and we'll build it."
+    private val giveIdea = Regex("^(ok |please |can you |could you )*((give|throw|tell|suggest) (me )?(an?|some|any|another|your best) (app )?ideas?|(got|have|any) (you got )?(any |an |some )?(good |cool |fun )?(app )?ideas?|i need an? (app )?idea|what (should|could|can) (i|we) (build|make|create))( for (an app|something to (build|make)|me))?( today| next| this weekend| here)?$", RegexOption.IGNORE_CASE)
+    private val yes = Regex("^(ok(ay)?|yes|yeah|yep|yup|sure|the word|word|do it|build (it|that)( one)?|make (it|that)( one)?|let'?s (do|build|make|go)( (it|that|this)( one)?| for it)?|go( for it| ahead)?|i (like|love|want) (it|that|this)( one)?|sounds good|deal|please)([, ]+(ok(ay)?|yes|yeah|sure|please|do it|build (it|that)( one)?|let'?s (do|build|make)( (it|that|this)( one)?)?|i (like|love|want) (it|that|this)( one)?))*$", RegexOption.IGNORE_CASE)
+
+    /** The idea you just said yes to. */
+    fun accepted(said: Msg, world: World): String? {
+        val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.text ?: return null
+        val text = said.text.trim().replace('’', '\'').trimEnd('.', '!', ' ')
+        return if (yes.matches(text)) (weird + useful).firstOrNull { before.startsWith(it) } else null
+    }
+
     private val joke = Regex("\\b(jokes?|puns?)\\b|^(make me laugh|something funny|say something funny|be funny)$", RegexOption.IGNORE_CASE)
     private val aboutJokes = Regex("\\b(app|widget|build|add|page|button)\\b", RegexOption.IGNORE_CASE)
     private val again = Regex("^(got |have |give me |tell me )?(a |an )?(another|another one|(better|different|other|new) one|one more|more|again|next)( one)?( please)?$", RegexOption.IGNORE_CASE)
@@ -84,11 +106,12 @@ object SmallTalk {
         val offered = WORK_LATER in before
         return when {
             text.isEmpty() -> null
-            weirdIdea.matches(text) || (offered || weird.any { before.startsWith(it) }) && again.matches(text) || offered && Regex("\\b(app|idea|weird|first)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> fresh(weird, said, world) + " Say the word and we'll build it."
+            weirdIdea.matches(text) || (offered || weird.any { before.startsWith(it) }) && again.matches(text) || offered && Regex("\\b(app|idea|weird|first)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> fresh(weird, said, world) + GO
+            giveIdea.matches(text) || useful.any { before.startsWith(it) } && again.matches(text) -> fresh(useful, said, world) + GO
             joke.containsMatchIn(text) && !aboutJokes.containsMatchIn(text) || jokes.any { before.startsWith(it) } && again.matches(text) || offered && Regex("\\b(bad|second|joke)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> fresh(jokes, said, world)
             else -> bits.firstOrNull { it.words.matches(text) }?.let { fresh(it.lines, said, world) }
         }
     }
 
-    val all = bits.flatMap { it.lines } + jokes + weird
+    val all = bits.flatMap { it.lines } + jokes + weird + useful
 }

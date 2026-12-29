@@ -250,6 +250,23 @@ class GemmaBrainTest {
         }
     }
 
+    @Test fun `yes to an idea starts that idea`() = play { d, _ ->
+        d.say("give me an idea for something to build"); testScheduler.advanceTimeBy(100)
+        val idea = d.w.chat.last().text; assertTrue(idea, idea.endsWith("Say the word and we'll build it."))
+        d.say("ok let's do it"); testScheduler.advanceTimeBy(100)
+        val job = d.w.jobs.last(); assertTrue(job.newProject); assertTrue(job.ask, idea.substringBefore(" Say the word") in job.ask && "ok let's do it" in job.ask)
+        for (t in listOf("yes", "yeah build it", "I love that one")) assertNotNull(t, SmallTalk.accepted(Msg(300, true, t, start), World(chat = listOf(Msg(1, false, idea, start)))))
+        for (t in listOf("yes but for my car", "another one", "no", "what would it cost")) assertNull(t, SmallTalk.accepted(Msg(300, true, t, start), World(chat = listOf(Msg(1, false, idea, start)))))
+    }
+
+    @Test fun `nothing is made up about you or the count`() = play { d, gemma ->
+        assertEquals("a question is never play", Mood.KNOW, Moods.decide(d.w.ask("what did i tell you last month"), List(6) { if (it == 0) .9f else .02f }))
+        assertEquals(Mood.PLAY, Moods.decide(d.w.ask("do you dream?"), List(6) { if (it == 0) .9f else .02f }))
+        assertFalse(Manners.fits("You told me about the weird cloud.", Mood.PLAY))
+        d.say("how many apps have we made"); testScheduler.advanceTimeBy(100)
+        assertTrue(d.w.chat.last().text, d.w.chat.last().text.startsWith("You have 3 projects: Habit App, Recipe Box and Sema Chorus. None is a real app yet")); assertTrue(gemma.prompts.isEmpty())
+    }
+
     @Test fun `an idea with a catch gets a yes, and`() = play { d, gemma ->
         gemma.picks = "fixed in Habit App"; d.say("Add a leaderboard with strangers to the habit app"); testScheduler.advanceTimeBy(100)
         assertTrue(d.w.chat.last().text, "nobody else is there" in d.w.chat.last().text && d.w.chat.last().text.endsWith("What are you hoping it does for you?"))
@@ -288,6 +305,10 @@ class GemmaBrainTest {
         d.trouble { copy(stickNext = true) }; d.decide(21, "Keep 3 tabs"); testScheduler.advanceTimeBy(4_000)
         val said = d.w.chat.last { !it.mine }.text
         for (part in listOf("broke twice", "trip over each other", "Next I'd save", "do you see another way?")) assertTrue(said, part in said)
+        val stuck = d.w.items.last { it.kind == Kind.STUCK }
+        d.say("is my stuff gone?", "habit", stuck.id); testScheduler.advanceTimeBy(100); assertTrue(d.w.chat.last().text.startsWith("Nothing is lost."))
+        d.say("why did it break", "habit", stuck.id); testScheduler.advanceTimeBy(100); assertTrue(d.w.chat.last().text, "trip over each other" in d.w.chat.last().text)
+        assertNull("your idea is not a question", Prompts.stuck("what if you save it somewhere else", stuck))
     }
 
     @Test fun `a question never starts work`() {

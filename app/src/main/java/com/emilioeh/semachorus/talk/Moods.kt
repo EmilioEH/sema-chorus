@@ -96,6 +96,16 @@ object Moods {
         "do you think the timer should have 20 different sounds?" to "Choice makes it feel like yours. With 20, picking a sound takes longer than the tea. I'd ship three good ones and let you add your own.",
     )
 
+    /** The same, by hand, for ideas that come up a lot and that a small model gets wrong: see [Interview.catches]. */
+    private val yesAnd = listOf(
+        "\\b(strangers?|community|social|leaderboards?|followers?|other (people|users))\\b" to "You'd want someone to notice, and that does work. On day one nobody is there yet, though, and strangers can be rude for free. I'd start with one person you pick.",
+        "\\b(sign.?ups?|sign up|log.?ins?|log in|(make|create|need) an account)\\b" to "You'd know who your people are, and that's useful. Most leave at a sign-up page, before they've seen anything. I'd let them right in, and ask once there's something worth saving.",
+        "\\b(ads|adverts|advertising)\\b" to "Getting paid for your work is fair. Ads pull people out of what they came for, though, and with few users they pay almost nothing. I'd wait until people use it every day.",
+        "\\b(notif\\w*|remind\\w*|alerts?)\\b.{0,30}\\b(every (hour|minute|half hour)|hourly)|\\b(every (hour|minute)|hourly)\\b.{0,30}\\b(notif\\w*|remind\\w*|alerts?)\\b" to "A nudge helps, so you're onto something. With one every hour you'd switch them all off, and then the good one is gone too. I'd send one a day, at the time you usually forget.",
+        "\\b(delet\\w*|remov\\w*|clear\\w*)\\b.{0,40}\\b(automatically|by itself|on its own|nobody|unused|old|never)\\b|\\blet .{0,20}(delete|remove)\\b" to "A clean list is worth having. The day it deletes the one you needed, though, you stop trusting it. I'd move old ones out of sight, and let you bring them back.",
+    ).map { Regex(it.first, RegexOption.IGNORE_CASE) to it.second }
+    fun yesAnd(text: String) = if (isOpinion(text)) yesAnd.firstOrNull { it.first.containsMatchIn(text) }?.second else null
+
     private val order = Mood.entries
 
     fun letters() = "ABCDEF"
@@ -109,22 +119,22 @@ object Moods {
     fun isOpinion(text: String) = opinion.containsMatchIn(text.replace('’', '\''))
 
     /** The model's pick, except where the words leave no doubt. A joke after bad news is worse than a serious answer to a joke. */
-    // "Who won the 2031 Super Bowl?" is a question for a fact, also when it sounds like small talk.
-    private val factual = Regex("^(so |ok |and |but |wait |hey )*(who|when|where|why|how (many|much|tall|long|far|old|big|do|does|did|is|are|fast|high)|(what|which) (year|day|time|city|country|is|are|was|were)|what's|whats|is|are|does|did|was|were)\\b", RegexOption.IGNORE_CASE)
+    // A question is a question for a fact, also when it sounds like small talk. Playing along with "what did I tell you
+    // last month?" means making something up. Only a question about Sema itself, like "do you dream?", can be play.
+    private val silly = Regex("^(so |ok |and |but |wait |hey )*(do|are|would|could|can) (you|u)\\b(?!.*\\b(i|me|my|we|us|our)\\b)", RegexOption.IGNORE_CASE)
 
     fun decide(said: Msg, likely: List<Float>): Mood = when {
         low.containsMatchIn(said.text) -> Mood.LOW
         Prompts.isScolded(said.text) -> Mood.WRONG
         likely[order.indexOf(Mood.LOW)] > .5f -> Mood.LOW
         isOpinion(said.text) && likely[order.indexOf(Mood.IDEA)] > .05f -> Mood.IDEA
-        else -> order[likely.indices.maxBy { likely[it] }].let { if (it == Mood.PLAY && Prompts.isQuestion(said.text) && factual.containsMatchIn(said.text.trim())) Mood.KNOW else it }
+        else -> order[likely.indices.maxBy { likely[it] }].let { if (it == Mood.PLAY && Prompts.isQuestion(said.text) && !silly.containsMatchIn(said.text.trim())) Mood.KNOW else it }
     }
 
     fun answer(said: Msg, world: World, mood: Mood): String {
         val apps = if (mood != Mood.IDEA || world.projects.isEmpty()) "" else "\nThe user's apps: " + world.projects.take(6).joinToString("; ") { "${it.name} (${Prompts.plain(it.about, 80).trimEnd('.')})" } + "."
         val asks = mood == Mood.IDEA && isOpinion(said.text)
-        val hint = if (!asks) "" else Interview.catches(said.text)?.let { "\nWhat goes wrong here in real life: $it" } ?: ""
-        return Prompts.turn("system", WHO + how.getValue(mood) + apps + hint) + (if (asks) opinions else examples.getValue(mood)).joinToString("") { (u, m) -> Prompts.turn("user", u) + Prompts.turn("model", m) } +
+        return Prompts.turn("system", WHO + how.getValue(mood) + apps) + (if (asks) opinions else examples.getValue(mood)).joinToString("") { (u, m) -> Prompts.turn("user", u) + Prompts.turn("model", m) } +
             Prompts.before(said, world, 6) + Prompts.turn("user", Prompts.plain(said.text, 2500)) + Prompts.ANSWER
     }
 
@@ -164,7 +174,7 @@ object Manners {
     // What a small model falls back on: jokes about its own insides, and a call center voice.
     private val insides = Regex("\\b(batter(y|ies)|processors?|processing|circuits?|code|coding|algorithms?|pixels?|digital|software|hardware|update cycle|loading|standby|data|my screen|screens?|an app|as an ai|existential|program)\\b", RegexOption.IGNORE_CASE)
     private val stiff = Regex("\\b(i hear (that|you)|i understand|how can i (help|assist)|what specifically|i apologize)\\b", RegexOption.IGNORE_CASE)
-    private val blaming = Regex("\\b(your (life )?choices|judge (you|your)|(you're|you are) (just|being|making)|did you (even|just|remember)|don't forget|without me|forgotten|abandoned|ghosted?|neglect\\w*)\\b", RegexOption.IGNORE_CASE)
+    private val blaming = Regex("\\b(your (life )?choices|life choices|you (told|mentioned|said|asked)|judge (you|your)|(you're|you are) (just|being|making)|did you (even|just|remember)|don't forget|without me|forgotten|abandoned|ghosted?|neglect\\w*)\\b", RegexOption.IGNORE_CASE)
     private val silly = Regex("\\b(lol|haha\\w*|just kidding|funny)\\b", RegexOption.IGNORE_CASE)
 
     /** Takes out what is easy to take out: emoji, praise, promises Sema can't keep, a second question, shouting. */

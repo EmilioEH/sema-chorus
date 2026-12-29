@@ -118,6 +118,7 @@ class Director(
             Does.JustBuild -> if (question != null) { settled(question); question.awaitJob?.let { w.job(it) }?.let { enough(it) } }
             Does.AskWhere -> sema(reply.text, null, reply.chips, Await.WHERE, said = said.text, replyTo = said.id)
             is Does.Start -> begin(does.projectId, said.text, listOf(said.id))
+            is Does.StartIdea -> begin(makeProject(null, does.idea), "${does.idea}\n${said.text}", listOf(said.id))
             Does.StartNewProject -> begin(makeProject(null, said.text), said.text, listOf(said.id))
             is Does.Pause -> {
                 val jobs = w.jobs.filter { it.live && (said.projectId == null || it.projectId == said.projectId) && it.phase in listOf(Phase.PLANNING, Phase.WORKING) }
@@ -243,7 +244,7 @@ class Director(
                     end(StepState.STUCK)
                     set { copy(trouble = trouble.copy(stickNext = false)) }
                     add(Item(0, job.projectId, jobId, Kind.STUCK, work.title, "Nothing is lost.", "${work.broke} ${work.why} ${work.next}",
-                        listOf(Option("Try another way", "Starts this step over."), Option("Leave this step out", "The rest of the plan goes on.")), stepId = stepId))
+                        listOf(Option("Try another way", "Starts this step over."), Option("Leave this step out", "The rest of the plan goes on.")), stepId = stepId, broke = work.broke, why = work.why, next = work.next))
                     sema("I'm stuck on “${step.title}”. ${work.broke} ${work.why}\n\n${work.next} Or do you see another way?", job.projectId, opens = w.items.last().id)
                 }
                 is Work.Built -> {

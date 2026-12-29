@@ -40,6 +40,8 @@ sealed interface Does {
     data object AskWhere : Does
     data class Start(val projectId: String) : Does
     data object StartNewProject : Does
+    /** You said yes to an idea that Sema gave. */
+    data class StartIdea(val idea: String) : Does
     data class Pause(val on: Boolean) : Does
     /** What was said answers the last question in the chat, or the question on the screen. */
     data object TakeAsAnswer : Does
