@@ -11,10 +11,17 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
 
-/** A model the app can download. The checksum says it is exactly the file that was tested on the Fold 8. */
-data class ModelFile(val name: String, val file: String, val bytes: Long, val sha256: String, val url: String)
+/** A model the app can download. The checksum says it is exactly the file that was tested. With [chip] it runs on the AI chip. */
+data class ModelFile(val name: String, val file: String, val bytes: Long, val sha256: String, val url: String, val chip: Boolean = false)
 
+/** The voice that was wrong least in the blind test: trial/voice/results.md. Everything in it is Q4_0, so all of it fits the AI chip. */
 val GEMMA = ModelFile(
+    "Gemma 4 E4B", "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf", 4_215_695_776L, "df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3",
+    "https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF/resolve/main/gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf", chip = true,
+)
+
+/** The one before. It keeps talking until the new one is there. */
+val OLD_GEMMA = ModelFile(
     "Gemma 4 E2B", "gemma-4-E2B_q4_0-it.gguf", 3_349_516_256L, "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634",
     "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/main/gemma-4-E2B_q4_0-it.gguf",
 )
@@ -87,7 +94,7 @@ class ModelStore(private val context: Context, val model: ModelFile, private val
         if (now.value is ModelState.Ready || now.value is ModelState.Downloading || now.value is ModelState.Checking) return
         if (folder == null) { now.value = ModelState.Broken("The phone's storage can't be reached right now."); return }
         val free = folder.usableSpace
-        if (free < model.bytes + 500_000_000L) { now.value = ModelState.Broken("This needs ${gb(model.bytes + 500_000_000L)} of free space, and ${gb(free)} is free. Make some room and try again."); return }
+        if (free < model.bytes + 500_000_000L) { now.value = ModelState.Broken("This needs ${gb(model.bytes + 500_000_000L)} of free space, and ${gb(free)} is free. Make some room and try again. Deleting an old model in Settings helps too."); return }
         part.delete()
         pace = Pace()
         id = downloads.enqueue(DownloadManager.Request(Uri.parse(model.url)).setTitle("Sema Chorus: ${model.name}")

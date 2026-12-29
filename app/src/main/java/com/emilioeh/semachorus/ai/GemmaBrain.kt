@@ -4,7 +4,7 @@ import com.emilioeh.semachorus.*
 import com.emilioeh.semachorus.talk.*
 
 /**
- * Sema's own voice: Gemma 4 E2B on the phone. It answers you, asks the questions before a plan and names new projects.
+ * Sema's own voice: Gemma 4 on the phone. It answers you, asks the questions before a plan and names new projects.
  * Until the model is downloaded, and for planning, building and checking, [sample] still makes things up.
  *
  * A message takes a few short turns. First the model says what the message means, by picking from a list that the app
@@ -34,6 +34,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         if (goOn.matches(said.text)) return Fixed.goingOn
         if (question == null && Prompts.isOverview(said.text)) return Reply(world.report(said.projectId))
         return try {
+            if (question == null && Moods.isHard(said.text)) return talk(said, world, null)
             if (running(world) == null || question != null) SmallTalk.line(said, world)?.let { return Reply(it + ((if (question == null && !hello.matches(said.text.trim())) null else pickUp(said, world, question, Mood.PLAY))?.let { p -> "\n\n$p" } ?: ""), light = true) }
             if (question == null) SmallTalk.accepted(said, world)?.let { return Reply("", does = Does.StartIdea(it)) }
             Prompts.count(said.text, world)?.let { return Reply(it) }
@@ -153,7 +154,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         val taken = before + if (mood == Mood.PLAY || mood == Mood.IDEA || mood == Mood.LOW) Moods.lines else emptyList()
         repeat(3) { n ->
             val text = Manners.tidy(Prompts.clean(talker.say(prompt, heat = mood?.heat ?: .2f, seed = said.id + n * 31)), mood)
-            if (text.isNotBlank() && Manners.fits(text, mood) && !Manners.copied(text, taken)) return text
+            if (text.isNotBlank() && Manners.broken(text) == null && Manners.fits(text, mood) && !Manners.copied(text, taken)) return text
             note("[again: $text]")
         }
         return null
@@ -201,7 +202,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
             val prompt = Interview.ask(job, world, aim)
             for (n in 0..2) {
                 val wrote = talker.say(prompt, most = 130, heat = .3f, seed = job.id + n * 31)
-                Interview.question(wrote, aim)?.let { q -> return q.copy(text = (if (aim == Interview.Aim.FIRST) Interview.warning(job)?.let { "$it " }.orEmpty() else "") + q.text, aim = aim.name) }
+                Interview.question(wrote, aim)?.takeIf { Manners.broken(it.text) == null }?.let { q -> return q.copy(text = (if (aim == Interview.Aim.FIRST) Interview.warning(job)?.let { "$it " }.orEmpty() else "") + q.text, aim = aim.name) }
                 note("[again: $wrote]")
             }
             Interview.instead(aim)?.copy(aim = aim.name)

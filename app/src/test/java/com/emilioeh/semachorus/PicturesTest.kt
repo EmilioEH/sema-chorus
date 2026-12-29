@@ -8,6 +8,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalDensity
@@ -130,6 +132,10 @@ class PicturesTest {
     @Test fun a35() = shoot("cover-45-model-waking", cover, voice = StillVoice(ModelState.Ready, waking = true)) { it.director.say("How is it going?") }
     @Test fun a36() = shoot("cover-46-settings-model-missing", cover, here = at(Place.Inbox, Place.Options), voice = StillVoice())
     @Test fun a37() = shoot("cover-47-settings-downloading-big-text", cover, here = at(Place.Inbox, Place.Options), font = 1.5f, voice = StillVoice(half))
+    @Test fun a38() = shoot("cover-48-model-new", cover, voice = StillVoice(old = true))
+    @Test fun a39() = shoot("cover-49-model-old-can-go", cover, voice = StillVoice(ModelState.Ready, old = true, offer = true))
+    @Test fun a40() = shoot("cover-50-settings-model-speed", cover, here = at(Place.Inbox, Place.Options), voice = StillVoice(ModelState.Ready, old = true, speed = Speed(2.4, true))) { rule.onNodeWithText("Talks with you").performScrollTo() }
+    @Test fun a41() = shoot("cover-51-settings-model-no-chip", cover, here = at(Place.Inbox, Place.Options), voice = StillVoice(ModelState.Ready, speed = Speed(11.8, false), noChip = "it got a test question wrong")) { rule.onNodeWithText("Talks with you").performScrollTo() }
     @Test fun b20() = shoot("open-20-model-downloading", open, voice = StillVoice(half))
 
     @Test fun b01() = shoot("open-01-inbox", open, here = inbox)

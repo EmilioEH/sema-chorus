@@ -12,7 +12,7 @@ import java.io.File
 class ComputerTalker(model: String, parts: String) : Talker {
     /** Changes what the model happens to say, to hear the same question answered more than once. */
     var again = 0
-    val at = Native.load(model.toByteArray(), parts.toByteArray(), CONTEXT, Runtime.getRuntime().availableProcessors())
+    val at = Native.load(model.toByteArray(), parts.toByteArray(), CONTEXT, Runtime.getRuntime().availableProcessors(), false)
     var likely = emptyList<Float>()
     var longest = 0
     /** Everything the model had to read, to guess how long the phone takes. */
@@ -194,6 +194,10 @@ class TalkCheck {
         val talker = ComputerTalker(model, System.getenv("ENGINE"))
         log("loaded in %.1f s".format((System.nanoTime() - began) / 1e9))
         runBlocking {
+            // The phone asks its AI chip these before it may talk. So the model has to know them for sure.
+            val answers = Chip.questions.map { (prompt, _) -> talker.choose(prompt, "ABCD") }
+            log("the questions for the AI chip: ${answers.map { "%.2f".format(it.max()) }}, right: ${Chip.right(answers)}, ${talker.longest} tokens long")
+            assertTrue(Chip.right(answers) && answers.all { it.max() > .8f })
             log("\n=== What does a message mean?")
             // The words don't matter here, only what Sema would do. So it picks for real, and doesn't write.
             val quiet = object : Talker by talker { override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = "Fine." }

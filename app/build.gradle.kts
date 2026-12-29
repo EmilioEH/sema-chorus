@@ -30,7 +30,8 @@ android {
     buildFeatures { compose = true; buildConfig = true; aidl = true }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
     // The engine looks for its parts by file name, so they are unpacked when you install the app.
-    packaging.jniLibs.useLegacyPackaging = true
+    // The AI chip opens its half by file path too, and it isn't an Android library, so nothing may be taken out of it.
+    packaging.jniLibs { useLegacyPackaging = true; keepDebugSymbols += "**/libggml-htp-*.so" }
     sourceSets["main"].res.srcDir("../assets/icon/android/res") // the icon Emilio chose, kept in one place
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

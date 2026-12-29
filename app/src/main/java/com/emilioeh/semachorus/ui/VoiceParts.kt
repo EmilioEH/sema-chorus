@@ -18,7 +18,8 @@ fun VoiceState(ui: Ui) {
     Column(Modifier.fillMaxWidth()) {
         when (s) {
             ModelState.Missing -> {
-                Say("Sema's replies are still written in advance. To really talk, download ${m.name}. It is ${gb(m.bytes)}, over Wi-Fi, and everything you say stays on this phone.", Type.small, paint.muted)
+                Say(if (ui.talks == null) "Sema's replies are still written in advance. To really talk, download ${m.name}. It is ${gb(m.bytes)}, over Wi-Fi, and everything you say stays on this phone."
+                    else "There's a new model to talk with, ${m.name}. In our tests it said fewer untrue things. It is ${gb(m.bytes)}, over Wi-Fi. Until it's here, Sema talks with ${ui.talks.name}, and your chats and projects stay either way.", Type.small, paint.muted)
                 Pill("Download", { v.download() }, fill = Fill.OUTLINE)
             }
             is ModelState.Downloading -> {
@@ -41,28 +42,52 @@ fun VoiceState(ui: Ui) {
     }
 }
 
-/** On the Sema page, until the model is there. */
+/** On the Sema page, until the model is there. After its first answer, the one before it can go. */
 @Composable
 fun VoiceCard(ui: Ui, modifier: Modifier = Modifier) {
-    if (ui.voice == ModelState.Ready) return
-    Card(modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)) { VoiceState(ui) }
+    val v = ui.model.voice; val old by v.old.collectAsState(); val offer by v.offerToDelete.collectAsState()
+    if (ui.voice == ModelState.Ready && !(offer && old != null)) return
+    Card(modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)) {
+        val o = old
+        if (ui.voice != ModelState.Ready || o == null) VoiceState(ui) else {
+            Say("${v.model.name} is talking now. The one before it, ${o.name}, isn't needed anymore and takes ${gb(o.bytes)}.", Type.small, paint.muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Pill("Delete the old one", { v.deleteOld() }, fill = Fill.OUTLINE); Pill("Keep it", { v.keepOld() }, fill = Fill.PLAIN) }
+        }
+    }
 }
 
 /** In Settings. */
 @Composable
 fun VoicePart(ui: Ui) {
     val v = ui.model.voice
-    var sure by remember { mutableStateOf(false) }
+    val old by v.old.collectAsState()
+    var sure by remember { mutableStateOf(false) }; var sureOld by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().padding(vertical = 13.dp)) {
         Say("Talks with you", Type.row)
         if (ui.voice == ModelState.Ready) {
             Say("${v.model.name}, on this phone", Type.small, paint.muted)
+            val speed by v.speed.collectAsState(); val noChip by v.noChip.collectAsState()
+            val took = speed?.let { "The last answer took %.1f seconds on the ${if (it.chip) "AI chip" else "processor"}.".format(java.util.Locale.US, it.seconds) }
+            Say(when {
+                noChip != null -> "It runs on the processor, which is slower, because the AI chip didn't work: $noChip. ${took.orEmpty()}"
+                took != null -> took
+                else -> "It runs on the phone's AI chip. The first time, it gets a few test questions, so that takes longer."
+            }.trim(), Type.small, paint.muted, Modifier.padding(top = 8.dp))
+            if (noChip != null) Pill("Try the AI chip again", { v.tryChip() }, fill = Fill.OUTLINE)
             Say("It answers you and asks the questions before new work. It can't stay loaded next to the one that writes code, so later the two will take turns.", Type.small, paint.muted, Modifier.padding(top = 8.dp))
             Pill("Delete it", { sure = true }, fill = Fill.OUTLINE)
         } else { Spacer(Modifier.height(4.dp)); VoiceState(ui) }
+        old?.let { o ->
+            Say("${o.name}, the one before, is still on this phone" + (if (ui.voice == ModelState.Ready) " and isn't used anymore." else " and talks until the new one is here."), Type.small, paint.muted, Modifier.padding(top = 14.dp))
+            Pill("Delete the old one", { sureOld = true }, fill = Fill.OUTLINE)
+        }
     }
     Thin()
-    if (sure) Ask("Delete ${v.model.name}?", "This frees ${gb(v.model.bytes)}. Sema's replies are written in advance again until you download it again.", { sure = false }) {
+    old?.let { o -> if (sureOld) Ask("Delete ${o.name}?", "This frees ${gb(o.bytes)}. " + (if (ui.voice == ModelState.Ready) "Sema keeps talking with ${v.model.name}." else "Sema's replies are written in advance until ${v.model.name} is here.") + " Your chats and projects stay.", { sureOld = false }) {
+        Pill("Delete it", { sureOld = false; v.deleteOld() }, Modifier.fillMaxWidth(), Fill.SOLID, big = true)
+        Pill("Not now", { sureOld = false }, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true)
+    } }
+    if (sure) Ask("Delete ${v.model.name}?", "This frees ${gb(v.model.bytes)}. " + (old?.let { "Then Sema talks with ${it.name} again." } ?: "Sema's replies are written in advance again until you download it again."), { sure = false }) {
         Pill("Delete it", { sure = false; v.delete() }, Modifier.fillMaxWidth(), Fill.SOLID, big = true)
         Pill("Not now", { sure = false }, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true)
     }

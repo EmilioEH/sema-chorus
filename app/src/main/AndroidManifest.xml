@@ -13,6 +13,10 @@
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/App">
 
+        <!-- The doors to the AI chip and the graphics chip. Not required, so the app still opens without them. -->
+        <uses-native-library android:name="libcdsprpc.so" android:required="false" />
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+
         <!-- Folding, unfolding and turning the phone never restart the screen. -->
         <activity
             android:name=".MainActivity"

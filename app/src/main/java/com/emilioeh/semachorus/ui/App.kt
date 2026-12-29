@@ -29,7 +29,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.core.view.WindowCompat
 import com.emilioeh.semachorus.*
 import com.emilioeh.semachorus.R
+import com.emilioeh.semachorus.talk.ModelFile
 import com.emilioeh.semachorus.talk.ModelState
+import com.emilioeh.semachorus.talk.talks
 import com.emilioeh.semachorus.talk.gb
 
 /** What every screen gets. */
@@ -43,6 +45,8 @@ class Ui(
     val item: Int?,
     val explain: () -> Unit, val words: FocusRequester,
     val voice: ModelState, val waking: Boolean,
+    /** The model that answers right now. Null until there is one. */
+    val talks: ModelFile?,
 ) {
     val project get() = world.item(item)?.projectId ?: model.chatProject
     /** The open Inbox shows its first item without a tap. Talking about it picks it. */
@@ -75,6 +79,8 @@ private fun Shell(model: ChorusModel, world: World, busy: Busy) {
     val here = model.here
     val voice by model.voice.state.collectAsState()
     val waking by model.voice.waking.collectAsState()
+    val old by model.voice.old.collectAsState()
+    val talks = model.voice.talks(voice, old)
     var explaining by remember { mutableStateOf(false) }
     val words = remember { FocusRequester() }
     val keep = rememberSaveableStateHolder()
@@ -97,7 +103,7 @@ private fun Shell(model: ChorusModel, world: World, busy: Busy) {
         // The Inbox and the chosen item, next to each other.
         val pair = main >= 620.dp && here.base == Place.Inbox && (top is Place.Inbox || top is Place.Review)
         val item = model.openItem ?: if (pair) world.waitingItems().firstOrNull()?.id else null
-        val ui = Ui(model, world, busy, System.currentTimeMillis(), rail, if (home && !open) TabsHeight + gap else 0.dp, item, { explaining = true }, words, voice, waking)
+        val ui = Ui(model, world, busy, System.currentTimeMillis(), rail, if (home && !open) TabsHeight + gap else 0.dp, item, { explaining = true }, words, voice, waking, talks)
         Row(Modifier.fillMaxSize()) {
             if (rail) {
                 Box(Modifier.width(RailWidth).fillMaxHeight().background(paint.panel)) { Panel(ui) }
@@ -124,7 +130,7 @@ private fun Shell(model: ChorusModel, world: World, busy: Busy) {
             }
         }
     }
-    if (explaining) Explain(voice == ModelState.Ready) { explaining = false }
+    if (explaining) Explain(talks != null) { explaining = false }
 }
 
 @Composable

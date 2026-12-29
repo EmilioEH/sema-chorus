@@ -435,13 +435,47 @@ class GemmaBrainTest {
         assertTrue(all.size <= 16); assertEquals(all.size, Prompts.letters(all.size).length)
     }
 
+    @Test fun `words that don't exist never reach you`() {
+        for (t in listOf("I don'm sure what you mean.", "I don'd know if that's possible.", "I don’m not sure.", "It isn's ready.", "You can'd do that.", "The build doesn have a problem.", "We'm done.", "I're here.", "I don't can't say.")) assertNotNull(t, Manners.broken(t))
+        for (t in listOf("I don't know, and I can't tell.", "I'm sure it's fine. They've won, we're done, you'd like it.", "The build's ready, and Don's phone isn't.", "It'll wait. That's Mom's. Who've you told?", "As fast as you can. I won. Shouldn't it?", "She said 'can' and I'd say so.")) assertNull(t, Manners.broken(t))
+    }
+
+    @Test fun `a broken word gets another try`() = runTest {
+        val talker = object : Talker by Script(picks = "just talks", mood = Mood.LOW) {
+            var n = 0
+            override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = if (n++ == 0) "I'm sorry, I don'm know what to say." else "I'm sorry, that's a hard one."
+        }
+        val w = SampleWorld.make(start); val said = Msg(w.nextId, true, "everything hurts today", start)
+        assertEquals("I'm sorry, that's a hard one.", GemmaBrain(talker, SampleBrain(), { true }).reply(said, w.copy(chat = w.chat + said)).text)
+    }
+
+    @Test fun `a lost job is a rough day and not a job for Sema`() {
+        for (t in listOf("Didn't get the job. Third one this month", "didnt get the job", "got rejected again", "My dog is really sick and I can't focus on anything", "I lost my job today", "my uncle just died", "they turned down my offer, so it got rejected again", "I failed my driving test")) assertTrue(t, Moods.isHard(t))
+        for (t in listOf("is the job done?", "the dark mode job didn't finish", "get the icon job going", "i want an app for when my dog is sick", "the test failed again", "this animation is really sick", "make a list for the job", "why did the job stop")) assertFalse(t, Moods.isHard(t))
+        play(script = Script(picks = "asks about their work", mood = Mood.PLAY, says = "I'm sorry, that one hurts.")) { d, _ ->
+            d.say("Didn't get the job. Third one this month"); testScheduler.advanceTimeBy(100)
+            assertEquals("I'm sorry, that one hurts.", d.world.value.chat.last().text)
+        }
+    }
+
+    @Test fun `the AI chip has to pass, and the processor takes over when it doesn't`() {
+        val kept = mutableMapOf<String, String>()
+        fun chip(key: String = "44 b") = Chip(key, object : Chip.Notes { override fun get(key: String) = kept[key]; override fun set(key: String, value: String?) { if (value == null) kept.remove(key) else kept[key] = value } })
+        val good = Chip.questions.map { (_, right) -> "ABCD".map { if (it == right) .9f else .03f } }
+        assertTrue(Chip.right(good)); assertFalse(Chip.right(good.drop(1) + listOf(listOf(.9f, .9f, .9f, .9f).map { Float.NaN }))); assertFalse(Chip.right(good.map { it.reversed() })); assertFalse(Chip.right(emptyList()))
+        assertEquals(4, Chip.questions.map { it.second }.toSet().size)
+        assertNull(chip().why); chip().fell(); assertNull(chip().why); chip().worked(); chip().fell(); assertNull(chip().why); chip().fell(); assertNotNull(chip().why)
+        assertNull("a new build tries again", chip("45 b").why)
+        chip().tryAgain(); assertNull(chip().why); assertFalse(chip().tested); chip().passed(); assertTrue(chip().tested)
+    }
+
     // ---- the download ----
 
     @Test fun `the time left waits until it knows`() {
         val p = Pace()
         assertNull(p.secondsLeft(0, 0, 1000)); assertNull(p.secondsLeft(1000, 100, 1000))
         assertEquals(5.0, p.secondsLeft(5000, 500, 1000)!!, .01)
-        assertEquals("42%, 1.4 GB of 3.3 GB, about 4 minutes left.", ModelState.Downloading(1_410_000_000, 240.0).says(GEMMA.bytes))
-        assertEquals("0%, 0.0 GB of 3.3 GB, waiting for Wi-Fi.", ModelState.Downloading(0, note = "waiting for Wi-Fi").says(GEMMA.bytes))
+        assertEquals("42%, 1.4 GB of 3.3 GB, about 4 minutes left.", ModelState.Downloading(1_410_000_000, 240.0).says(OLD_GEMMA.bytes))
+        assertEquals("0%, 0.0 GB of 3.3 GB, waiting for Wi-Fi.", ModelState.Downloading(0, note = "waiting for Wi-Fi").says(OLD_GEMMA.bytes))
     }
 }

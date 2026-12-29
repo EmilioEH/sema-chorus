@@ -3,7 +3,9 @@
 #include <jni.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <memory>
 #include <mutex>
@@ -89,6 +91,38 @@ void read(Talk & t, const std::string & prompt, int room) {
     }
 }
 
+/** The phone's AI chip, if the engine found one. Its half of the engine is libggml-htp-v81.so. */
+ggml_backend_dev_t ai_chip() {
+    for (size_t i = 0; i < ggml_backend_dev_count(); i++) {
+        auto * dev = ggml_backend_dev_get(i);
+        if (std::string(ggml_backend_dev_name(dev)).rfind("HTP", 0) == 0) return dev;
+    }
+    return nullptr;
+}
+
+/**
+ * Small files of Gemma 4 E4B now and then write "don'm" and "don'd". After words like "don" only "'t" can follow, so
+ * when the model picks something else there, it gets "'t" and goes on from that. Returns what has to be written, or "".
+ */
+std::string only_t(const std::string & out, const std::string & piece) {
+    static const std::array<const char *, 19> stems = {"don", "won", "isn", "aren", "wasn", "weren", "doesn", "didn", "hasn", "haven", "hadn", "couldn", "wouldn", "shouldn", "mustn", "needn", "ain", "can", "mightn"};
+    const auto letter = [](char c) { return std::isalpha((unsigned char) c) || (unsigned char) c >= 0x80; };
+    const bool marked = !out.empty() && out.back() == '\'';
+    if (!marked && (piece.size() < 2 || piece[0] != '\'' || !letter(piece[1]))) return "";  // "'" alone waits for the next piece
+    const std::string next = marked ? piece : piece.substr(1);
+    if (next.empty()) return "";
+    size_t end = out.size() - (marked ? 1 : 0), begin = end;
+    while (begin > 0 && letter(out[begin - 1])) begin--;
+    std::string word = out.substr(begin, end - begin);
+    if (word == "Don" && next[0] == 's') return "";  // a person called Don
+    for (auto & c : word) c = (char) std::tolower((unsigned char) c);
+    if (std::find_if(stems.begin(), stems.end(), [&](const char * w) { return word == w; }) == stems.end()) return "";
+    if (word == "can" && (next.empty() || !letter(next[0]))) return "";  // the end of a quote: 'as fast as you can'
+    if (!next.empty() && next[0] == 't' && (next.size() == 1 || !letter(next[1]))) return "";
+    if (next.empty() || !letter(next[0])) return "";
+    return marked ? "t" : "'t";
+}
+
 template <class T, class F> T guard(JNIEnv * env, T none, F work) {
     try { return work(); }
     catch (const Stopped &) { return none; }
@@ -101,17 +135,20 @@ template <class T, class F> T guard(JNIEnv * env, T none, F work) {
 
 #define FN(type, name) extern "C" JNIEXPORT type JNICALL Java_com_emilioeh_semachorus_talk_Native_##name
 
-FN(jlong, load)(JNIEnv * env, jobject, jbyteArray path, jbyteArray parts, jint ctx, jint threads) {
+FN(jlong, load)(JNIEnv * env, jobject, jbyteArray path, jbyteArray parts, jint ctx, jint threads, jboolean chip) {
     return guard<jlong>(env, 0, [&]() -> jlong {
         llama_log_set(on_log, nullptr);
-        // The engine comes with a part for each kind of processor and loads the best one that fits.
+        // The Fold's engine has its parts built in. The others come with a part for each kind of processor, and load the
+        // best one that fits.
         static bool found = false;
-        if (!found) { ggml_backend_load_all_from_path(text_of(env, parts).c_str()); llama_backend_init(); found = true; }
+        if (!found) { if (ggml_backend_dev_count() == 0) ggml_backend_load_all_from_path(text_of(env, parts).c_str()); llama_backend_init(); found = true; }
+        { std::lock_guard<std::mutex> hold(log_lock); last_error.clear(); }
         auto t = std::make_unique<Talk>();
         auto mp = llama_model_default_params();
-        ggml_backend_dev_t none[] = {nullptr};
-        mp.devices = none;  // the processor only: it used the least memory on the Fold
-        mp.n_gpu_layers = 0;
+        ggml_backend_dev_t on[] = {chip ? ai_chip() : nullptr, nullptr};
+        if (chip && !on[0]) throw std::string("the engine found no AI chip");
+        mp.devices = on;  // nothing in the list means: only the processor
+        mp.n_gpu_layers = chip ? 99 : 0;
         t->model = llama_model_load_from_file(text_of(env, path).c_str(), mp);
         if (!t->model) throw std::string("could not open the model");
         t->vocab = llama_model_get_vocab(t->model);
@@ -181,7 +218,11 @@ FN(jbyteArray, say)(JNIEnv * env, jobject, jlong at, jbyteArray prompt, jint mos
             llama_token next = llama_sampler_sample(pick.s, t.ctx, -1);
             if (llama_vocab_is_eog(t.vocab, next)) break;
             char piece[256];
-            const int n = llama_token_to_piece(t.vocab, next, piece, sizeof piece, 0, false);
+            int n = llama_token_to_piece(t.vocab, next, piece, sizeof piece, 0, false);
+            if (const auto right = only_t(out, std::string(piece, std::max(n, 0))); !right.empty()) {
+                next = tokens(t, right, false).at(0);
+                n = llama_token_to_piece(t.vocab, next, piece, sizeof piece, 0, false);
+            }
             if (n > 0) out.append(piece, n);
             if (llama_decode(t.ctx, llama_batch_get_one(&next, 1)) != 0) {
                 if (t.stop) { llama_memory_clear(llama_get_memory(t.ctx), true); t.read.clear(); throw Stopped(); }

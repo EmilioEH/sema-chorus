@@ -41,7 +41,7 @@ object Moods {
             - One or two short sentences, the answer first. Plain words, no jokes.
             - Only say what you are sure of. If you don't know the name or the thing in the question, say you don't know it.
             - You can't know anything recent, live, in the future, or about the user's own life. Say so.
-            - About yourself: "Sema" is Greek for signal. "Sema Chorus" is what happens when one signal isn't enough: several agents, each with its own part, on one app. You talk with Gemma 4 E2B, a model from Google that runs on this phone.
+            - About yourself: "Sema" is Greek for signal. "Sema Chorus" is what happens when one signal isn't enough: several agents, each with its own part, on one app. You talk with Gemma 4, a model from Google that runs on this phone.
         """,
         Mood.IDEA to """
             The user wants an idea, a name or your honest opinion about an app.
@@ -115,6 +115,10 @@ object Moods {
             "The user says: ${Prompts.plain(said.text, 600)}\n\nWhat kind of message is it?\n" + order.mapIndexed { i, m -> "${letters()[i]}. ${m.says}" }.joinToString("\n") + "\nAnswer with one letter.") + Prompts.ANSWER
 
     private val low = Regex("\\b(died|passed away|funeral|cancer|hospital|laid off|got fired|lost my job|divorce|broke up|depressed|anxious|panic|awful|terrible|horrible|worst (day|week|month)|failure|hopeless|worthless|crying|cried|lonely|rough (day|week)|heartbroken|burn(ed|t) out)\\b", RegexOption.IGNORE_CASE)
+    // About the user's own life, and never about an app: these are heard before anything else is asked. "Didn't get the job" is no job for Sema.
+    private val hard = Regex("\\b((didn't|did not|didnt) (get|land) (the|that|this|a|my) (job|role|position|internship|promotion|offer|apartment|house)|(got|was|been|just|get) (rejected|laid off|fired|dumped)|(rejected|turned down) (me )?(again|for the)|lost my (job|\\w+ job|mom|mum|dad|wife|husband|brother|sister|dog|cat|grandma|grandpa|friend)|passed away|(she|he|they|dog|cat|mom|mum|dad|grandma|grandpa|friend|uncle|aunt) (just )?died|failed (my|the) (test|exam|class|interview|driving test)|(my|our) (?!app|build|design)\\w+ is (really |very |so )?sick)\\b", RegexOption.IGNORE_CASE)
+    fun isHard(text: String) = hard.containsMatchIn(text.replace('’', '\'')) && !Prompts.isQuestion(text) && !Prompts.wantsApp(text) && !Prompts.isOrder(text)
+
     private val opinion = Regex("\\b(should (?!(i|we) (do|start|go|be doing)\\b)[a-z]+|do you think|what do you think|would (it|a|an|the|that|this|you)|is it (smart|worth|ok|okay|a good|a bad|better|dumb|weird|too)|good idea|bad idea|worth (it|adding))\\b", RegexOption.IGNORE_CASE)
     // "Should the app count calories?" wants an opinion, not the calories.
     private val about = Regex("\\b(apps?|timer|lists?|page|screen|button|widget|habits?|recipes?|users?|people|feature)\\b", RegexOption.IGNORE_CASE)
@@ -128,7 +132,7 @@ object Moods {
     private val silly = Regex("^(so |ok |and |but |wait |hey )*(do|are|would|could|can) (you|u)\\b(?!.*\\b(i|me|my|we|us|our)\\b)", RegexOption.IGNORE_CASE)
 
     fun decide(said: Msg, likely: List<Float>): Mood = when {
-        low.containsMatchIn(said.text) -> Mood.LOW
+        low.containsMatchIn(said.text) || isHard(said.text) -> Mood.LOW
         Prompts.isScolded(said.text) -> Mood.WRONG
         likely[order.indexOf(Mood.LOW)] > .5f -> Mood.LOW
         isOpinion(said.text) && (likely[order.indexOf(Mood.IDEA)] > .05f || about.containsMatchIn(said.text)) -> Mood.IDEA
@@ -206,6 +210,12 @@ object Manners {
             }
         }.joinToString(" ") { s -> if (s.endsWith("!")) (if (loud) s.trimEnd('!') + "." else s.trimEnd('!') + "!").also { loud = true } else s }
     }
+
+    // The engine already stops most of these (only_t in talk.cpp). Whatever still comes through gets thrown away here.
+    private val not = "don|won|isn|aren|wasn|weren|doesn|didn|hasn|haven|hadn|couldn|wouldn|shouldn|mustn|needn|ain|mightn|shan"
+    private val brokenWords = Regex("\\b(?!i'm\\b)\\w+'m\\b|\\b($not)'(?!t\\b)\\w*|\\bcan'(?!t\\b)\\w+|\\b($not)\\b(?!')(?<!\\bwon|\\bdon)|\\b(?!(i|you|we|they|who|could|should|would|might|must|there|what|that|where|how|these|those|not|y'all)'ve\\b)\\w+'ve\\b|\\bi'(?!m\\b|d\\b|ll\\b|ve\\b)\\w+|\\b(i'm|don't|can't|isn't|won't) (don't|can't|isn't|i'm|not not)\\b", RegexOption.IGNORE_CASE)
+    /** "I don'm sure": a word that doesn't exist. Now and then the small file of the model writes one. */
+    fun broken(text: String) = brokenWords.findAll(text.replace('’', '\'')).map { it.value }.firstOrNull { it != "Don's" }
 
     private fun flat(s: String) = s.lowercase().filter { it.isLetterOrDigit() || it == ' ' }.trim()
     private fun lines(s: String) = s.split(end).map { flat(it) }.filter { it.length > 14 }

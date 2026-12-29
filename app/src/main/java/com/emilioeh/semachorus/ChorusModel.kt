@@ -66,7 +66,7 @@ class ChorusModel(app: Application, brain: Brain?, start: World?, private val fi
     private val json = Json { ignoreUnknownKeys = true }
     private val saved = file?.takeIf { it.exists() }?.let { runCatching { json.decodeFromString<Saved>(it.readText()) }.getOrNull() }
 
-    val director = Director(viewModelScope, brain ?: phone?.let { GemmaBrain(it.talker, SampleBrain(), { it.ready }) } ?: SampleBrain(), start ?: saved?.world ?: World())
+    val director = Director(viewModelScope, brain ?: phone?.let { it.timed(GemmaBrain(it.talker, SampleBrain(), { it.ready })) } ?: SampleBrain(), start ?: saved?.world ?: World())
     val world = director.world
     var here by mutableStateOf(saved?.here ?: Here())
 
