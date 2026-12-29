@@ -178,11 +178,14 @@ fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp) {
         }
         return
     }
-    val newest = if (all.any { it.waiting }) null else all.lastOrNull { !it.mine }?.id
+    // Your words are read, but nothing is said back yet. The pearl stays, so it never disappears in the middle of a move.
+    val last = all.last()
+    val thinking = last.mine && !last.waiting && (ui.busy == Busy.TALKING || ui.busy == Busy.WORKING && ui.world.jobs.any { it.phase == Phase.PLANNING && !it.paused && it.projectId == last.projectId })
+    val newest = if (thinking || all.any { it.waiting }) null else all.lastOrNull { !it.mine }?.id
     val list = rememberLazyListState()
     LaunchedEffect(all.last().id) { list.scrollToItem(0) }
     LazyColumn(modifier.fillMaxWidth(), list, PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 10.dp + below), reverseLayout = true) {
-        item(key = "waiting") { Waiting(ui, all, pearl, back) }
+        item(key = "waiting") { Waiting(ui, all, thinking, pearl, back) }
         itemsIndexed(all.asReversed(), key = { _, m -> m.id }) { i, msg ->
             val before = all.getOrNull(all.size - 2 - i)
             Column(Modifier.fillMaxWidth()) {
@@ -237,13 +240,14 @@ private fun ItemCard(ui: Ui, item: Item) {
 
 /** Why there is no answer yet. While the model that writes code is loaded, the one that talks can't be. */
 @Composable
-private fun Waiting(ui: Ui, all: List<Msg>, pearl: PearlState, back: Color) {
-    if (all.none { it.waiting }) return
+private fun Waiting(ui: Ui, all: List<Msg>, thinking: Boolean, pearl: PearlState, back: Color) {
+    if (!thinking && all.none { it.waiting }) return
     val job = ui.world.jobs.firstOrNull { j -> j.phase == Phase.PLANNING || j.steps.any { it.state == StepState.WORKING } }
     Row(Modifier.padding(top = 5.dp, bottom = 8.dp)) {
         Box(Modifier.width(PearlRoom)) { Pearl(24.dp, back, pearl) }
         Column(Modifier.weight(1f).padding(top = 3.dp)) {
             when {
+                thinking -> Say("Sema is thinking", Type.small, paint.muted)
                 ui.world.trouble.stops -> Say("Your message is saved. I'll answer when the phone is ready again.", Type.small, paint.muted)
                 ui.busy == Busy.WORKING && job != null -> {
                     Say("I'm in the middle of “${job.title}”. I can work or talk, not both at once. I'll answer after this step.", Type.small, paint.muted)

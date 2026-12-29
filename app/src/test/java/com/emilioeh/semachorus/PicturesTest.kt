@@ -147,6 +147,8 @@ class PicturesTest {
     @Test fun d06() = shoot("open-16-projects", open, here = at(Place.Projects))
     @Test fun d07() = shoot("open-17-sema-empty", open, World(welcomed = true))
     @Test fun d08() = shoot("tall-04-sema", tall, asked, pearl = thinking(.8f))
+    private val planning by lazy { after(World(welcomed = true)) { d -> d.say("Build me a pantry tracker", null); while (d.world.value.projects.isEmpty()) testScheduler.advanceTimeBy(50); testScheduler.advanceTimeBy(100) } }
+    @Test fun d10() = shoot("cover-36-sema-reads", cover, planning, pearl = thinking(1.1f))
     @Test fun d09() = shoot("cover-35-projects-light", cover, SampleWorld.make(System.currentTimeMillis()).copy(settings = Settings(Shade.LIGHT)), at(Place.Projects))
 
     /** The pearl's moves, frame by frame: thinking first, then one row for each idle move. */
