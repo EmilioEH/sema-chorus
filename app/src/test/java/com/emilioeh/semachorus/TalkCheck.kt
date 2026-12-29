@@ -9,13 +9,15 @@ import org.junit.Test
 import java.io.File
 
 /** The same engine and the same talk.cpp as on the phone, on a computer. */
-private class ComputerTalker(model: String, parts: String) : Talker {
+class ComputerTalker(model: String, parts: String) : Talker {
+    /** Changes what the model happens to say, to hear the same question answered more than once. */
+    var again = 0
     val at = Native.load(model.toByteArray(), parts.toByteArray(), CONTEXT, Runtime.getRuntime().availableProcessors())
     var likely = emptyList<Float>()
     var longest = 0
     private fun sees(prompt: String) = prompt.also { longest = maxOf(longest, Native.count(at, it.toByteArray())) }
     override suspend fun choose(prompt: String, letters: String): List<Float> { Native.ready(at); return Native.choose(at, sees(prompt).toByteArray(), letters.toByteArray())!!.toList().also { likely = it } }
-    override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { Native.ready(at); return Native.say(at, sees(prompt).toByteArray(), most, heat, seed)!!.toString(Charsets.UTF_8) }
+    override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { Native.ready(at); return Native.say(at, sees(prompt).toByteArray(), most, heat, seed + again)!!.toString(Charsets.UTF_8) }
 }
 
 /**
@@ -116,7 +118,7 @@ class TalkCheck {
     )
 
     @Test fun talk() {
-        val model = System.getenv("GEMMA"); assumeTrue("no model here", model != null)
+        val model = System.getenv("GEMMA"); assumeTrue("no model here", model != null && System.getenv("PART") != "voice")
         out.delete()
         val began = System.nanoTime()
         val talker = ComputerTalker(model, System.getenv("ENGINE"))

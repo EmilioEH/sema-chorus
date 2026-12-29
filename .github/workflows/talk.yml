@@ -9,6 +9,7 @@ on:
       - app/src/main/java/com/emilioeh/semachorus/talk/**
       - app/src/main/java/com/emilioeh/semachorus/ai/**
       - app/src/test/java/com/emilioeh/semachorus/TalkCheck.kt
+      - app/src/test/java/com/emilioeh/semachorus/VoiceCheck.kt
       - app/get-engine.sh
       - app/talk-on-emulator.sh
       - .github/workflows/talk.yml
@@ -23,7 +24,9 @@ env:
 
 jobs:
   talk:
-    concurrency: { group: "talk-check-${{ github.ref }}", cancel-in-progress: true }
+    # Understanding: what do you mean, and is it true? Voice: does it sound like docs/how-sema-talks.md?
+    strategy: { fail-fast: false, matrix: { part: [understanding, voice] } }
+    concurrency: { group: "talk-check-${{ matrix.part }}-${{ github.ref }}", cancel-in-progress: true }
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -44,8 +47,9 @@ jobs:
         working-directory: app
         run: |
           export GEMMA="$GITHUB_WORKSPACE/$FILE" TALK="$GITHUB_WORKSPACE/talk-build" ENGINE="$GITHUB_WORKSPACE/app/src/main/cpp/llama/computer"
-          LD_LIBRARY_PATH="$ENGINE" gradle --no-daemon testDebugUnitTest --tests '*TalkCheck*' > gradle.log 2>&1 || { tail -60 gradle.log; bad=1; }
-          cat talk-check.txt; exit ${bad:-0}
+          export PART=${{ matrix.part }}
+          LD_LIBRARY_PATH="$ENGINE" gradle --no-daemon testDebugUnitTest --tests '*TalkCheck*' --tests '*VoiceCheck*' > gradle.log 2>&1 || { tail -60 gradle.log; bad=1; }
+          cat talk-check.txt voice-check.txt 2>/dev/null; exit ${bad:-0}
 
   # The app itself, downloading the model and answering with it, on an emulator.
   in-the-app:

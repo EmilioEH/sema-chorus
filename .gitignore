@@ -23,4 +23,5 @@ app/src/main/jniLibs/
 app/src/main/assets/
 app/engine-emulator/
 app/talk-check.txt
+app/voice-check.txt
 *.p12
