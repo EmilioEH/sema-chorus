@@ -24,6 +24,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         Fixed.firstWords(said, world)?.let { return it }
         if (question?.await == Await.CLARIFY && Fixed.justBuild(said.text)) return Reply("", does = Does.JustBuild)
         if (question != null && said.text in question.chips) return Reply("", does = Does.TakeAsAnswer)
+        Fixed.rename(said, world)?.let { return it }
         if (question?.await == Await.CLARIFY && Interview.unsure(said.text)) return Reply("", does = Does.TakeAsAnswer)
         if (pause.matches(said.text)) return Fixed.paused
         if (goOn.matches(said.text)) return Fixed.goingOn

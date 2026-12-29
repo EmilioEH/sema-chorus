@@ -110,6 +110,11 @@ class Director(
                 val chips = if (reply.does == Does.Listen) emptyList() else question.chips.ifEmpty { chipsOf(question) }
                 sema(reply.text, question.projectId, chips, question.await, question.awaitJob, question.awaitItem, question.said, question.replyTo, asks = question.asks ?: question.text, aim = question.aim)
             }
+            is Does.Rename -> {
+                set { called(does.projectId, does.name) }
+                if (question?.await == null) sema(reply.text, does.projectId)
+                else { settled(question); sema("${reply.text} ${question.asks ?: question.text}", question.projectId, question.chips, question.await, question.awaitJob, question.awaitItem, question.said, question.replyTo, asks = question.asks ?: question.text, aim = question.aim) }
+            }
             Does.JustBuild -> if (question != null) { settled(question); question.awaitJob?.let { w.job(it) }?.let { enough(it) } }
             Does.AskWhere -> sema(reply.text, null, reply.chips, Await.WHERE, said = said.text, replyTo = said.id)
             is Does.Start -> begin(does.projectId, said.text, listOf(said.id))
@@ -189,7 +194,7 @@ class Director(
     private fun enough(job: Job) {
         val project = w.project(job.projectId)
         job(job.id) { copy(phase = Phase.PLANNING) }
-        sema((if (job.newProject && project?.unnamed == false && project.name == w.job(job.id)?.title) "That's enough to start. I'm calling it ${project.name}, and the plan" else "That's enough to start. The plan") + " goes to your Inbox. You can change anything in it.", job.projectId)
+        sema((if (job.newProject && project?.unnamed == false && project.name == w.job(job.id)?.title) "That's enough to start. I'm calling it ${project.name}, and the plan" else (if (job.asked.isEmpty()) "That's clear enough to start." else "That's enough to start.") + " The plan") + " goes to your Inbox. You can change anything in it.", job.projectId)
     }
 
     private fun sema(text: String, projectId: String?, chips: List<String> = emptyList(), await: Await? = null, job: Int? = null, item: Int? = null, said: String? = null, replyTo: Int? = null, opens: Int? = null, asks: String? = null, aim: String? = null) =
@@ -426,10 +431,14 @@ private fun found(all: List<Finding>): String {
 fun World.withNames(): World = projects.fold(this) { w, p ->
     val job = w.jobs.firstOrNull { it.projectId == p.id && it.newProject }
     if (p.unnamed || p.repo != null || job == null || Interview.hasSubject(p.name) || !p.about.contains(p.name, ignoreCase = true)) return@fold w
-    val name = Interview.plainName(job) ?: return@fold w
-    val old = job.title
-    w.copy(projects = w.projects.map { if (it.id == p.id) it.copy(name = name) else it }, jobs = w.jobs.map { if (it.id == job.id) it.copy(title = name) else it },
-        items = w.items.map { if (it.jobId == job.id) it.copy(title = it.title.replace(old, name)) else it })
+    Interview.plainName(job)?.let { w.called(p.id, it) } ?: w
+}
+
+/** Gives a project another name, also where its first version carries it. */
+fun World.called(projectId: String, name: String): World {
+    val job = jobs.firstOrNull { it.projectId == projectId && it.newProject }
+    return copy(projects = projects.map { if (it.id == projectId) it.copy(name = name, unnamed = false) else it }, jobs = jobs.map { if (it.id == job?.id) it.copy(title = name) else it },
+        items = items.map { if (job != null && it.jobId == job.id) it.copy(title = it.title.replace(job.title, name)) else it })
 }
 
 /** "Build me a pantry tracker" becomes "Pantry tracker". */

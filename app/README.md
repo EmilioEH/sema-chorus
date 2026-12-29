@@ -15,10 +15,11 @@ Emilio asked for the full UI with faked replies on December 28, 2026, and said "
 |---|---|
 | `World.kt` | Everything the app knows, as one value that can be saved and restored |
 | `Director.kt` | Runs the work: what comes next, when to stop, what waits for Emilio |
-| `ai/Brain.kt` | The only door to an AI: `reply`, `firstQuestion`, `plan` and `work` |
-| `ai/GemmaBrain.kt` | Sema's own voice: `reply` and `firstQuestion` with Gemma, the rest from the sample |
+| `ai/Brain.kt` | The only door to an AI: `reply`, `nextQuestion`, `name`, `plan` and `work` |
+| `ai/GemmaBrain.kt` | Sema's own voice: `reply`, `nextQuestion` and `name` with Gemma, the rest from the sample |
 | `ai/SampleBrain.kt`, `ai/SampleWorld.kt` | The fake AI and the sample projects |
 | `talk/Prompts.kt`, `talk/Facts.kt` | The words around your words, and the true state of the work that Gemma gets to see |
+| `talk/Moods.kt`, `talk/SmallTalk.kt`, `talk/Interview.kt` | How Sema sounds: the rules for each kind of talk, the lines written by hand, and the questions before a plan |
 | `talk/Engine.kt`, `src/main/cpp/talk.cpp` | Runs the model with llama.cpp, in its own process |
 | `talk/ModelStore.kt` | The download: Wi-Fi only, goes on when you leave the app, checked by its checksum |
 | `ChorusModel.kt` | Where you are and what you typed. It outlives folding and closing the app |
@@ -31,7 +32,7 @@ Emilio asked for the full UI with faked replies on December 28, 2026, and said "
 A message takes up to two short turns, because a small model is good at picking and bad at doing two things at once.
 
 1. **What do you mean?** The app writes a short list of everything your message could mean right now: a question about the work, small talk, something Sema can't do, new work in one of your projects, an answer to an open question, pause. Gemma picks a letter. The app does the rest, so Gemma can't do anything that isn't on the list.
-2. **What to say?** Only if you were asking or talking. Gemma gets the saved facts and writes one to three sentences.
+2. **What to say?** Only if you were asking or talking. Gemma gets the saved facts and writes one to three sentences. For anything that isn't about the work, see "How Sema sounds".
 
 What the app doesn't leave to Gemma, so it is right every time:
 
@@ -40,6 +41,38 @@ What the app doesn't leave to Gemma, so it is right every time:
 - **Pause, stop and continue** work without a model.
 - **Keeping a build, throwing it away and starting a plan** stay with the buttons. Sema tells you which one.
 - **A question never starts work.** When it isn't clear where new work belongs, Sema asks.
+
+## How Sema sounds
+
+The guide is [docs/how-sema-talks.md](../docs/how-sema-talks.md). A 2B model can't hold all of it at once, so the work is split three ways: Gemma writes, the app checks, and a few things are written by hand.
+
+**Gemma writes**, but only ever sees the rules and examples for one kind of talk. It first says which kind it is: just chatting, a bad day, a question for a fact, an idea or opinion, or "you got it wrong" (`Mood`). A question for a fact never sees the playful examples, so there is no joke where an answer should be.
+
+**The app checks** every reply (`Manners`) and asks again, up to three times, or cuts the sentence:
+
+- Praise for having an idea, emoji, a second question, pet names, guilt, and promises like "let me look that up".
+- Jokes about its own battery and code, which is what a small model falls back on, and jokes about you.
+- Its own examples coming back word for word.
+- After a fact, Gemma is asked if that is surely right. If not, Sema says it doesn't know.
+- "Did you finish it?" always goes to the saved facts, never to the playful side.
+- Words that sound like a job but aren't an order get a second look, so "I'm supposed to be cleaning the garage" starts nothing.
+- Wander off while a question is open, and Sema plays along and then brings the question back, once.
+
+**Written by hand** (`SmallTalk.kt`): hello, thanks, good night, "I'm bored", jokes and odd app ideas. Gemma's own jokes weren't funny. Someone who talks about hurting themselves always gets the same plain words and a number to call.
+
+### Questions before a plan
+
+The app decides what to ask about and when it is enough (`Interview.next`). Gemma finds the words.
+
+- **New app:** at most three. What it's for (only if you didn't say), then the last time it really happened, then one choice about the first screen. Say more up front and you get fewer. A full description gets none.
+- **Change:** none when it's clear, one when it only says that something feels bad.
+- **"Just build it"** ends the questions, typed or tapped.
+- **A catch the app knows** (strangers on day one, sign-up walls, ads, hourly reminders, posting everything) is said out loud before the last question. Gemma alone sees a catch everywhere or nowhere.
+- Your words and every answer go to the planner untouched, in `Job.ask`, `Job.answers` and `Job.asked`.
+
+A new project gets its name once you've said what it's for. A name has to be short and made of your own words, or the app cuts one from what you said.
+
+`TalkCheck` and `VoiceCheck` run all of this against the real model on GitHub (the Talk workflow) and print every reply, to be read by a person.
 
 Engine: llama.cpp `b13729`, the official Android build, on the processor only. That took the least memory on the Fold 8 (1.5 to 1.6 GB, 27 to 34 tokens per second, see [docs/fold8-test-results.md](../docs/fold8-test-results.md)). The model loads when you start typing and leaves memory after five quiet minutes. If Android closes it, the app stays open and loads it again.
 

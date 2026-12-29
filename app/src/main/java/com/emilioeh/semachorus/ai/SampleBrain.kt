@@ -32,6 +32,7 @@ class SampleBrain(private val pace: Long = 1) : Brain {
             if (pause.containsMatchIn(text)) return Fixed.paused
             if (resume.containsMatchIn(text)) return Fixed.goingOn
         }
+        Fixed.rename(said, world)?.let { return it }
         if (question?.await == Await.CLARIFY && Fixed.justBuild(text)) return Reply("", does = Does.JustBuild)
         if (question?.await != null) return Reply("", does = Does.TakeAsAnswer)
         if (thanks.matches(text)) return Reply("Hey. What are we getting into?")

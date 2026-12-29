@@ -156,6 +156,9 @@ class GemmaBrainTest {
         assertTrue(d.w.chat.last().text, "I'm calling it Packing Lists" in d.w.chat.last().text)
         testScheduler.advanceTimeBy(6000)
         assertEquals("Plan ready: Packing Lists", d.w.items.last().title)
+        d.say("no, call it Trip Stuff"); testScheduler.advanceTimeBy(100)
+        assertEquals("Trip Stuff", d.w.projects.single().name); assertEquals("Plan ready: Trip Stuff", d.w.items.last().title)
+        assertEquals("Done. It's Trip Stuff now.", d.w.chat.last().text)
     }
 
     @Test fun `just build it ends the questions`() = play(World(welcomed = true)) { d, gemma ->

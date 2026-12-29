@@ -51,6 +51,8 @@ sealed interface Does {
     data object JustBuild : Does
     /** You said something that matters more than the work, so nothing under the answer pulls you back to it. */
     data object Listen : Does
+    /** Sema picked a name, and you have a better one. */
+    data class Rename(val projectId: String, val name: String) : Does
     data class AskAboutLight(val itemId: Int) : Does
 }
 
@@ -58,6 +60,13 @@ sealed interface Does {
 object Fixed {
     val paused = Reply("Paused. Say “continue” when you want me to go on.", does = Does.Pause(true))
     val goingOn = Reply("Carrying on.", does = Does.Pause(false))
+    private val callIt = Regex("^(no[, ]+|actually[, ]+|ok[, ]+|please |can you |let's |lets )*(call|name|rename) (it|this|that|the app|the project)( to)?:? (?!a (day|night)\\b|quits\\b)[\"“']?(.{2,40}?)[\"”']?( instead| please)*[.! ]*$", RegexOption.IGNORE_CASE)
+    /** "Call it Trip Stuff" is about the project you were just talking about. */
+    fun rename(said: Msg, world: World): Reply? {
+        val name = callIt.matchEntire(said.text.trim().replace('’', '\''))?.groupValues?.get(6)?.trim() ?: return null
+        val id = said.projectId ?: world.chat.lastOrNull { it.id < said.id && !it.mine }?.projectId ?: return null
+        return Reply("Done. It's $name now.", does = Does.Rename(id, name.replaceFirstChar { it.uppercase() }))
+    }
     const val JUST_BUILD = "Just build it"
     private val enough = Regex("^(ok(ay)?[, ]+|please |no[, ]+|just |nah[, ]+)*(just )?(build it|make it|start( building)?|go( ahead)?|do it|skip( (it|this|that|the questions?))?|(no more|enough|stop with the|stop) questions?|that's (enough|it|all)|surprise me)( now| already| please| then| for me)*[.! ]*$", RegexOption.IGNORE_CASE)
     fun justBuild(text: String) = enough.matches(text.trim().replace('’', '\''))

@@ -54,7 +54,7 @@ class TalkCheck {
     private fun name(r: Reply) = when (val d = r.does) {
         Does.Nothing -> if (r.text == Prompts.CANT) "can't" else if (Regex("^(If you're happy with it, press|You can throw it away on|Press Start under)").containsMatchIn(r.text)) "button" else "talk"
         Does.AskWhere -> "ask where"; is Does.Start -> "start ${d.projectId}"; Does.StartNewProject -> "new"; is Does.Pause -> if (d.on) "pause" else "go on"; Does.TakeAsAnswer -> "answer"
-        is Does.Where -> "where ${d.projectId ?: "new"}"; is Does.Choose -> "choose ${d.label}"; is Does.AskAboutLight -> "light"; Does.JustBuild -> "just build"; Does.Listen -> "talk"
+        is Does.Where -> "where ${d.projectId ?: "new"}"; is Does.Choose -> "choose ${d.label}"; is Does.AskAboutLight -> "light"; Does.JustBuild -> "just build"; is Does.Rename -> "rename"; Does.Listen -> "talk"
     }
 
     private val routes = listOf(
