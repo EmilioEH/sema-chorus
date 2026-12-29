@@ -1,0 +1,11 @@
+{
+  "kind": "android",
+  "category": "fix",
+  "size": "medium",
+  "title": "Vox Motif: overnight day label stays Today",
+  "repo": "EmilioEH/voice-notes",
+  "start_commit": "e16ef2a0cd95ac2ccfab31f81b07854b0028f80f",
+  "real_commit": "4dde5f6",
+  "native_libs": "voice-notes",
+  "hidden_checks": 4
+}

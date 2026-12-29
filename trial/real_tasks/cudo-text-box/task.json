@@ -1,0 +1,13 @@
+{
+  "kind": "android",
+  "category": "behavior",
+  "size": "small",
+  "title": "Cudo: text box handles widen and wrap",
+  "repo": "EmilioEH/cudo",
+  "start_commit": "ac5d5849684906ae7603f688dd62bbccd2ff8dcc",
+  "real_commit": "113ede5",
+  "exclude_existing_tests": [
+    "com.emilioeh.cudo.ItemTest.resizingTextGrowsTheLetters"
+  ],
+  "hidden_checks": 4
+}

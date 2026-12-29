@@ -1,0 +1,10 @@
+{
+  "kind": "android",
+  "category": "screen",
+  "size": "medium",
+  "title": "Cudo: empty default frame fill with light colors",
+  "repo": "EmilioEH/cudo",
+  "start_commit": "e509a72152ea8192db8ce7858991bb079d81fcb4",
+  "real_commit": "a567e1b",
+  "hidden_checks": 4
+}

@@ -1,0 +1,11 @@
+{
+  "kind": "android",
+  "category": "screen",
+  "size": "medium",
+  "title": "Cudo: fold mini map into pill",
+  "repo": "EmilioEH/cudo",
+  "start_commit": "06cbc86a4570839810b6dcaf45b33dafbc43553b",
+  "real_commit": "4aeca52",
+  "saves_screenshots": true,
+  "hidden_checks": 5
+}

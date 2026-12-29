@@ -33,6 +33,15 @@ class Budget:
         self.read = 0
         self.cached = 0
         self.calls = 0
+        self.last_model = None
+        self.model_swaps = 0
+
+    def note_model(self, name):
+        if not name:
+            return
+        if self.last_model is not None and name != self.last_model:
+            self.model_swaps += 1
+        self.last_model = name
 
     def left(self):
         return max(0, self.max_written - self.written)
@@ -52,11 +61,12 @@ class Budget:
     def as_dict(self):
         return {"written": self.written, "read": self.read, "cached": self.cached,
                 "calls": self.calls, "max_written": self.max_written, "max_read": self.max_read,
-                "seconds": round(time.time() - self.started, 1)}
+                "seconds": round(time.time() - self.started, 1), "model_swaps": self.model_swaps}
 
 
 class LLM:
-    def __init__(self, url, budget, seed=0, log=None, temperature=0.6, timeout=3600, can_think=True, server_model=None):
+    def __init__(self, url, budget, seed=0, log=None, temperature=0.6, timeout=3600, can_think=True,
+                 server_model=None, model_name=None):
         self.url = url.rstrip("/")
         self.budget = budget
         self.seed = seed
@@ -64,6 +74,7 @@ class LLM:
         self.timeout = timeout
         self.can_think = can_think
         self.server_model = server_model
+        self.model_name = model_name or server_model or ""
         self.log = log if log is not None else []
 
     def _post(self, body):
@@ -90,6 +101,7 @@ class LLM:
         if not self.can_think:
             think = 0
         self.budget.check()
+        self.budget.note_model(self.model_name)
         cap = min(max_tokens + think, self.budget.left())
         body = {
             "messages": messages,
@@ -141,6 +153,7 @@ class LLM:
         totals = [0.0] * len(options)
         for order in orders:
             self.budget.check(need=2)
+            self.budget.note_model(self.model_name)
             letters = [chr(65 + i) for i in range(len(order))]
             listed = "\n\n".join(f"{letters[i]}. {options[o]}" for i, o in enumerate(order))
             content = f"{question}\n\n{listed}\n\nAnswer with one letter only."

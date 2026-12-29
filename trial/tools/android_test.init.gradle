@@ -1,0 +1,22 @@
+allprojects {
+    tasks.withType(Test).configureEach {
+        if (project.hasProperty("semaSkipScreenshots")) {
+            filter {
+                excludeTestsMatching "*ScreenshotTest*"
+                excludeTestsMatching "*ReviewShots*"
+                excludeTestsMatching "*BigBoardBench*"
+                excludeTestsMatching "*SweepFramesTest*"
+                excludeTestsMatching "*AppFlowTest*"
+            }
+        }
+        if (project.hasProperty("semaExcludeTest")) {
+            project.property("semaExcludeTest").toString().split(",").each { pat ->
+                def p = pat.trim()
+                if (p) filter { excludeTestsMatching p }
+            }
+        }
+        if (project.hasProperty("semaDriverPort")) {
+            systemProperty "sema.driver.port", project.property("semaDriverPort").toString()
+        }
+    }
+}

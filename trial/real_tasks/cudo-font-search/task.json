@@ -1,0 +1,13 @@
+{
+  "kind": "android",
+  "category": "behavior",
+  "size": "small",
+  "title": "Cudo: built-in fonts first in search",
+  "repo": "EmilioEH/cudo",
+  "start_commit": "0694187331cd05b0ba42c6def2f9760c8a74f24f",
+  "real_commit": "e083f7e",
+  "exclude_existing_tests": [
+    "com.emilioeh.cudo.FontsIconsTest.commonIconsKeepTheirOrderAndSkipMissingOnes"
+  ],
+  "hidden_checks": 4
+}
