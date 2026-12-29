@@ -58,7 +58,9 @@ The guide is [docs/how-sema-talks.md](../docs/how-sema-talks.md). A 2B model can
 - Words that sound like a job but aren't an order get a second look, so "I'm supposed to be cleaning the garage" starts nothing.
 - Wander off while a question is open, and Sema plays along and then brings the question back, once.
 
-**Written by hand** (`SmallTalk.kt`): hello, thanks, good night, "I'm bored", jokes and odd app ideas. Gemma's own jokes weren't funny. Someone who talks about hurting themselves always gets the same plain words and a number to call.
+**The app answers itself** where a small model gave in, argued or made something up: how many projects there are, "you told me it was done", "what did I tell you last month", what broke and what comes next when a step is stuck, and whether a build can be installed.
+
+**Written by hand** (`SmallTalk.kt`, and `yesAnd` in `Moods.kt`): hello, thanks, good night, "I'm bored", jokes, app ideas, and the pushback on five ideas that come up a lot. Gemma's own jokes weren't funny. Say yes to one of the ideas and Sema starts on it. Someone who talks about hurting themselves always gets the same plain words and a number to call.
 
 ### Questions before a plan
 
@@ -70,7 +72,7 @@ The app decides what to ask about and when it is enough (`Interview.next`). Gemm
 - **A catch the app knows** (strangers on day one, sign-up walls, ads, hourly reminders, posting everything) is said out loud before the last question. Gemma alone sees a catch everywhere or nowhere.
 - Your words and every answer go to the planner untouched, in `Job.ask`, `Job.answers` and `Job.asked`.
 
-A new project gets its name once you've said what it's for. A name has to be short and made of your own words, or the app cuts one from what you said.
+A new project gets its name once you've said what it's for. "Call it Trip Stuff" changes it. A name has to be short and made of your own words, or the app cuts one from what you said.
 
 `TalkCheck` and `VoiceCheck` run all of this against the real model on GitHub (the Talk workflow) and print every reply, to be read by a person.
 
