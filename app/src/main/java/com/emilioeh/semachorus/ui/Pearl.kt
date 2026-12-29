@@ -150,10 +150,10 @@ private class PearlArt {
     private val white = Color(0xFFFFFFFF); private val rimLight = Color(0xFFFFF6EE)
     // All of these are one unit wide and get scaled, so they are made once.
     private val halo = glow(0f to Color(214, 196, 226, 66), .571f to Color(214, 196, 226, 66), 1f to Color(214, 196, 226, 0))
-    private val body = glow(0f to Color(0xFFFFFDF9), .089f to Color(0xFFFFFDF9), .399f to Color(0xFFE9E3E0), .636f to Color(0xFFBDB3BE), .854f to Color(0xFFEAD6DA), 1f to Color(0xFFFBEFE6))
+    private val body = if (skip == "body2" || skip == "both") glow(.089f to Color(0xFFFFFDF9), .399f to Color(0xFFE9E3E0), .636f to Color(0xFFBDB3BE), .854f to Color(0xFFEAD6DA), 1f to Color(0xFFFBEFE6)) else glow(0f to Color(0xFFFFFDF9), .089f to Color(0xFFFFFDF9), .399f to Color(0xFFE9E3E0), .636f to Color(0xFFBDB3BE), .854f to Color(0xFFEAD6DA), 1f to Color(0xFFFBEFE6))
     private val spots = listOf(.95f to Color(0xFFE9A131), 2.05f to Color(0xFFE05432), 3.3f to Color(0xFFA593BF), -.5f to Color(0xFF6B9074)).map { (a, c) -> a to glow(0f to c, 1f to c.copy(alpha = 0f)) }
     private val glint = glow(0f to white, .28f to white.copy(alpha = .88f), 1f to white.copy(alpha = 0f))
-    private val rim = glow(0f to rimLight.copy(alpha = 0f), .84f to rimLight.copy(alpha = 0f), 1f to rimLight.copy(alpha = .75f))
+    private val rim = if (skip == "rim2" || skip == "both") glow(.84f to rimLight.copy(alpha = 0f), 1f to rimLight.copy(alpha = .75f)) else glow(0f to rimLight.copy(alpha = 0f), .84f to rimLight.copy(alpha = 0f), 1f to rimLight.copy(alpha = .75f))
 
     private val path = Path()
     private val lx = FloatArray(130); private val ly = FloatArray(130); private val rx = FloatArray(130); private val ry = FloatArray(130)
@@ -190,7 +190,7 @@ private class PearlArt {
                     spot(brush, cos(an) * d, sin(an) * d, lp(.62f, .8f, p.shine), lp(if (i == 3) .16f else .24f, .78f, p.shine))
                 }
                 if (skip != "glint") spot(glint, -.34f + .3f * sin(p.roll), -.38f + .16f * (1 - cos(p.roll)), .44f)
-                if (skip != "rim") drawCircle(rim, 1f, Offset.Zero)
+                if (skip == "ring") drawCircle(rim, .92f, Offset.Zero, style = Stroke(.16f)) else drawCircle(rim, 1f, Offset.Zero)
                 // On a light page the bright rim would melt into the background.
                 if (!dark) drawCircle(Color(0xB3A092A6), .97f, Offset.Zero, style = Stroke(.06f))
             }

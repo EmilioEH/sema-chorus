@@ -21,13 +21,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { move: SHIMMER, gpu: swiftshader_indirect, api: 36, skip: none }
-          - { move: SHIMMER, gpu: swiftshader_indirect, api: 36, skip: layer }
-          - { move: SHIMMER, gpu: swiftshader_indirect, api: 36, skip: halo }
-          - { move: SHIMMER, gpu: swiftshader_indirect, api: 36, skip: body }
-          - { move: SHIMMER, gpu: swiftshader_indirect, api: 36, skip: spots }
-          - { move: SHIMMER, gpu: swiftshader_indirect, api: 36, skip: glint }
-          - { move: SHIMMER, gpu: swiftshader_indirect, api: 36, skip: rim }
+          - { move: SHIMMER, gpu: swiftshader_indirect, api: 36, skip: body2 }
+          - { move: think, gpu: swiftshader_indirect, api: 36, skip: body2 }
+          - { move: SHIMMER, gpu: swiftshader_indirect, api: 36, skip: rim2 }
+          - { move: think, gpu: swiftshader_indirect, api: 36, skip: rim2 }
+          - { move: SHIMMER, gpu: swiftshader_indirect, api: 36, skip: both }
+          - { move: think, gpu: swiftshader_indirect, api: 36, skip: both }
+          - { move: SHIMMER, gpu: swiftshader_indirect, api: 36, skip: ring }
+          - { move: think, gpu: swiftshader_indirect, api: 36, skip: ring }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
