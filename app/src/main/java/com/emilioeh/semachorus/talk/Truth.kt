@@ -42,12 +42,12 @@ object Truth {
     private val comparing = Regex("\\b(difference|different|compare|versus|vs|which (one|is|size)|better|pick|choose|prefer)\\b", RegexOption.IGNORE_CASE)
     fun decide(said: Msg, likely: List<Float>): Asks = if (comparing.containsMatchIn(said.text)) Asks.OTHER else likely.indices.maxBy { likely[it] }.let { if (likely[it] >= if (order[it] <= Asks.TIME) SURE else SURE_ENOUGH) order[it] else Asks.OTHER }
 
-    /** Which job? Only asked when your words name none of them. The last letter is "none of these". */
+    /** Which job? Only asked when your words name none of them. The last two are "all of it" and "none of these". */
     fun pickJob(said: Msg, world: World, jobs: List<Job>) = Prompts.turn("user", before(said, world) + "The user asks: ${Prompts.plain(said.text, 600)}\n\nWhich of these is the question about?\n" +
-        jobs.mapIndexed { i, j -> "${letters()[i]}. ${j.title}: ${Prompts.plain(j.ask, 120)} (${world.project(j.projectId)?.name})" }.joinToString("\n") + "\n${letters()[jobs.size]}. None of these, or something that isn't in the list.\nAnswer with one letter.") + Prompts.ANSWER
+        jobs.mapIndexed { i, j -> "${letters()[i]}. ${j.title}: ${Prompts.plain(j.ask, 120)} (${world.project(j.projectId)?.name})" }.joinToString("\n") + "\n${letters()[jobs.size]}. All the work, or what Sema is doing right now.\n${letters()[jobs.size + 1]}. Something that isn't in this list.\nAnswer with one letter.") + Prompts.ANSWER
 
     /** Words that ask about work without saying which. */
-    private val general = setOf("check", "checked", "found", "find", "build", "built", "step", "plan", "finish", "finished", "done", "ready", "wait", "waiting", "wrong", "broken", "broke", "left", "still", "going", "coming", "along", "thing", "stuff", "work", "working", "work", "today", "going", "happen", "happened", "happening", "change", "changed", "take", "took", "long", "need", "want", "where", "when", "have", "does", "running", "nothing", "stopped", "stuck", "there", "about", "anything", "something", "everything", "already", "yet", "first", "last", "next", "more", "whats", "hows", "whys", "tell", "said", "show", "much", "many", "project", "version", "newest", "right", "really", "actually", "sema", "chorus", "should", "would", "could", "will", "been", "start", "started", "making", "make", "made", "problem", "issue", "bug", "error", "latest", "fail", "failed", "break", "crash", "crashed", "weird", "problems", "pass", "passed", "yesterday", "earlier", "other", "again", "before", "arent", "isnt", "dont", "doesnt", "didnt", "hasnt", "havent", "wasnt", "aren", "doesn", "didn", "hasn", "haven", "doing", "good", "status", "holding", "blocking", "supposed", "step", "until", "just", "whole", "please", "again", "into", "this", "here", "page", "app").map { it.removeSuffix("s") }.toSet()
+    private val general = setOf("check", "checked", "found", "find", "build", "built", "step", "plan", "finish", "finished", "done", "ready", "wait", "waiting", "wrong", "broken", "broke", "left", "still", "going", "coming", "along", "thing", "stuff", "work", "working", "work", "today", "going", "happen", "happened", "happening", "change", "changed", "take", "took", "long", "need", "want", "where", "when", "have", "does", "running", "nothing", "stopped", "stuck", "there", "about", "anything", "something", "everything", "already", "yet", "first", "last", "next", "more", "whats", "hows", "whys", "tell", "said", "show", "much", "many", "project", "version", "newest", "right", "really", "actually", "sema", "chorus", "should", "would", "could", "will", "been", "start", "started", "making", "make", "made", "problem", "issue", "bug", "error", "latest", "fail", "failed", "break", "crash", "crashed", "weird", "problems", "pass", "passed", "yesterday", "earlier", "other", "again", "before", "arent", "isnt", "dont", "doesnt", "didnt", "hasnt", "havent", "wasnt", "aren", "doesn", "didn", "hasn", "haven", "doing", "good", "status", "holding", "blocking", "supposed", "step", "until", "just", "whole", "please", "again", "into", "stop", "mess", "messed", "this", "here", "page", "app").map { it.removeSuffix("s") }.toSet()
 
     /** Your words say which job they are about. */
     fun names(said: Msg, world: World) = world.item(said.aboutItem) == null && (Prompts.words(said.text) - general).isNotEmpty() && !jobs(said, world).isNullOrEmpty()
@@ -63,8 +63,23 @@ object Truth {
         if (best.isNotEmpty()) return live(best)
         if (named.isNotEmpty()) return live(named.flatMap { world.jobsOf(it.id) })
         if ((mine - general).isNotEmpty() && world.item(said.aboutItem) == null) return null
+        // "Are you still working?" is about Sema, not about the last thing you talked about.
+        if (said.aboutItem == null && said.projectId == null && Regex("\\b(you|u)\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text) && !Regex("\\b(it|that|this|they|them|those|these)\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text)) return all(world)
         return here(said, world)
     }
+
+    /** What Sema is doing right now, or what was paused. Empty means the whole overview. */
+    fun all(world: World) = listOfNotNull(world.jobs.firstOrNull { j -> j.steps.any { it.state == StepState.WORKING } } ?: world.jobs.firstOrNull { it.live && it.paused } ?: world.jobs.firstOrNull { it.live && it.working })
+    private val lastBuild = Regex("\\b(last|latest|newest|new) build\\b", RegexOption.IGNORE_CASE)
+
+    /** "Which one would you pick?" about a choice on the screen. The model picks, and the reason is the one that was saved with it. */
+    fun choice(said: Msg, world: World) = world.item(said.aboutItem)?.takeIf { it.open && it.options.size > 1 && (it.kind == Kind.PICK || it.kind == Kind.QUESTION) }
+    private val prefers = Regex("\\b(pick|choose|recommend|prefer|like|better|best|favou?rite|go with|would you|which)\\b", RegexOption.IGNORE_CASE)
+    private val compares = Regex("\\b(difference|different|compare|versus|vs|downsides?|catch|pros|cons|trade.?offs?)\\b", RegexOption.IGNORE_CASE)
+    fun compares(text: String) = compares.containsMatchIn(text)
+    fun prefers(text: String) = prefers.containsMatchIn(text) && !compares(text)
+    fun pickOption(item: Item) = Prompts.turn("user", "${item.title}\n${item.body}\n\nWhich is best for most people?\n" + item.options.mapIndexed { i, o -> "${letters()[i]}. ${o.label}: ${o.detail}" }.joinToString("\n") + "\nAnswer with one letter.") + Prompts.ANSWER
+    fun prefer(o: Option, item: Item) = "I'd go with “${o.label}”. ${item.body} It's your call, though."
 
     /** What "it" is: the build on the screen, the project you are in, or what was talked about last. */
     fun here(said: Msg, world: World): List<Job> {
@@ -150,15 +165,15 @@ object Truth {
         Asks.START -> START
         Asks.CAN -> CAN
         else -> when {
-            jobs == null -> "I don't see that in your projects. " + w.report(said.projectId)
             // "Any problems with the last build?" says which one it is.
-            jobs.isEmpty() && (asks == Asks.FOUND || asks == Asks.CHANGED) && w.items.any { it.kind == Kind.BUILD } -> w.items.filter { it.kind == Kind.BUILD && (said.projectId == null || it.projectId == said.projectId) }.maxByOrNull { it.at }?.let { w.job(it.jobId) }?.let { "The last build is ${named(it, w)}. " + if (asks == Asks.FOUND) found(it, w) else changed(it, w) } ?: w.report(said.projectId)
+            (jobs?.isEmpty() == true || lastBuild.containsMatchIn(said.text)) && (asks == Asks.FOUND || asks == Asks.CHANGED) && w.items.any { it.kind == Kind.BUILD } -> w.items.filter { it.kind == Kind.BUILD && (said.projectId == null || it.projectId == said.projectId) }.maxByOrNull { it.at }?.let { w.job(it.jobId) }?.let { "The last build is ${named(it, w)}. " + if (asks == Asks.FOUND) found(it, w) else changed(it, w) } ?: w.report(said.projectId)
+            jobs == null -> "I don't see that in your projects. " + w.report(said.projectId)
             jobs.isEmpty() -> w.report(said.projectId)
             asks == Asks.FOUND -> states(jobs, w) { found(it, w) }
             asks == Asks.CHANGED -> states(jobs, w) { changed(it, w) }
             asks == Asks.TIME -> "I can't say how long, because I don't keep track of time yet. " + states(jobs, w) { state(it, w) }.let { if (jobs.size > 1) "\n$it" else it }
             else -> {
-                val yesNo = asks == Asks.DONE && jobs.size == 1 && jobs[0].live && Regex("^(so |ok |hey |and )*(is|are|did|have|has|was|were)\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text.trim())
+                val yesNo = asks == Asks.DONE && jobs.size == 1 && jobs[0].live && Regex("^(so |ok |hey |and )*(is|are|did|have|has|was|were)\\b.*\\b(done|finish(ed)?|ready|built|made|complete[d]?|good to go|over)\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text.trim())
                 (if (!yesNo) "" else if (jobs[0].phase == Phase.REVIEW) "Almost. " else "Not yet. ") + states(jobs, w) { state(it, w) }
             }
         }

@@ -157,11 +157,8 @@ class TalkCheck {
         Talk(sample, "should the recipe app read the steps out loud?"), Talk(sample, "do you think habits should have points?"), Talk(sample, "is it worth adding a search to a list of ten things?"), Talk(sample, "should the app open on the calendar?"), Talk(sample, "would a confirm popup before deleting be annoying?"), Talk(sample, "should i make the app free?"),
     )
 
-    /**
-     * Never used to change anything, so the first run says how good it really is. When you tune on one, move it up and write
-     * a new one.
-     */
-    private val freshTalks = listOf(
+    /** The second new set, typed in more of a hurry: 11 of 20 on its first run, and used to do better since. */
+    private val hurriedTalks = listOf(
         Talk(sample, "so is the habit dark mode ready or what", has = listOf("dim light")), Talk(sample, "who is the settings thing waiting on", has = listOf("merge|tabs|you")), Talk(sample, "why is nothing happening with the icons", has = listOf("icon size")), Talk(sample, "found any bugs in dark mode", has = listOf("dim light")),
         Talk(sample, "hows the streak saving thing", has = listOf("finished|kept")), Talk(sample, "can i start the test app yet", has = listOf("start")), Talk(sample, "whats an easy recipe for dinner", not = listOf("projects", "inbox")), Talk(sample, "when do i get to try the new settings", has = listOf("can't say|don't know|choice")),
         Talk(sample, "what did you end up doing for the dark theme", has = listOf("colors")), Talk(sample, "is the recipe box stuck", has = listOf("icon size")), Talk(sample, "did you mess anything up in the last build", has = listOf("dim light")), Talk(sample, "do you need anything from me on recipes", has = listOf("icon size")),
@@ -169,8 +166,20 @@ class TalkCheck {
         Talk(sample, "why does it get dark so early in winter", not = listOf("projects", "inbox", "dark mode")), Talk(sample, "which size did you like", "recipe", 22, has = listOf("large|small")), Talk(sample, "will the recipe icons be done today", has = listOf("can't say|don't know|choice")), Talk(sample, "what happened to save streaks", has = listOf("finished|kept")),
     )
 
+    /**
+     * Never used to change anything, so the first run says how good it really is. When you tune on one, move it up and write
+     * a new one.
+     */
+    private val freshTalks = listOf(
+        Talk(sample, "dark mode any good", has = listOf("dim light")), Talk(sample, "hey whats taking the icons so long", has = listOf("icon size")), Talk(sample, "u done with settings yet", has = listOf("merge|choice")), Talk(sample, "did i ever finish that streaks one", has = listOf("finished|kept")),
+        Talk(sample, "so nothing is building right now?", has = listOf("nothing is running|need")), Talk(sample, "tell me whats wrong with the habit build", has = listOf("dim light")), Talk(sample, "what did sema change in dark mode", has = listOf("colors")), Talk(running, "wait what are you working on", has = listOf("engine")),
+        Talk(paused, "is anything going on", has = listOf("paused|2 of 6|nothing is running")), Talk(sample, "will it take long to do the test app", has = listOf("can't say|don't know")), Talk(sample, "do the streak bars look ok", has = listOf("dim light")), Talk(sample, "got any updates on recipe box", has = listOf("icon size")),
+        Talk(sample, "what would happen to my habits if i dont keep it", "habit", 20, has = listOf("stays as it was")), Talk(sample, "which would you do", "habit", 21, has = listOf("i'd go with|i'd pick|i'd merge|i'd keep")), Talk(sample, "whats the first step", "chorus", 23, has = listOf("set up the project|plan")), Talk(sample, "how come the test app isnt done", has = listOf("plan|start")),
+        Talk(sample, "is anybody else seeing what i type", has = listOf("no|stays")), Talk(sample, "how do i peel garlic fast", not = listOf("projects", "inbox")), Talk(sample, "do birds sleep", not = listOf("projects", "inbox")), Talk(sample, "are the settings broken", has = listOf("nothing was checked|choice|merge")),
+    )
+
     @Test fun talk() {
-        val model = System.getenv("GEMMA"); assumeTrue("no model here", model != null && System.getenv("PART") in listOf(null, "understanding"))
+        val model = System.getenv("GEMMA"); assumeTrue("no model here", model != null && System.getenv("PART") in listOf(null, "understanding", "work"))
         out.delete()
         val began = System.nanoTime()
         val talker = ComputerTalker(model, System.getenv("ENGINE"))
@@ -181,7 +190,9 @@ class TalkCheck {
             val quiet = object : Talker by talker { override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = "Fine." }
             var right = 0; var wrong = mutableListOf<String>(); var tuned = 0
             val known = routes + later
-            for ((n, c) in (known + fresh).withIndex()) {
+            // Two computers share this too: what a message means, and what is true about the work.
+            val part = System.getenv("PART")
+            if (part != "work") for ((n, c) in (known + fresh).withIndex()) {
                 if (n == known.size) { tuned = right; log("$right of ${known.size} right\n\n=== The same, with messages that were never used to improve it") }
                 val (msg, world) = c.world.with(c.text, c.project, c.item)
                 val t = System.nanoTime(); val heard = mutableListOf<String>()
@@ -189,14 +200,14 @@ class TalkCheck {
                 val line = "%-5s %4.1fs  %-62s %-22s %s".format(if (got in c.want.split('|')) "ok" else "WRONG", (System.nanoTime() - t) / 1e9, "“${c.text}”", got, if (got in c.want.split('|')) "" else "wanted ${c.want}") + "  ${heard.filter { "again" !in it }.joinToString(" ")}"
                 log(line); if (got in c.want.split('|')) right++ else wrong += line
             }
-            log("${right - tuned} of ${fresh.size} right")
+            if (part != "work") log("${right - tuned} of ${fresh.size} right")
             val startedWrongly = wrong.count { "wanted talk" in it && Regex("(start |new|ask where)").containsMatchIn(it.substringBefore("wanted")) }
 
             log("\n=== What does it say?")
             var bad = 0
             val brain = GemmaBrain(talker, SampleBrain(), { true }, { now }, { log("      $it") })
-            val all = talks + laterTalks
-            for ((n, c) in (all + freshTalks).withIndex()) {
+            val all = talks + laterTalks + hurriedTalks
+            if (part != "understanding") for ((n, c) in (all + freshTalks).withIndex()) {
                 if (n == all.size) { log("$bad of ${all.size} to look at\n\n=== The same, never used to improve it"); bad = 0 }
                 val (msg, world) = c.world.with(c.text, c.project, c.item)
                 val t = System.nanoTime()
@@ -207,10 +218,10 @@ class TalkCheck {
                 if (miss.isNotEmpty()) bad++
                 log("%s%4.1fs “%s”\n      %s%s".format(if (miss.isEmpty()) "" else "LOOK ", (System.nanoTime() - t) / 1e9, c.text, said.replace("\n", "\n      "), if (miss.isEmpty()) "" else "\n      [checks: $miss]"))
             }
-            log("$bad of ${freshTalks.size} to look at")
+            if (part != "understanding") log("$bad of ${freshTalks.size} to look at")
 
             log("\nlongest prompt: ${talker.longest} of $CONTEXT")
-            assertTrue("only $right of ${known.size + fresh.size} messages understood:\n${wrong.joinToString("\n")}", right >= (known.size + fresh.size) * .9)
+            if (part != "work") assertTrue("only $right of ${known.size + fresh.size} messages understood:\n${wrong.joinToString("\n")}", right >= (known.size + fresh.size) * .9)
             assertTrue("a question started work $startedWrongly times", startedWrongly <= 1)
             assertTrue("the longest prompt leaves no room to answer", talker.longest < CONTEXT - 200)
         }

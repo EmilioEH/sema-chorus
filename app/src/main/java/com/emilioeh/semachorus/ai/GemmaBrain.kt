@@ -38,6 +38,10 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
             if (question == null) SmallTalk.accepted(said, world)?.let { return Reply("", does = Does.StartIdea(it)) }
             Prompts.count(said.text, world)?.let { return Reply(it) }
             world.item(said.aboutItem)?.takeIf { it.open }?.let { Prompts.stuck(said.text, it) }?.let { return Reply(it) }
+            if (question == null && Prompts.isQuestion(said.text)) Truth.choice(said, world)?.let { item ->
+                if (Truth.compares(said.text) && item.body.isNotBlank()) return Reply(item.body)
+                if (Truth.prefers(said.text)) return Reply(Truth.prefer(item.options[talker.choose(Truth.pickOption(item), Truth.letters().take(item.options.size)).let { l -> l.indices.maxBy { l[it] } }], item))
+            }
             val calm = question == null && world.item(said.aboutItem)?.open != true
             if (question == null && Prompts.isScolded(said.text)) return Reply(if (said.id % 2 == 0) "That's on me. Tell me what you wanted, and I'll start from there." else "Fair. What did I miss? Say it your way, and I'll go from that.")
             if (Prompts.wantsToInstall(said.text)) return Reply(Prompts.NOT_REAL)
@@ -66,13 +70,14 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
                     means.chat && calm && Prompts.isQuestion(said.text) && !Moods.isOpinion(said.text) && Truth.names(said, world) -> known(said, world, sure = false) ?: talk(said, world, null)
                     means.chat || calm && Moods.isOpinion(said.text) -> talk(said, world, question)
                     // "What's the tallest mountain?" can look like a question about the work, and then the only answer is "I don't know".
-                    calm && said.projectId == null && !nearWork.containsMatchIn(said.text) && !world.names(said.text) && talker.choose(Moods.pick(said, world), Moods.letters())[Mood.KNOW.ordinal] > .6f -> talk(said, world, null)
+                    calm && said.projectId == null && !nearWork.containsMatchIn(said.text) && !world.names(said.text) && !Truth.names(said, world) && talker.choose(Moods.pick(said, world), Moods.letters())[Mood.KNOW.ordinal] > .6f -> talk(said, world, null)
                     else -> aboutWork(said, world)
                 }
                 // "I'm supposed to be cleaning the garage" is not a job for Sema.
                 // Right after a joke, "got a better one?" is about the joke, however much it sounds like an order.
                 Does.AskWhere, is Does.Start, Does.StartNewProject -> if (calm && !world.names(said.text) && !Prompts.wantsApp(said.text) && (!Prompts.isOrder(said.text) || moreOfIt.containsMatchIn(said.text)) && lastWasLight(said, world)?.let { talker.choose(Prompts.wantsWork(said, it), "AB").also { l -> note("[work after small talk %.2f]".format(l[0])) }[0] < .5f } == true) talk(said, world, null)
                     else if (calm && !Prompts.isOrder(said.text) && !world.names(said.text) && talker.choose(Prompts.wantsWork(said), "AB").also { note("[work %.2f]".format(it[0])) }[0] < .35f) talk(said, world, null)
+                    else if (calm && !Prompts.isOrder(said.text) && !Prompts.wantsApp(said.text) && talker.choose(Prompts.asksOrTells(said), "AB").also { note("[asks %.2f]".format(it[0])) }[0] > .6f) aboutWork(said, world)
                     else if (does == Does.StartNewProject && !Prompts.saysBuild(said.text)) Fixed.askBuild
                     else if (does == Does.AskWhere) Fixed.askWhere(world) else Reply("", does = does)
                 is Does.Pause -> if (does.on) Fixed.paused else Fixed.goingOn
@@ -111,8 +116,8 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         // "How long do I boil an egg?" is not about any job.
         if (!sure && asks <= Asks.TIME && jobs.isNullOrEmpty()) return null
         if (jobs == null && asks <= Asks.TIME) {
-            val all = world.jobs.filter { it.live && (said.projectId == null || it.projectId == said.projectId) }.takeLast(8)
-            if (all.isNotEmpty()) { val which = talker.choose(Truth.pickJob(said, world, all), Truth.letters().take(all.size + 1)); note("[which job %.2f]".format(which.max())); which.indices.maxBy { which[it] }.let { if (it < all.size && which[it] > Truth.SURE) jobs = listOf(all[it]) } }
+            val all = world.jobs.filter { it.phase != Phase.DROPPED && (said.projectId == null || it.projectId == said.projectId) }.sortedBy { it.live }.takeLast(8)
+            if (all.isNotEmpty()) { val which = talker.choose(Truth.pickJob(said, world, all), Truth.letters().take(all.size + 2)); note("[which job %.2f]".format(which.max())); which.indices.maxBy { which[it] }.let { if (it < all.size && which[it] > Truth.SURE) jobs = listOf(all[it]) else if (it <= all.size) jobs = Truth.all(world) } }
         }
         return Truth.answer(asks, jobs, said, world)?.let { Reply(it) }
     }

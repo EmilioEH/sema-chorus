@@ -100,7 +100,7 @@ class VoiceCheck {
     }
 
     @Test fun voice() {
-        val model = System.getenv("GEMMA"); assumeTrue("no model here", model != null && System.getenv("PART") != "understanding")
+        val model = System.getenv("GEMMA"); assumeTrue("no model here", model != null && System.getenv("PART") !in listOf("understanding", "work"))
         out.delete()
         val talker = ComputerTalker(model, System.getenv("ENGINE"))
         val notes = mutableListOf<String>()

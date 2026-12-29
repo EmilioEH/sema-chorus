@@ -99,6 +99,12 @@ object Prompts {
         return workBefore.joinToString("") { (w, l) -> turn("user", case(w)) + turn("model", l) } + turn("user", case(plain(said.text, 800))) + ANSWER
     }
 
+    /** Asked before words start work that don't sound like an order: "will the icons be done today" wants an answer. */
+    fun asksOrTells(said: Msg): String {
+        fun case(words: String) = "The user of an app builder says: $words\n\nA. The user asks something, and wants an answer.\nB. The user wants something built, changed or fixed.\nAnswer with one letter."
+        return listOf("got anything new for me" to "A", "timer needs a louder sound" to "B", "you find out why it was slow" to "A", "the buttons are too close together" to "B", "could the list be sorted by date" to "B", "will this one be ready soon" to "A").joinToString("") { (w, l) -> turn("user", case(w)) + turn("model", l) } + turn("user", case(plain(said.text, 800))) + ANSWER
+    }
+
     private val choosing = Regex("\\b(would|should|do) (you|u|i) (pick|choose|recommend|suggest|prefer|go with|take|use)|\\bwhich (one|is better|do you)\\b|\\bbetter\\b", RegexOption.IGNORE_CASE)
 
     /** Nothing can be installed yet, and a small model forgets to say so. */

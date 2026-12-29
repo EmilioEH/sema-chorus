@@ -43,7 +43,7 @@ What the app doesn't leave to Gemma, so it is right every time:
 - **Keeping a build, throwing it away and starting a plan** stay with the buttons. Sema tells you which one.
 - **A question never starts work.** When it isn't clear where new work belongs, Sema asks.
 - **A new project needs clear words,** like build, make, an app or "something that". Without them Sema asks "Is that something you'd like me to build, or are we just talking?" Words right after a joke are about the joke, unless they clearly ask for work.
-- **The facts about your work** (`Truth.kt`): is it done, why does it wait, what did the check find, what changed, how long, and what happens when you keep a build, throw it away or press Start. Gemma knew the facts and still concluded wrong things from them, so now it only says which question it is, and which job when your words don't name one. The app writes the whole answer, one sentence for each saved thing. When it isn't clear which question it is, Gemma answers from the saved facts, as before.
+- **The facts about your work** (`Truth.kt`): is it done, why does it wait, what did the check find, what changed, how long, and what happens when you keep a build, throw it away or press Start. Gemma knew the facts and still concluded wrong things from them, so now it only says which question it is, and which job when your words don't name one. The app writes the whole answer, one sentence for each saved thing. When it isn't clear which question it is, Gemma answers from the saved facts, as before. For "which one would you pick?" the model picks and the app gives the reason that was saved with the choice. Words that would start work but aren't an order get one more question first: is this asking, or telling?
 
 ## How Sema sounds
 

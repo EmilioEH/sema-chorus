@@ -10,7 +10,7 @@ import org.junit.Test
 import java.time.ZoneId
 
 /** A model that picks the meaning the test wants, and remembers what it was shown. */
-private class Script(var picks: String = "", var says: String = "Fine.", var broken: Boolean = false, var mood: Mood = Mood.PLAY, var clear: Float = 0f, var sure: Float = 1f, var name: String = "Nothing", var aside: Float = 0f, var work: Float = 1f, var asks: Asks = Asks.OTHER, var holds: Float = 1f, var verdict: Int = 1) : Talker {
+private class Script(var picks: String = "", var says: String = "Fine.", var broken: Boolean = false, var mood: Mood = Mood.PLAY, var clear: Float = 0f, var sure: Float = 1f, var name: String = "Nothing", var aside: Float = 0f, var work: Float = 1f, var asks: Asks = Asks.OTHER, var holds: Float = 1f, var verdict: Int = 1, var question: Float = 0f) : Talker {
     val prompts = mutableListOf<String>()
     override suspend fun choose(prompt: String, letters: String): List<Float> {
         prompts += prompt
@@ -21,6 +21,8 @@ private class Script(var picks: String = "", var says: String = "Fine.", var bro
         if ("Which of these is the question about?" in prompt) return letters.indices.map { if (it == letters.lastIndex) .9f else .01f }
         if ("Is every sentence true" in prompt) return listOf(holds, 1 - holds)
         if ("What is best for most people" in prompt) return letters.indices.map { if (it == verdict) .9f else .05f }
+        if ("The user asks something, and wants an answer." in prompt) return listOf(question, 1 - question)
+        if ("Which is best for most people?" in prompt) return letters.indices.map { if (it == 1) .8f else .1f }
         if ("just talking about their day" in prompt || "The user reacts to what Sema said" in prompt) return listOf(work, 1 - work)
         if ("Does the request say what to change?" in prompt) return listOf(clear, 1 - clear)
         if ("Is this answer a well-known fact" in prompt) return listOf(sure, 1 - sure)
@@ -307,6 +309,12 @@ class GemmaBrainTest {
         assertEquals("MADE UP", ask("what are the 4 switches?", Asks.OTHER, "habit", 21))
         gemma.picks = "just talks"; assertTrue(ask("whats holding up the recipe icons", Asks.WAITING).startsWith("It's waiting on a choice from you"))
         gemma.mood = Mood.IDEA; assertEquals("MADE UP", ask("whats an easy recipe for dinner", Asks.OTHER)); assertFalse(Moods.isOpinion("you should do standup")); assertTrue(Prompts.isQuestion("anything broken in habit app"))
+        gemma.picks = "just talks"; gemma.mood = Mood.KNOW; assertTrue(ask("why is nothing happening with the icons", Asks.WAITING).startsWith("It's waiting on a choice from you"))
+        gemma.picks = "fixed in Recipe Box"; gemma.question = .9f; assertTrue(ask("will the recipe icons be done today", Asks.TIME).startsWith("I can't say how long")); gemma.question = 0f
+        gemma.picks = "asks about their work"; assertTrue(ask("did you mess anything up in the last build", Asks.FOUND).startsWith("The last build is “Dark mode”"))
+        assertTrue(ask("are you still working", Asks.DONE).startsWith("Nothing is running right now."))
+        assertEquals("I'd go with “Large”. Large is easier to tap and leaves room under the name. Small fits one more recipe on the cover screen. It's your call, though.", ask("which size did you like", Asks.OTHER, "recipe", 22))
+        assertEquals("Large is easier to tap and leaves room under the name. Small fits one more recipe on the cover screen.", ask("what's the difference between the two?", Asks.DONE, "recipe", 22))
         // Every state a job can be in has its own words.
         d.approve(23); testScheduler.advanceTimeBy(1000); println(Truth.state(d.w.job(13)!!, d.w)); assertTrue("I'm on “Set up the project”" in Truth.state(d.w.job(13)!!, d.w))
         d.pause(13, true); testScheduler.advanceTimeBy(10); assertTrue("It's paused." in Truth.state(d.w.job(13)!!, d.w)); println(Truth.state(d.w.job(13)!!, d.w))
