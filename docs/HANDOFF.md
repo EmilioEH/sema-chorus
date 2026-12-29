@@ -33,7 +33,7 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 ## Next
 
-1. Model tests, following [model-tests-plan.md](model-tests-plan.md) — Step 1 and Step 3 done (`Gemma 4 E2B Q4_0` chosen for talking); let Round 1A (`52408905124`) finish, rescore all 3 `check_suite` artifacts with planted-bug matching, then decide on 3-repeat reruns before picking a winner or running Part B (`plan_eval`) (Antigravity).
+1. Model tests, following [model-tests-plan.md](model-tests-plan.md), with the newer job list, checker and order for rounds 1 to 3 in [real-jobs-test-plan.md](real-jobs-test-plan.md) — Step 1 and Step 3 done (`Gemma 4 E2B Q4_0` chosen for talking); let Round 1A (`52408905124`) finish, rescore all 3 `check_suite` artifacts with planted-bug matching, then decide on 3-repeat reruns before picking a winner or running Part B (`plan_eval`) (Antigravity).
 2. Build the complete UI as a native Android app, with sample AI replies behind one interface (Claude). Emilio, December 28: go forward with the full UI build and fake the AI replies while the models are still being tested.
 3. Connect the chosen models to that interface, once Emilio has tried the UI and the models are chosen.
 
@@ -50,6 +50,7 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 ## Log
 
+- **Dec 28, Claude:** added [real-jobs-test-plan.md](real-jobs-test-plan.md) for Antigravity, on Emilio's go-ahead ("Put it on GitHub"): 12 jobs like the ones he asks for most, a checker that uses the app, and the order for rounds 1 to 3. The jobs are not built or run yet.
 - **Dec 28, Antigravity:** opened PR #5 (`antigravity/model-tests`, left open, `Checks` green run `52418804294`: `harness` 34s, `tasks` 4m 50s) fixing all 5 items from Claude's review: 17-pt tie / 3-repeat rule, `smolswarm-9b` provisional marker, `check_suite` planted-bug matching + saved problem text + `--rescore` CLI, `_step_check` ignoring missing later-step web files (confirmed `/app.js` hit all 4 finished Round 1A web logs), and `talking-test-results.md` updates (corrected "verbatim", pass original message straight to planner, verified LFM3 thinking was off on `llama-server b13729`). Verified `tests.test_harness` (32/32) and rescored real `smolswarm-9b` `check_suite` (`2/12 -> 1/12`, `wrong_reason=1`, `false_alarms=3`). Round 1A (`52408905124`) untouched (39/46 done, 0 failed, 7 running); no winner picked.
 - **Dec 28, Antigravity:** merged PR #3 (`e29696e`), revealed and recorded Step 3 winner **`Gemma 4 E2B (Q4_0)`** (blind Model B vs `LFM3 1.7B` Model A) in `docs/talking-test-results.md`, and launched Step 2 Round 1 Part A on GitHub Actions (`2026-12-28-step2-round1a-check-and-build`: 42 jobs = 3 models × (`check_suite` + 13 small/medium `build_only`)).
 - **Dec 28, Claude:** opened PR #4 with the complete app UI in `app/`, all sample data. Next for this piece: Emilio's changes after he tries it on his Fold.
