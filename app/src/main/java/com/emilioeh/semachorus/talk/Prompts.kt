@@ -232,6 +232,8 @@ object Prompts {
         }
         // "Something in the middle" picks none of the choices on the screen.
         if (question == null && world.item(said.aboutItem)?.let { it.open && it.options.isNotEmpty() } == true && inBetween.containsMatchIn(text)) of(Does.TakeAsAnswer).let { if (it >= 0) return meanings[it] }
+        // "An app that reminds me to drink" asks for an app, not for a reminder.
+        if (best.reply == CANT && question == null && wantsApp.containsMatchIn(text)) of(Does.StartNewProject).let { if (it >= 0) return meanings[it] }
         // Not sure of anything, or asking for ideas: that is talk, not work.
         if (question == null && said.aboutItem == null && (vague.matches(text) || ideas.matches(text) || wantsIdea.containsMatchIn(text) && !Regex("\\bi (have|got|'ve got) an? \\w*? ?idea\\b", RegexOption.IGNORE_CASE).containsMatchIn(text))) return meanings.first { it.chat }
         // An order is never small talk.
@@ -245,6 +247,7 @@ object Prompts {
         return decideWhere(said, world, meanings, best)
     }
 
+    private val wantsApp = Regex("\\b(want|need|like|love|build|make|create)\\b.{0,20}\\b(app|widget|tracker)\\b", RegexOption.IGNORE_CASE)
     private val newThing = Regex("\\b(new|apps?|projects?|tracker|game|build me|make me|separate|its own)\\b", RegexOption.IGNORE_CASE)
     private val changing = Regex("^(please |just |now |and |also |can you |could you |can u )*(add|change|fix|remove|hide|rename|move|sort|put)\\b", RegexOption.IGNORE_CASE)
     private val inBetween = Regex("\\b(neither|in the middle|in between|between the two|something else|none of (them|these|those))\\b", RegexOption.IGNORE_CASE)

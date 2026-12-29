@@ -17,16 +17,20 @@ enum class Asks(val says: String) {
     DROP("What happens when the user throws a build away, or how to do that."),
     START("What happens after the user presses Start."),
     APP("What this app, Sema Chorus, is or does."),
+    NAME("What the name Sema or Sema Chorus means."),
     CAN("What Sema can do for the user."),
     REAL("Whether the work, the builds or the apps are real."),
-    PRIVATE("Whether anything leaves the phone or goes online, or where the AI runs."),
+    PRIVATE("Whether anything leaves the phone or goes online, or where the AI, the builds or the apps run."),
+    PUSHED("Whether something was pushed, saved or sent to GitHub."),
     OTHER("Something else: an opinion, a comparison, a choice, how a part works, or anything that is not in this list."),
 }
 
 object Truth {
     private val order = Asks.entries
-    const val SURE = .6f
-    fun letters() = "ABCDEFGHIJKLM"
+    /** The questions about one job need a clear winner. A wrong answer is worse than Gemma's own words. */
+    const val SURE = .75f
+    private const val SURE_ENOUGH = .6f
+    fun letters() = "ABCDEFGHIJKLMNO"
 
     /** Which question is it? Short on purpose: no facts are needed for this, so the phone reads it fast. */
     fun pick(said: Msg, world: World) = Prompts.turn("system", "You sort questions that a user asks Sema. Sema lives in Sema Chorus, an app that plans, builds and checks small apps for the user.") +
@@ -35,14 +39,14 @@ object Truth {
 
     private fun before(said: Msg, world: World) = (world.item(said.aboutItem)?.let { "On the screen: ${it.title}\n" } ?: "") + (world.chat.lastOrNull { it.id < said.id && !it.mine }?.let { "Sema said before: ${Prompts.plain(it.text, 200)}\n" } ?: "")
 
-    fun decide(likely: List<Float>): Asks = likely.indices.maxBy { likely[it] }.let { if (likely[it] >= SURE) order[it] else Asks.OTHER }
+    fun decide(likely: List<Float>): Asks = likely.indices.maxBy { likely[it] }.let { if (likely[it] >= if (order[it] <= Asks.TIME) SURE else SURE_ENOUGH) order[it] else Asks.OTHER }
 
     /** Which job? Only asked when your words name none of them. The last letter is "none of these". */
     fun pickJob(said: Msg, world: World, jobs: List<Job>) = Prompts.turn("user", before(said, world) + "The user asks: ${Prompts.plain(said.text, 600)}\n\nWhich of these is the question about?\n" +
         jobs.mapIndexed { i, j -> "${letters()[i]}. ${j.title}: ${Prompts.plain(j.ask, 120)} (${world.project(j.projectId)?.name})" }.joinToString("\n") + "\n${letters()[jobs.size]}. None of these, or something that isn't in the list.\nAnswer with one letter.") + Prompts.ANSWER
 
     /** Words that ask about work without saying which. */
-    private val general = setOf("check", "checked", "found", "find", "build", "built", "step", "plan", "finish", "finished", "done", "ready", "wait", "waiting", "wrong", "broken", "broke", "left", "still", "going", "coming", "along", "thing", "stuff", "work", "working", "work", "today", "going", "happen", "happened", "happening", "change", "changed", "take", "took", "long", "need", "want", "where", "when", "have", "does", "running", "nothing", "stopped", "stuck", "there", "about", "anything", "something", "everything", "already", "yet", "first", "last", "next", "more", "whats", "hows", "whys", "tell", "said", "show", "much", "many", "project", "version", "newest", "right", "really", "actually", "sema", "chorus", "should", "would", "could", "will", "been", "start", "started", "making", "make", "made", "this", "here", "page", "app").map { it.removeSuffix("s") }.toSet()
+    private val general = setOf("check", "checked", "found", "find", "build", "built", "step", "plan", "finish", "finished", "done", "ready", "wait", "waiting", "wrong", "broken", "broke", "left", "still", "going", "coming", "along", "thing", "stuff", "work", "working", "work", "today", "going", "happen", "happened", "happening", "change", "changed", "take", "took", "long", "need", "want", "where", "when", "have", "does", "running", "nothing", "stopped", "stuck", "there", "about", "anything", "something", "everything", "already", "yet", "first", "last", "next", "more", "whats", "hows", "whys", "tell", "said", "show", "much", "many", "project", "version", "newest", "right", "really", "actually", "sema", "chorus", "should", "would", "could", "will", "been", "start", "started", "making", "make", "made", "problem", "issue", "bug", "error", "latest", "fail", "failed", "this", "here", "page", "app").map { it.removeSuffix("s") }.toSet()
 
     /** The jobs your words are about. Null when your words name something that matches none of them. */
     fun jobs(said: Msg, world: World): List<Job>? {
@@ -120,8 +124,10 @@ object Truth {
     }
 
     const val APP = "It's this app. You tell me what you want, it gets planned, built and checked, and then you try it and decide what stays. The thinking happens on your phone. Building and testing are meant to run on GitHub, but that isn't connected yet, so the builds you see now are samples."
+    const val NAME = "Sema is Greek for signal. Sema Chorus is what happens when one signal isn't enough: several agents, each with its own part, on one app."
     const val REAL = "Only my side of the talking is real. The plans, steps and builds in this version are made-up samples, so there's no app to install yet."
     const val PRIVATE = "What you say stays on this phone, and my thinking happens here too. Later, building and testing apps is meant to run on GitHub, but that isn't connected yet."
+    const val PUSHED = "No. GitHub isn't connected in this version, so nothing was pushed or saved there."
     const val KEEP = "Open the build in the Inbox and press Keep it. Then it's part of the project. You can reopen that choice until something new gets built on it."
     const val DROP = "The project stays as it was before that build. You throw it away on the build's page in the Inbox, and you can reopen that choice until something new gets built. If you tell me what was off, I'll try another way."
     const val START = "I do the steps one after another. If something is yours to decide, I stop and ask in the Inbox. At the end there's a build for you to try."
@@ -131,14 +137,18 @@ object Truth {
     fun answer(asks: Asks, jobs: List<Job>?, said: Msg, w: World): String? = when (asks) {
         Asks.OTHER -> null
         Asks.APP -> APP
+        Asks.NAME -> NAME
         Asks.REAL -> REAL
         Asks.PRIVATE -> PRIVATE
+        Asks.PUSHED -> PUSHED
         Asks.KEEP -> KEEP
         Asks.DROP -> DROP
         Asks.START -> START
         Asks.CAN -> CAN
         else -> when {
             jobs == null -> "I don't see that in your projects. " + w.report(said.projectId)
+            // "Any problems with the last build?" says which one it is.
+            jobs.isEmpty() && (asks == Asks.FOUND || asks == Asks.CHANGED) && w.items.any { it.kind == Kind.BUILD } -> w.items.filter { it.kind == Kind.BUILD && (said.projectId == null || it.projectId == said.projectId) }.maxByOrNull { it.at }?.let { w.job(it.jobId) }?.let { "The last build is ${named(it, w)}. " + if (asks == Asks.FOUND) found(it, w) else changed(it, w) } ?: w.report(said.projectId)
             jobs.isEmpty() -> w.report(said.projectId)
             asks == Asks.FOUND -> states(jobs, w) { found(it, w) }
             asks == Asks.CHANGED -> states(jobs, w) { changed(it, w) }

@@ -99,13 +99,15 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
     private suspend fun aboutWork(said: Msg, world: World) = known(said, world) ?: Reply(written(said, Prompts.answer(said, world, now()), null) ?: "I don't have an answer to that.")
 
     /** What the saved work answers completely is written by the app, so nothing gets concluded that isn't there. */
-    private suspend fun known(said: Msg, world: World): Reply? {
+    private suspend fun known(said: Msg, world: World, sure: Boolean = true): Reply? {
         if (Prompts.openQuestion(said, world) != null) return null
         val likely = talker.choose(Truth.pick(said, world), Truth.letters())
         val asks = Truth.decide(likely)
         note("[$asks %.2f]".format(likely.max()))
         if (asks == Asks.OTHER) return null
         var jobs = Truth.jobs(said, world)
+        // "How long do I boil an egg?" is not about any job.
+        if (!sure && asks <= Asks.TIME && jobs.isNullOrEmpty()) return null
         if (jobs == null && asks <= Asks.TIME) {
             val all = world.jobs.filter { it.live && (said.projectId == null || it.projectId == said.projectId) }.takeLast(8)
             if (all.isNotEmpty()) { val which = talker.choose(Truth.pickJob(said, world, all), Truth.letters().take(all.size + 1)); note("[which job %.2f]".format(which.max())); which.indices.maxBy { which[it] }.let { if (it < all.size && which[it] > Truth.SURE) jobs = listOf(all[it]) } }
@@ -121,7 +123,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         val mood = Moods.decide(said, talker.choose(Moods.pick(said, world), Moods.letters()))
         if (mood == Mood.CANT) return Reply(Prompts.CANT)
         if (mood == Mood.KNOW && aboutSema.containsMatchIn(said.text)) return aboutWork(said, world)
-        if (mood == Mood.KNOW && question == null && nearWork.containsMatchIn(said.text)) known(said, world)?.let { return it }
+        if (mood == Mood.KNOW && question == null && nearWork.containsMatchIn(said.text)) known(said, world, sure = false)?.let { return it }
         val before = if (mood == Mood.PLAY) world.chat.filter { !it.mine }.takeLast(6).map { it.text } else emptyList()
         var text = written(said, Moods.answer(said, world, mood), mood, before) ?: Moods.instead(mood)
         var sure = 1f

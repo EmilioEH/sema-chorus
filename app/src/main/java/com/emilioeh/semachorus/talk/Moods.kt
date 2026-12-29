@@ -116,6 +116,8 @@ object Moods {
 
     private val low = Regex("\\b(died|passed away|funeral|cancer|hospital|laid off|got fired|lost my job|divorce|broke up|depressed|anxious|panic|awful|terrible|horrible|worst (day|week|month)|failure|hopeless|worthless|crying|cried|lonely|rough (day|week)|heartbroken|burn(ed|t) out)\\b", RegexOption.IGNORE_CASE)
     private val opinion = Regex("\\b(should (?!(i|we) (do|start|go|be doing)\\b)[a-z]+|do you think|what do you think|would (it|a|an|the|that|this|you)|is it (smart|worth|ok|okay|a good|a bad|better|dumb|weird|too)|good idea|bad idea|worth (it|adding))\\b", RegexOption.IGNORE_CASE)
+    // "Should the app count calories?" wants an opinion, not the calories.
+    private val about = Regex("\\b(apps?|timer|lists?|page|screen|button|widget|habits?|recipes?|users?|people|feature)\\b", RegexOption.IGNORE_CASE)
     fun isOpinion(text: String) = opinion.containsMatchIn(text.replace('’', '\''))
 
     /** The model's pick, except where the words leave no doubt. A joke after bad news is worse than a serious answer to a joke. */
@@ -127,7 +129,7 @@ object Moods {
         low.containsMatchIn(said.text) -> Mood.LOW
         Prompts.isScolded(said.text) -> Mood.WRONG
         likely[order.indexOf(Mood.LOW)] > .5f -> Mood.LOW
-        isOpinion(said.text) && likely[order.indexOf(Mood.IDEA)] > .05f -> Mood.IDEA
+        isOpinion(said.text) && (likely[order.indexOf(Mood.IDEA)] > .05f || about.containsMatchIn(said.text)) -> Mood.IDEA
         else -> order[likely.indices.maxBy { likely[it] }].let { if (it == Mood.PLAY && Prompts.isQuestion(said.text) && !silly.containsMatchIn(said.text.trim())) Mood.KNOW else if (it == Mood.CANT && Prompts.isTelling(said.text)) Mood.PLAY else it }
     }
 
@@ -145,7 +147,7 @@ object Moods {
     /** Asked after an answer to a question for a fact. The model knows better whether something is true than when to stay quiet. */
     fun sure(said: Msg, answer: String) = Prompts.turn("user", "Question: ${Prompts.plain(said.text, 400)}\nAnswer: ${Prompts.plain(answer, 400)}\n\nIs this answer a well-known fact that is surely right?\nA. Yes, surely right.\nB. No, or it can't be known.\nAnswer with one letter.") + Prompts.ANSWER
 
-    const val HOLDS = .5f
+    const val HOLDS = .78f
     /** Asked after an opinion. A small model finds a wrong reason sooner than a right one. */
     fun holds(said: Msg, answer: String) = Prompts.turn("user", "Someone who makes phone apps asked: ${Prompts.plain(said.text, 400)}\nThe advice: ${Prompts.plain(answer, 400)}\n\nRead the advice sentence by sentence. Is every sentence true, and does it make sense for this question?\nA. Yes, all of it is true and makes sense.\nB. No, at least one sentence is wrong, odd or doesn't fit the question.\nAnswer with one letter.") + Prompts.ANSWER
     fun verdict(said: Msg, world: World) = Prompts.turn("user", "Someone who makes phone apps asks: ${Prompts.plain(said.text, 400)}\n\nWhat is best for most people who use the app?\nA. Do it.\nB. Leave it out.\nC. Make it a choice that is off at first.\nAnswer with one letter.") + Prompts.ANSWER

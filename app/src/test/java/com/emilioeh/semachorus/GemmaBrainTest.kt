@@ -295,11 +295,14 @@ class GemmaBrainTest {
         val both = ask("why is the habit app waiting", Asks.WAITING); assertTrue(both, "“Dark mode”: Build 0.4" in both && "“Simpler settings”: It's waiting on a choice" in both)
         assertTrue(ask("is the budget thing done", Asks.DONE).startsWith("I don't see that in your projects."))
         assertTrue(ask("did you save my streaks", Asks.DONE).startsWith("It's finished, and you kept the build."))
+        assertEquals(Truth.NAME, ask("what does your name mean", Asks.NAME))
+        assertTrue(ask("any problems with the last build?", Asks.FOUND).startsWith("The last build is “Dark mode” in Habit App."))
+        gemma.picks = "just talks"; gemma.mood = Mood.KNOW; assertEquals("MADE UP", ask("how long do i boil an egg", Asks.TIME)); gemma.picks = "asks about their work"; d.say("status"); testScheduler.advanceTimeBy(100)
         assertTrue(ask("how long will the test app take", Asks.TIME).startsWith("I can't say how long"))
         assertTrue(ask("what changed in this one?", Asks.CHANGED, "habit", 20).contains("Every screen uses them."))
         assertTrue(ask("what's wrong with it", Asks.FOUND, "recipe", 22).startsWith("Nothing was checked yet"))
         for (a in listOf(Asks.APP, Asks.CAN, Asks.REAL, Asks.KEEP, Asks.DROP, Asks.START, Asks.PRIVATE)) ask("tell me about $a", a).let { assertFalse(it, "without internet" in it); assertTrue(it, it.length < 330) }
-        assertTrue(d.w.chat.none { "MADE UP" in it.text })
+        assertEquals(1, d.w.chat.count { "MADE UP" in it.text })
         assertEquals("MADE UP", ask("what are the 4 switches?", Asks.OTHER, "habit", 21))
         // Every state a job can be in has its own words.
         d.approve(23); testScheduler.advanceTimeBy(1000); println(Truth.state(d.w.job(13)!!, d.w)); assertTrue("I'm on “Set up the project”" in Truth.state(d.w.job(13)!!, d.w))
