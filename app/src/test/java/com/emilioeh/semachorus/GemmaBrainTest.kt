@@ -130,10 +130,16 @@ class GemmaBrainTest {
         for (t in listOf("How about bigger bars?", "Can you add a search bar?", "What if the bars were orange?", "Why don't you make it blue?", "Add dark mode")) assertFalse(t, Prompts.isQuestion(t))
     }
 
+    @Test fun `asking how it goes gets the report`() {
+        for (t in listOf("How's it going?", "what’s waiting on me", "Status", "hey, any news?", "What should I do first today?", "how is everything going")) assertTrue(t, Prompts.isOverview(t))
+        for (t in listOf("How's the dark mode going?", "What's the difference?", "what's new in this build?", "update the icons", "Add a status bar")) assertFalse(t, Prompts.isOverview(t))
+    }
+
     @Test fun `a guess about the project becomes a question`() {
         val w = SampleWorld.make(start)
         fun got(text: String) = w.ask(text).let { m -> val all = Prompts.meanings(m, w); Prompts.decide(m, w, all, all.map { if (it.does == Does.Start("habit")) .9f else 0f }).does }
         assertEquals(Does.AskWhere, got("Add a search bar")); assertEquals(Does.Start("habit"), got("make the streaks bigger"))
+        assertEquals(Does.Start("recipe"), got("a bigger font in the recipe app"))
     }
 
     @Test fun `every meaning has its own letter`() {
@@ -148,7 +154,7 @@ class GemmaBrainTest {
         val p = Pace()
         assertNull(p.secondsLeft(0, 0, 1000)); assertNull(p.secondsLeft(1000, 100, 1000))
         assertEquals(5.0, p.secondsLeft(5000, 500, 1000)!!, .01)
-        assertEquals("42%, 1.4 GB of 3.3 GB, about 4 minutes left.", ModelState.Downloading(1_406_796_827, 240.0).says(GEMMA.bytes))
+        assertEquals("42%, 1.4 GB of 3.3 GB, about 4 minutes left.", ModelState.Downloading(1_410_000_000, 240.0).says(GEMMA.bytes))
         assertEquals("0%, 0.0 GB of 3.3 GB, waiting for Wi-Fi.", ModelState.Downloading(0, note = "waiting for Wi-Fi").says(GEMMA.bytes))
     }
 }

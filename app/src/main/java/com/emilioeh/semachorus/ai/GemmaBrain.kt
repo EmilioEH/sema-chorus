@@ -26,6 +26,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         if (question != null && said.text in question.chips) return Reply("", does = Does.TakeAsAnswer)
         if (pause.matches(said.text)) return Fixed.paused
         if (goOn.matches(said.text)) return Fixed.goingOn
+        if (question == null && Prompts.isOverview(said.text)) return Reply(world.report(said.projectId))
         return try {
             val meanings = Prompts.meanings(said, world)
             val means = Prompts.decide(said, world, meanings, talker.choose(Prompts.pick(said, world, meanings, now()), Prompts.letters(meanings.size)))

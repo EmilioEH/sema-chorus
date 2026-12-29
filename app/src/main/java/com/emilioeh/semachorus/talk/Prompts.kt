@@ -81,10 +81,9 @@ object Prompts {
         val asks = isQuestion(said.text)
         val named = world.projects.filter { it.id != said.projectId && said.text.contains(it.name, ignoreCase = true) }
         if (question != null) add(Meaning("The user wants to know more about your question before answering it.")) else {
-            add(Meaning("The user asks how the work is going, what is running, what waits for them or what to do next.", reply = world.report(said.projectId)))
-            add(Meaning("The user asks about one project, job, build, step or choice, or how this app works."))
+            add(Meaning("The user asks about their work: a project, job, build, step or choice, how it is going, or how this app works."))
         }
-        add(Meaning("The user just talks, says hi or thanks, or asks for an idea, advice or general knowledge.", chat = true))
+        add(Meaning("The user just talks, complains, says hi or thanks, or asks for an idea, advice or general knowledge.", chat = true))
         add(Meaning("The user asks for a reminder, the weather, news, mail, a call, or something on the internet.", reply = CANT))
         if (asks) return@buildList
         if (question?.await == Await.WHERE) {
@@ -115,8 +114,8 @@ object Prompts {
                 }
             }
         }
-        // In a project, work is for that project, unless you name another one.
-        val here = if (said.projectId == null) world.projects.take(5) else listOfNotNull(world.project(said.projectId)) + named.take(2)
+        // In a project, work is for that project, unless you name another one. A question on the screen gets answered first.
+        val here = if (screen != null && screen.kind != Kind.BUILD && screen.kind != Kind.PLAN) emptyList() else if (said.projectId == null) world.projects.take(5) else listOfNotNull(world.project(said.projectId)) + named.take(2)
         here.forEach { add(Meaning("The user wants something new added, changed or fixed in ${it.name} (${it.about.take(60).trimEnd('.')}).", Does.Start(it.id))) }
         if (said.projectId == null) {
             if (world.projects.isNotEmpty()) add(Meaning("The user wants something added, changed or fixed, but doesn't say in which project.", Does.AskWhere))
@@ -127,14 +126,26 @@ object Prompts {
         if (running.any { it.paused }) add(Meaning("The user wants paused work to go on.", Does.Pause(false)))
     }
 
+    // "How's it going?" and "what's waiting on me?" get the app's own report. It is always right, and it needs no model.
+    private val overview = Regex("(how's|how is|how are|hows) (it|everything|things|all|the work|work)( going| coming along| looking)?|(what's|whats|what is) (waiting|running|next|new|left|going on|up|happening|the status|on my plate)( (on|for) me| now| right now)?|(any news|any updates?|anything new|anything for me|status|progress|update)( please)?|what (should|do) i (do|need to do)( first| next| now| today)*|what needs me|where are we", RegexOption.IGNORE_CASE)
+    fun isOverview(text: String) = overview.matches(text.trim().replace('’', '\'').trimEnd('?', '.', '!', ' ').replace(Regex("^((so|ok|okay|hey|hi)[, ]+)+", RegexOption.IGNORE_CASE), ""))
+
+    private val unsure = Regex("\\?|\\b(idk|dunno|don't know|not sure|unsure|don't get|don't understand|explain|mean|means|huh|confused|hello|hi|hey|thanks|thank you)\\b", RegexOption.IGNORE_CASE)
+
     /** What the message means, from how likely the model finds each line. */
     fun decide(said: Msg, world: World, meanings: List<Meaning>, likely: List<Float>): Meaning {
         val best = meanings[likely.withIndex().maxBy { it.value }.index]
         fun of(does: Does) = meanings.indexOfFirst { it.does == does }
-        // A guess about where work belongs is worth less than one tap, unless your words point to the project.
-        if (best.does is Does.Start && said.projectId == null && world.projects.size > 1 && !pointsTo(said.text, world.project(best.does.projectId))) return meanings.getOrElse(of(Does.AskWhere)) { best }
+        // You were just asked something, and this isn't a question back. Then it is the answer.
+        if (best.does == null && !unsure.containsMatchIn(said.text.replace('’', '\''))) of(Does.TakeAsAnswer).let { if (it >= 0 && openQuestion(said, world) != null) return meanings[it] }
+        // Where work belongs: your words decide first. Without a word that points to a project, one tap beats a guess.
+        if (said.projectId == null && (best.does is Does.Start || best.does == Does.AskWhere)) {
+            val named = world.projects.filter { (words(said.text) intersect words(it.name)).isNotEmpty() }
+            if (named.size == 1) of(Does.Start(named[0].id)).let { if (it >= 0) return meanings[it] }
+            if (best.does is Does.Start && world.projects.size > 1 && !pointsTo(said.text, world.project(best.does.projectId))) return meanings.getOrElse(of(Does.AskWhere)) { best }
+        }
         // With no projects at all, a wish is easy to mistake for small talk.
-        if (best.chat && world.projects.isEmpty()) of(Does.StartNewProject).let { if (it >= 0 && likely[it] > .2f) return meanings[it] }
+        if (best.chat && world.projects.isEmpty()) of(Does.StartNewProject).let { if (it >= 0 && likely[it] > .12f) return meanings[it] }
         return best
     }
 
@@ -153,7 +164,7 @@ object Prompts {
     /** [chat] is for words that aren't about the work. The facts would only get in the way there. */
     fun answer(said: Msg, world: World, now: Long, chat: Boolean = false) = start(said, world, if (chat) "" else saved(said, world, now)) +
         (openQuestion(said, world)?.let { "You asked: “${plain(it.text, 200)}” The user hasn't answered yet. Say in simple words what the question is about, so they can choose. " } ?: "") +
-        (if (chat) "This is small talk or a general question. Answer it in one to three short sentences, from what you know." else "Answer in one to three short sentences. Use only the saved facts and how the app works. If the answer isn't there, say that you don't know.") +
+        (if (chat) "This isn't about the saved work. Answer in one to three short sentences, from what you know. If the user wants ideas or names, give two good ones." else "Answer in one to three short sentences. Use only the saved facts and how the app works. If the user asks what you would choose, choose one and say why. If the answer isn't in the facts, say that you don't know.") +
         "<turn|>\n$ANSWER"
 
     /** What the model wrote, without the marks and habits that don't belong in a chat. */

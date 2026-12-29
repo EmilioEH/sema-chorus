@@ -121,7 +121,7 @@ class PicturesTest {
     @Test fun a30() = shoot("cover-30-kept", cover, tried(), at(Place.Inbox, Place.Review(20))) { m -> m.act("Kept") { m.director.keep(20) }; m.back() }
 
     // The model Sema talks with: not there, on its way, damaged, there, and waking up.
-    private val half = ModelState.Downloading(1_406_796_827, 240.0)
+    private val half = ModelState.Downloading(1_410_000_000, 240.0)
     @Test fun a31() = shoot("cover-41-model-missing", cover, World(welcomed = true), voice = StillVoice())
     @Test fun a32() = shoot("cover-42-model-missing-chat", cover, voice = StillVoice())
     @Test fun a33() = shoot("cover-43-model-downloading", cover, voice = StillVoice(half))

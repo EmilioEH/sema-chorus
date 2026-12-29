@@ -36,7 +36,7 @@ fun World.facts(projectId: String?, itemId: Int?, now: Long, zone: ZoneId = Zone
 }.trimEnd()
 
 private fun World.about(p: Project, detail: Boolean) = buildString {
-    appendLine("Project ${p.name}: ${p.about.cut(120)}." + if (p.lastBuild > 0) " Newest build: ${buildName(p.lastBuild)}." else " No build yet.")
+    appendLine("Project ${p.name}: ${p.about.cut(120)}." + if (p.lastBuild > 0) " Newest build: ${buildName(p.lastBuild)}, a made-up sample that can't be installed." else " No build yet.")
     val (live, over) = jobsOf(p.id).partition { it.live }
     live.takeLast(if (detail) 5 else 3).forEach { appendLine("- " + state(it)) }
     if (over.isNotEmpty()) appendLine("- Finished: " + over.takeLast(4).joinToString("; ") { it.title + if (it.phase == Phase.DROPPED) " (thrown away)" else " (kept)" } + ".")
