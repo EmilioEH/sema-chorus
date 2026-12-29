@@ -45,7 +45,7 @@ class GemmaBrainTest {
 
     @Test fun `asking back leaves the question open`() = play { d, gemma ->
         gemma.picks = "fixed in Recipe Box"; gemma.says = question; d.say("Add a shopping list to Recipe Box"); testScheduler.advanceTimeBy(100)
-        gemma.picks = "asks a question"; gemma.says = "It changes which day comes first."; d.say("why does that matter?"); testScheduler.advanceTimeBy(100)
+        gemma.picks = "know more about your question"; gemma.says = "It changes which day comes first."; d.say("why does that matter?"); testScheduler.advanceTimeBy(100)
         val last = d.world.value.chat.last()
         assertEquals("It changes which day comes first.", last.text)
         assertEquals(Await.CLARIFY, last.await); assertEquals(listOf("Monday", "Sunday"), last.chips)
@@ -120,6 +120,20 @@ class GemmaBrainTest {
         assertEquals(Question("What should it show first?", listOf("Today", "This week")), Prompts.question(" What should it show first?\nChoices: today | This week."))
         assertEquals(Question("What should it show first?"), Prompts.question("What should it show first?"))
         assertNull(Prompts.question("I will build that right away."))
+    }
+
+    @Test fun `a question never starts work`() {
+        val w = SampleWorld.make(start)
+        for (t in listOf("What changed in this one?", "how big should buttons be?", "ok, which one would you pick?", "Is it done?")) {
+            assertTrue(t, Prompts.isQuestion(t)); assertTrue(t, Prompts.meanings(w.ask(t, "habit", 20), w).all { it.does == null })
+        }
+        for (t in listOf("How about bigger bars?", "Can you add a search bar?", "What if the bars were orange?", "Why don't you make it blue?", "Add dark mode")) assertFalse(t, Prompts.isQuestion(t))
+    }
+
+    @Test fun `a guess about the project becomes a question`() {
+        val w = SampleWorld.make(start)
+        fun got(text: String) = w.ask(text).let { m -> val all = Prompts.meanings(m, w); Prompts.decide(m, w, all, all.map { if (it.does == Does.Start("habit")) .9f else 0f }).does }
+        assertEquals(Does.AskWhere, got("Add a search bar")); assertEquals(Does.Start("habit"), got("make the streaks bigger"))
     }
 
     @Test fun `every meaning has its own letter`() {

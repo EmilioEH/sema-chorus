@@ -114,7 +114,7 @@ fun World.report(projectId: String?): String {
         if (busy.isEmpty()) add("Nothing is running right now.")
         if (open.isNotEmpty()) add(
             if (open.size == 1) "One thing needs you: ${open[0].title}" + if (open[0].title.last() in "?.") "" else "."
-            else "${open.size} things need you. The first is “${open[0].title}”."
+            else "${open.size} things need you: " + open.take(3).joinToString(", ") { "“${it.title}”" } + if (open.size > 3) " and ${open.size - 3} more." else "."
         )
     }
     return parts.joinToString(" ")

@@ -28,13 +28,11 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         if (goOn.matches(said.text)) return Fixed.goingOn
         return try {
             val meanings = Prompts.meanings(said, world)
-            val best = talker.choose(Prompts.pick(said, world, meanings, now()), Prompts.letters(meanings.size)).withIndex().maxBy { it.value }.index
-            val does = meanings[best].does
-            when {
-                does == null -> Reply(Prompts.clean(talker.say(Prompts.answer(said, world, now()))).ifBlank { "I don't have an answer to that." })
-                meanings[best].reply != null -> Reply(meanings[best].reply!!, does = does)
-                does == Does.AskWhere -> Fixed.askWhere(world)
-                does is Does.Pause -> if (does.on) Fixed.paused else Fixed.goingOn
+            val means = Prompts.decide(said, world, meanings, talker.choose(Prompts.pick(said, world, meanings, now()), Prompts.letters(meanings.size)))
+            when (val does = means.does) {
+                null, Does.Nothing -> Reply(means.reply ?: Prompts.clean(talker.say(Prompts.answer(said, world, now(), means.chat))).ifBlank { "I don't have an answer to that." })
+                Does.AskWhere -> Fixed.askWhere(world)
+                is Does.Pause -> if (does.on) Fixed.paused else Fixed.goingOn
                 else -> Reply("", does = does)
             }
         } catch (e: TalkFailed) { Reply(e.message!!) }
