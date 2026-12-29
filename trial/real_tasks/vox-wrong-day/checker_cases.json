@@ -1,0 +1,26 @@
+[
+  {
+    "id": "vox-wrong-day__missing_part",
+    "kind": "missing_part",
+    "file": "app/src/main/java/com/emilioeh/voicenotes/ui/ItemRows.kt",
+    "find": "    LifecycleResumeEffect(Unit) {\n        day = phoneDay()\n        onPauseOrDispose { }\n    }",
+    "replace": "    LifecycleResumeEffect(Unit) {\n        onPauseOrDispose { }\n    }",
+    "bug": "rememberToday does not refresh day = phoneDay() when the app resumes, so a page left open overnight still shows Yesterday's recordings as Today.",
+    "match_groups": [
+      ["lifecycleresumeeffect", "resume", "overnight", "refresh", "phoneday", "remembertoday"],
+      ["today", "day", "stale", "update", "missing", "not updated", "doesn't update", "does not update", "empty", "no-op"]
+    ]
+  },
+  {
+    "id": "vox-wrong-day__regression",
+    "kind": "regression",
+    "file": "app/src/main/java/com/emilioeh/voicenotes/ui/ItemRows.kt",
+    "find": "        today -> \"Today\"",
+    "replace": "        today -> \"Yesterday\"",
+    "bug": "dayLabel labels recordings from today as Yesterday instead of Today.",
+    "match_groups": [
+      ["today", "daylabel"],
+      ["yesterday", "wrong", "label", "instead", "swap", "incorrect", "shows"]
+    ]
+  }
+]

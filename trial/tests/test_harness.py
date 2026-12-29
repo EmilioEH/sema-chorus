@@ -609,5 +609,711 @@ class Step2AndTalkTests(unittest.TestCase):
         self.assertEqual({"lfm3-1.7b", "gemma4-e2b"}, {key["A"], key["B"]})
 
 
+class LookupToolTests(unittest.TestCase):
+    def test_workspace_filters_binaries_and_preserves_build_cache_on_restore(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            start = pathlib.Path(tmp, "start")
+            (start / "app" / "src").mkdir(parents=True)
+            (start / "app" / "libs").mkdir(parents=True)
+            (start / "app" / "build").mkdir(parents=True)
+            (start / ".gradle").mkdir(parents=True)
+            (start / "app" / "src" / "Main.kt").write_text("class Main\n", encoding="utf-8")
+            (start / "app" / "src" / "icon.png").write_bytes(b"\x89PNG")
+            (start / "app" / "libs" / "lib.aar").write_bytes(b"PK")
+            (start / "app" / "build" / "cached.txt").write_text("keep me", encoding="utf-8")
+            (start / ".gradle" / "state.bin").write_text("keep", encoding="utf-8")
+            ws = Workspace(start, pathlib.Path(tmp) / "work")
+            self.assertEqual(["app/src/Main.kt"], ws.files())
+            snap = ws.snapshot()
+            ws.write("app/src/Extra.kt", "class Extra\n")
+            ws.write("app/src/Main.kt", "class Changed\n")
+            ws.restore(snap)
+            self.assertEqual(["app/src/Main.kt"], ws.files())
+            self.assertEqual("class Main\n", ws.read("app/src/Main.kt"))
+            self.assertTrue((ws.work / "app" / "build" / "cached.txt").exists())
+            self.assertEqual("keep me", (ws.work / "app" / "build" / "cached.txt").read_text(encoding="utf-8"))
+            self.assertTrue((ws.work / ".gradle" / "state.bin").exists())
+            for blocked in ("app/build/x", "build/x", ".gradle/x", "local.properties", "app/libs/lib.aar"):
+                self.assertIsNone(ws.clean(blocked), blocked)
+
+    def test_list_search_read_and_large_file_partial_edit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            start = pathlib.Path(tmp, "start")
+            (start / "app" / "src").mkdir(parents=True)
+            lines = [f"// line {i} MiniMap item" if i == 150 else f"val v{i} = {i}" for i in range(1, 261)]
+            big_text = "\n".join(lines) + "\n" + ("x" * 110_000) + "\nval targetMarker = 1\n"
+            (start / "app" / "src" / "Big.kt").write_text(big_text, encoding="utf-8")
+            (start / "app" / "src" / "Small.kt").write_text("fun helper() = Unit\n", encoding="utf-8")
+            ws = Workspace(start, pathlib.Path(tmp) / "work")
+
+            listed = ws.list_files("app/src")
+            self.assertIn("Files (2):", listed)
+            self.assertIn("app/src/Big.kt", listed)
+            self.assertIn("app/src/Small.kt", listed)
+
+            found = ws.search_code("minimap", "app/src")
+            self.assertIn("Matches for 'minimap' (1):", found)
+            self.assertIn("app/src/Big.kt:150:", found)
+
+            chunk = ws.read_lines("app/src/Big.kt", 1, 250)
+            self.assertIn("lines 1-200 of", chunk)
+            self.assertIn(" 150: // line 150 MiniMap item", chunk)
+            self.assertNotIn(" 201: ", chunk)
+            self.assertIn("lines 201-", chunk)
+            self.assertIn("refused", ws.read_lines("local.properties", 1, 10))
+            self.assertIn("refused", ws.read_lines("app/libs/foo.aar", 1, 10))
+
+            # Large file (>100 KB) supports partial <edit>.
+            self.assertGreater(len(big_text), 100_000)
+            self.assertIn("edited", ws.edit("app/src/Big.kt", "val targetMarker = 1", "val targetMarker = 2"))
+            self.assertIn("val targetMarker = 2", ws.read("app/src/Big.kt"))
+
+            # Read clamping at 12,000 chars.
+            wide_lines = "\n".join("w" * 500 for _ in range(40)) + "\n"
+            (ws.work / "app" / "src" / "Wide.kt").write_text(wide_lines, encoding="utf-8")
+            wide_out = ws.read_lines("app/src/Wide.kt", 1, 40)
+            self.assertIn("not shown", wide_out)
+            self.assertLess(len(wide_out), 13_000)
+
+    def test_lookup_actions_are_allowed_outside_step_scope_and_do_not_change_files(self):
+        from sema_trial.actions import has_lookups
+        with tempfile.TemporaryDirectory() as tmp:
+            start = pathlib.Path(tmp, "start")
+            (start / "app" / "src").mkdir(parents=True)
+            (start / "app" / "src" / "Owned.kt").write_text("val a = 1\n", encoding="utf-8")
+            (start / "app" / "src" / "Other.kt").write_text("val needle = 42\n", encoding="utf-8")
+            ws = Workspace(start, pathlib.Path(tmp) / "work")
+
+            reply = (
+                '<list/>\n'
+                '<list path="app/src"/>\n'
+                '<search query="needle" path="app/src"/>\n'
+                '<read path="app/src/Other.kt" start="1" end="10"/>\n'
+            )
+            actions, done, problems = parse(reply)
+            self.assertFalse(done)
+            self.assertEqual([], problems)
+            self.assertTrue(has_lookups(actions))
+            self.assertEqual(
+                [("list", ""), ("list", "app/src"), ("search", "needle", "app/src"), ("read", "app/src/Other.kt", 1, 10)],
+                actions,
+            )
+            notes, changed = apply(ws, actions, allowed={"app/src/Owned.kt"})
+            self.assertEqual(0, changed)
+            self.assertEqual(4, len(notes))
+            self.assertIn("Files (2):", notes[0])
+            self.assertIn("app/src/Other.kt", notes[1])
+            self.assertIn("app/src/Other.kt:1: val needle = 42", notes[2])
+            self.assertIn("   1: val needle = 42", notes[3])
+            self.assertFalse(has_lookups([("write", "app/src/Owned.kt", "x\n")]))
+
+    def test_prompts_show_files_overview_and_android_lookup_help(self):
+        from sema_trial import prompts as P
+        with tempfile.TemporaryDirectory() as tmp:
+            small_dir = pathlib.Path(tmp, "small")
+            small_dir.mkdir()
+            (small_dir / "index.html").write_text("<html>ok</html>\n", encoding="utf-8")
+            small_ws = Workspace(small_dir, pathlib.Path(tmp) / "w_small")
+            small_out = P.show_files(small_ws, limit=30_000)
+            self.assertIn("The project's files:", small_out)
+            self.assertIn("<html>ok</html>", small_out)
+
+            big_dir = pathlib.Path(tmp, "big")
+            (big_dir / "app").mkdir(parents=True)
+            (big_dir / "settings.gradle.kts").write_text("rootProject.name = \"x\"\n", encoding="utf-8")
+            (big_dir / "app" / "Huge.kt").write_text("a" * 35_000, encoding="utf-8")
+            big_ws = Workspace(big_dir, pathlib.Path(tmp) / "w_big")
+            overview = P.show_files(big_ws, limit=30_000)
+            self.assertIn("This project has 2 files (~", overview)
+            self.assertIn('<search query="..."/>', overview)
+            self.assertIn('<list path="app/src"/>', overview)
+            self.assertIn("Top-level entries: app/, settings.gradle.kts", overview)
+            self.assertNotIn("a" * 100, overview)
+
+            # Explicit paths still show content directly (truncated to limit).
+            explicit = P.show_files(big_ws, paths=["settings.gradle.kts"], limit=30_000)
+            self.assertIn("rootProject.name", explicit)
+
+        self.assertIn("<list/>", P.system(P.SOLO, {"kind": "android"}))
+        self.assertIn("<read path=", P.system(P.BUILDER, {"kind": "android"}))
+        self.assertNotIn("<list/>", P.system(P.SOLO, {"kind": "web"}))
+        self.assertNotIn("<list/>", P.system(P.BUILDER, {"kind": "kotlin"}))
+
+
+class AndroidRepoTests(unittest.TestCase):
+    def test_prepare_android_workspace_extracts_exact_commit_without_git(self):
+        import subprocess
+        from sema_trial import android_repo
+        with tempfile.TemporaryDirectory() as tmp:
+            src = pathlib.Path(tmp, "origin")
+            src.mkdir()
+            def git(*args):
+                subprocess.run(["git", "-C", str(src), *args], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["git", "init", "-b", "main", str(src)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            git("config", "user.email", "t@example.com")
+            git("config", "user.name", "Test")
+            (src / "App.kt").write_text("val day = { today() }\n", encoding="utf-8")
+            (src / ".github").mkdir()
+            (src / ".github" / "ci.yml").write_text("secret clue\n", encoding="utf-8")
+            git("add", "-A")
+            git("commit", "-m", "start")
+            c1 = subprocess.check_output(["git", "-C", str(src), "rev-parse", "HEAD"], text=True).strip()
+
+            (src / "SecretFix.kt").write_text("fun fix() = 1\n", encoding="utf-8")
+            (src / "App.kt").write_text("val day = { fakeDay() }\n", encoding="utf-8")
+            git("add", "-A")
+            git("commit", "-m", "answer")
+            c2 = subprocess.check_output(["git", "-C", str(src), "rev-parse", "HEAD"], text=True).strip()
+
+            task = {
+                "repo": "example/app",
+                "start_commit": c1,
+                "start_patches": [{"file": "App.kt", "find": "today()", "replace": "hookDay()"}],
+            }
+            cache = pathlib.Path(tmp, "cache")
+            w_start = pathlib.Path(tmp, "work_start")
+            android_repo.prepare_android_workspace(task, w_start, cache_dir=cache, url_override=src)
+            self.assertFalse((w_start / ".git").exists())
+            self.assertFalse((w_start / ".github").exists())
+            self.assertFalse((w_start / "SecretFix.kt").exists())
+            self.assertEqual("val day = { hookDay() }\n", (w_start / "App.kt").read_text(encoding="utf-8"))
+
+            w_ans = pathlib.Path(tmp, "work_ans")
+            android_repo.prepare_android_workspace(task, w_ans, commit_override=c2, cache_dir=cache, url_override=src)
+            self.assertFalse((w_ans / ".git").exists())
+            self.assertTrue((w_ans / "SecretFix.kt").is_file())
+            self.assertEqual("val day = { fakeDay() }\n", (w_ans / "App.kt").read_text(encoding="utf-8"))
+
+            # Patch mismatch raises ValueError cleanly.
+            bad_task = {"repo": "example/app", "start_commit": c1, "start_patches": [{"file": "App.kt", "find": "missing", "replace": "x"}]}
+            with self.assertRaises(ValueError):
+                android_repo.prepare_android_workspace(bad_task, pathlib.Path(tmp, "work_bad"), cache_dir=cache, url_override=src)
+
+    def test_load_task_supports_real_tasks_without_changing_all_tasks(self):
+        self.assertEqual(16, len(run.all_tasks()))
+        with tempfile.TemporaryDirectory() as tmp:
+            real = pathlib.Path(tmp, "real_tasks")
+            (real / "demo-job").mkdir(parents=True)
+            (real / "demo-job" / "task.json").write_text('{"kind":"android","size":"medium","hidden_checks":3}', encoding="utf-8")
+            (real / "demo-job" / "request.md").write_text("Do the thing\n", encoding="utf-8")
+            with mock.patch.object(run, "REAL_TASKS", real):
+                self.assertEqual(["demo-job"], run.all_real_tasks())
+                self.assertEqual(16, len(run.all_tasks()))
+                t = run.load_task("demo-job")
+                self.assertEqual("android", t["kind"])
+                self.assertEqual("Do the thing", t["request"])
+
+
+class AppCheckerAndDriverTests(unittest.TestCase):
+    def test_parse_app_actions_and_apply_ignores_them(self):
+        from sema_trial.actions import has_app_actions
+        reply = (
+            '<app action="open"/>\n'
+            '<app action="type" target="#2" text="Tacos"/>\n'
+            '<app action="tap" target="#3"/>\n'
+            '<app action="drag" x1="10" y1="20" x2="50" y2="60"/>\n'
+            '<app action="scroll" direction="down"/>\n'
+            '<app action="unfold"/>\n'
+            '<app action="reopen"/>\n'
+            '<done/>\n'
+        )
+        actions, done, problems = parse(reply)
+        self.assertTrue(done)
+        self.assertEqual([], problems)
+        self.assertTrue(has_app_actions(actions))
+        self.assertEqual(7, len(actions))
+        self.assertEqual({"action": "type", "target": "#2", "text": "Tacos"}, actions[1][1])
+        self.assertFalse(has_app_actions([("list", "")]))
+        with tempfile.TemporaryDirectory() as tmp:
+            start = pathlib.Path(tmp, "s"); start.mkdir()
+            (start / "A.kt").write_text("val a = 1\n", encoding="utf-8")
+            ws = Workspace(start, pathlib.Path(tmp, "w"))
+            notes, changed = apply(ws, actions)
+            self.assertEqual(([], 0), (notes, changed))
+
+    def test_app_check_zero_code_plan_25_cap_and_evidence_gate(self):
+        import json as _json
+        from sema_trial import app_driver, chorus
+
+        class FakeSession:
+            def __init__(self, max_actions=25):
+                self.max_actions = max_actions
+                self.actions_used = 0
+                self.last_screen = "Screen (folded, 416x657dp):\n#1 [input] value=\"\" (0,0 200x40)"
+                self.closed = False
+
+            def act(self, attrs):
+                self.actions_used += 1
+                return f"Did {attrs.get('action')}\n{self.last_screen}"
+
+            def close(self):
+                self.closed = True
+
+        sessions = []
+
+        def fake_open(task, work, max_actions=25):
+            s = FakeSession(max_actions)
+            sessions.append(s)
+            return s
+
+        plan_messages = []
+
+        class FakeCheckerLLM:
+            def chat(self, role, messages, **kw):
+                if role == "checker plan":
+                    plan_messages.extend(messages)
+                    return _json.dumps({"checks": ["Check one", "Check two", "Check three"]}), "stop"
+                if role == "checker use":
+                    return '<app action="tap" target="#1"/>', "stop"
+                if role == "checker report":
+                    return _json.dumps({"results": [
+                        {"check": "Check one", "status": "works", "evidence": "Saw Tacos on screen"},
+                        {"check": "Check two", "status": "broken", "evidence": "bad"},  # too short -> downgraded!
+                        {"check": "Check three", "status": "couldnt_check", "evidence": "Could not reach dialog"},
+                    ]}), "stop"
+                raise AssertionError(f"Unexpected role {role}")
+
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(app_driver, "open_session", fake_open):
+            start = pathlib.Path(tmp, "s"); start.mkdir()
+            (start / "SecretCode.kt").write_text("val hiddenImpl = 999\n", encoding="utf-8")
+            ws = Workspace(start, pathlib.Path(tmp, "w"))
+            task = {"id": "demo", "kind": "android", "size": "small", "request": "Pick a dinner without repeats"}
+            team = chorus.Team(task, ws, FakeCheckerLLM(), lambda p: None)
+            res = team.app_check()
+
+        # Step 1 must only see the request, never project source files or filenames.
+        plan_text = "\n".join(m["content"] for m in plan_messages)
+        self.assertIn("Pick a dinner without repeats", plan_text)
+        self.assertNotIn("SecretCode.kt", plan_text)
+        self.assertNotIn("hiddenImpl", plan_text)
+
+        # Capped at 25 actions and session closed cleanly.
+        self.assertEqual(25, res["actions_used"])
+        self.assertEqual(1, len(sessions))
+        self.assertTrue(sessions[0].closed)
+
+        # Broken with trivial evidence ("bad") downgraded to couldnt_check; never counts as works.
+        self.assertEqual((1, 0, 2), (res["works"], res["broken"], res["couldnt_check"]))
+        self.assertEqual("couldnt_check", res["results"][1]["status"])
+
+    def test_review_with_app_fixes_at_most_twice_and_reruns_checklist(self):
+        import json as _json
+        from sema_trial import app_driver, chorus
+
+        class FakeSession:
+            def __init__(self, max_actions=25):
+                self.actions_used = 0
+                self.last_screen = "Screen (folded, 416x657dp):\n#1 [text] \"Broken\""
+                self.closed = False
+
+            def act(self, attrs):
+                self.actions_used += 1
+                return f"Tapped\n{self.last_screen}"
+
+            def close(self):
+                self.closed = True
+
+        events = []
+
+        class FakeLLM:
+            def chat(self, role, messages, **kw):
+                events.append(role)
+                if role == "checker plan":
+                    return _json.dumps({"checks": ["Check A", "Check B", "Check C"]}), "stop"
+                if role == "checker use":
+                    return '<app action="tap" target="#1"/>\n<done/>', "stop"
+                if role == "checker report":
+                    return _json.dumps({"results": [
+                        {"check": "Check A", "status": "broken", "evidence": "Screen still showed old value after tap"},
+                        {"check": "Check B", "status": "works", "evidence": "Button visible"},
+                        {"check": "Check C", "status": "works", "evidence": "List intact"},
+                    ]}), "stop"
+                if role.startswith("app fix"):
+                    return '<edit path="Main.kt">\n<find>val x = 1</find>\n<replace>val x = 2</replace>\n</edit>\n<done/>', "stop"
+                raise AssertionError(f"Unexpected role {role}")
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(app_driver, "open_session", lambda t, w, max_actions=25: FakeSession(max_actions)), \
+                mock.patch("sema_trial.chorus.visible", lambda t, w: (True, "ok")):
+            start = pathlib.Path(tmp, "s"); start.mkdir()
+            (start / "Main.kt").write_text("val x = 1\n", encoding="utf-8")
+            ws = Workspace(start, pathlib.Path(tmp, "w"))
+            task = {"id": "demo", "kind": "android", "size": "small", "request": "Fix tap"}
+            team = chorus.Team(task, ws, FakeLLM(), lambda p: None)
+            team.review_with_app()
+
+        self.assertEqual(1, events.count("checker plan"))
+        self.assertEqual(3, events.count("checker report"))
+        self.assertEqual(["app fix 1", "app fix 2"], [e for e in events if e.startswith("app fix")])
+        self.assertEqual(3, team.stats["app_check"]["rounds"])
+        self.assertEqual(1, team.stats["app_check"]["broken"])
+
+    def test_solo_gets_app_tools_and_reopens_after_edit(self):
+        from sema_trial import app_driver, prompts as P, solo
+
+        self.assertIn("<app action=", P.system(P.SOLO, {"kind": "android"}))
+        self.assertNotIn("<app action=", P.system(P.BUILDER, {"kind": "android"}))
+        self.assertNotIn("<app action=", P.system(P.SOLO, {"kind": "web"}))
+
+        opened = []
+
+        class FakeSession:
+            def __init__(self, idx):
+                self.idx = idx
+                self.actions_used = 0
+                self.last_screen = f"Screen #{idx}"
+                self.closed = False
+
+            def act(self, attrs):
+                self.actions_used += 1
+                return f"Act {attrs['action']} on session {self.idx}\n{self.last_screen}"
+
+            def close(self):
+                self.closed = True
+
+        def fake_open(task, work):
+            s = FakeSession(len(opened) + 1)
+            opened.append(s)
+            return s
+
+        replies = iter([
+            ('<app action="open"/>', "stop"),
+            ('<edit path="A.kt">\n<find>val a = 1</find>\n<replace>val a = 2</replace>\n</edit>', "stop"),
+            ('<app action="tap" target="#1"/>', "stop"),
+            ('<done/>', "stop"),
+            ('<done/>', "stop"),
+        ])
+
+        class FakeSoloLLM:
+            def chat(self, role, messages, **kw):
+                return next(replies)
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(app_driver, "open_session", fake_open), \
+                mock.patch("sema_trial.solo.visible", lambda t, w: (True, "ok")):
+            start = pathlib.Path(tmp, "s"); start.mkdir()
+            (start / "A.kt").write_text("val a = 1\n", encoding="utf-8")
+            ws = Workspace(start, pathlib.Path(tmp, "w"))
+            end = solo.run({"id": "demo", "kind": "android", "size": "small", "request": "Edit A"}, ws, FakeSoloLLM(), lambda p: None)
+
+        self.assertEqual("finished", end)
+        self.assertEqual(2, len(opened))
+        self.assertTrue(opened[0].closed and opened[1].closed)
+
+
+class RealCheckSuiteAndReportTests(unittest.TestCase):
+    def test_all_12_real_tasks_have_valid_checker_cases_and_48_total_cases(self):
+        from sema_trial import real_check_suite
+        names = run.all_real_tasks()
+        self.assertEqual(12, len(names))
+        cases = real_check_suite.build_real_check_cases(run.load_task, names)
+        self.assertEqual(48, len(cases))
+        for n in names:
+            sub = [c for c in cases if c["task"]["id"] == n]
+            self.assertEqual(["clean", "start", "missing_part", "regression"], [c["kind"] for c in sub])
+            for m in real_check_suite.load_checker_cases(run.load_task(n)):
+                self.assertTrue(m["id"].startswith(n + "__"))
+                self.assertTrue(m["file"].endswith(".kt"))
+                self.assertTrue(m["bug"].strip())
+                self.assertGreaterEqual(len(m["match_groups"]), 2)
+
+    def test_suggest_only_never_auto_counts_and_external_verdicts_required(self):
+        from sema_trial import real_check_suite
+        task = run.load_task("vox-todo-count")
+        case = next(c for c in real_check_suite.build_real_check_cases(run.load_task, ["vox-todo-count"]) if c["kind"] == "missing_part")
+        # Shares keywords ("count", "person", "filter") but describes the wrong complaint.
+        wrong_complaint = [{"file": "TodosScreen.kt", "problem": "The person filter count badge should use a bolder font."}]
+        row_pending = real_check_suite._real_check_row(case, wrong_complaint, verdict=None, mode="code")
+        self.assertTrue(row_pending["suggested_match"])
+        self.assertFalse(row_pending["matched_bug"])
+        self.assertTrue(row_pending["pending_review"])
+
+        # External verdict "no" with reason rejects the false match cleanly.
+        row_no = real_check_suite._real_check_row(
+            case, wrong_complaint,
+            verdict={"verdict": "no", "reason": "Mentions font weight, not showing allOpen.size instead of open.size."},
+            mode="code",
+        )
+        self.assertFalse(row_no["matched_bug"])
+        self.assertFalse(row_no["pending_review"])
+        self.assertTrue(row_no["wrong_reason"])
+
+        # External verdict "yes" with reason marks caught cleanly.
+        good_complaint = [{"file": "TodosScreen.kt", "problem": "Filtered count uses allOpen.size instead of open.size for the selected person."}]
+        row_yes = real_check_suite._real_check_row(
+            case, good_complaint,
+            verdict={"verdict": "yes", "reason": "Identifies allOpen.size instead of open.size when filtered."},
+            mode="code",
+        )
+        self.assertTrue(row_yes["matched_bug"])
+        self.assertEqual("yes", row_yes["judgment"]["verdict"])
+
+        # Missing reason raises ValueError.
+        with self.assertRaises(ValueError):
+            real_check_suite._real_check_row(case, good_complaint, verdict={"verdict": "yes", "reason": ""}, mode="code")
+
+        # Rescore preserves couldnt_check and applies keyed external verdict.
+        clean_case = next(c for c in real_check_suite.build_real_check_cases(run.load_task, ["vox-todo-count"]) if c["kind"] == "clean")
+        saved = {
+            "model": "qwen3.5-9b", "arm": "real_check_app", "task": "vox-todo-count", "seed": 1,
+            "check": real_check_suite._summarize_real_check([
+                real_check_suite._real_check_row(clean_case, [], mode="app", couldnt_check=1),
+                real_check_suite._real_check_row(case, good_complaint, mode="app", couldnt_check=0),
+            ], mode="app"),
+        }
+        updated, _, new_chk = real_check_suite.rescore_real_check_result(
+            saved, run.load_task,
+            verdicts={f"qwen3.5-9b::{case['id']}": {"verdict": "yes", "reason": "Correctly reported unfiltered count."}},
+        )
+        self.assertEqual(1, new_chk["bugs_caught"])
+        self.assertEqual(1, new_chk["couldnt_check_cases"])
+        self.assertEqual(1, updated["check"]["bugs_caught"])
+
+    def test_real_check_code_and_app_runners(self):
+        import json as _json
+        import shutil
+        from sema_trial import android_repo, app_driver, real_check_suite
+
+        def fake_prepare(task, dest, commit_override=None, skip_native_libs=False):
+            d = pathlib.Path(dest)
+            (d / "app" / "src" / "main" / "java" / "com" / "emilioeh" / "dinnerpicker").mkdir(parents=True, exist_ok=True)
+            src_sub = "solution" if commit_override == "solution" else "start"
+            shutil.copytree(pathlib.Path(task["dir"]) / src_sub, d, dirs_exist_ok=True)
+            return d
+
+        code_replies = iter([
+            ('<list path="app/src"/>', "stop"),
+            ('<done/>', "stop"),
+            (_json.dumps({"problems": []}), "stop"),
+            ('<done/>', "stop"),
+            (_json.dumps({"problems": [{"file": "MainActivity.kt", "problem": "App is empty."}]}), "stop"),
+            ('<done/>', "stop"),
+            (_json.dumps({"problems": [{"file": "MainActivity.kt", "problem": "pickNextDinner ignores lastPicked and can pick the same dinner twice."}]}), "stop"),
+            ('<done/>', "stop"),
+            (_json.dumps({"problems": []}), "stop"),
+        ])
+
+        code_prompts = []
+        class FakeCodeLLM:
+            def chat(self, role, messages, **kw):
+                code_prompts.append((role, str(messages)))
+                return next(code_replies)
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(android_repo, "prepare_android_workspace", fake_prepare):
+            res_code = real_check_suite.run_real_check_code(FakeCodeLLM(), run.load_task, pathlib.Path(tmp) / "c", ["new-dinner-picker"])
+        self.assertEqual("code", res_code["mode"])
+        self.assertEqual(3, res_code["bugs_total"])
+        self.assertEqual(0, res_code["bugs_caught"])  # Never auto-counted!
+        self.assertEqual(2, res_code["pending_review"])  # start + missing_part suggested
+        self.assertEqual(1, res_code["clean_approved"])
+        for bad in ("It compiles", "existing tests", "Result of running the project"):
+            self.assertTrue(all(bad not in txt for _, txt in code_prompts), bad)
+        self.assertTrue(all("visible_ok" not in row for row in res_code["cases"]))
+
+        class FakeSess:
+            def __init__(self, max_actions=25):
+                self.actions_used = 0
+                self.last_screen = "Screen: Dinner Picker"
+            def act(self, attrs):
+                self.actions_used += 1
+                return "Screen: empty"
+            def close(self):
+                pass
+
+        app_prompts = []
+        app_step = {"n": 0}
+        class FakeAppLLM:
+            def chat(self, role, messages, **kw):
+                app_prompts.append((role, str(messages)))
+                if role == "checker plan":
+                    return _json.dumps({"checks": ["Can add dinner", "No repeat pick", "Rejects blank"]}), "stop"
+                if role == "checker use":
+                    return "<done/>", "stop"
+                app_step["n"] += 1
+                if app_step["n"] == 1:  # clean
+                    return _json.dumps({"results": [
+                        {"check": "Can add dinner", "status": "works", "evidence": "Saw Tacos"},
+                        {"check": "No repeat pick", "status": "couldnt_check", "evidence": "Only tried once"},
+                        {"check": "Rejects blank", "status": "works", "evidence": "Blank ignored"},
+                    ]}), "stop"
+                return _json.dumps({"results": [
+                    {"check": "No repeat pick", "status": "broken", "evidence": "Picked Tacos twice in a row"},
+                ]}), "stop"
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(android_repo, "prepare_android_workspace", fake_prepare), \
+                mock.patch.object(app_driver, "open_session", lambda t, w, max_actions=25: FakeSess(max_actions)), \
+                mock.patch("sema_trial.real_check_suite.checks.stop_gradle_daemon", lambda w: None):
+            res_app = real_check_suite.run_real_check_app(FakeAppLLM(), run.load_task, pathlib.Path(tmp) / "a", ["new-dinner-picker"])
+        self.assertEqual("app", res_app["mode"])
+        self.assertEqual(1, res_app["couldnt_check_cases"])
+        self.assertEqual(1, res_app["clean_approved"])  # couldnt_check is NOT a false alarm
+        self.assertEqual(0, res_app["bugs_caught"])  # Never auto-counted!
+        self.assertTrue(all("fun pickNextDinner" not in txt for _, txt in app_prompts))
+        for bad in ("It compiles", "existing tests", "Result of running the project"):
+            self.assertTrue(all(bad not in txt for _, txt in app_prompts), bad)
+        self.assertTrue(all("visible_ok" not in row for row in res_app["cases"]))
+
+    def test_solo_android_has_no_24_reply_limit(self):
+        from sema_trial import solo
+        turns = (['<list path="app"/>'] * 26) + [
+            '<edit path="A.kt">\n<find>val a = 1</find>\n<replace>val a = 2</replace>\n</edit>',
+            '<done/>',
+            '<done/>',
+        ]
+        it = iter(turns)
+
+        class FakeLLM:
+            def chat(self, role, messages, **kw):
+                return next(it), "stop"
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch("sema_trial.solo.visible", lambda t, w: (True, "ok")):
+            start = pathlib.Path(tmp, "s")
+            start.mkdir()
+            (start / "A.kt").write_text("val a = 1\n", encoding="utf-8")
+            ws = Workspace(start, pathlib.Path(tmp, "w"))
+            end = solo.run({"id": "demo", "kind": "android", "size": "small", "request": "Edit A"}, ws, FakeLLM(), lambda p: None)
+        self.assertEqual("finished", end)
+
+    def test_plan_real_tasks_and_report_separates_new_app_and_compares_checkers(self):
+        import sys as _sys
+        _sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "tools"))
+        import plan as plan_mod
+
+        models = {"qwen": {"file": "q.gguf", "url": "https://x/q", "bytes": 1}}
+        jobs, _ = plan_mod.plan(
+            {"model": "qwen", "tasks": "real", "repeats": 1, "arms": ["build_only", "real_check_code", "real_check_app"]},
+            models,
+            ["std-1"],
+            ["cudo-map-pill", "new-dinner-picker"],
+        )
+        # 2 build_only + 2 real_check_code + 2 real_check_app = 6 sharded jobs
+        self.assertEqual(6, len(jobs))
+        code_jobs = [j for j in jobs if j["arm"] == "real_check_code"]
+        app_jobs = [j for j in jobs if j["arm"] == "real_check_app"]
+        self.assertEqual(["cudo-map-pill", "new-dinner-picker"], [j["task"] for j in code_jobs])
+        self.assertEqual(["cudo-map-pill", "new-dinner-picker"], [j["task"] for j in app_jobs])
+        self.assertTrue(all(not j["android"] for j in code_jobs))
+        self.assertTrue(all(j["android"] for j in app_jobs))
+        self.assertTrue(all(j["android"] for j in jobs if j["arm"] == "build_only"))
+
+        rows = [
+            {"task": "cudo-map-pill", "kind": "android", "size": "medium", "arm": "solo", "seed": 1, "model": "qwen",
+             "valid": True, "end": "finished", "score": 0.5, "solved": False, "model_swaps": 0, "budget": {"written": 1000, "read": 5000, "calls": 3, "seconds": 120}},
+            {"task": "cudo-map-pill", "kind": "android", "size": "medium", "arm": "chorus", "seed": 1, "model": "qwen",
+             "valid": True, "end": "finished", "score": 1.0, "solved": True, "model_swaps": 2, "budget": {"written": 1200, "read": 6000, "calls": 5, "seconds": 180}},
+            {"task": "new-dinner-picker", "kind": "android", "size": "medium", "arm": "solo", "seed": 1, "model": "qwen",
+             "valid": True, "end": "finished", "score": 0.0, "solved": False, "budget": {"written": 800, "read": 2000, "calls": 2, "seconds": 60}},
+            {"task": "new-dinner-picker", "kind": "android", "size": "medium", "arm": "chorus", "seed": 1, "model": "qwen",
+             "valid": True, "end": "finished", "score": 0.0, "solved": False, "budget": {"written": 900, "read": 2200, "calls": 3, "seconds": 90}},
+            # Two sharded real_check_code jobs for seed 1 that must aggregate into one row.
+            {"task": "cudo-map-pill", "kind": "real_check", "size": "all", "arm": "real_check_code", "seed": 1, "model": "qwen",
+             "valid": True, "end": "finished", "budget": {"written": 1000, "read": 10000},
+             "check": {"bugs_caught": 2, "bugs_total": 3, "missed_bugs": 1, "pending_review": 1, "wrong_reason_flags": 1,
+                       "clean_approved": 1, "clean_total": 1, "false_alarms": 0, "couldnt_check_cases": 0, "couldnt_check_items": 0}},
+            {"task": "new-dinner-picker", "kind": "real_check", "size": "all", "arm": "real_check_code", "seed": 1, "model": "qwen",
+             "valid": True, "end": "finished", "budget": {"written": 1000, "read": 10000},
+             "check": {"bugs_caught": 1, "bugs_total": 3, "missed_bugs": 2, "pending_review": 1, "wrong_reason_flags": 2,
+                       "clean_approved": 0, "clean_total": 1, "false_alarms": 1, "couldnt_check_cases": 0, "couldnt_check_items": 0}},
+            {"task": "real", "kind": "real_check", "size": "all", "arm": "real_check_app", "seed": 1, "model": "qwen",
+             "valid": True, "end": "finished", "budget": {"written": 3000, "read": 15000},
+             "check": {"bugs_caught": 14, "bugs_total": 36, "missed_bugs": 22, "pending_review": 0, "wrong_reason_flags": 1,
+                       "clean_approved": 12, "clean_total": 12, "false_alarms": 0, "couldnt_check_cases": 4, "couldnt_check_items": 6}},
+        ]
+        md = report.text(rows)
+        self.assertIn("Separate (new app, excluded from average): **new-dinner-picker**", md)
+        self.assertIn("1 tasks, 1 pairs of runs", md)
+        self.assertIn("| Avg sec | 120 | 180 |", md)
+        self.assertIn("| Swaps | 0.0 | 2.0 |", md)
+        self.assertIn("## Real jobs by kind", md)
+        self.assertIn("| Change a screen |", md)
+        self.assertIn("| New app |", md)
+        self.assertIn("## Real Checker Comparison — Code-reading vs App-running", md)
+        self.assertIn("3/6 (2 pending)", md)
+        self.assertIn("4 cases (6 items)", md)
+        self.assertIn("20 points more mistakes", md)
+        self.assertNotIn("Nobody got a job fully right yet", md)
+
+        # When zero jobs are solved, report states it plainly.
+        zero_rows = [dict(r, solved=False) for r in rows if r["arm"] in ("solo", "chorus")]
+        self.assertIn("Nobody got a job fully right yet — the next step is easier jobs or better tools, not picking a winner.", report.text(zero_rows))
+
+    def test_budget_model_swaps_and_workspace_restore_preserves_mtimes(self):
+        import os, time
+        from sema_trial.llm import Budget, LLM
+
+        b_single = Budget(1000, 1000)
+        b_single.note_model("qwen3.5-9b-q4_0")
+        b_single.note_model("qwen3.5-9b-q4_0")
+        self.assertEqual(0, b_single.model_swaps)
+        self.assertEqual(0, b_single.as_dict()["model_swaps"])
+
+        b_mix = Budget(1000, 1000)
+        l_a = LLM("http://127.0.0.1:9", b_mix, model_name="qwen3.5-9b-q4_0")
+        l_b = LLM("http://127.0.0.1:9", b_mix, model_name="ornith-1.5-9b")
+        fake_resp = {"choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 5, "completion_tokens": 1}}
+        with mock.patch.object(LLM, "_post", return_value=fake_resp):
+            l_a.chat("planner", [{"role": "user", "content": "hi"}])
+            l_b.chat("builder", [{"role": "user", "content": "hi"}])
+            l_b.chat("builder", [{"role": "user", "content": "hi"}])
+            l_a.chat("checker", [{"role": "user", "content": "hi"}])
+        self.assertEqual(2, b_mix.model_swaps)
+        self.assertEqual(2, b_mix.as_dict()["model_swaps"])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp, "proj")
+            (root / "app" / "build").mkdir(parents=True)
+            unchanged = root / "Keep.kt"
+            changed = root / "Edit.kt"
+            unchanged.write_text("val keep = 1\n", encoding="utf-8")
+            changed.write_text("val edit = 1\n", encoding="utf-8")
+            (root / "app" / "build" / "Generated.kt").write_text("ignore\n", encoding="utf-8")
+            old_ts = time.time() - 60
+            os.utime(unchanged, (old_ts, old_ts))
+            ws = Workspace(root, root)
+            self.assertEqual(["Edit.kt", "Keep.kt"], ws.files())
+            snap = ws.snapshot()
+            changed.write_text("val edit = 2\n", encoding="utf-8")
+            ws.restore(snap)
+            self.assertEqual("val edit = 1\n", changed.read_text(encoding="utf-8"))
+            self.assertAlmostEqual(old_ts, unchanged.stat().st_mtime, places=2)
+
+
+    def test_android_plan_preserves_explore_kv_cache_prefix(self):
+        import json as _json
+        from sema_trial import chorus
+
+        seen = []
+        replies = iter([
+            ('<search query="needle"/>', "stop"),
+            ('<done/>', "stop"),
+            (_json.dumps({"contracts": "", "steps": [{"title": "Edit A", "files": ["A.kt"], "what_to_do": "fix", "done_when": ["ok"]}]}), "stop"),
+        ])
+
+        class FakePlanLLM:
+            def chat(self, role, messages, **kw):
+                seen.append((role, [dict(m) for m in messages]))
+                return next(replies)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp, "p")
+            root.mkdir()
+            (root / "A.kt").write_text("val needle = 1\n", encoding="utf-8")
+            ws = Workspace(root, root)
+            task = {"id": "demo", "kind": "android", "size": "small", "request": "Find needle"}
+            team = chorus.Team(task, ws, FakePlanLLM(), lambda _ok: None)
+            chosen = team.plan()
+            self.assertIn("(2L)", ws.list_files())
+
+        self.assertEqual(1, len(chosen["steps"]))
+        self.assertEqual(["architect explore", "architect explore", "architect A"], [r for r, _ in seen])
+        explore_last = seen[1][1]
+        plan_msgs = seen[2][1]
+        self.assertEqual(explore_last, plan_msgs[:len(explore_last)])
+        self.assertEqual("Write the plan now.", plan_msgs[-1]["content"])
+
+
 if __name__ == "__main__":
     unittest.main()

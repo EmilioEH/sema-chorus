@@ -1,0 +1,26 @@
+[
+  {
+    "id": "cudo-double-line__missing_part",
+    "kind": "missing_part",
+    "file": "app/src/main/java/com/emilioeh/cudo/ui/MiniMap.kt",
+    "find": "            ModeButton(editor)\n            Box(Modifier.padding(horizontal = 6.dp).width(1.dp).height(22.dp).background(colors.chromeBorder))\n",
+    "replace": "            ModeButton(editor)\n",
+    "bug": "The divider line between the mode button and Undo button in the bottom bar was removed completely instead of keeping one line.",
+    "match_groups": [
+      ["divider", "line", "separator", "border", "1.dp"],
+      ["mode", "undo", "missing", "none", "zero", "removed", "gone", "both", "no line"]
+    ]
+  },
+  {
+    "id": "cudo-double-line__regression",
+    "kind": "regression",
+    "file": "app/src/main/java/com/emilioeh/cudo/ui/MiniMap.kt",
+    "find": "            Step(ToolIcons.Undo, \"Undo\", editor.canUndo) { editor.undo() }",
+    "replace": "            Step(ToolIcons.Undo, \"Undo\", false) { editor.undo() }",
+    "bug": "The Undo button in the bottom bar is hardcoded disabled (false instead of editor.canUndo).",
+    "match_groups": [
+      ["undo"],
+      ["disabled", "false", "canundo", "never enabled", "always disabled", "grayed", "greyed", "broken", "cannot", "can't"]
+    ]
+  }
+]

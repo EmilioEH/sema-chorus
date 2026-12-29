@@ -1,0 +1,26 @@
+[
+  {
+    "id": "cudo-blank-name__missing_part",
+    "kind": "missing_part",
+    "file": "app/src/main/java/com/emilioeh/cudo/ui/BoardHelper.kt",
+    "find": "            autoTried -= editor.cleared\n",
+    "replace": "",
+    "bug": "autoNameNext forgets to remove cleared frame ids from autoTried, so the helper will not re-name a frame whose name was cleared.",
+    "match_groups": [
+      ["autotried", "already tried", "cleared", "retry", "re-name", "rename", "again"],
+      ["helper", "name", "skip", "won't", "does not", "doesn't", "remove", "drop", "miss", "clear"]
+    ]
+  },
+  {
+    "id": "cudo-blank-name__regression",
+    "kind": "regression",
+    "file": "app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt",
+    "find": "        if (!now.hasStockName()) return false\n        fun named(list: List<Item>) = list.map { if (it.id == id && it.hasStockName()) it.copy(title = name, nameBy = NameBy.HELPER) else it }",
+    "replace": "        fun named(list: List<Item>) = list.map { if (it.id == id) it.copy(title = name, nameBy = NameBy.HELPER) else it }",
+    "bug": "BoardEditor.autoName drops the hasStockName() guard, so the helper can overwrite a custom name the user typed.",
+    "match_groups": [
+      ["hasstockname", "custom", "user", "typed", "own name", "autoname"],
+      ["overwrite", "replace", "guard", "check", "protect", "missing", "drop", "remov", "any"]
+    ]
+  }
+]

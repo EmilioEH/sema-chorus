@@ -1,0 +1,26 @@
+[
+  {
+    "id": "vox-todo-date__missing_part",
+    "kind": "missing_part",
+    "file": "app/src/main/java/com/emilioeh/voicenotes/data/RecordingStore.kt",
+    "find": "        File(dir(id), \"schedule.json\").writeText(o.toString())\n",
+    "replace": "",
+    "bug": "setSchedule does not write schedule.json to disk, so manually set to-do dates are lost.",
+    "match_groups": [
+      ["schedule.json", "write", "disk", "persist", "save"],
+      ["lost", "not saved", "doesn't save", "does not save", "reopen", "restart", "omit", "missing", "schedule"]
+    ]
+  },
+  {
+    "id": "vox-todo-date__regression",
+    "kind": "regression",
+    "file": "app/src/main/java/com/emilioeh/voicenotes/data/TodoTime.kt",
+    "find": "        !day.isAfter(today.plusDays(7)) -> When.SOON",
+    "replace": "        !day.isAfter(today.plusDays(7)) -> When.LATER",
+    "bug": "To-dos due within the next 7 days are grouped under Later instead of Soon.",
+    "match_groups": [
+      ["soon", "when.soon", "7 day", "seven day", "next week", "week", "plusdays(7)"],
+      ["later", "when.later", "group", "bucket", "wrong", "instead", "miscategoriz"]
+    ]
+  }
+]

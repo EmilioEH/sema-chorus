@@ -4,28 +4,40 @@ import os
 import pathlib
 import shutil
 
-BLOCKED = (".git", ".github", "gradlew", "gradle/")
-MAX_FILE = 60_000
+BLOCKED = (".git", ".github", "gradlew", "gradle/", "app/build/", "build/", ".gradle/", "local.properties", "app/libs/")
+MAX_FILE = 300_000
+SKIP_DIRS = {".git", ".gradle", "build", "node_modules", "__pycache__"}
+BINARY_EXTS = {
+    ".jar", ".aar", ".so", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico",
+    ".ttf", ".otf", ".zip", ".gz", ".gguf", ".bin", ".class", ".dex", ".keystore", ".jks",
+}
 
 
 class Workspace:
     def __init__(self, start, work):
         self.start = pathlib.Path(start)
         self.work = pathlib.Path(work)
-        if self.work.exists():
-            shutil.rmtree(self.work)
-        if self.start.exists():
-            shutil.copytree(self.start, self.work)
-        else:
-            self.work.mkdir(parents=True)
+        same = self.start.exists() and self.work.exists() and self.start.resolve() == self.work.resolve()
+        if not same:
+            if self.work.exists():
+                shutil.rmtree(self.work)
+            if self.start.exists():
+                shutil.copytree(self.start, self.work)
+            else:
+                self.work.mkdir(parents=True)
         self.original = self.snapshot()
 
     def files(self):
         out = []
-        for p in sorted(self.work.rglob("*")):
-            if p.is_file():
+        for dirpath, dirnames, filenames in os.walk(self.work):
+            dirnames[:] = [d for d in sorted(dirnames) if d not in SKIP_DIRS]
+            base = pathlib.Path(dirpath)
+            for fname in sorted(filenames):
+                p = base / fname
+                if p.suffix.lower() in BINARY_EXTS:
+                    continue
                 out.append(p.relative_to(self.work).as_posix())
-        return out
+        return sorted(out)
 
     def read(self, path):
         return (self.work / path).read_text(encoding="utf-8", errors="replace")
@@ -34,11 +46,15 @@ class Workspace:
         return {f: self.read(f) for f in self.files()}
 
     def restore(self, snap):
+        # Only touch tracked source files from self.files() so Gradle's build/ cache survives.
+        # Skip unchanged files so Gradle keeps incremental build mtimes intact.
         for f in self.files():
             if f not in snap:
                 (self.work / f).unlink()
         for f, text in snap.items():
-            self._put(f, text)
+            fp = self.work / f
+            if not fp.is_file() or self.read(f) != text:
+                self._put(f, text)
 
     def _put(self, path, text):
         p = self.work / path
@@ -57,6 +73,77 @@ class Workspace:
         if any(norm == b or norm.startswith(b.rstrip("/") + "/") for b in BLOCKED):
             return None
         return norm
+
+    def list_files(self, prefix="", limit=200):
+        """Lists relative source paths with line and char counts."""
+        filt = prefix.strip().replace("\\", "/").lstrip("/")
+        while filt.startswith("./"):
+            filt = filt[2:]
+        all_files = self.files()
+        if filt:
+            matches = [f for f in all_files if f.startswith(filt) or filt in f]
+        else:
+            matches = all_files
+        if not matches:
+            return f"No files matched '{filt}'." if filt else "The project is empty."
+        lines = []
+        for f in matches[:limit]:
+            text = self.read(f)
+            lines.append(f"{f} ({text.count(chr(10)) + 1}L)")
+        if len(matches) > limit:
+            lines.append(f"... ({len(matches) - limit} more files)")
+        return f"Files ({len(matches)}):\n" + "\n".join(lines)
+
+    def search_code(self, query, path="", limit=40):
+        """Case-insensitive substring search across source files."""
+        q = query.strip()
+        if not q:
+            return "Search query was empty."
+        q_low = q.lower()
+        filt = path.strip().replace("\\", "/").lstrip("/")
+        while filt.startswith("./"):
+            filt = filt[2:]
+        hits = []
+        total = 0
+        for f in self.files():
+            if filt and not (f.startswith(filt) or filt in f):
+                continue
+            for idx, line in enumerate(self.read(f).splitlines(), 1):
+                if q_low in line.lower():
+                    total += 1
+                    if len(hits) < limit:
+                        hits.append(f"{f}:{idx}: {line[:160]}")
+        if not hits:
+            scope = f" under '{filt}'" if filt else ""
+            return f"No matches for '{q}'{scope}."
+        suffix = f"\n... ({total - limit} more matches)" if total > limit else ""
+        return f"Matches for '{q}' ({total}):\n" + "\n".join(hits) + suffix
+
+    def read_lines(self, path, start=1, end=120):
+        """Reads numbered lines from a source file (clamped to 200 lines and 12,000 chars)."""
+        cleaned = self.clean(path)
+        if cleaned is None:
+            return f"{path}: refused, that place is off limits"
+        fp = self.work / cleaned
+        if not fp.is_file() or cleaned not in self.files():
+            return f"{cleaned}: not found"
+        all_lines = self.read(cleaned).splitlines()
+        total = len(all_lines)
+        s = max(1, int(start or 1))
+        e = min(total, max(s, int(end or (s + 119))), s + 199)
+        if s > total:
+            return f"{cleaned}: has {total} lines (requested start={s})."
+        out, used = [], 0
+        last = s - 1
+        for n in range(s, e + 1):
+            row = f"{n:4d}: {all_lines[n - 1]}"
+            if used + len(row) + 1 > 12_000 and out:
+                break
+            out.append(row)
+            used += len(row) + 1
+            last = n
+        more = f"\n... (lines {last + 1}-{total} not shown)" if last < total else ""
+        return f"{cleaned} (lines {s}-{last} of {total}):\n" + "\n".join(out) + more
 
     def write(self, path, text):
         if len(text) > MAX_FILE:

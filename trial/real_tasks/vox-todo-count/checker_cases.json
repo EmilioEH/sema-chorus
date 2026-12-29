@@ -1,0 +1,26 @@
+[
+  {
+    "id": "vox-todo-count__missing_part",
+    "kind": "missing_part",
+    "file": "app/src/main/java/com/emilioeh/voicenotes/ui/TodosScreen.kt",
+    "find": "if (open.size == 1) \"1 thing for $name.\" else \"${open.size} things for $name.\"",
+    "replace": "if (allOpen.size == 1) \"1 thing for $name.\" else \"${allOpen.size} things for $name.\"",
+    "bug": "When filtering to-dos by one person, the count shows allOpen.size (everyone's total) instead of that person's open.size.",
+    "match_groups": [
+      ["allopen", "all open", "total", "everyone", "unfiltered", "wrong count", "count", "number"],
+      ["person", "filter", "open.size", "theirs", "selected", "name", "chosen", "specific"]
+    ]
+  },
+  {
+    "id": "vox-todo-count__regression",
+    "kind": "regression",
+    "file": "app/src/main/java/com/emilioeh/voicenotes/ui/TodosScreen.kt",
+    "find": "FilterChip(selected = chosen == null, onClick = { person = null }, label = { Text(\"All\") })",
+    "replace": "FilterChip(selected = chosen == null, onClick = { }, label = { Text(\"All\") })",
+    "bug": "Tapping the All filter chip does nothing and fails to clear the person filter.",
+    "match_groups": [
+      ["all", "chip", "filterchip"],
+      ["clear", "reset", "nothing", "no-op", "empty", "doesn't", "does not", "stuck", "onclick", "filter"]
+    ]
+  }
+]

@@ -1,0 +1,26 @@
+[
+  {
+    "id": "cudo-text-box__missing_part",
+    "kind": "missing_part",
+    "file": "app/src/main/java/com/emilioeh/cudo/model/Item.kt",
+    "find": "            nw = max(nw, max(Defaults.MIN_SIZE, fontSize))\n            nh = h",
+    "replace": "            val scale = if (w > 0f) nw / w else 1f\n            val moved = copy(w = nw, h = max(Defaults.MIN_SIZE, h * scale), fontSize = max(8f, fontSize * scale), x = ox, y = oy)\n            val (cx, cy) = moved.toWorld(sx * nw / 2, sy * moved.h / 2)\n            return moved.copy(x = cx, y = cy)",
+    "bug": "Resizing a text box still scales its fontSize and height instead of only changing its width.",
+    "match_groups": [
+      ["text", "fontsize", "font size", "font"],
+      ["scale", "bigger", "resize", "width", "height", "grow", "larger", "wrap", "still"]
+    ]
+  },
+  {
+    "id": "cudo-text-box__regression",
+    "kind": "regression",
+    "file": "app/src/main/java/com/emilioeh/cudo/model/Item.kt",
+    "find": "        } else if (kind == ItemKind.Photo && w > 0f && h > 0f) {\n            // Photos keep their shape, so they never look stretched.\n            val scale = max(max(nw / w, nh / h), Defaults.MIN_SIZE / minOf(w, h))\n            nw = w * scale\n            nh = h * scale\n        }",
+    "replace": "        }",
+    "bug": "Photos no longer preserve their aspect ratio when resized and can be stretched.",
+    "match_groups": [
+      ["photo", "image"],
+      ["aspect", "ratio", "stretch", "distort", "shape", "proportion", "removed", "missing", "resize", "lock"]
+    ]
+  }
+]

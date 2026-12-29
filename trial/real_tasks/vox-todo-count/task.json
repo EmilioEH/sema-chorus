@@ -1,0 +1,11 @@
+{
+  "kind": "android",
+  "category": "screen",
+  "size": "small",
+  "title": "Vox Motif: filtered to-do count",
+  "repo": "EmilioEH/voice-notes",
+  "start_commit": "0c7f62d01e6b3b8e743ce22a8f8a816e98e41523",
+  "real_commit": "007131b",
+  "native_libs": "voice-notes",
+  "hidden_checks": 4
+}
