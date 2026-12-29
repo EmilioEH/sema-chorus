@@ -188,7 +188,7 @@ class TalkCheck {
     )
 
     @Test fun talk() {
-        val model = System.getenv("GEMMA"); assumeTrue("no model here", model != null && System.getenv("PART") in listOf(null, "understanding", "work"))
+        val model = System.getenv("GEMMA"); assumeTrue("no model here", model != null && System.getenv("PART").orEmpty().let { it.isEmpty() || it.startsWith("understanding") || it.startsWith("work") })
         out.delete()
         val began = System.nanoTime()
         val talker = ComputerTalker(model, System.getenv("ENGINE"))
@@ -198,9 +198,10 @@ class TalkCheck {
             // The words don't matter here, only what Sema would do. So it picks for real, and doesn't write.
             val quiet = object : Talker by talker { override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = "Fine." }
             var right = 0; var wrong = mutableListOf<String>(); var tuned = 0
-            val known = routes + later
-            // Two computers share this too: what a message means, and what is true about the work.
-            val part = System.getenv("PART")
+            // Several computers share this too: what a message means, and what is true about the work.
+            val part = System.getenv("PART")?.substringBefore('-'); val (mine, of) = System.getenv("PART").orEmpty().substringAfter('-', "1of1").split("of").map { it.toInt() }
+            fun <T> List<T>.share() = filterIndexed { i, _ -> i % of == mine - 1 }
+            val known = (routes + later).share(); val fresh = this@TalkCheck.fresh.share(); val freshTalks = this@TalkCheck.freshTalks.share()
             if (part != "work") for ((n, c) in (known + fresh).withIndex()) {
                 if (n == known.size) { tuned = right; log("$right of ${known.size} right\n\n=== The same, with messages that were never used to improve it") }
                 val (msg, world) = c.world.with(c.text, c.project, c.item)
@@ -215,7 +216,7 @@ class TalkCheck {
             log("\n=== What does it say?")
             var bad = 0
             val brain = GemmaBrain(talker, SampleBrain(), { true }, { now }, { log("      $it") })
-            val all = talks + laterTalks + hurriedTalks + thirdTalks
+            val all = (talks + laterTalks + hurriedTalks + thirdTalks).share()
             if (part != "understanding") for ((n, c) in (all + freshTalks).withIndex()) {
                 if (n == all.size) { log("$bad of ${all.size} to look at\n\n=== The same, never used to improve it"); bad = 0 }
                 val (msg, world) = c.world.with(c.text, c.project, c.item)

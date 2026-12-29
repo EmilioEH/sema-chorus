@@ -100,7 +100,7 @@ class VoiceCheck {
     }
 
     @Test fun voice() {
-        val model = System.getenv("GEMMA"); assumeTrue("no model here", model != null && System.getenv("PART") !in listOf("understanding", "work"))
+        val model = System.getenv("GEMMA"); assumeTrue("no model here", model != null && System.getenv("PART").orEmpty().let { it.isEmpty() || it.startsWith("voice") || it == "questions" })
         out.delete()
         val talker = ComputerTalker(model, System.getenv("ENGINE"))
         val notes = mutableListOf<String>()
@@ -110,9 +110,9 @@ class VoiceCheck {
         runBlocking {
             var rule = ""
             val part = System.getenv("PART")
-            // Four computers share the list, so it is done in a quarter of the time.
+            // Seven computers share the list, so it is done sooner.
             val rules = says.map { it.rule }.distinct()
-            if (part != "questions") for (c in says.filter { part?.startsWith("voice-") != true || rules.indexOf(it.rule) % 4 == part.last() - '1' }) {
+            if (part != "questions") for (c in says.filter { part?.startsWith("voice-") != true || rules.indexOf(it.rule) % 7 == part.last() - '1' }) {
                 if (c.rule != rule) { rule = c.rule; log("\n=== $rule") }
                 val (msg, world) = c.world.with(c.text, c.project, c.item)
                 log("“${c.text}”")
