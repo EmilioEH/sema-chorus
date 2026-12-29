@@ -191,7 +191,7 @@ private class PearlArt {
                 spot(glint, -.34f + .3f * sin(p.roll), -.38f + .16f * (1 - cos(p.roll)), .44f)
                 drawCircle(rim, 1f, Offset.Zero)
                 // On a light page the bright rim would melt into the background.
-                if (!dark) drawCircle(Color(0x66897B90), .985f, Offset.Zero, style = Stroke(.03f))
+                if (!dark) drawCircle(Color(0xB3A092A6), .97f, Offset.Zero, style = Stroke(.06f))
             }
         }
     }

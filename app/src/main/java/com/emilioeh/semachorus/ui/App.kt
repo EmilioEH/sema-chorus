@@ -196,7 +196,8 @@ private fun Panel(ui: Ui) {
         HomePage.entries.forEach { page ->
             val on = !aside && project == null && ui.here.base == page.place
             PanelRow(on, { ui.model.open(page.place) }) {
-                PageIcon(ui, page, on, if (on) paint.text else paint.muted, if (on) paint.raised else paint.panel)
+                // Lines up with the rings below it.
+                Box(Modifier.width(22.dp).wrapContentWidth(unbounded = true)) { PageIcon(ui, page, on, if (on) paint.text else paint.muted, if (on) paint.raised else paint.panel) }
                 Spacer(Modifier.width(10.dp))
                 Say(page.label, Type.row, modifier = Modifier.weight(1f))
                 val waiting = world.waitingItems().size
