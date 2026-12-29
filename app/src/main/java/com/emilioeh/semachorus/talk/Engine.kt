@@ -38,8 +38,8 @@ interface Talker {
 class TalkFailed(message: String, cause: Throwable? = null) : Exception(message, cause)
 
 const val CONTEXT = 4096
-/** The Fold 8 has 8 fast cores. The phone tests used 6, so the screen always has some to itself. */
-const val THREADS = 6
+/** The Fold 8 has 8 fast cores. The phone tests used 6, so the screen always has some to itself. More threads than cores is very slow. */
+val THREADS = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 6)
 
 class TalkService : Service() {
     private var at = 0L
