@@ -104,7 +104,8 @@ fun BoxScope.ChatSheet(ui: Ui, room: Dp, bar: Dp) {
     val scope = rememberCoroutineScope()
 
     fun drag(dy: Float) { scope.launch { height.snapTo((height.value - dy).coerceIn(0f, full)) } }
-    fun settle(speed: Float) {
+    // Reads the height in the same line as the drags. On a slow moment the finger can lift before the last drag was counted.
+    fun settle(speed: Float) = scope.launch {
         val h = height.value
         val goal = when {
             speed < -900 -> full
@@ -114,7 +115,7 @@ fun BoxScope.ChatSheet(ui: Ui, room: Dp, bar: Dp) {
             else -> 0f
         }
         ui.model.showChat(goal > 0f, goal == full)
-        scope.launch { height.animateTo(if (goal > 0f && typing) full else goal) }
+        height.animateTo(if (goal > 0f && typing) full else goal)
     }
     if (height.value <= 1f) return
 
