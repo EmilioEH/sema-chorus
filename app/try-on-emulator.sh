@@ -39,7 +39,8 @@ adb install -r "$1"; adb logcat -c
 # Vulkan and on two other software renderers (checked December 29, 2026), so the walk uses Vulkan.
 adb shell setprop debug.hwui.renderer skiavk
 # The emulator starts with animations off. The pearl has to move here, as it does on a phone.
-for a in animator_duration_scale transition_animation_scale window_animation_scale; do adb shell settings put global $a 1; done
+moving() { for a in animator_duration_scale transition_animation_scale window_animation_scale; do adb shell settings put global $a $1; done; }
+moving 1
 adb shell settings put secure show_ime_with_hard_keyboard 1
 adb shell settings put system user_rotation 0; adb shell settings put system accelerometer_rotation 0
 cover
@@ -72,10 +73,13 @@ sees "Fix the names"; tap "Fix the names"
 tap "Try it" 60; sees "Long names now fit"; tap "Install and try it"; sees "Another one" 10; shot trying-fixed; tap "Done"
 sees "Change something"; tap "Keep it"; sees "Kept"; shot kept; pages
 echo "=== asking while it works: the answer waits for the step"
+# With "Remove animations" on, so this also shows the still pearl. A moving one slows the emulator down so much that
+# the step is over before the message can be read.
+moving 0
 tap "Projects"; tap "Sema Chorus"; tap "Direct Sema Chorus"; write "How is it going"; adb shell input keyevent BACK; sleep 1
 tap "Read"; tap "Start"; tap "Send"; shot asked-while-working; sees "I can work or talk"
 sees "steps are done" 30; shot answered
-unfold; shot chat-beside; cover; back
+unfold; shot chat-beside; cover; back; moving 1
 unfold; sees "First test app"; shot team-unfolded; cover; pages
 tap "Projects"; tap "Recipe Box"
 echo "=== the rest"
