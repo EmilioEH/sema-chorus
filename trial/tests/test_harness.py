@@ -1093,8 +1093,10 @@ class RealCheckSuiteAndReportTests(unittest.TestCase):
             (_json.dumps({"problems": []}), "stop"),
         ])
 
+        code_prompts = []
         class FakeCodeLLM:
             def chat(self, role, messages, **kw):
+                code_prompts.append((role, str(messages)))
                 return next(code_replies)
 
         with tempfile.TemporaryDirectory() as tmp, \
@@ -1105,6 +1107,9 @@ class RealCheckSuiteAndReportTests(unittest.TestCase):
         self.assertEqual(0, res_code["bugs_caught"])  # Never auto-counted!
         self.assertEqual(2, res_code["pending_review"])  # start + missing_part suggested
         self.assertEqual(1, res_code["clean_approved"])
+        for bad in ("It compiles", "existing tests", "Result of running the project"):
+            self.assertTrue(all(bad not in txt for _, txt in code_prompts), bad)
+        self.assertTrue(all("visible_ok" not in row for row in res_code["cases"]))
 
         class FakeSess:
             def __init__(self, max_actions=25):
@@ -1146,6 +1151,9 @@ class RealCheckSuiteAndReportTests(unittest.TestCase):
         self.assertEqual(1, res_app["clean_approved"])  # couldnt_check is NOT a false alarm
         self.assertEqual(0, res_app["bugs_caught"])  # Never auto-counted!
         self.assertTrue(all("fun pickNextDinner" not in txt for _, txt in app_prompts))
+        for bad in ("It compiles", "existing tests", "Result of running the project"):
+            self.assertTrue(all(bad not in txt for _, txt in app_prompts), bad)
+        self.assertTrue(all("visible_ok" not in row for row in res_app["cases"]))
 
     def test_solo_android_has_no_24_reply_limit(self):
         from sema_trial import solo

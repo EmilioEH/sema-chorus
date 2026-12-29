@@ -101,13 +101,16 @@ jobs:
         if: matrix.job.android == true
       - name: Install Android SDK 36 and build-tools 35.0.0
         if: matrix.job.android == true
-        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+        run: |
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-36" "build-tools;35.0.0"
       - uses: actions/cache@v4
         if: matrix.job.android == true
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
+            ~/.m2/repository/org/robolectric
             ${{ runner.temp }}/sema-real-jobs-cache/vox-libs
           key: android-gradle-vox-${{ hashFiles('trial/real_tasks/new-dinner-picker/start/build.gradle.kts', 'trial/real_tasks/*/task.json') }}
           restore-keys: |

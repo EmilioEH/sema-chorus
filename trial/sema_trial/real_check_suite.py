@@ -35,8 +35,6 @@ When you have read enough code, write <done/>."""
 REAL_CHECK_ASK = """The request:
 {request}
 
-Result of running the project: {check}
-
 {files}
 
 Inspect the relevant files with <list/>, <search/>, and <read/>, then write <done/> when ready to give your review."""
@@ -119,7 +117,7 @@ def suggest_real_bug(case, problems, match_file=True):
 
 
 def _real_check_row(case, raw_problems, verdict=None, mode="code", couldnt_check=0,
-                    app_results=None, actions_used=0, startup_error=None, visible_ok=True):
+                    app_results=None, actions_used=0, startup_error=None):
     problems = step2._normalize_problems(raw_problems)
     flagged = len(problems) > 0
     is_bug = bool(case["is_bug"])
@@ -160,7 +158,6 @@ def _real_check_row(case, raw_problems, verdict=None, mode="code", couldnt_check
         "app_results": app_results or [],
         "actions_used": int(actions_used),
         "startup_error": startup_error,
-        "visible_ok": bool(visible_ok),
     }
 
 
@@ -246,7 +243,6 @@ def run_real_check_code(llm, load_task, work_root, task_names=None):
                 {"role": "system", "content": REAL_CHECK_SYS.format(env=P.env(task), help=P.LOOKUP_HELP)},
                 {"role": "user", "content": REAL_CHECK_ASK.format(
                     request=task["request"],
-                    check="It compiles and all existing tests pass.",
                     files=P.show_files(ws),
                 )},
             ]
@@ -317,7 +313,6 @@ def run_real_check_app(llm, load_task, work_root, task_names=None):
                 app_results=chk["results"],
                 actions_used=chk["actions_used"],
                 startup_error=chk["startup_error"],
-                visible_ok=True,
             ))
     finally:
         for wd in sorted(warm_dirs):
@@ -365,7 +360,6 @@ def rescore_real_check_result(result, load_task, verdicts=None):
             app_results=row.get("app_results") or [],
             actions_used=row.get("actions_used", 0),
             startup_error=row.get("startup_error"),
-            visible_ok=row.get("visible_ok", True),
         ))
     new_sum = _summarize_real_check(new_rows, mode=old_chk.get("mode", mode))
     updated = dict(result)

@@ -4,6 +4,11 @@
 
 ## Locked-In UX & UI Decisions (Dec 27–28, 2026)
 
+> **Changed by Emilio on Dec 28, 2026, after he tried build 6 on his Fold.** These replace the matching parts of items 1 and 3 below.
+> - **There is a bottom bar now:** a floating one with Sema, Inbox and Projects. Sema is the first page and holds the whole chat. Inbox has no text bar. The slide-out drawer and its `≡` button are gone. Unfolded, the left rail stays, with Sema on top.
+> - **Sema is a pearl,** with idle moves and a thinking move. It is the only exception to "icon colors are only status".
+> - Details: [app/README.md](../../app/README.md).
+
 1. **Layout & Navigation (Refined Approach 1)**
    - **No bottom tab bar** and **no `Sema | Studio` split**.
    - **Left-hand Projects panel:** Pinned left rail when the Fold 8 is unfolded; slide-out drawer via top-left `≡` on the closed cover screen. Holds **Inbox** at the top (with pending count), the **Projects** list (geometric progress rings + live status), and **`+ New project`** (connect an existing GitHub repo or start from a plain-English idea).
