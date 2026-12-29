@@ -108,8 +108,8 @@ fun OptionsPage(ui: Ui) {
 
             part("AI on this phone")
             More("Writes the code", "Not connected yet", "Qwen3.5 9B and Ornith 1.5 9B both ran well on your Fold. One gets picked after the tests.")
-            More("Talks with you", "Not connected yet", "LFM3 1.7B and Gemma 4 E2B both fit. They can't stay loaded next to the one that writes code, so the two take turns. That's why an answer sometimes waits for a step to end.")
-            More("GitHub", "Not connected", "The real version signs in once and saves your work there. This one never goes online.")
+            VoicePart(ui)
+            More("GitHub", "Not connected", "The real version signs in once and saves your work there. This one only goes online to download the model that talks.")
 
             part("See what happens when")
             Toggle("The phone gets too hot", t.hot) { d.trouble { copy(hot = it) } }

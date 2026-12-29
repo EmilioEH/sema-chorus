@@ -29,6 +29,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.core.view.WindowCompat
 import com.emilioeh.semachorus.*
 import com.emilioeh.semachorus.R
+import com.emilioeh.semachorus.talk.ModelState
+import com.emilioeh.semachorus.talk.gb
 
 /** What every screen gets. */
 class Ui(
@@ -40,6 +42,7 @@ class Ui(
     /** What the words in the bar are about. */
     val item: Int?,
     val explain: () -> Unit, val words: FocusRequester,
+    val voice: ModelState, val waking: Boolean,
 ) {
     val project get() = world.item(item)?.projectId ?: model.chatProject
     /** The open Inbox shows its first item without a tap. Talking about it picks it. */
@@ -70,6 +73,8 @@ private val ChatWidth = 324.dp
 @Composable
 private fun Shell(model: ChorusModel, world: World, busy: Busy) {
     val here = model.here
+    val voice by model.voice.state.collectAsState()
+    val waking by model.voice.waking.collectAsState()
     var explaining by remember { mutableStateOf(false) }
     val words = remember { FocusRequester() }
     val keep = rememberSaveableStateHolder()
@@ -92,7 +97,7 @@ private fun Shell(model: ChorusModel, world: World, busy: Busy) {
         // The Inbox and the chosen item, next to each other.
         val pair = main >= 620.dp && here.base == Place.Inbox && (top is Place.Inbox || top is Place.Review)
         val item = model.openItem ?: if (pair) world.waitingItems().firstOrNull()?.id else null
-        val ui = Ui(model, world, busy, System.currentTimeMillis(), rail, if (home && !open) TabsHeight + gap else 0.dp, item, { explaining = true }, words)
+        val ui = Ui(model, world, busy, System.currentTimeMillis(), rail, if (home && !open) TabsHeight + gap else 0.dp, item, { explaining = true }, words, voice, waking)
         Row(Modifier.fillMaxSize()) {
             if (rail) {
                 Box(Modifier.width(RailWidth).fillMaxHeight().background(paint.panel)) { Panel(ui) }
@@ -119,7 +124,7 @@ private fun Shell(model: ChorusModel, world: World, busy: Busy) {
             }
         }
     }
-    if (explaining) Explain(model) { explaining = false }
+    if (explaining) Explain(voice == ModelState.Ready) { explaining = false }
 }
 
 @Composable
@@ -268,9 +273,9 @@ fun Ask(title: String, text: String, close: () -> Unit, buttons: @Composable Col
 }
 
 @Composable
-private fun Explain(model: ChorusModel, close: () -> Unit) = Ask(
-    "This is sample data",
-    "The projects are made up, and Sema's replies were written in advance. No AI runs yet. Steps take a few seconds here so you can see the whole path. Real work will take much longer.", close,
+private fun Explain(talks: Boolean, close: () -> Unit) = Ask(
+    if (talks) "The work is sample data" else "This is sample data",
+    (if (talks) "Sema's replies and first questions are real. They come from the AI on this phone. The plans, steps and builds are still made up." else "The projects are made up, and Sema's replies were written in advance. No AI runs yet.") + " Steps take a few seconds here so you can see the whole path. Real work will take much longer.", close,
 ) { Pill("OK", close, Modifier.fillMaxWidth(), Fill.SOLID, big = true) }
 
 /** The first thing you see after installing. */
@@ -286,7 +291,7 @@ private fun Welcome(model: ChorusModel) {
             Spacer(Modifier.height(12.dp))
             Say("You say what you want. Sema plans it, builds it and checks it on your phone. You try the build, then keep it or ask for a fix.", color = paint.muted)
             Spacer(Modifier.height(18.dp))
-            Say("This version is for trying the screens. The replies are written in advance, and no AI runs yet.", Type.small, paint.muted)
+            Say("In this version Sema can really talk, once you download its model (${gb(model.voice.model.bytes)}). The plans and builds are still made up.", Type.small, paint.muted)
             Spacer(Modifier.height(26.dp))
             Pill("Look around with sample projects", { model.startWithSamples() }, Modifier.fillMaxWidth(), Fill.SOLID, big = true)
             Spacer(Modifier.height(8.dp))

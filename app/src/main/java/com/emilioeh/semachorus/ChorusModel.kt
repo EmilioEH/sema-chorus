@@ -8,8 +8,11 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.emilioeh.semachorus.ai.Brain
+import com.emilioeh.semachorus.ai.GemmaBrain
 import com.emilioeh.semachorus.ai.SampleBrain
 import com.emilioeh.semachorus.ai.SampleWorld
+import com.emilioeh.semachorus.talk.PhoneVoice
+import com.emilioeh.semachorus.talk.Voice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -54,13 +57,16 @@ data class Here(
 @Serializable
 private data class Saved(val world: World, val here: Here)
 
-class ChorusModel(app: Application, brain: Brain, start: World?, private val file: File?) : AndroidViewModel(app) {
-    constructor(app: Application) : this(app, SampleBrain(), null, File(app.filesDir, "sema.json"))
+class ChorusModel(app: Application, brain: Brain?, start: World?, private val file: File?, still: Voice? = null) : AndroidViewModel(app) {
+    constructor(app: Application) : this(app, null, null, File(app.filesDir, "sema.json"))
+
+    private val phone = if (still == null) PhoneVoice(app, viewModelScope) else null
+    val voice: Voice = still ?: phone!!
 
     private val json = Json { ignoreUnknownKeys = true }
     private val saved = file?.takeIf { it.exists() }?.let { runCatching { json.decodeFromString<Saved>(it.readText()) }.getOrNull() }
 
-    val director = Director(viewModelScope, brain, start ?: saved?.world ?: World())
+    val director = Director(viewModelScope, brain ?: phone?.let { GemmaBrain(it.talker, SampleBrain(), { it.ready }) } ?: SampleBrain(), start ?: saved?.world ?: World())
     val world = director.world
     var here by mutableStateOf(saved?.here ?: Here())
 
@@ -81,6 +87,8 @@ class ChorusModel(app: Application, brain: Brain, start: World?, private val fil
             }
         }
     }
+
+    override fun onCleared() { voice.letGo() }
 
     // ---- places ----
 
@@ -110,7 +118,10 @@ class ChorusModel(app: Application, brain: Brain, start: World?, private val fil
     val chatProject get() = world.value.item(openItem)?.projectId ?: here.places.filterIsInstance<Place.InProject>().lastOrNull()?.id
 
     fun draft(key: String) = here.drafts[key] ?: ""
-    fun type(key: String, text: String) { here = here.copy(drafts = if (text.isEmpty()) here.drafts - key else here.drafts + (key to text)) }
+    fun type(key: String, text: String) {
+        // Loading the model takes a few seconds, so it starts with your first letter.
+        if (text.isNotEmpty() && draft(key).isEmpty() && !key.startsWith("new.") && director.busy.value != Busy.WORKING) voice.wake()
+        here = here.copy(drafts = if (text.isEmpty()) here.drafts - key else here.drafts + (key to text)) }
 
     fun showChat(on: Boolean, tall: Boolean = false) { here = here.copy(chat = on, chatTall = on && tall) }
 

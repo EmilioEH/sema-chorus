@@ -40,7 +40,21 @@ sealed interface Does {
     data class Pause(val on: Boolean) : Does
     /** What was said answers the last question in the chat, or the question on the screen. */
     data object TakeAsAnswer : Does
+    /** Answers "Where should this go?". Null is a new project. */
+    data class Where(val projectId: String?) : Does
+    /** Picks one of the choices on the screen, by its exact name. */
+    data class Choose(val label: String) : Does
     data class AskAboutLight(val itemId: Int) : Does
+}
+
+/** The replies that are always the same, whoever answers. */
+object Fixed {
+    val paused = Reply("Paused. Say “continue” when you want me to go on.", does = Does.Pause(true))
+    val goingOn = Reply("Carrying on.", does = Does.Pause(false))
+    fun askWhere(world: World) = Reply("Where should this go?", world.projects.take(3).map { it.name } + "New project", Does.AskWhere)
+
+    /** The first words in a new project are always the idea for it. */
+    fun firstWords(said: Msg, world: World) = said.projectId?.takeIf { world.jobsOf(it).isEmpty() && world.project(it)?.repo == null }?.let { Reply("", does = Does.Start(it)) }
 }
 
 data class Plan(val title: String, val steps: List<Step>, val doc: PlanDoc)

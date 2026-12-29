@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.sp
 import com.emilioeh.semachorus.*
+import com.emilioeh.semachorus.talk.ModelState
 
 /*
  * The three pages and the floating bar that switches between them on the cover screen.
@@ -129,7 +130,8 @@ private val Readable = Modifier.widthIn(max = 680.dp)
 /** The whole chat, where new work starts. */
 @Composable
 fun SemaPage(ui: Ui) = Column(Modifier.fillMaxSize()) {
-    Header(ui, "Sema", null, pushed = false, home = true)
+    Header(ui, "Sema", if (ui.voice == ModelState.Ready) "${ui.model.voice.model.name}, on this phone" else null, pushed = false, home = true)
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { VoiceCard(ui, Readable) }
     val under = WindowInsets.navigationBars.add(WindowInsets(bottom = if (ui.tabs > 0.dp) ui.tabs + 4.dp else 0.dp)).union(WindowInsets.ime).only(WindowInsetsSides.Bottom)
     Pinned({ Bar(ui, Readable.windowInsetsPadding(under)) }) { below ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { Conversation(ui, Readable.fillMaxHeight(), paint.back, below + 12.dp) }

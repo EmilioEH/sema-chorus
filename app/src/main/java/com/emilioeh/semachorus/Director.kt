@@ -102,7 +102,9 @@ class Director(
         set { copy(chat = chat.map { if (it.id == said.id) it.copy(waiting = false) else it }) }
         val question = w.chat.firstOrNull { it.id == said.replyTo }
         when (val does = reply.does) {
-            Does.Nothing -> sema(reply.text, said.projectId, reply.chips)
+            // Words that don't answer the open question leave it open, right under what Sema says back.
+            Does.Nothing -> if (question?.await == null) sema(reply.text, said.projectId, reply.chips)
+                else { settled(question); sema(reply.text, question.projectId, question.chips.ifEmpty { chipsOf(question) }, question.await, question.awaitJob, question.awaitItem, question.said, question.replyTo) }
             Does.AskWhere -> sema(reply.text, null, reply.chips, Await.WHERE, said = said.text, replyTo = said.id)
             is Does.Start -> begin(does.projectId, said.text, listOf(said.id))
             Does.StartNewProject -> begin(makeProject(null, said.text), said.text, listOf(said.id))
@@ -112,31 +114,40 @@ class Director(
                 else { jobs.forEach { j -> job(j.id) { copy(paused = does.on) } }; sema(reply.text, said.projectId) }
             }
             is Does.AskAboutLight -> sema(reply.text, w.item(does.itemId)?.projectId, reply.chips, Await.LIGHT, item = does.itemId)
+            is Does.Where -> if (question?.await == Await.WHERE) startIn(does.projectId, question, said)
+            is Does.Choose -> said.aboutItem?.let { decide(it, does.label) }
             Does.TakeAsAnswer -> if (question?.await != null) take(question, said) else said.aboutItem?.let { decide(it, said.text) }
         }
     }
 
+    private fun settled(question: Msg) = set { copy(chat = chat.map { if (it.id == question.id) it.copy(await = null, chips = emptyList()) else it }) }
+    private fun chipsOf(question: Msg) = if (question.await == Await.WHERE) w.projects.take(3).map { it.name } + "New project" else emptyList()
+
+    private suspend fun startIn(projectId: String?, question: Msg, said: Msg) {
+        val ask = question.said ?: said.text
+        settled(question)
+        begin(projectId ?: makeProject(null, ask), ask, listOfNotNull(question.replyTo, question.id, said.id))
+    }
+
     /** What you said answers a question from the chat. */
     private suspend fun take(question: Msg, said: Msg) {
-        fun settled() = set { copy(chat = chat.map { if (it.id == question.id) it.copy(await = null, chips = emptyList()) else it }) }
         when (question.await) {
             Await.WHERE -> {
                 val ask = question.said ?: said.text
                 val project = w.projects.firstOrNull { said.text.contains(it.name, ignoreCase = true) }
-                val before = listOfNotNull(question.replyTo, question.id, said.id)
                 when {
-                    project != null -> { settled(); begin(project.id, ask, before) }
-                    said.text.contains("new", ignoreCase = true) -> { settled(); begin(makeProject(null, ask), ask, before) }
+                    project != null -> startIn(project.id, question, said)
+                    said.text.contains("new", ignoreCase = true) -> startIn(null, question, said)
                     else -> sema("I don't have a project with that name. Pick one, or start a new one.", null, w.projects.take(3).map { it.name } + "New project", Await.WHERE, said = ask, replyTo = question.replyTo)
-                        .also { settled() }
+                        .also { settled(question) }
                 }
             }
             Await.CLARIFY -> {
-                settled()
+                settled(question)
                 question.awaitJob?.let { id -> job(id) { copy(answers = answers + said.text, phase = Phase.PLANNING) } }
                 sema("Got it. I'll write the plan and put it in your Inbox.", question.projectId)
             }
-            Await.LIGHT -> { settled(); question.awaitItem?.let { fix(it, "Brighter bars, made for: ${said.text.lowercase()}") } }
+            Await.LIGHT -> { settled(question); question.awaitItem?.let { fix(it, "Brighter bars, made for: ${said.text.lowercase()}") } }
             null -> {}
         }
     }

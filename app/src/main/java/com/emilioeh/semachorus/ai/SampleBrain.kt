@@ -16,6 +16,8 @@ class SampleBrain(private val pace: Long = 1) : Brain {
     private val request = Regex("^(can|could|would|will) you\\b", RegexOption.IGNORE_CASE)
     private val newApp = Regex("\\b(new (app|project)|(build|make|create|start) (me )?(an? )?([a-z]+ ){0,3}(app|tracker|game|timer|website|site))\\b", RegexOption.IGNORE_CASE)
 
+    private val known = setOf("A list", "A calendar", "One big button", "Cover screen", "Open screen", "Both")
+
     override suspend fun reply(said: Msg, world: World): Reply {
         wait(1100)
         val text = said.text.trim()
@@ -23,13 +25,11 @@ class SampleBrain(private val pace: Long = 1) : Brain {
         val screen = world.item(said.aboutItem)?.takeIf { it.open }
         val fromChip = question != null && question.chips.any { it == text }
 
-        // The first words in a new project are always the idea for it.
-        if (said.projectId != null && world.jobsOf(said.projectId).isEmpty() && world.project(said.projectId)?.repo == null)
-            return Reply("", does = Does.Start(said.projectId))
+        Fixed.firstWords(said, world)?.let { return it }
         if (!fromChip) {
             if (status.containsMatchIn(text)) return Reply(world.report(said.projectId))
-            if (pause.containsMatchIn(text)) return Reply("Paused. Say “continue” when you want me to go on.", does = Does.Pause(true))
-            if (resume.containsMatchIn(text)) return Reply("Carrying on.", does = Does.Pause(false))
+            if (pause.containsMatchIn(text)) return Fixed.paused
+            if (resume.containsMatchIn(text)) return Fixed.goingOn
         }
         if (question?.await != null) return Reply("", does = Does.TakeAsAnswer)
         if (thanks.matches(text)) return Reply("Ready when you are. What should I work on?")
@@ -40,7 +40,7 @@ class SampleBrain(private val pace: Long = 1) : Brain {
             return Reply("Yes. Do you mostly check it outdoors, or in a dark room?", listOf("Outdoors", "Dark room", "Both"), Does.AskAboutLight(build.id))
 
         val asks = text.endsWith("?") && !request.containsMatchIn(text)
-        if (asks) return Reply("I can't answer that yet. My replies are written in advance until a real model is connected. You can ask how the work is going, or give me something to build.")
+        if (asks) return Reply("I can't answer that yet. My replies are written in advance until you download the model I talk with, in Settings. You can ask how the work is going, or give me something to build.")
         if (screen != null) return Reply("", does = Does.TakeAsAnswer)
 
         val named = world.projects.firstOrNull { text.contains(it.name, ignoreCase = true) || text.contains(it.name.removeSuffix(" App") + " app", ignoreCase = true) }
@@ -48,7 +48,7 @@ class SampleBrain(private val pace: Long = 1) : Brain {
         return when {
             home != null -> Reply("", does = Does.Start(home))
             newApp.containsMatchIn(text) || world.projects.isEmpty() -> Reply("", does = Does.StartNewProject)
-            else -> Reply("Where should this go?", world.projects.take(3).map { it.name } + "New project", Does.AskWhere)
+            else -> Fixed.askWhere(world)
         }
     }
 
@@ -75,7 +75,9 @@ class SampleBrain(private val pace: Long = 1) : Brain {
         val first = job.answers.firstOrNull()?.trimEnd('.')
         val get = buildList {
             if (job.newProject) add("A first version of $name that opens and works offline") else add("${job.title}, in $name")
-            if (first != null) add(if (job.newProject) "It opens on: ${first.replaceFirstChar { it.lowercase() }}" else "Made for " + if (first == "Both") "both screens" else "the ${first.replaceFirstChar { it.lowercase() }}")
+            // A real question can have any answer, so it is repeated as it was said.
+            if (first != null && first !in known) add("You said: $first")
+            else if (first != null) add(if (job.newProject) "It opens on: ${first.replaceFirstChar { it.lowercase() }}" else "Made for " + if (first == "Both") "both screens" else "the ${first.replaceFirstChar { it.lowercase() }}")
             addAll(job.answers.drop(1).map { "Your change: $it" })
             add("A build you can try before anything is kept")
         }

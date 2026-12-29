@@ -248,6 +248,8 @@ private fun Waiting(ui: Ui, all: List<Msg>, thinking: Boolean, pearl: PearlState
         Box(Modifier.width(PearlRoom)) { Pearl(24.dp, back, pearl) }
         Column(Modifier.weight(1f).padding(top = 3.dp)) {
             when {
+                // Not a made-up wait: the model is 3 GB, and it only stays in memory while you talk.
+                ui.waking && ui.busy == Busy.TALKING -> Say("Sema is waking up. The first answer takes a bit longer", Type.small, paint.muted)
                 thinking -> Say("Sema is thinking", Type.small, paint.muted)
                 ui.world.trouble.stops -> Say("Your message is saved. I'll answer when the phone is ready again.", Type.small, paint.muted)
                 ui.busy == Busy.WORKING && job != null -> {
