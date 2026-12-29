@@ -11,19 +11,29 @@ Newest state first. Keep this short, and move finished detail into the topic fil
   - **Failed (too big for 12 GB Fold 8):** `Bonsai 2.5 27B Q2_0` (7.7 GB, OOM on AI/GPU) and `Gemma 4 12B Q4_0` (7.0 GB, app killed on load).
   - **Passing talking models:** `LFM3 1.7B QAD Q4_0` (1.0 GB, 1.2 GB RAM / 54 tok/s on CPU, 50–57 tok/s on AI chip) and `Gemma 4 E2B Q4_0` (3.3 GB, 1.5–1.6 GB RAM / 27–34 tok/s on CPU, 34–39 tok/s on AI chip).
   - **Pair test failed (RAM):** `Ornith 1.5 9B + LFM3 1.7B` OOM-killed the app. A 9B coder (~6.6 GB RAM) and a talking model **cannot stay loaded together** on the Fold 8 — they must swap/take turns in memory (UI note for Claude).
-- **Step 3 done — talking model chosen:** **`Gemma 4 E2B (Q4_0)`** (blind Model B) beat `LFM3 1.7B (QAD Q4_0)` (blind Model A); recorded in [talking-test-results.md](talking-test-results.md). Note for Claude: wire `Gemma 4 E2B Q4_0` behind `ai/Brain.kt` for the talking front door, taking turns in RAM with the 9B coder.
-- **Step 2 Round 1 Part A running on GitHub Actions** (`2026-12-28-step2-round1a-check-and-build`): 42 jobs = 3 models (`qwen3.5-9b-q4_0`, `ornith-1.5-9b`, `smolswarm-9b`) × (1 `check_suite` + 13 small/medium `build_only`), ~1–2 hours at 16 parallel. Part B (`plan_eval`) runs next once the Build winner is known.
+- **Step 3 done — talking model chosen:** **`Gemma 4 E2B (Q4_0)`** (blind Model B) beat `LFM3 1.7B (QAD Q4_0)` (blind Model A); recorded in [talking-test-results.md](talking-test-results.md) (updated in PR #5).
+  - Checked `llama-server b13729` directly: LFM3's thinking really **was** off (`<think></think>`, identical to `--reasoning off` and `reasoning_budget: 0`); the stray `</think>` in 2/4 replies came from `LFM3 1.7B` itself.
+  - **Note for Claude (`ai/Brain.kt`):** wire `Gemma 4 E2B Q4_0` for the talking front door (taking turns in RAM with the 9B coder), and have the **app itself pass Emilio's original message (plus clarifying Q&A) straight to the planner** — `Gemma 4 E2B` reworded Scenario 3 instead of copying it verbatim.
+- **Step 2 review fixes ready in PR #5** ([pull/5](https://github.com/EmilioEH/sema-chorus/pull/5), branch `antigravity/model-tests`, **`Checks` CI green** on run `52418804294`, no new `Trial` run started):
+  1. **17-point tie rule / repeats:** seeds differed by ~23 points on average in the rematch; gaps under ~17 points are treated as a tie and rerun with 3 repeats (added to `docs/model-tests-plan.md` and `trial/sema_trial/report.py`).
+  2. **Provisional `SmolSwarm-9B`:** marked `(provisional)` in `trial/models.json`, `report.py`, and `docs/model-tests-plan.md` (no Fold 8 Step 1 test yet; runs as `Q4_K_M` vs `Q4_0` for Qwen/Ornith).
+  3. **`check_suite` planted-bug matching & rescoring:** `trial/sema_trial/step2.py` now counts a broken case as caught only when file + description match the planted bug, saves full problem text in each row, adds a `Wrong reason` column in `report.py`, and provides `python3 -m sema_trial.step2 --rescore <path> [--in-place] [--verbose]`.
+  4. **Missing later-step web files:** confirmed in all 4 finished Round 1A web logs (`ornith/web-pomodoro`, `qwen/web-flashcards`, `qwen/web-pomodoro`, `qwen/web-recipe-scale`) that Step 1 failed on `- missing file: /app.js` and requested scope on `app.js`; fixed in `trial/sema_trial/chorus.py` (`_step_check`) so files owned by later steps are allowed to be missing.
+  5. **Talking-test notes:** corrected "verbatim", added direct-message forwarding rule, and logged LFM3 thinking-off check in `docs/talking-test-results.md`.
+- **Step 2 Round 1 Part A finishing on GitHub Actions** (`2026-12-28-step2-round1a-check-and-build`, run `52408905124`): **39 of 46 jobs done (0 failed, 7 running)**. Letting it finish — **no winner picked from it yet**. First finished `check_suite` (`smolswarm-9b`, provisional, artifact `18101099735`) rescored: `old 2/12 -> rescored 1/12` (`kt-streak-calc` matched; unrelated `Search.kt` flag on `kt-note-search` marked `wrong_reason=1`, `false_alarms=3`).
 - **Trial baseline finished.** In the fair rematch, one agent beat the team on both 9B models: 53% against 43% on Qwen3.5-9B, and 55% against 43% on SmolSwarm-9B. No run got a job fully right. Seven small and medium jobs, two repeats each. Report: `2026-12-28-fair-chorus-9b-and-smolswarm` on the `results` branch.
 - **The complete app UI is ready to try** in PR #4 ([pull/4](https://github.com/EmilioEH/sema-chorus/pull/4), branch `claude/app-ui`), with sample AI replies. Tested on an emulator at the Fold 8's two screen sizes, not on the real phone yet. Real models connect through one interface, `ai/Brain.kt`. See `app/README.md` on that branch for what was decided and what is open to change.
 - **Icon and UI direction** are saved.
 
 ## Waiting on Emilio
 
-1. **PR #4, the app UI:** try it on the Fold 8, then say what to change or that it can be merged.
+1. **PR #5 (review fixes):** whether to merge PR #5 (`antigravity/model-tests`) once reviewed.
+2. **PR #4, the app UI:** try it on the Fold 8, then say what to change or that it can be merged.
+3. Any 3-repeat rerun for close Round 1A models will wait for Emilio's go-ahead.
 
 ## Next
 
-1. Model tests, following [model-tests-plan.md](model-tests-plan.md) — Step 1 and Step 3 done (`Gemma 4 E2B Q4_0` chosen for talking); Step 2 Round 1 Part A (42 jobs) running on GitHub Actions now, Part B (`plan_eval`) next (Antigravity).
+1. Model tests, following [model-tests-plan.md](model-tests-plan.md), with the newer job list, checker and order for rounds 1 to 3 in [real-jobs-test-plan.md](real-jobs-test-plan.md) — Step 1 and Step 3 done (`Gemma 4 E2B Q4_0` chosen for talking); let Round 1A (`52408905124`) finish, rescore all 3 `check_suite` artifacts with planted-bug matching, then decide on 3-repeat reruns before picking a winner or running Part B (`plan_eval`) (Antigravity).
 2. Build the complete UI as a native Android app, with sample AI replies behind one interface (Claude). Emilio, December 28: go forward with the full UI build and fake the AI replies while the models are still being tested.
 3. Connect the chosen models to that interface, once Emilio has tried the UI and the models are chosen.
 
@@ -40,6 +50,8 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 ## Log
 
+- **Dec 28, Claude:** added [real-jobs-test-plan.md](real-jobs-test-plan.md) for Antigravity, on Emilio's go-ahead ("Put it on GitHub"): 12 jobs like the ones he asks for most, a checker that uses the app, and the order for rounds 1 to 3. The jobs are not built or run yet.
+- **Dec 28, Antigravity:** opened PR #5 (`antigravity/model-tests`, left open, `Checks` green run `52418804294`: `harness` 34s, `tasks` 4m 50s) fixing all 5 items from Claude's review: 17-pt tie / 3-repeat rule, `smolswarm-9b` provisional marker, `check_suite` planted-bug matching + saved problem text + `--rescore` CLI, `_step_check` ignoring missing later-step web files (confirmed `/app.js` hit all 4 finished Round 1A web logs), and `talking-test-results.md` updates (corrected "verbatim", pass original message straight to planner, verified LFM3 thinking was off on `llama-server b13729`). Verified `tests.test_harness` (32/32) and rescored real `smolswarm-9b` `check_suite` (`2/12 -> 1/12`, `wrong_reason=1`, `false_alarms=3`). Round 1A (`52408905124`) untouched (39/46 done, 0 failed, 7 running); no winner picked.
 - **Dec 28, Antigravity:** merged PR #3 (`e29696e`), revealed and recorded Step 3 winner **`Gemma 4 E2B (Q4_0)`** (blind Model B vs `LFM3 1.7B` Model A) in `docs/talking-test-results.md`, and launched Step 2 Round 1 Part A on GitHub Actions (`2026-12-28-step2-round1a-check-and-build`: 42 jobs = 3 models × (`check_suite` + 13 small/medium `build_only`)).
 - **Dec 28, Claude:** opened PR #4 with the complete app UI in `app/`, all sample data. Next for this piece: Emilio's changes after he tries it on his Fold.
 - **Dec 28, Claude:** claimed the complete app UI in `app/`, on Emilio's go-ahead. It touches nothing in `trial/` or `speedtest/`.

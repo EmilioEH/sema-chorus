@@ -2,6 +2,8 @@
 
 **December 28, 2026.** Emilio decided that Antigravity takes over all model testing. Claude works on the app UI with him.
 
+**Newer for rounds 1 to 3:** [real-jobs-test-plan.md](real-jobs-test-plan.md) has the job list, the checker and the order.
+
 **Goal:** find which on-phone model is best at each job (plan, build, check, talk). Everything must run on Emilio's Fold 8. No cloud AI in the app.
 
 ## Step 1: phone test

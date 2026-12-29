@@ -17,6 +17,7 @@ Emilio builds this project with two AI agents: **Antigravity** and **Claude**. N
 | Architecture | `docs/sema-chorus-design-v2.md` |
 | Layout, colors, voice, pacing | `docs/ui-research/README.md` |
 | Measured phone results | `docs/fold8-test-results.md` |
+| Model tests: jobs, checker and order | `docs/real-jobs-test-plan.md`, which adds to `docs/model-tests-plan.md` |
 | Icon files | `assets/icon/` |
 | Team against one agent | `trial/`, with reports on the `results` branch |
 
