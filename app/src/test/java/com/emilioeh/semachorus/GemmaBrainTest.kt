@@ -206,6 +206,7 @@ class GemmaBrainTest {
             items = listOf(Item(6, "p1", 5, Kind.PLAN, "Plan ready: Ok help me build an app then", "")))
         val w = old.withNames()
         assertEquals("Packing lists", w.projects[0].name); assertEquals("Plan ready: Packing lists", w.items[0].title)
+        play(old) { d, _ -> assertEquals("Packing lists", d.w.jobs[0].title); assertEquals("Packing lists", d.w.projects[0].name) }
         assertEquals(w, w.withNames()); SampleWorld.make(start).let { assertEquals(it, it.withNames()) }
     }
 

@@ -43,7 +43,7 @@ class Director(
     private fun go() { wake.trySend(Unit) }
 
     /** Starts from a saved world: a step that was cut off starts over. */
-    private fun settle(world: World) = world.withNames().copy(jobs = world.jobs.map { it.requeue() })
+    private fun settle(world: World) = world.withNames().let { w -> w.copy(jobs = w.jobs.map { it.requeue() }) }
     private fun Job.requeue() = copy(steps = steps.map { if (it.state == StepState.WORKING) it.copy(state = StepState.QUEUED, log = emptyList()) else it })
 
     // ---- one thing at a time ----
