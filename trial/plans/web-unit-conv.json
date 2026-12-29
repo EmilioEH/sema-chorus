@@ -1,0 +1,18 @@
+{
+ "contracts": "Single-file index.html; ids: category(length/weight/temp), value, from, to, swap, result",
+ "steps": [
+  {
+   "title": "Build Unit Convert in index.html",
+   "files": [
+    "index.html"
+   ],
+   "what_to_do": "Create offline converter with length (m, ft, in, cm), weight (kg, lb, g, oz), and temp (C, F), live updates, swap button, rounding to <=2 decimals with trailing zeros trimmed, negative temp allowed, and '\u2014' for empty/invalid or negative length/weight.",
+   "done_when": [
+    "Starts with '\u2014' and length m->ft",
+    "Category switches populate units and defaults",
+    "Swap flips from/to and updates immediately",
+    "Handles -40 C -> -40 F and shows '\u2014' for negative length/weight"
+   ]
+  }
+ ]
+}

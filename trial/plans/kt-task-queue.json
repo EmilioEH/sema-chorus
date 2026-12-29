@@ -1,0 +1,18 @@
+{
+ "contracts": "package queue; Status, Task(id, repo, priority, status, attempts), TaskQueue(maxRetries)",
+ "steps": [
+  {
+   "title": "Implement TaskQueue in TaskQueue.kt",
+   "files": [
+    "TaskQueue.kt"
+   ],
+   "what_to_do": "Create TaskQueue(maxRetries: Int = 2) with enqueue (unique id, priority+FIFO), claimNext (skip repos with a RUNNING task), complete, fail (retry while attempts < maxRetries), cancel (PENDING/RUNNING only), pendingCount(repo?), and get(id).",
+   "done_when": [
+    "enqueue rejects duplicate ids across all statuses",
+    "claimNext honors priority, FIFO tie-break, and per-repo serialization",
+    "fail retries up to maxRetries then marks FAILED",
+    "cancel works only on PENDING/RUNNING and pendingCount filters by repo"
+   ]
+  }
+ ]
+}

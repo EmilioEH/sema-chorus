@@ -73,6 +73,24 @@ jobs:
           path: model
           key: model-${{ matrix.job.file }}
           fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        if: matrix.job.planner_file != '' && matrix.job.planner_file != matrix.job.file
+        with:
+          path: model
+          key: model-${{ matrix.job.planner_file }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        if: matrix.job.builder_file != '' && matrix.job.builder_file != matrix.job.file && matrix.job.builder_file != matrix.job.planner_file
+        with:
+          path: model
+          key: model-${{ matrix.job.builder_file }}
+          fail-on-cache-miss: true
+      - uses: actions/cache/restore@v4
+        if: matrix.job.checker_file != '' && matrix.job.checker_file != matrix.job.file && matrix.job.checker_file != matrix.job.planner_file && matrix.job.checker_file != matrix.job.builder_file
+        with:
+          path: model
+          key: model-${{ matrix.job.checker_file }}
+          fail-on-cache-miss: true
       - run: cd trial/tools && npm ci
       - name: Get llama.cpp
         env:
@@ -82,11 +100,34 @@ jobs:
           tar xzf llama/*.tar.gz -C llama
           echo "SERVER=$(find "$PWD/llama" -name llama-server -type f | head -1)" >> "$GITHUB_ENV"
       - name: Start the model
+        env:
+          ARM: ${{ matrix.job.arm }}
+          PLANNER_FILE: ${{ matrix.job.planner_file }}
+          BUILDER_FILE: ${{ matrix.job.builder_file }}
+          CHECKER_FILE: ${{ matrix.job.checker_file }}
         run: |
-          nohup "$SERVER" -m "model/$MODEL_FILE" --host 127.0.0.1 --port 8080 -c 24576 -np 1 -t 4 \
-            --jinja --reasoning-format deepseek --no-mmproj > server.log 2>&1 &
-          for i in $(seq 120); do curl -sf http://127.0.0.1:8080/health && exit 0; sleep 2; done
-          tail -50 server.log; exit 1
+          ls -lh model/
+          UNIQUE_COUNT=$(printf "%s\n" "$MODEL_FILE" "$PLANNER_FILE" "$BUILDER_FILE" "$CHECKER_FILE" | awk 'NF && !seen[$0]++ {c++} END{print c+0}')
+          echo "PLANNER_URL=http://127.0.0.1:8080" >> "$GITHUB_ENV"
+          echo "BUILDER_URL=http://127.0.0.1:8080" >> "$GITHUB_ENV"
+          echo "CHECKER_URL=http://127.0.0.1:8080" >> "$GITHUB_ENV"
+          if [ "$UNIQUE_COUNT" -le 1 ]; then
+            nohup "$SERVER" -m "model/$MODEL_FILE" --host 127.0.0.1 --port 8080 -c 24576 -np 1 -t 4 \
+              --jinja --reasoning-format deepseek --no-mmproj > server.log 2>&1 &
+            for i in $(seq 120); do curl -sf "http://127.0.0.1:8080/health" >/dev/null && exit 0; sleep 2; done
+            tail -50 server.log; exit 1
+          else
+            nohup "$SERVER" --models-dir model --models-max 1 --host 127.0.0.1 --port 8080 -c 24576 -np 1 -t 4 \
+              --jinja --reasoning-format deepseek --no-mmproj > server.log 2>&1 &
+            for i in $(seq 120); do curl -sf "http://127.0.0.1:8080/v1/models" >/dev/null && break; sleep 2; done
+            curl -sf "http://127.0.0.1:8080/v1/models" || { tail -50 server.log; exit 1; }
+            p_file="${PLANNER_FILE:-$MODEL_FILE}"
+            b_file="${BUILDER_FILE:-$MODEL_FILE}"
+            c_file="${CHECKER_FILE:-$b_file}"
+            echo "PLANNER_SERVER_MODEL=${p_file%.gguf}" >> "$GITHUB_ENV"
+            echo "BUILDER_SERVER_MODEL=${b_file%.gguf}" >> "$GITHUB_ENV"
+            echo "CHECKER_SERVER_MODEL=${c_file%.gguf}" >> "$GITHUB_ENV"
+          fi
       - name: Do the job
         env:
           TASK: ${{ matrix.job.task }}
@@ -95,10 +136,25 @@ jobs:
           MODEL: ${{ matrix.job.model }}
           LABEL: ${{ matrix.job.label }}
           SCALE: ${{ matrix.job.scale }}
+          PLAN_FILE: ${{ matrix.job.plan_file }}
+          PLANNER_MODEL: ${{ matrix.job.planner_model }}
+          BUILDER_MODEL: ${{ matrix.job.builder_model }}
+          CHECKER_MODEL: ${{ matrix.job.checker_model }}
         run: |
           cd trial
+          extra=()
+          if [ -n "$PLAN_FILE" ]; then extra+=(--plan-file "$PLAN_FILE"); fi
+          if [ "$ARM" = "mix" ] || [ "$ARM" = "plan_eval" ]; then
+            extra+=(--planner-url "$PLANNER_URL" --builder-url "$BUILDER_URL" --checker-url "$CHECKER_URL")
+            if [ -n "$PLANNER_MODEL" ]; then extra+=(--planner-model "$PLANNER_MODEL"); fi
+            if [ -n "$BUILDER_MODEL" ]; then extra+=(--builder-model "$BUILDER_MODEL"); fi
+            if [ -n "$CHECKER_MODEL" ]; then extra+=(--checker-model "$CHECKER_MODEL"); fi
+            if [ -n "${PLANNER_SERVER_MODEL:-}" ]; then extra+=(--planner-server-model "$PLANNER_SERVER_MODEL"); fi
+            if [ -n "${BUILDER_SERVER_MODEL:-}" ]; then extra+=(--builder-server-model "$BUILDER_SERVER_MODEL"); fi
+            if [ -n "${CHECKER_SERVER_MODEL:-}" ]; then extra+=(--checker-server-model "$CHECKER_SERVER_MODEL"); fi
+          fi
           python3 -m sema_trial.run --task "$TASK" --arm "$ARM" --seed "$SEED" --model "$MODEL" --label "$LABEL" \
-            --budget-scale "$SCALE" --max-seconds 18900 --out results --work work
+            --budget-scale "$SCALE" --max-seconds 18900 --out results --work work "${extra[@]}"
       - name: Model speed
         if: always()
         run: grep -E "eval time|tokens per second" server.log | tail -6 || true

@@ -40,8 +40,11 @@ def load_json(text):
 
 
 class Team:
-    def __init__(self, task, ws, llm, keep_good):
+    def __init__(self, task, ws, llm, keep_good, planner_llm=None, builder_llm=None, checker_llm=None):
         self.task, self.ws, self.llm, self.keep_good = task, ws, llm, keep_good
+        self.planner_llm = planner_llm or llm
+        self.builder_llm = builder_llm or llm
+        self.checker_llm = checker_llm or llm
         self.board = Board()
         self.stats = {"steps": 0, "plans": 0, "fix_votes": 0, "scope_requests": 0, "scope_refused": 0,
                       "referee": [], "review_problems": 0, "steps_failed": 0}
@@ -59,8 +62,8 @@ class Team:
             b = self._one_plan(ask, "architect B", 0.9)
             chosen = a or b
             if a and b:
-                pa, pb = self.llm.score_options("judge", P.JUDGE_PLAN.format(request=self.task["request"]),
-                                                [json.dumps(a, indent=1), json.dumps(b, indent=1)])
+                pa, pb = self.planner_llm.score_options("judge", P.JUDGE_PLAN.format(request=self.task["request"]),
+                                                        [json.dumps(a, indent=1), json.dumps(b, indent=1)])
                 chosen = a if pa >= pb else b
                 self.board.post("Judge", "verdict", f"Plan {'A' if pa >= pb else 'B'} ({max(pa, pb):.0%} sure)")
         if chosen is None:
@@ -75,7 +78,7 @@ class Team:
 
     def _one_plan(self, ask, who, temperature):
         self.stats["plans"] += 1
-        text, _ = self.llm.chat(who, ask, max_tokens=1800, think=1500, temperature=temperature, schema=P.PLAN_SCHEMA)
+        text, _ = self.planner_llm.chat(who, ask, max_tokens=1800, think=1500, temperature=temperature, schema=P.PLAN_SCHEMA)
         plan = load_json(text)
         if not isinstance(plan, dict) or not plan.get("steps"):
             return None
@@ -117,7 +120,7 @@ class Team:
         think = 1500
         polished, last_sig, passed, report = False, None, None, ""
         while calls < MAX_CALLS:
-            text, finish = self.llm.chat(f"builder step {n + 1}", messages, think=think)
+            text, finish = self.builder_llm.chat(f"builder step {n + 1}", messages, think=think)
             think = 0
             calls += 1
             actions, done, problems = parse(text)
@@ -186,14 +189,14 @@ class Team:
         """Two ideas, the judge picks one."""
         self.stats["fix_votes"] += 1
         ask = messages + [{"role": "user", "content": report + "\n\n" + P.FIX_IDEA}]
-        ideas = [self.llm.chat(f"fix idea {name}", ask, max_tokens=700, think=1000, temperature=t)[0]
+        ideas = [self.builder_llm.chat(f"fix idea {name}", ask, max_tokens=700, think=1000, temperature=t)[0]
                  for name, t in (("A", 0.4), ("B", 1.0))]
-        pa, pb = self.llm.score_options("judge", P.JUDGE_FIX.format(problem=report), ideas)
+        pa, pb = self.builder_llm.score_options("judge", P.JUDGE_FIX.format(problem=report), ideas)
         self.board.post("Judge", "verdict", f"Fix idea {'A' if pa >= pb else 'B'} ({max(pa, pb):.0%} sure)")
         return "The team picked this idea. Do it now:\n" + (ideas[0] if pa >= pb else ideas[1])
 
     def _referee(self, step, before, report):
-        probs = self.llm.score_options("referee", P.REFEREE.format(
+        probs = self.checker_llm.score_options("referee", P.REFEREE.format(
             title=step["title"], done_when="\n".join("- " + d for d in step["done_when"]),
             diff=self.ws.diff(before)[:12000], check=report), P.REFEREE_OPTIONS)
         pick = max(range(3), key=lambda i: probs[i])
@@ -205,7 +208,7 @@ class Team:
     def review(self, plan):
         passed, report = visible(self.task, self.ws.work)
         before_review = self.ws.snapshot() if passed else None
-        text, _ = self.llm.chat("reviewer", [
+        text, _ = self.checker_llm.chat("reviewer", [
             {"role": "system", "content": P.REVIEWER.format(env=P.env(self.task))},
             {"role": "user", "content": P.REVIEWER_ASK.format(
                 request=self.task["request"], steps="\n".join("- " + s["title"] for s in plan["steps"]),
@@ -226,7 +229,7 @@ class Team:
         think = 1500
         fails = 0
         for _ in range(6):
-            text, finish = self.llm.chat("final fix", messages, think=think)
+            text, finish = self.builder_llm.chat("final fix", messages, think=think)
             think = 0
             actions, done, notes_p = parse(text)
             notes, changed = apply(self.ws, actions)
@@ -246,8 +249,8 @@ class Team:
             self.board.post("Tester", "revert", "Final fix broke the working build; kept the pre-review version.")
 
 
-def run(task, ws, llm, keep_good, stats):
-    team = Team(task, ws, llm, keep_good)
+def run(task, ws, llm, keep_good, stats, planner_llm=None, builder_llm=None, checker_llm=None):
+    team = Team(task, ws, llm, keep_good, planner_llm=planner_llm, builder_llm=builder_llm, checker_llm=checker_llm)
     stats["team"] = team.stats
     stats["board"] = team.board.posts
     plan = team.plan()

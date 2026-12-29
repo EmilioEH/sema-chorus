@@ -1,0 +1,48 @@
+{
+ "contracts": "index.html, style.css, dates.js, store.js, app.js; localStorage key 'habit-week'; plain scripts in exact order",
+ "steps": [
+  {
+   "title": "Create shell HTML and styles",
+   "files": [
+    "index.html",
+    "style.css"
+   ],
+   "what_to_do": "Create Habit Week HTML loading dates.js, store.js, and app.js in order, with #new-habit, #add-habit, #prev-week, #week-label, #next-week, #progress, habit list container, #backup, #export, #import, and #message.",
+   "done_when": [
+    "All required IDs exist and scripts load in order"
+   ]
+  },
+  {
+   "title": "Add local date helpers in dates.js",
+   "files": [
+    "dates.js"
+   ],
+   "what_to_do": "Provide local YYYY-MM-DD formatting, Monday-start week calculation, day addition, and label formatting ('Mar 2 - Mar 8') strictly in local time zone (not UTC).",
+   "done_when": [
+    "Monday-start weeks and local YYYY-MM-DD strings avoid UTC shift"
+   ]
+  },
+  {
+   "title": "Add persistence and backup validation in store.js",
+   "files": [
+    "store.js"
+   ],
+   "what_to_do": "Load/save state under localStorage key 'habit-week' and validate imported backup JSON before replacing anything.",
+   "done_when": [
+    "Invalid backups are rejected cleanly without mutating saved data"
+   ]
+  },
+  {
+   "title": "Wire UI, streaks, and progress in app.js",
+   "files": [
+    "app.js"
+   ],
+   "what_to_do": "Render .habit[data-habit] rows with 7 .day[data-date] buttons (.done, .today, future disabled), case-insensitive dedupe on add, streak counting back from today (or yesterday if today undone), progress 'X of Y' up to today, week navigation, and export/import with exact error message 'That backup can't be read'.",
+   "done_when": [
+    "Streaks count across weeks consistently",
+    "Future days and current-week next-week button are disabled",
+    "Backup export/import and invalid-backup guard work"
+   ]
+  }
+ ]
+}

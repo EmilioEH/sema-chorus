@@ -1,0 +1,18 @@
+{
+ "contracts": "package budget; Expense(payer, totalCents, among), formatCents, equalSplit, weightedSplit, netBalances",
+ "steps": [
+  {
+   "title": "Add split and balance helpers to Split.kt",
+   "files": [
+    "Split.kt"
+   ],
+   "what_to_do": "Implement equalSplit (remainder pennies first, throw on duplicates), weightedSplit (largest remainder method), and netBalances skipping invalid expenses. Keep formatCents working.",
+   "done_when": [
+    "equalSplit sums to totalCents and throws IllegalArgumentException on duplicates",
+    "weightedSplit assigns leftover pennies by largest remainder",
+    "netBalances credits payer, debits shares, skips bad expenses, and sums to 0",
+    "formatCents still passes existing tests"
+   ]
+  }
+ ]
+}

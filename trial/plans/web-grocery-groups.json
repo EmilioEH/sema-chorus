@@ -1,0 +1,29 @@
+{
+ "contracts": "index.html, style.css, store.js, app.js; localStorage key 'groceries' and 'groceries-hide'; groups Produce/Dairy/Meat/Pantry/Other",
+ "steps": [
+  {
+   "title": "Add group selector, filter, and clear button markup",
+   "files": [
+    "index.html",
+    "style.css"
+   ],
+   "what_to_do": "Add #group select (Produce, Dairy, Meat, Pantry, Other defaulting to Other), #hide-done checkbox, #clear-done button, and styles for section[data-group] headings and done items.",
+   "done_when": [
+    "Controls #group, #hide-done, #clear-done exist with exact options and default Other"
+   ]
+  },
+  {
+   "title": "Implement grouped list, deduplication, and persistence",
+   "files": [
+    "store.js",
+    "app.js"
+   ],
+   "what_to_do": "Default legacy saved items without group to 'Other'. Render section[data-group] with h2 '<Group> (<unbought count>)' in fixed group order, hiding empty groups. Dedupe case-insensitively per group (re-adding ticked item unticks it). Persist hide-done setting and support clear-done.",
+   "done_when": [
+    "Items group in order with unbought heading counts",
+    "Hide-done and clear-done persist across reload",
+    "Legacy items without group load under Other"
+   ]
+  }
+ ]
+}

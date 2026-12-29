@@ -1,0 +1,28 @@
+{
+ "contracts": "index.html, style.css, app.js; localStorage key 'tally' ({count, step}); ids: count, plus, minus, reset, undo, steps button.on",
+ "steps": [
+  {
+   "title": "Add Undo button and disabled state",
+   "files": [
+    "index.html",
+    "style.css"
+   ],
+   "what_to_do": "Add <button id=\"undo\">Undo</button> and style it nicely alongside existing tally buttons.",
+   "done_when": [
+    "Button id='undo' exists on the page and matches layout"
+   ]
+  },
+  {
+   "title": "Implement 20-step undo and localStorage in app.js",
+   "files": [
+    "app.js"
+   ],
+   "what_to_do": "Load/save {count, step} under localStorage key 'tally'. Track up to 20 previous counts for changes (plus, minus, reset; ignore no-op minus at 0). Disable #undo when history is empty. Keep step button 'on' class and >=0 floor.",
+   "done_when": [
+    "Undo steps back up to 20 real changes and disables when empty",
+    "Minus at 0 adds no undo entry",
+    "count and step persist across reload"
+   ]
+  }
+ ]
+}

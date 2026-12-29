@@ -1,0 +1,37 @@
+{
+ "contracts": "package intervals; Phase, PlanResult(Plan, PlanError), parsePlan, PlanClock, Moment, summary",
+ "steps": [
+  {
+   "title": "Add PlanParser.kt",
+   "files": [
+    "PlanParser.kt"
+   ],
+   "what_to_do": "Define PlanResult, Plan, PlanError and parsePlan(text) supporting durations (s, m, m+s), WORK/REST/OTHER whole-word kinds, nested repeat/end blocks, comments/blank lines, and exact error messages with 1-based line numbers.",
+   "done_when": [
+    "Nested repeat/end blocks expand in order",
+    "Invalid lines produce exact specified PlanError messages and line numbers"
+   ]
+  },
+  {
+   "title": "Add PlanClock.kt",
+   "files": [
+    "PlanClock.kt"
+   ],
+   "what_to_do": "Implement PlanClock(phases) with totalSeconds, at(second) returning Moment (clamping negative to 0, boundary moves to next phase), and skipTo(second, by) with 3-second rewind rule.",
+   "done_when": [
+    "at() returns exact Moment at boundaries, negative seconds, and past end",
+    "skipTo(second, 1/-1) follows next-phase and 3-second threshold rules"
+   ]
+  },
+  {
+   "title": "Add PlanSummary.kt",
+   "files": [
+    "PlanSummary.kt"
+   ],
+   "what_to_do": "Implement summary(phases) returning singular/plural phase count, total duration, and non-zero work/rest durations formatted as m:ss or h:mm:ss.",
+   "done_when": [
+    "summary handles 1 phase vs N phases, omits zero work/rest, and uses h:mm:ss from 1 hour"
+   ]
+  }
+ ]
+}

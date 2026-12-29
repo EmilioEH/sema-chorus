@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Flashcards</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main>
+    <h1>Flashcards</h1>
+    <div class="add-row">
+      <input id="front" type="text" placeholder="Front (question)">
+      <input id="back" type="text" placeholder="Back (answer)">
+      <button id="add" type="button">Add</button>
+    </div>
+    <div class="bar">
+      <select id="filter">
+        <option value="all">All</option>
+        <option value="review">Needs review</option>
+      </select>
+      <span>Total: <strong id="total-count">0</strong> · Needs review: <strong id="review-count">0</strong></span>
+    </div>
+    <section class="stage">
+      <div id="card-text" data-side="front">No cards</div>
+      <div class="actions">
+        <button id="flip" type="button">Flip</button>
+        <button id="know" type="button">Know it</button>
+        <button id="again" type="button">Review again</button>
+        <button id="delete" type="button">Delete</button>
+      </div>
+    </section>
+    <ul id="deck"></ul>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,18 @@
+{
+ "contracts": "Single-file index.html; ids: bill, tip, tip-15, tip-18, tip-20, people, round-up, tip-amount, total, each",
+ "steps": [
+  {
+   "title": "Build Tip Split in index.html",
+   "files": [
+    "index.html"
+   ],
+   "what_to_do": "Create offline Tip Split app with bill/tip(18)/people(2) inputs, quick buttons tip-15/tip-18/tip-20, round-up checkbox, live update rounding each share up to next cent (or whole dollar when checked), and $0.00 fallback for invalid/empty/negative bill or people < 1.",
+   "done_when": [
+    "Defaults tip=18, people=2, outputs $0.00",
+    "Quick buttons update tip input and totals",
+    "Per-person share rounds up to cent or whole dollar without pushing exact values up",
+    "Empty/negative bill or people < 1 shows $0.00 everywhere"
+   ]
+  }
+ ]
+}
