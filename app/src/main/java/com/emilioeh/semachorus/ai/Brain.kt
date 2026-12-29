@@ -1,0 +1,54 @@
+package com.emilioeh.semachorus.ai
+
+import com.emilioeh.semachorus.*
+import kotlinx.coroutines.flow.Flow
+
+/**
+ * Everything the app asks of an AI, and nothing else. The screens never see this; only the Director does.
+ *
+ * To connect real models, write another class with these four functions. The Director already treats the phone as
+ * having room for one model at a time: it never calls [reply] or [plan] while [work] is running. The only things it
+ * runs together are steps in the same group, which share one loaded model.
+ *
+ * Any of these can be cancelled halfway (you pressed Pause, or the phone got too hot). A cancelled step starts over.
+ */
+interface Brain {
+    /** Talking: one answer to what you said. */
+    suspend fun reply(said: Msg, world: World): Reply
+
+    /** One question before planning. Null when the request is clear enough. */
+    suspend fun firstQuestion(job: Job, world: World): Question?
+
+    /** Your exact words in, a plan out. */
+    suspend fun plan(job: Job, world: World): Plan
+
+    /** Does one step and says how it goes. */
+    fun work(step: Step, job: Job, world: World): Flow<Work>
+}
+
+data class Question(val text: String, val chips: List<String> = emptyList())
+
+data class Reply(val text: String, val chips: List<String> = emptyList(), val does: Does = Does.Nothing)
+
+/** What should happen besides the words. The Director does it, so the AI can't do anything that is not listed here. */
+sealed interface Does {
+    data object Nothing : Does
+    /** Work was asked for, but not where. */
+    data object AskWhere : Does
+    data class Start(val projectId: String) : Does
+    data object StartNewProject : Does
+    data class Pause(val on: Boolean) : Does
+    /** What was said answers the last question in the chat, or the question on the screen. */
+    data object TakeAsAnswer : Does
+    data class AskAboutLight(val itemId: Int) : Does
+}
+
+data class Plan(val title: String, val steps: List<Step>, val doc: PlanDoc)
+
+sealed interface Work {
+    data class Line(val text: String) : Work
+    data class Asks(val title: String, val sub: String, val body: String, val options: List<Option>) : Work
+    data class Stuck(val title: String, val body: String) : Work
+    data class Built(val sub: String, val findings: List<Finding>, val fix: String?) : Work
+    data object Done : Work
+}
