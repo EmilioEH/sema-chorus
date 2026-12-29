@@ -4,7 +4,7 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 ## Now (December 29, 2026)
 
-- **The app is on `main`** in [app/](../app/README.md) (PR #4). Emilio tried build 17 on his Fold 8 on December 29, said "Lgtm" and then "Merge it".
+- **The app is on `main`** in [app/](../app/README.md) (PR #4, merge commit `338fb00`). Emilio tried build 17 on his Fold 8 on December 29, said "Lgtm" and then "Merge it".
   - **Real:** every screen folded and unfolded, saving, one thing at a time, pausing, and the paths from a request to keep or fix.
   - **Still made up:** Sema's replies, first questions, plans, steps, builds and findings, the sample projects, the GitHub list, and the heat, battery and offline states, which are switches in Settings. No model is connected, and the app asks for no permissions.
   - `ai/SampleBrain.kt` makes up the AI. Everything goes through the four functions in `ai/Brain.kt`.
@@ -35,13 +35,14 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 ## Next
 
 1. Model tests, following [model-tests-plan.md](model-tests-plan.md), with the newer job list, checker and order for rounds 1 to 3 in [real-jobs-test-plan.md](real-jobs-test-plan.md) — Step 1 and Step 3 done (`Gemma 4 E2B Q4_0` chosen for talking); let Round 1A (`52408905124`) finish, rescore all 3 `check_suite` artifacts with planted-bug matching, then decide on 3-repeat reruns before picking a winner or running Part B (`plan_eval`) (Antigravity).
-2. **App: connect `Gemma 4 E2B Q4_0` behind `ai/Brain.kt`,** for `reply` and `firstQuestion`. Not started and not claimed. It waits for Emilio's go-ahead. Planning, building and checking stay made up until the model tests pick a winner.
+2. **App: connect `Gemma 4 E2B Q4_0` behind `ai/Brain.kt`,** for `reply` and `firstQuestion`. **Claude is on it** (branch `claude/gemma-talk`), after Emilio's "Connect Gemma next" on December 29. Planning, building and checking stay made up until the model tests pick a winner.
 3. Connect the chosen planner, builder and checker the same way, once the model tests are done.
 
 ## Claimed
 
 | Piece | Who | Branch | Since |
 |---|---|---|---|
+| App: Gemma 4 E2B talks with Emilio (`app/`, `.github/workflows/app.yml`, `.github/workflows/talk.yml`) | Claude | `claude/gemma-talk` | December 29 |
 | Model tests | Antigravity | `antigravity/model-tests` | December 28 |
 
 ## Files that need a fix
@@ -50,7 +51,7 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 ## Log
 
-- **Dec 29, Claude:** merged PR #4 on Emilio's "Merge it". The app is on `main` with sample AI replies. No release was made. Next for the app is Gemma, not started.
+- **Dec 29, Claude:** merged PR #4 on Emilio's "Merge it". The app is on `main` with sample AI replies. No release was made. Then he said "Connect Gemma next", so Claude claimed that. It touches nothing in `trial/` or `speedtest/`.
 - **Dec 28, Claude:** build 17 of the app UI is in PR #4. Tests pass, and so does the emulator walk, folded and unfolded, with the pearl moving. The emulator's software OpenGL freezes on Android 15 and 16 images while the pearl moves; Vulkan and two other software renderers run it fine, so the walk uses Vulkan. How smooth the pearl is on the real Fold is not measured. The branch `claude/pearl-check` was only for finding that and can be deleted.
 - **Dec 28, Claude:** added [real-jobs-test-plan.md](real-jobs-test-plan.md) for Antigravity, on Emilio's go-ahead ("Put it on GitHub"): 12 jobs like the ones he asks for most, a checker that uses the app, and the order for rounds 1 to 3. The jobs are not built or run yet.
 - **Dec 28, Antigravity:** opened PR #5 (`antigravity/model-tests`, left open, `Checks` green run `52418804294`: `harness` 34s, `tasks` 4m 50s) fixing all 5 items from Claude's review: 17-pt tie / 3-repeat rule, `smolswarm-9b` provisional marker, `check_suite` planted-bug matching + saved problem text + `--rescore` CLI, `_step_check` ignoring missing later-step web files (confirmed `/app.js` hit all 4 finished Round 1A web logs), and `talking-test-results.md` updates (corrected "verbatim", pass original message straight to planner, verified LFM3 thinking was off on `llama-server b13729`). Verified `tests.test_harness` (32/32) and rescored real `smolswarm-9b` `check_suite` (`2/12 -> 1/12`, `wrong_reason=1`, `false_alarms=3`). Round 1A (`52408905124`) untouched (39/46 done, 0 failed, 7 running); no winner picked.
