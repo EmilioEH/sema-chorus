@@ -11,7 +11,10 @@ cover
 adb shell am start -W -n $screen > /dev/null; sees "Tell Sema what to build" 60
 tap "Look around with sample projects"
 tap "Projects"; tap "Recipe Box"; tap "Notes"; tap "Add a note"; write "Metric only"; tap "Add"; sees "Metric only"; pages
-tap "Sema"; tap "Download"; sees "Downloading Gemma 4 E2B"
+echo "=== a project that the old build names after nothing"
+tap "Sema"; tap "Ask Sema or start something"; write "Ok help me build an app then"; tap "Send"; sees "What should you see first" 30
+tap "Ask Sema or start something"; write "Creating packing lists"; tap "Send"; sees "The plan has" 40; shot old-name
+tap "Download"; sees "Downloading Gemma 4 E2B"
 for _ in $(seq 1 60); do look; has "Gemma 4 E2B, on this phone" && break; sleep 12; done
 sees "Gemma 4 E2B, on this phone"; shot first
 was=$(adb shell ls -la /sdcard/Android/data/$app/files/models); echo "$was"
@@ -24,9 +27,10 @@ adb install -r second.apk; version
 adb shell am start -W -n $screen > /dev/null; sees "Gemma 4 E2B, on this phone" 60; shot second
 now=$(adb shell ls -la /sdcard/Android/data/$app/files/models); echo "$now"; [ "$was" = "$now" ] || fail "the model changed"
 tap "Projects"; tap "Recipe Box"; tap "Notes"; sees "Metric only"; shot note-kept
+pages; tap "Projects"; sees "Packing lists"; not "Ok help me build"; shot new-name
 echo "All good: it updated and kept the note and the model."
 echo "=== extra: does the phone's own engine answer here?"
-pages; tap "Sema"; tap "Ask Sema or start something"; write "Good name for a pantry app"; tap "Send"
+pages; tap "Sema"; tap "Ask Sema or start something"; write "my coffee went cold again"; tap "Send"
 for _ in $(seq 1 180); do look; has "Sema is " || break; sleep 5; done; shot answer
 echo "on the screen:"; grep -oE ' text="[^"]{8,}"' ui.xml
 adb logcat -d | grep -iE "SIGILL|Fatal signal|libggml|libllama|libsematalk" | grep -v "Punching" | tail -8 | cut -c1-200 || true
