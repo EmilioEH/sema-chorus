@@ -35,7 +35,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
             Prompts.count(said.text, world)?.let { return Reply(it) }
             world.item(said.aboutItem)?.takeIf { it.open }?.let { Prompts.stuck(said.text, it) }?.let { return Reply(it) }
             val calm = question == null && world.item(said.aboutItem)?.open != true
-            if (question == null && Prompts.isScolded(said.text)) return talk(said, world, null)
+            if (question == null && Prompts.isScolded(said.text)) return Reply(if (said.id % 2 == 0) "That's on me. Tell me what you wanted, and I'll start from there." else "Fair. What did I miss? Say it your way, and I'll go from that.")
             if (Prompts.wantsToInstall(said.text)) return Reply(Prompts.NOT_REAL)
             if (calm && Prompts.isDisputed(said.text)) return aboutWork(said, world)
             if (question?.await == Await.CLARIFY && !Prompts.isQuestion(said.text) && world.projects.none { it.id != question.projectId && said.text.contains(it.name, ignoreCase = true) }) {
@@ -52,6 +52,9 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
             when (val does = means.does) {
                 null, Does.Nothing -> when {
                     means.reply != null -> Reply(means.reply)
+                    // "When I open the Habit App it's slow" is a complaint, and a job.
+                    means.chat && calm && !Prompts.isQuestion(said.text) && world.projects.count { said.text.contains(it.name, ignoreCase = true) } == 1 && talker.choose(Prompts.wantsWork(said), "AB")[0] > .6f ->
+                        Reply("", does = Does.Start(world.projects.first { said.text.contains(it.name, ignoreCase = true) }.id))
                     means.chat && question == null && isAboutWork(said, world) && !(calm && Moods.isOpinion(said.text)) -> aboutWork(said, world)
                     means.chat || calm && Moods.isOpinion(said.text) -> talk(said, world, question)
                     // "What's the tallest mountain?" can look like a question about the work, and then the only answer is "I don't know".

@@ -214,10 +214,18 @@ object Prompts {
         return decideWhere(said, world, meanings, best)
     }
 
+    private val newThing = Regex("\\b(new|apps?|projects?|tracker|game|build me|make me|separate|its own)\\b", RegexOption.IGNORE_CASE)
+    private val changing = Regex("^(please |just |now |and |also |can you |could you |can u )*(add|change|fix|remove|hide|rename|move|sort|put)\\b", RegexOption.IGNORE_CASE)
     private val inBetween = Regex("\\b(neither|in the middle|in between|between the two|something else|none of (them|these|those))\\b", RegexOption.IGNORE_CASE)
 
     private fun decideWhere(said: Msg, world: World, meanings: List<Meaning>, best: Meaning): Meaning {
         fun of(does: Does) = meanings.indexOfFirst { it.does == does }
+        if (said.projectId == null && best.does == Does.StartNewProject && world.projects.isNotEmpty()) {
+            // "Add a search bar" changes something that is there. "A widget for my habits" says where.
+            val named = world.projects.filter { (words(said.text) intersect words(it.name)).isNotEmpty() }
+            if (named.size == 1 && !newThing.containsMatchIn(said.text)) of(Does.Start(named[0].id)).let { if (it >= 0) return meanings[it] }
+            if (named.isEmpty() && changing.containsMatchIn(said.text.trim())) of(Does.AskWhere).let { if (it >= 0) return meanings[it] }
+        }
         // Where work belongs: your words decide first. Without a word that points to a project, one tap beats a guess.
         if (said.projectId == null && (best.does is Does.Start || best.does == Does.AskWhere)) {
             val named = world.projects.filter { (words(said.text) intersect words(it.name)).isNotEmpty() }

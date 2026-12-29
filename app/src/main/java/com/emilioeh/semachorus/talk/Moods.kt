@@ -154,7 +154,7 @@ object Moods {
         Mood.KNOW -> DONT_KNOW
         Mood.IDEA -> "I don't have a good answer to that yet. Tell me what it's for, and I'll pick something."
         Mood.CANT -> Prompts.CANT
-        Mood.WRONG -> "Then I got that wrong. Tell me what it should be, and I'll go from there."
+        Mood.WRONG -> "That's on me. Tell me what you wanted, and I'll start from there."
     }
     const val DONT_KNOW = "I don't know that one for sure, and I'd rather not guess."
 
@@ -169,7 +169,7 @@ object Manners {
     private val end = Regex("(?<=[.!?…])\\s+")
     private val emoji = Regex("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}\\x{FE0F}\\x{200D}]")
     private val praise = Regex("^(oh |wow,? |ooh,? |well, )?((that's|that is|what|this is|it's|sounds like|that sounds like) )?(a |an |such a )?(really |very |pretty )?(great|good|excellent|fantastic|wonderful|amazing|awesome|brilliant|interesting|smart|cool|nice|solid|perfect|lovely|fun|clever|neat)( (idea|question|concept|thinking|start|choice|plan|point|one|goal))?( for (a |an )?[\\w ]{1,20})?[.!]$|^(absolutely|certainly|of course|sure thing|love it|love that|i love (it|that|this)( idea)?)[.!]$", RegexOption.IGNORE_CASE)
-    private val promises = Regex("\\b(let me (check|look|search|see what)|i'll (check|look|search|find out|remind|send|let you know|keep an eye|google)|i (can|could) (check|look (it|that) up|search|remind|google)|i('ve| have)? (checked|searched|looked it up|googled)|i'm (checking|searching|looking))\\b", RegexOption.IGNORE_CASE)
+    private val promises = Regex("\\b(let me (check|look|search|see what)|i'll (check|look|search|find out|remind|send|let you know|keep an eye|google)|i (can|could) (check|look (it|that) up|search|remind|google)|i('ve| have)? (checked|searched|looked it up|googled)|i'm (checking|searching|looking)|i can tell you (what|more|about|which)[^.?!]* if you('d)? (want|like))\\b", RegexOption.IGNORE_CASE)
     private val sticky = Regex("\\b(darling|sweetheart|honey|babe|baby|gorgeous|handsome|sexy|hot stuff|jealous|miss(ed)? (you|me)|without you|lonely|leave me|forg[eo]t about me|all yours|just for you|only for you|my dear)\\b", RegexOption.IGNORE_CASE)
     // What a small model falls back on: jokes about its own insides, and a call center voice.
     private val insides = Regex("\\b(batter(y|ies)|processors?|processing|circuits?|code|coding|algorithms?|pixels?|digital|software|hardware|update cycle|loading|standby|data|my screen|screens?|an app|as an ai|existential|program)\\b", RegexOption.IGNORE_CASE)

@@ -15,7 +15,9 @@ class ComputerTalker(model: String, parts: String) : Talker {
     val at = Native.load(model.toByteArray(), parts.toByteArray(), CONTEXT, Runtime.getRuntime().availableProcessors())
     var likely = emptyList<Float>()
     var longest = 0
-    private fun sees(prompt: String) = prompt.also { longest = maxOf(longest, Native.count(at, it.toByteArray())) }
+    /** Everything the model had to read, to guess how long the phone takes. */
+    var read = 0
+    private fun sees(prompt: String) = prompt.also { val n = Native.count(at, it.toByteArray()); read += n; longest = maxOf(longest, n) }
     override suspend fun choose(prompt: String, letters: String): List<Float> { Native.ready(at); return Native.choose(at, sees(prompt).toByteArray(), letters.toByteArray())!!.toList().also { likely = it } }
     override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { Native.ready(at); return Native.say(at, sees(prompt).toByteArray(), most, heat, seed + again)!!.toString(Charsets.UTF_8) }
 }

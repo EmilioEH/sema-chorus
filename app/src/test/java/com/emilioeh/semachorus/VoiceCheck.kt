@@ -104,6 +104,7 @@ class VoiceCheck {
         val talker = ComputerTalker(model, System.getenv("ENGINE"))
         val notes = mutableListOf<String>()
         val brain = GemmaBrain(talker, SampleBrain(), { true }, { now }, { notes += it })
+        val reads = mutableListOf<Int>()
         val counted = sortedMapOf<String, Int>(); var replies = 0; var clean = 0
         runBlocking {
             var rule = ""
@@ -116,9 +117,10 @@ class VoiceCheck {
                 log("“${c.text}”")
                 val heard = mutableListOf<String>()
                 repeat(TIMES) { n ->
-                    talker.again = n * 101; notes.clear()
+                    talker.again = n * 101; notes.clear(); val before = talker.read
                     val r = brain.reply(msg, world)
                     val text = r.text + if (r.does == Does.Nothing) "" else " [does: ${r.does}]"
+                    if (talker.read > before) { reads += talker.read - before }
                     val f = faults(r.text, c)
                     replies++; if (f.isEmpty()) clean++; f.forEach { counted.merge(it, 1, Int::plus) }
                     if (text !in heard || f.isNotEmpty()) log("   ${if (f.isEmpty()) " " else "!"} ${text.replace("\n", " / ")}${if (f.isEmpty()) "" else "   <- $f"}   ${notes.joinToString(" ")}")
@@ -150,6 +152,7 @@ class VoiceCheck {
             }
             if (asks > 0) log("$asks questions for ${interviews.size} requests")
 
+            if (reads.isNotEmpty()) log("\nwords read for one reply, in tokens: usually ${reads.sorted()[reads.size / 2]}, at most ${reads.max()}")
             log("\n$clean of $replies replies break none of the rules that can be counted. $counted")
         }
     }
