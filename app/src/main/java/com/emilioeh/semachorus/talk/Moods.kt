@@ -15,6 +15,7 @@ enum class Mood(val says: String, val heat: Float) {
     KNOW("The user asks for a fact: what, who, when, why, how much or how something works.", .1f),
     IDEA("The user wants an idea, a name, advice or your opinion.", .4f),
     WRONG("The user says that you got something wrong, or is unhappy with you.", .2f),
+    CANT("The user wants you to do something outside this app: send a text, call, remind, play music, look something up.", 0f),
 }
 
 object Moods {
@@ -94,7 +95,7 @@ object Moods {
 
     private val order = Mood.entries
 
-    fun letters() = "ABCDE"
+    fun letters() = "ABCDEF"
     /** What kind of talk is this? Only the last few words count, so this stays short and fast. */
     fun pick(said: Msg, world: World) = Prompts.turn("system", "You sort messages that a user sends to Sema, a friendly app.") +
         Prompts.turn("user", (world.chat.lastOrNull { it.id < said.id && !it.mine }?.let { "Sema said before: ${Prompts.plain(it.text, 200)}\n" } ?: "") +
@@ -107,6 +108,7 @@ object Moods {
     /** The model's pick, except where the words leave no doubt. A joke after bad news is worse than a serious answer to a joke. */
     fun decide(said: Msg, likely: List<Float>): Mood = when {
         low.containsMatchIn(said.text) -> Mood.LOW
+        Prompts.isScolded(said.text) -> Mood.WRONG
         likely[order.indexOf(Mood.LOW)] > .3f -> Mood.LOW
         isOpinion(said.text) && likely[order.indexOf(Mood.IDEA)] > .05f -> Mood.IDEA
         else -> order[likely.indices.maxBy { likely[it] }]
@@ -133,6 +135,7 @@ object Moods {
         Mood.LOW -> "I'm sorry, that sounds hard. I'm here if you want to talk about it."
         Mood.KNOW -> DONT_KNOW
         Mood.IDEA -> "I don't have a good answer to that yet. Tell me what it's for, and I'll pick something."
+        Mood.CANT -> Prompts.CANT
         Mood.WRONG -> "Then I got that wrong. Tell me what it should be, and I'll go from there."
     }
     const val DONT_KNOW = "I don't know that one for sure, and I'd rather not guess."

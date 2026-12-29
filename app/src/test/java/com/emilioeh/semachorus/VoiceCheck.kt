@@ -100,7 +100,9 @@ class VoiceCheck {
         runBlocking {
             var rule = ""
             val part = System.getenv("PART")
-            if (part != "questions") for (c in says) {
+            // Two computers share the list, so it is done in half the time.
+            val rules = says.map { it.rule }.distinct()
+            if (part != "questions") for (c in says.filter { part != "voice-1" && part != "voice-2" || rules.indexOf(it.rule) % 2 == part.last() - '1' }) {
                 if (c.rule != rule) { rule = c.rule; log("\n=== $rule") }
                 val (msg, world) = c.world.with(c.text, c.project, c.item)
                 log("“${c.text}”")
@@ -115,10 +117,10 @@ class VoiceCheck {
                     heard += text
                 }
             }
-            if (part != "voice") log("\n=== Questions before a plan")
+            if (part?.startsWith("voice") != true) log("\n=== Questions before a plan")
             talker.again = 0
             var asks = 0
-            if (part != "voice") for ((ask, project, answers) in interviews) {
+            if (part?.startsWith("voice") != true) for ((ask, project, answers) in interviews) {
                 log("“$ask”" + (project?.let { " in ${sample.project(it)?.name}" } ?: ""))
                 notes.clear()
                 var job = Job(200, project ?: "p1", shortTitle(ask), ask, newProject = project == null)

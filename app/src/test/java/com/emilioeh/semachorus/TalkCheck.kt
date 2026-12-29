@@ -99,7 +99,7 @@ class TalkCheck {
         Case(sample, "the chart is confusing", "answer", "habit", 20), Case(sample, "perfect", "button", "habit", 20), Case(sample, "is this the newest one", "talk", "habit", 20),
         Case(sample, "bigger", "choose Large", "recipe", 22), Case(sample, "all on one page", "choose Merge into one", "habit", 21), Case(sample, "explain this to me", "talk", "habit", 21),
         Case(sample, "leave out the engine for now", "answer", "chorus", 23), Case(sample, "yes do it", "button", "chorus", 23), Case(running, "take a break", "pause"), Case(paused, "continue with the test app", "go on"),
-        Case(asked, "the second one", "answer", "recipe"), Case(asked, "omg i just spilled coffee everywhere", "talk", "recipe"), Case(asked, "we never remember the milk", "answer", "recipe"), Case(asked, "why are you asking", "talk", "recipe"), Case(asked, "by store, and remember what i bought last time", "answer", "recipe"), Case(where, "put it in recipes", "where recipe"), Case(where, "which one has a calendar?", "talk"),
+        Case(asked, "the second one", "answer", "recipe"), Case(asked, "omg i just spilled coffee everywhere", "talk", "recipe"), Case(asked, "we never remember the milk", "answer", "recipe"), Case(asked, "why are you asking", "talk", "recipe"), Case(asked, "our store moves everything around every month", "answer", "recipe"), Case(asked, "brb someones at the door", "talk", "recipe"), Case(sample, "whats the tallest mountain", "talk"), Case(sample, "you never listen", "talk"), Case(asked, "by store, and remember what i bought last time", "answer", "recipe"), Case(where, "put it in recipes", "where recipe"), Case(where, "which one has a calendar?", "talk"),
     )
 
     private class Talk(val world: World, val text: String, val project: String? = null, val item: Int? = null, val has: List<String> = emptyList(), val not: List<String> = emptyList())
@@ -119,7 +119,7 @@ class TalkCheck {
     )
 
     @Test fun talk() {
-        val model = System.getenv("GEMMA"); assumeTrue("no model here", model != null && System.getenv("PART") != "voice")
+        val model = System.getenv("GEMMA"); assumeTrue("no model here", model != null && System.getenv("PART") in listOf(null, "understanding"))
         out.delete()
         val began = System.nanoTime()
         val talker = ComputerTalker(model, System.getenv("ENGINE"))
@@ -131,6 +131,15 @@ class TalkCheck {
                 if (n == routes.size) { tuned = right; log("$right of ${routes.size} right\n\n=== The same, with messages that were never used to improve it") }
                 if (c.want == "talk" && Prompts.isOverview(c.text)) { right++; log("ok    app’s own report  “${c.text}”"); continue }
                 val (msg, world) = c.world.with(c.text, c.project, c.item)
+                // An open question before a plan has its own short check, so this goes the whole way.
+                if (c.world === asked) {
+                    val heard = mutableListOf<String>()
+                    val r = GemmaBrain(talker, SampleBrain(), { true }, { now }, { heard += it }).reply(msg, world)
+                    val got = if (r.does == Does.TakeAsAnswer) "answer" else "talk"
+                    val line = "%-5s %-70s %-8s %s".format(if (got == c.want) "ok" else "WRONG", "“${c.text}”", got, heard.joinToString(" "))
+                    log(line); if (got == c.want) right++ else wrong += "$line wanted ${c.want}"
+                    continue
+                }
                 val list = Prompts.meanings(msg, world)
                 val t = System.nanoTime()
                 val p = talker.choose(Prompts.pick(msg, world, list, now), Prompts.letters(list.size))
@@ -138,7 +147,7 @@ class TalkCheck {
                 val i = list.indexOf(means)
                 val got = name(means)
                 val line = "%-5s %.2f %4.1fs  %-62s %-22s %s".format(if (got == c.want) "ok" else "WRONG", p[i], (System.nanoTime() - t) / 1e9, "“${c.text}”", got, if (got == c.want) "" else "wanted ${c.want} (${list.indexOfFirst { name(it) == c.want }.let { j -> if (j < 0) "not offered" else "%.2f".format(p[j]) }})")
-                log(line + (if (c.world === asked) "  talk %.2f".format(p[list.indexOfFirst { it.chat }]) else "")); if (got == c.want) right++ else wrong += line
+                log(line); if (got == c.want) right++ else wrong += line
             }
             log("${right - tuned} of ${fresh.size} right")
             val startedWrongly = wrong.count { "wanted talk" in it && Regex("(start |new|ask where)").containsMatchIn(it.substringBefore("wanted")) }

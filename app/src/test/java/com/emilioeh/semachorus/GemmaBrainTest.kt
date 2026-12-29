@@ -10,12 +10,13 @@ import org.junit.Test
 import java.time.ZoneId
 
 /** A model that picks the meaning the test wants, and remembers what it was shown. */
-private class Script(var picks: String = "", var says: String = "Fine.", var broken: Boolean = false, var mood: Mood = Mood.PLAY, var clear: Float = 0f, var sure: Float = 1f, var name: String = "Nothing") : Talker {
+private class Script(var picks: String = "", var says: String = "Fine.", var broken: Boolean = false, var mood: Mood = Mood.PLAY, var clear: Float = 0f, var sure: Float = 1f, var name: String = "Nothing", var aside: Float = 0f) : Talker {
     val prompts = mutableListOf<String>()
     override suspend fun choose(prompt: String, letters: String): List<Float> {
         prompts += prompt
         if (broken) throw TalkFailed("It broke.")
         if ("What kind of message is it?" in prompt) return letters.indices.map { if (it == mood.ordinal) .9f else .02f }
+        if ("The user talks about something else." in prompt) return listOf(1 - aside, aside, 0f)
         if ("Does the request say what to change?" in prompt) return listOf(clear, 1 - clear)
         if ("Is this answer a well-known fact" in prompt) return listOf(sure, 1 - sure)
         val line = prompt.substringAfter("Pick the one line that fits best.\n").lines().first { picks in it }
@@ -216,13 +217,13 @@ class GemmaBrainTest {
 
     @Test fun `wandering off keeps the question, once`() = play { d, gemma ->
         gemma.picks = "fixed in Recipe Box"; gemma.says = question; d.say("Add a shopping list to Recipe Box"); testScheduler.advanceTimeBy(100)
-        gemma.picks = "just talks"; gemma.says = "The cat has notes."; d.say("lol my cat hit the keyboard"); testScheduler.advanceTimeBy(100)
+        gemma.aside = .9f; gemma.says = "The cat has notes."; d.say("lol my cat hit the keyboard"); testScheduler.advanceTimeBy(100)
         assertEquals("The cat has notes.\n\nBack to Recipe Box: Which day should the week start on?", d.w.chat.last().text)
         assertEquals(chips, d.w.chat.last().chips)
         gemma.says = "It wants a raise."; d.say("she did it again haha"); testScheduler.advanceTimeBy(100)
         assertEquals("It wants a raise.", d.w.chat.last().text)
-        gemma.picks = "answers your question"; d.say("Sunday"); testScheduler.advanceTimeBy(100)
-        assertEquals(listOf("Sunday"), d.w.jobs.last().answers)
+        gemma.aside = .1f; d.say("sunday please"); testScheduler.advanceTimeBy(100)
+        assertEquals(listOf("sunday please"), d.w.jobs.last().answers)
     }
 
     @Test fun `bad news about you comes before the work`() = play { d, gemma ->

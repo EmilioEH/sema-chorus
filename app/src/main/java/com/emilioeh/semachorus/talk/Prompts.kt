@@ -37,7 +37,9 @@ object Prompts {
         - The Inbox holds everything that waits for the user: plans to read, questions, and builds to try.
         - To try a build, the user opens it in the Inbox. After that the user has three choices on that page: press Keep it, ask for a fix, or throw it away. Only the user decides that.
         - The phone has room for one model at a time, so while a step runs you can't answer.
+        - When a build has a problem, the user taps the fix button or says what to change, and you make a new build.
         - Settings is the gear at the top right.
+        - You talk with Gemma 4 E2B, a model from Google that runs on this phone. You're not ChatGPT and not Claude.
         - "Sema" is Greek for signal. "Sema Chorus" is what happens when one signal isn't enough: several agents, each with its own part, on one app.
 
         This is an early test version. Only your words are real. The plans, steps, builds and findings are made-up samples, and no app gets built yet. Say so when the user asks if the work is real, or wants to use or install a build.
@@ -83,6 +85,17 @@ object Prompts {
     private val ideas = Regex("^(any |a |some |got |need |give me |i need |i want )*(good |nice |cool |better |short |new |other |more )*(names?|ideas?|advice|tips?|words?|titles?)\\b.{0,12}\\b(for|about|on|to)\\b.*", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val choosing = Regex("\\b(would|should|do) (you|u|i) (pick|choose|recommend|suggest|prefer|go with|take|use)|\\bwhich (one|is better|do you)\\b|\\bbetter\\b", RegexOption.IGNORE_CASE)
 
+    /** Nothing can be installed yet, and a small model forgets to say so. */
+    private val install = Regex("\\b(install|download|publish|play store|app store|send (it|this|the build)|share (it|this|the build))\\b", RegexOption.IGNORE_CASE)
+    fun wantsToInstall(text: String) = isQuestion(text) && install.containsMatchIn(text) && !Regex("\\b(gemma|model)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) || Regex("^can (i|you|we|my \\w+) (install|download|publish)\\b.*", RegexOption.IGNORE_CASE).matches(text.trim())
+    const val NOT_REAL = "Not yet. In this version the builds are made-up samples, so there's nothing to install or share. Only my side of the talking is real."
+
+    // "You told me it was done" and "that's wrong" are about the work, never new work. "You're useless" is about Sema.
+    private val disputed = Regex("\\b((you|u) (told|said|promised|claimed)|(that|this|it)('s| is|s)? (wrong|not (right|true|correct))|no,? (thats|that's|you're|youre) wrong|(you're|youre|you are|ur) wrong|you got (it|that) wrong)\\b", RegexOption.IGNORE_CASE)
+    private val scolded = Regex("\\b(you|you're|youre|you are|ur|u r|u are) (a |an |so |really |just |kind of |pretty |totally )*(useless|dumb|stupid|bad|terrible|awful|annoying|slow|boring|broken|idiot|suck|sucks|not (listening|helping|helpful))\\b|^(this|that) (sucks|is (useless|stupid|dumb))\\b|\\bnot what i (said|asked|meant|wanted)\\b|\\byou('re| are) not (listening|getting it)\\b", RegexOption.IGNORE_CASE)
+    fun isDisputed(text: String) = disputed.containsMatchIn(text.replace('’', '\''))
+    fun isScolded(text: String) = scolded.containsMatchIn(text.replace('’', '\''))
+
     const val CANT = "I can't do that one. I stay offline and only work on your apps in here."
 
     /** Everything the message could mean right now. */
@@ -94,7 +107,8 @@ object Prompts {
         if (question != null) add(Meaning("The user wants to know more about your question before answering it.")) else {
             add(Meaning("The user asks about their work: a project, job, build, step or choice, how it is going, or how this app works."))
         }
-        add(Meaning("The user just talks, complains, says hi or thanks, or asks for an idea, advice or general knowledge.", chat = true))
+        add(Meaning("The user just talks, complains, says hi or thanks, or asks for an idea, a name or advice.", chat = true))
+        add(Meaning("The user asks for general knowledge that has nothing to do with their projects or this app.", chat = true))
         add(Meaning("The user asks for a reminder, the weather, news, mail, a call, or something on the internet.", reply = CANT))
         if (asks) return@buildList
         if (question?.await == Await.WHERE) {
@@ -159,16 +173,12 @@ object Prompts {
         if (best.does == null && question == null && order.matches(text)) meanings.indices.filter { meanings[it].does != null }.maxByOrNull { likely[it] }?.let { return decideWhere(said, world, meanings, meanings[it]) }
         // "Which one would you pick?" is about what is on the screen, or what was just asked.
         if (best.chat && (question != null || world.item(said.aboutItem)?.open == true) && choosing.containsMatchIn(text)) return meanings.first { it.does == null && it.reply == null && !it.chat }
-        // Wandering off in the middle of a question. Those words must not end up in the plan.
-        if (best.chat && question != null && likely.max() > ASIDE && (words(text) intersect words("${question.asks ?: question.text} ${question.chips}")).isEmpty()) return best
         // You were just asked something, and this isn't a question back. Then it is the answer.
         if (best.does == null && question != null && !unsure.containsMatchIn(text)) of(Does.TakeAsAnswer).let { if (it >= 0) return meanings[it] }
         // With no projects at all, a wish is easy to mistake for small talk.
         if (best.chat && world.projects.isEmpty() && !unsure.containsMatchIn(text)) of(Does.StartNewProject).let { if (it >= 0 && likely[it] > .12f) return meanings[it] }
         return decideWhere(said, world, meanings, best)
     }
-
-    private const val ASIDE = .7f
 
     private fun decideWhere(said: Msg, world: World, meanings: List<Meaning>, best: Meaning): Meaning {
         fun of(does: Does) = meanings.indexOfFirst { it.does == does }
@@ -204,6 +214,8 @@ object Prompts {
             .replace("**", "").replace("—", ", ").replace(Regex(" +,"), ",").replace(Regex("^\\s*(Sema|Answer)\\s*:\\s*"), "").trim().trim('"', '“', '”').trim()
         // A long answer that ran out of room: end on the last whole sentence.
         if (t.length > 350 && t.last() !in ".!?”)") t.indexOfLast { it in ".!?" }.let { if (it > 20) t = t.take(it + 1) }
+        // The words for the model aren't words for you.
+        t = t.replace(Regex("\\b(the |my |any )?saved facts\\b", RegexOption.IGNORE_CASE)) { m -> if (m.range.first == 0) "My notes" else if (m.value.startsWith("any")) "any notes" else "my notes" }
         return casual(t.replace(Regex("\n{3,}"), "\n\n"))
     }
 

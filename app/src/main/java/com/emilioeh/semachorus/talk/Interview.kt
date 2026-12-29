@@ -12,7 +12,8 @@ object Interview {
     /** What a question is after. */
     enum class Aim(val about: String) {
         PURPOSE("what the app is for"),
-        MOMENT("the last time this came up in the user's life, and what happened"),
+        ANYTHING("something small from the user's day"),
+        MOMENT("the last time this really happened to the user. Start with \"Tell me about\""),
         TROUBLE("what made that annoying or hard"),
         FIRST("one choice about the first screen that changes what gets built. Before you ask, say in one or two sentences what you'd build from the user's answers"),
         CHANGE("the one thing about this change that isn't clear"),
@@ -26,7 +27,8 @@ object Interview {
     fun subject(job: Job) = hasSubject(job.ask) || job.answers.any { hasSubject(it) && !unsure(it) }
 
     private val dunno = Regex("^(hm+ |um+ |honestly |i |i'm |im )*(not sure|unsure|dunno|idk|don't know|dont know|no idea|you (pick|choose|decide)|whatever|either|anything|up to you|don't care|dont care|doesn't matter)\\b", RegexOption.IGNORE_CASE)
-    fun unsure(text: String) = dunno.containsMatchIn(text.trim().replace('’', '\'')) && text.length < 40
+    /** "idk", but not "i dunno, something for cooking". */
+    fun unsure(text: String) = text.trim().replace('’', '\'').let { t -> dunno.find(t)?.let { !hasSubject(t.drop(it.value.length)) } == true }
 
     private val how = Regex("\\b(types?|tap|picks?|chooses?|shows?|see|sees|lists?|adds?|scans?|enters?|sets?|sorts?|reminds?|warns?|saves?|counts?|photos?|buttons?|screens?|swipe|tells?|splits?|adds up|total)\\b", RegexOption.IGNORE_CASE)
 
@@ -34,7 +36,7 @@ object Interview {
     fun next(job: Job): Aim? {
         if (!job.newProject) return if (job.asked.isEmpty()) Aim.CHANGE else null
         if (job.asked.size >= 3) return null
-        if (!subject(job)) return if (job.asked.isEmpty()) Aim.PURPOSE else null
+        if (!subject(job)) return listOf(Aim.PURPOSE, Aim.ANYTHING).getOrNull(job.asked.size)
         val words = content(job.ask).size
         val detail = how.findAll(job.ask).map { it.value.lowercase() }.distinct().count()
         val aims = job.aims
@@ -55,24 +57,35 @@ object Interview {
         - Short, plain words, like a text message. No compliments, no jokes, no emoji, nothing about code or tools.
         - Only one question, at the very end.
         - Never make up something about the user that the user didn't say.
-        - When the idea has a catch, say yes to what the user is after, then the catch in plain words, then a better way.
         - When you ask for a choice, write two or three short choices on a second line.
     """.trimIndent()
 
     private const val CHOICES = "Choices:"
     private fun request(what: String, ask: String, aim: Aim) = "This is $what.\nThe request: $ask\nAsk about: ${aim.about}."
+    /** Ideas that need other people on the first day, or put something in the way of it. A small model sees a catch everywhere or nowhere, so the app decides when to look for one. */
+    private val risky = Regex("\\b(strangers?|everyone|everybody|other (people|users)|community|social|leaderboard|public|feed|followers?|sign.?ups?|log.?in|accounts?|ads|subscription|ai|every (hour|minute))\\b", RegexOption.IGNORE_CASE)
+    fun hasCatch(job: Job) = risky.containsMatchIn(job.ask + " " + job.answers.joinToString(" "))
+
     private fun answered(answer: String, aim: Aim) = "$answer\n\n(Ask about: ${aim.about}.)"
 
-    private val examples = listOf(
+    private val plain = listOf(
         listOf(
             request("a new app", "I want an app for lending books to friends", Aim.MOMENT) to "Tell me about the last book you lent out. Did it come back?",
             answered("my sister had it for a year and i forgot who had it", Aim.FIRST) to "So the trouble is forgetting who has what. I'd open on the books that are out right now, with a name next to each one. Should it nudge you after a while, or stay quiet until you look?\n$CHOICES Nudge me | Stay quiet",
         ),
         listOf(
-            request("a new app", "a running app where strangers race me every day", Aim.MOMENT) to "When did you last run harder because someone else was there?",
-            answered("with my brother", Aim.TROUBLE) to "What was different about running with your brother?",
-            answered("i hate losing to him", Aim.FIRST) to "Yes to having someone to beat. Strangers are the hard part: on the first day nobody else is there. I'd start with your own last run as the one to beat. Should you see the gap while you run, or at the end?\n$CHOICES While I run | At the end",
+            request("a new app", "something for deciding whats for dinner", Aim.MOMENT) to "Tell me about dinner yesterday. How did you end up with what you ate?",
+            answered("pizza again", Aim.TROUBLE) to "What got in the way of cooking something else?",
+            answered("nobody wants to decide", Aim.FIRST) to "Then the app does the deciding. I'd open on one dinner for tonight, already picked, with a button for another one. Should it pick from meals you add, or from what you cooked before?\n$CHOICES Meals I add | What I cooked before",
         ),
+    )
+    private val withCatch = listOf(
+        listOf(
+            request("a new app", "a running app where strangers race me every day", Aim.MOMENT) to "Tell me about the last run where someone else pushed you.",
+            answered("with my brother, i hate losing to him", Aim.FIRST) to "Someone to beat, that's what gets you going. Strangers are the hard part: on the first day nobody else is there yet. I'd start with your own last run as the one to beat, and add your brother next. Should you see the gap while you run, or at the end?\n$CHOICES While I run | At the end",
+        ),
+    )
+    private val changes = listOf(
         listOf(request("a change to Trip List: Packing for trips", "The list is hard to read", Aim.CHANGE) to "What makes it hard to read, the small text or too many things at once?\n$CHOICES Small text | Too many things"),
         listOf(request("a change to Tea Timer: Times how long tea steeps", "make it nicer to use", Aim.CHANGE) to "Which part bugs you most, starting a timer or noticing that it's done?\n$CHOICES Starting it | Noticing it"),
     )
@@ -80,28 +93,49 @@ object Interview {
     fun ask(job: Job, world: World, aim: Aim): String {
         val p = world.project(job.projectId)
         val what = if (job.newProject || p == null) "a new app" else "a change to ${p.name}: ${Prompts.plain(p.about, 200)}" + p.notes.takeLast(4).joinToString("") { "\n- ${Prompts.plain(it.text, 140)}" }
-        val out = StringBuilder(Prompts.turn("system", rules))
-        examples.forEach { talk -> talk.forEach { (u, m) -> out.append(Prompts.turn("user", u)).append(Prompts.turn("model", m)) } }
+        val catch = job.newProject && hasCatch(job)
+        val out = StringBuilder(Prompts.turn("system", rules + if (catch) "\n- This idea has a catch, most likely that nobody else is there on the first day, or that something stands in the way of it. Before your last question, say what the user is really after, then the catch in plain words, then a better way to start." else ""))
+        (if (!job.newProject) changes else if (catch) plain.take(1) + withCatch else plain).forEach { talk -> talk.forEach { (u, m) -> out.append(Prompts.turn("user", u)).append(Prompts.turn("model", m)) } }
         val aims = job.aims.map { Aim.valueOf(it) } + aim
         out.append(Prompts.turn("user", request(what, Prompts.plain(job.ask, 3000), aims[0])))
         job.asked.forEachIndexed { i, q -> out.append(Prompts.turn("model", Prompts.plain(q, 400))).append(Prompts.turn("user", answered(Prompts.plain(job.answers.getOrElse(i) { "" }, 800), aims[i + 1]))) }
         return out.append(Prompts.ANSWER).toString()
     }
 
-    const val CLEAR = .5f
+    const val CLEAR = .88f
     /** Is a change clear enough to start on? */
     fun clear(job: Job, world: World): String {
         val p = world.project(job.projectId)
         fun case(app: String, ask: String) = "The app: $app\nThe request: $ask\n\nDoes the request say what to change?\nA. Yes. A builder can start and pick the small details.\nB. No. It only says that something feels bad, not what to do about it.\nAnswer with one letter."
-        return listOf(Triple("Tea Timer: Times how long tea steeps", "Add a history", "A"), Triple("Trip List: Packing for trips", "The list is hard to read", "B"), Triple("Tea Timer: Times how long tea steeps", "the start button is too small", "A"), Triple("Trip List: Packing for trips", "make it feel better", "B"))
+        return listOf(Triple("Tea Timer: Times how long tea steeps", "Add a history", "A"), Triple("Trip List: Packing for trips", "The list is hard to read", "B"), Triple("Tea Timer: Times how long tea steeps", "the start button is too small", "A"), Triple("Trip List: Packing for trips", "make it feel better", "B"), Triple("Tea Timer: Times how long tea steeps", "i always lose my place in it", "B"), Triple("Trip List: Packing for trips", "it opens slowly, fix that", "A"))
             .joinToString("") { (a, r, l) -> Prompts.turn("user", case(a, r)) + Prompts.turn("model", l) } +
             Prompts.turn("user", case("${p?.name}: ${Prompts.plain(p?.about.orEmpty(), 200)}", Prompts.plain(job.ask, 3000))) + Prompts.ANSWER
     }
+
+    /** What your words do with the open question. A story is an answer here, and in a list next to "small talk" it would lose. */
+    enum class Heard { ANSWER, ASIDE, ASKS_BACK }
+    private val heardBefore = listOf(
+        Triple("lending books to friends\nTell me about the last book you lent out. Did it come back?", "my sister had it for a year", "A"),
+        Triple("lending books to friends\nTell me about the last book you lent out. Did it come back?", "lol my phone just fell in the sink", "B"),
+        Triple("racing my brother\nShould you see the gap while you run, or at the end?", "we both hate looking at the phone", "A"),
+        Triple("racing my brother\nShould you see the gap while you run, or at the end?", "why do you want to know", "C"),
+        Triple("racing my brother\nShould you see the gap while you run, or at the end?", "man this week is long", "B"),
+        Triple("which plants need water\nHow do the two of you keep track now?", "we dont", "A"),
+        Triple("which plants need water\nHow do the two of you keep track now?", "can you text my mom", "B"),
+    )
+    fun heard(question: String, said: Msg, job: Job?): String {
+        fun case(about: String, asked: String, words: String) = "The user wants: $about\nSema asked: $asked\nThe user said: $words\n\nA. The user answers, or says something about what they want.\nB. The user talks about something else.\nC. The user doesn't understand the question, or asks something back.\nAnswer with one letter."
+        return heardBefore.joinToString("") { (q, w, l) -> Prompts.turn("user", case(q.substringBefore("\n"), q.substringAfter("\n"), w)) + Prompts.turn("model", l) } +
+            Prompts.turn("user", case(Prompts.plain(job?.let { (listOf(it.ask) + it.answers).joinToString(", ") }.orEmpty(), 400), Prompts.plain(question, 300), Prompts.plain(said.text, 800))) + Prompts.ANSWER
+    }
+    /** Losing an answer is worse than asking again, so "something else" has to be clear. */
+    fun heard(likely: List<Float>) = when { likely[1] > .75f -> Heard.ASIDE; likely[2] > .5f -> Heard.ASKS_BACK; else -> Heard.ANSWER }
 
     /** Reads the question and its choices. Null when there is no real question in it. */
     fun question(wrote: String, aim: Aim): Question? {
         val text = Prompts.clean(wrote)
         val ask = Manners.tidy(text.substringBefore(CHOICES).replace(Regex("\\s*\\n+\\s*"), " ").trim().trim('"'))
+            .replace(Regex("^Yes to [^.?!]{1,60}\\. "), "")
         if (ask.length !in 8..360 || !Manners.fits(ask, null) || Manners.copied(ask, lines)) return null
         val asks = ask.contains('?') || Regex("\\btell me (about|what|how|when)\\b", RegexOption.IGNORE_CASE).containsMatchIn(ask)
         if (!asks) return null
@@ -111,11 +145,12 @@ object Interview {
         return Question(ask, if (choices.size >= 2 && aim != Aim.MOMENT && aim != Aim.TROUBLE) choices else emptyList())
     }
 
-    val lines = examples.flatten().map { it.second.substringBefore(CHOICES) }
+    val lines = (plain + withCatch + changes).flatten().map { it.second.substringBefore(CHOICES) }
 
     /** When the model's own question isn't usable. */
     fun instead(aim: Aim) = when (aim) {
         Aim.PURPOSE -> Question("Gladly. What keeps going wrong, or taking too long, that an app could fix?")
+        Aim.ANYTHING -> Question("Then let's start small. What did you write down, count or look for today?")
         Aim.MOMENT -> Question("Tell me about the last time you needed this. What happened?")
         Aim.TROUBLE -> Question("What was the annoying part?")
         Aim.FIRST -> Question("What do you want to see the second you open it?")

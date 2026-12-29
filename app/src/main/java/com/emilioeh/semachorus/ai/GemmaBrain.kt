@@ -29,13 +29,26 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         if (goOn.matches(said.text)) return Fixed.goingOn
         if (question == null && Prompts.isOverview(said.text)) return Reply(world.report(said.projectId))
         return try {
+            val calm = question == null && world.item(said.aboutItem)?.open != true
+            if (question == null && Prompts.isScolded(said.text)) return talk(said, world, null)
+            if (Prompts.wantsToInstall(said.text)) return Reply(Prompts.NOT_REAL)
+            if (calm && Prompts.isDisputed(said.text)) return aboutWork(said, world)
+            if (question?.await == Await.CLARIFY && !Prompts.isQuestion(said.text) && world.projects.none { it.id != question.projectId && said.text.contains(it.name, ignoreCase = true) }) {
+                val likely = talker.choose(Interview.heard(question.asks ?: question.text, said, world.job(question.awaitJob)), "ABC")
+                note("[answer %.2f aside %.2f asks %.2f]".format(likely[0], likely[1], likely[2]))
+                return when (Interview.heard(likely)) {
+                    Interview.Heard.ANSWER -> Reply("", does = Does.TakeAsAnswer)
+                    Interview.Heard.ASIDE -> talk(said, world, question)
+                    Interview.Heard.ASKS_BACK -> aboutWork(said, world)
+                }
+            }
             val meanings = Prompts.meanings(said, world)
             val means = Prompts.decide(said, world, meanings, talker.choose(Prompts.pick(said, world, meanings, now()), Prompts.letters(meanings.size)))
             when (val does = means.does) {
                 null, Does.Nothing -> when {
                     means.reply != null -> Reply(means.reply)
-                    means.chat || (question == null && world.item(said.aboutItem)?.open != true && Moods.isOpinion(said.text)) -> talk(said, world, question)
-                    else -> Reply(written(said, Prompts.answer(said, world, now()), null) ?: "I don't have an answer to that.")
+                    means.chat || calm && Moods.isOpinion(said.text) -> talk(said, world, question)
+                    else -> aboutWork(said, world)
                 }
                 Does.AskWhere -> Fixed.askWhere(world)
                 is Does.Pause -> if (does.on) Fixed.paused else Fixed.goingOn
@@ -44,8 +57,15 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         } catch (e: TalkFailed) { Reply(e.message!!) }
     }
 
+    private suspend fun aboutWork(said: Msg, world: World) = Reply(written(said, Prompts.answer(said, world, now()), null) ?: "I don't have an answer to that.")
+
+    // "Are you ChatGPT?" and "did you push it?" are about Sema and this app. The answers are in the saved facts and rules.
+    private val aboutSema = Regex("\\b(you|your|yours|u|ur|sema)\\b", RegexOption.IGNORE_CASE)
+
     private suspend fun talk(said: Msg, world: World, question: Msg?): Reply {
         val mood = Moods.decide(said, talker.choose(Moods.pick(said, world), Moods.letters()))
+        if (mood == Mood.CANT) return Reply(Prompts.CANT)
+        if (mood == Mood.KNOW && aboutSema.containsMatchIn(said.text)) return aboutWork(said, world)
         val before = if (mood == Mood.PLAY) world.chat.filter { !it.mine }.takeLast(6).map { it.text } else emptyList()
         var text = written(said, Moods.answer(said, world, mood), mood, before) ?: Moods.instead(mood)
         var sure = 1f
@@ -100,7 +120,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         val aim = Interview.next(job) ?: return null
         // Without a question the plan just gets written. That is better than losing the request.
         return try {
-            if (aim == Interview.Aim.PURPOSE) return Interview.instead(aim)?.copy(aim = aim.name)
+            if (aim == Interview.Aim.PURPOSE || aim == Interview.Aim.ANYTHING) return Interview.instead(aim)?.copy(aim = aim.name)
             if (aim == Interview.Aim.CHANGE) {
                 val clear = talker.choose(Interview.clear(job, world), "AB")[0]
                 note("[clear %.2f]".format(clear))
