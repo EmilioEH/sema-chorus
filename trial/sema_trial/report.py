@@ -163,17 +163,24 @@ def text(rows):
         out += ["## Round 1 — Check suite (12 clean + 12 broken)", "",
                 "| Model | Role | Bugs caught | Missed bugs | Wrong reason | Clean approved | False alarms | Balanced accuracy |",
                 "|---|---|---|---|---|---|---|---|"]
+        any_pending = False
         for r in sorted(check_rows, key=lambda x: (x["model"], x["seed"])):
             for role_key in ("reviewer", "referee"):
                 part = r["check"].get(role_key)
                 if not part:
                     continue
+                pend = part.get("pending_review", 0)
+                if pend:
+                    any_pending = True
+                caught_cell = f"{part['bugs_caught']}/{part['bugs_total']}" + (f" ({pend} pending)" if pend else "")
                 out.append(
-                    f"| {_model_label(r['model'], models)} | {role_key} | {part['bugs_caught']}/{part['bugs_total']} | "
+                    f"| {_model_label(r['model'], models)} | {role_key} | {caught_cell} | "
                     f"{part['missed_bugs']} | {part.get('wrong_reason_flags', 0)} | {part['clean_approved']}/{part['clean_total']} | "
                     f"{part['false_alarms']} | {part['balanced_accuracy']:.0%} |"
                 )
         out.append("")
+        if any_pending:
+            out += ["Suggested bug matches stay pending (not counted as caught) until reviewed externally with a yes/no verdict and reason.", ""]
 
     if saw_provisional:
         out += ["Provisional models have not passed Step 1 on the Fold 8 (`SmolSwarm-9B` runs as `Q4_K_M` while `Qwen3.5-9B` and `Ornith-1.5-9B` run as `Q4_0`).", ""]

@@ -356,18 +356,22 @@ class Step2AndTalkTests(unittest.TestCase):
         from sema_trial import step2
         calls = {"rev": 0, "ref": 0}
         replies = [
-            # case 1: kt-duration-text__clean -> false alarm
+            # case 0: kt-duration-text__clean -> false alarm
             [{"file": "Durations.kt", "problem": "Unrelated style nit"}],
-            # case 2: kt-duration-text__bug -> matches planted minus sign bug
+            # case 1: kt-duration-text__bug -> genuine match (pending until external verdict)
             [{"file": "Durations.kt", "problem": "formatDuration drops the leading minus sign for negative durations"}],
-            # case 3: web-tip-split__clean -> clean approved
+            # case 2: kt-note-search__clean -> clean approved
             [],
-            # case 4: web-tip-split__bug -> flagged for WRONG reason
-            [{"file": "index.html", "problem": "Button padding looks cramped on mobile"}],
-            # case 5: web-tally-undo__clean -> clean approved
+            # case 3: kt-note-search__bug -> right words in WRONG file
+            [{"file": "Search.kt", "problem": "tagsIn keeps uppercase letters instead of lowercasing tags"}],
+            # case 4: web-tip-split__clean -> clean approved
             [],
-            # case 6: web-tally-undo__bug -> right words but WRONG file
-            [{"file": "style.css", "problem": "undo history keeps only 5 steps instead of 20"}],
+            # case 5: web-tip-split__bug -> Emilio's wrong complaint sharing keywords with the bug
+            [{"file": "index.html", "problem": "The round-up checkbox does not round each person's share to a whole dollar"}],
+            # case 6: web-tally-undo__clean -> clean approved
+            [],
+            # case 7: web-tally-undo__bug -> Emilio's wrong complaint sharing keywords with the bug
+            [{"file": "app.js", "problem": "The undo button is not disabled after 20 changes are undone"}],
         ]
 
         class FakeCheckLLM:
@@ -380,39 +384,70 @@ class Step2AndTalkTests(unittest.TestCase):
                 # Approve all clean (odd), catch all bugs (even)
                 return [0.1, 0.8, 0.1] if calls["ref"] % 2 == 0 else [0.9, 0.05, 0.05]
 
-        res = step2.run_check_suite(FakeCheckLLM(), run.load_task,
-                                    task_names=["kt-duration-text", "web-tip-split", "web-tally-undo"])
+        selected = ["kt-duration-text", "kt-note-search", "web-tip-split", "web-tally-undo"]
+        res = step2.run_check_suite(FakeCheckLLM(), run.load_task, task_names=selected)
         rev = res["reviewer"]
-        self.assertEqual((1, 2, 2, 2, 1),
-                         (rev["bugs_caught"], rev["missed_bugs"], rev["wrong_reason_flags"],
-                          rev["clean_approved"], rev["false_alarms"]))
-        self.assertAlmostEqual(0.5, rev["balanced_accuracy"])
-        # Problem text is preserved in each row.
-        self.assertEqual("Button padding looks cramped on mobile", rev["cases"][3]["problems"][0]["problem"])
-        self.assertTrue(rev["cases"][1]["matched_bug"])
-        self.assertTrue(rev["cases"][3]["wrong_reason"])
-        self.assertTrue(rev["cases"][5]["wrong_reason"])
+        # Before external verdicts: NONE auto-counted as caught! 3 suggested -> pending_review=3, wrong file -> wrong_reason=1.
+        self.assertEqual((0, 4, 3, 3, 1, 3, 1),
+                         (rev["bugs_caught"], rev["missed_bugs"], rev["suggested_matches"], rev["pending_review"],
+                          rev["wrong_reason_flags"], rev["clean_approved"], rev["false_alarms"]))
+        self.assertAlmostEqual(0.375, rev["balanced_accuracy"])
+        by_id = {r["id"]: r for r in rev["cases"]}
+        # Problem text is saved in each row.
+        self.assertEqual("The round-up checkbox does not round each person's share to a whole dollar",
+                         by_id["web-tip-split__bug"]["problems"][0]["problem"])
+        self.assertTrue(by_id["kt-duration-text__bug"]["suggested_match"] and by_id["kt-duration-text__bug"]["pending_review"])
+        self.assertTrue(by_id["web-tip-split__bug"]["suggested_match"] and by_id["web-tip-split__bug"]["pending_review"])
+        self.assertTrue(by_id["web-tally-undo__bug"]["suggested_match"] and by_id["web-tally-undo__bug"]["pending_review"])
+        self.assertFalse(by_id["kt-note-search__bug"]["suggested_match"])
+        self.assertTrue(by_id["kt-note-search__bug"]["wrong_reason"])
         ref = res["referee"]
-        self.assertEqual((3, 0, 3, 0), (ref["bugs_caught"], ref["missed_bugs"], ref["clean_approved"], ref["false_alarms"]))
+        self.assertEqual((4, 0, 4, 0), (ref["bugs_caught"], ref["missed_bugs"], ref["clean_approved"], ref["false_alarms"]))
         self.assertAlmostEqual(1.0, ref["balanced_accuracy"])
 
-        # Rescore from saved result["log"] matches identically.
+        # Rescore with explicit external yes/no verdicts + reasons.
         saved = {
             "task": "all",
             "model": "m",
             "arm": "check_suite",
-            "check": {"reviewer": {"bugs_caught": 3, "bugs_total": 3}},
+            "check": {"reviewer": {"bugs_caught": 4, "bugs_total": 4}},
             "log": [{"role": "reviewer", "reply": _json.dumps({"problems": p})} for p in replies],
         }
-        # Only pass the 3 selected tasks via monkeypatching CHECK_MUTATIONS.
-        subset = [m for m in step2.CHECK_MUTATIONS if m["task"] in ("kt-duration-text", "web-tip-split", "web-tally-undo")]
+        verdicts = {
+            "m::kt-duration-text__bug": {
+                "verdict": "yes",
+                "reason": "Names dropped minus sign for negative durations in Durations.kt.",
+            },
+            "web-tip-split__bug": {
+                "verdict": "no",
+                "reason": "Complains about whole-dollar round-up checkbox, not Math.floor rounding down to cents.",
+            },
+            "web-tally-undo__bug": {
+                "verdict": "no",
+                "reason": "Complains about disabled button state, not 5-step slice truncation.",
+            },
+        }
+        subset = [m for m in step2.CHECK_MUTATIONS if m["task"] in selected]
         with mock.patch.object(step2, "CHECK_MUTATIONS", subset):
-            updated, old_rev, new_rev = step2.rescore_check_result(saved, run.load_task)
-        self.assertEqual(3, old_rev["bugs_caught"])
+            updated, old_rev, new_rev = step2.rescore_check_result(saved, run.load_task, verdicts=verdicts)
+            # Empty reason must be rejected.
+            with self.assertRaises(ValueError):
+                step2.rescore_check_result(
+                    saved, run.load_task,
+                    verdicts={"kt-duration-text__bug": {"verdict": "yes", "reason": "  "}},
+                )
+        new_by_id = {r["id"]: r for r in new_rev["cases"]}
+        self.assertEqual(4, old_rev["bugs_caught"])
         self.assertEqual(1, new_rev["bugs_caught"])
-        self.assertEqual(2, new_rev["wrong_reason_flags"])
-        self.assertEqual(3, updated["passed"])
-        self.assertEqual(6, updated["total"])
+        self.assertEqual(0, new_rev["pending_review"])
+        self.assertEqual(3, new_rev["wrong_reason_flags"])
+        self.assertEqual(4, updated["passed"])
+        self.assertEqual(8, updated["total"])
+        self.assertEqual("yes", new_by_id["kt-duration-text__bug"]["judgment"]["verdict"])
+        self.assertEqual("no", new_by_id["web-tip-split__bug"]["judgment"]["verdict"])
+        self.assertIn("round-up checkbox", new_by_id["web-tip-split__bug"]["judgment"]["reason"])
+        self.assertEqual("no", new_by_id["web-tally-undo__bug"]["judgment"]["verdict"])
+        self.assertIn("disabled button", new_by_id["web-tally-undo__bug"]["judgment"]["reason"])
 
     def test_step_check_and_build_ignore_later_step_missing_files(self):
         from sema_trial import chorus, step2
@@ -542,7 +577,8 @@ class Step2AndTalkTests(unittest.TestCase):
              "score": 0.75, "solved": False, "end": "finished", "passed": 18, "total": 24,
              "budget": {"written": 3000, "read": 20000, "cached": 0, "calls": 48, "seconds": 30},
              "check": {
-                 "reviewer": {"bugs_caught": 9, "bugs_total": 12, "missed_bugs": 3, "wrong_reason_flags": 2,
+                 "reviewer": {"bugs_caught": 9, "bugs_total": 12, "missed_bugs": 3, "pending_review": 2,
+                              "wrong_reason_flags": 1,
                               "clean_approved": 9, "clean_total": 12, "false_alarms": 3, "balanced_accuracy": 0.75},
                  "referee": {"bugs_caught": 6, "bugs_total": 12, "missed_bugs": 6,
                              "clean_approved": 10, "clean_total": 12, "false_alarms": 2, "balanced_accuracy": 0.6667},
@@ -550,9 +586,9 @@ class Step2AndTalkTests(unittest.TestCase):
         ]
         md = report.text(rows)
         for phrase in ("Jobs fully right", "Round 1 — Build", "Round 3 — Best-role Mix", "Round 1 — Check suite",
-                       "9/12", "False alarms", "Wrong reason", "smolswarm-9b (provisional)",
-                       "Provisional models have not passed Step 1", "within the 17-point tie band",
-                       "rerun close models with 3 repeats"):
+                       "9/12 (2 pending)", "Suggested bug matches stay pending", "False alarms", "Wrong reason",
+                       "smolswarm-9b (provisional)", "Provisional models have not passed Step 1",
+                       "within the 17-point tie band", "rerun close models with 3 repeats"):
             self.assertIn(phrase, md)
 
     def test_talk_test_blind_render_hides_model_names(self):

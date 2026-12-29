@@ -195,8 +195,12 @@ def _normalize_problems(raw_problems):
     return out
 
 
-def matches_planted_bug(mutation, problems):
-    """Returns (matched, problem_dict) when a listed problem matches the planted file and bug."""
+def suggest_planted_bug(mutation, problems):
+    """Uses file + keyword groups ONLY to suggest a candidate match for external review.
+
+    Never auto-counts as caught; an external reviewer (never the tested model) must confirm
+    yes/no with a short reason.
+    """
     if not mutation:
         return False, None
     target_file = mutation["file"].lower()
@@ -209,6 +213,19 @@ def matches_planted_bug(mutation, problems):
         if groups and all(any(tok in desc for tok in grp) for grp in groups):
             return True, p
     return False, None
+
+
+def _normalize_verdict(verdict):
+    """Validates an external judgment {'verdict': 'yes'|'no', 'reason': '<non-empty>'}."""
+    if not isinstance(verdict, dict):
+        raise ValueError(f"Verdict must be a dict with 'verdict' and 'reason', got: {verdict!r}")
+    ans = str(verdict.get("verdict", "")).strip().lower()
+    if ans not in ("yes", "no"):
+        raise ValueError(f"Verdict must be 'yes' or 'no', got: {verdict!r}")
+    reason = str(verdict.get("reason", "")).strip()
+    if not reason:
+        raise ValueError(f"Verdict requires a non-empty short 'reason', got: {verdict!r}")
+    return {"verdict": ans, "caught": ans == "yes", "reason": reason}
 
 
 def build_check_cases(load_task, task_names=None):
@@ -241,18 +258,37 @@ def _format_files(files, limit=30000):
     return "The project's files:\n" + "\n".join(out)
 
 
-def _reviewer_row(case, raw_problems):
+def _reviewer_row(case, raw_problems, verdict=None):
     problems = _normalize_problems(raw_problems)
     flagged = len(problems) > 0
-    matched, matched_prob = matches_planted_bug(case["mutation"], problems) if case["is_bug"] else (False, None)
+    suggested, suggested_prob = suggest_planted_bug(case["mutation"], problems) if case["is_bug"] else (False, None)
+    judgment = _normalize_verdict(verdict) if (case["is_bug"] and verdict is not None) else None
+    if case["is_bug"]:
+        if judgment is not None:
+            matched = judgment["caught"]
+            pending = False
+            wrong_reason = bool(flagged and not matched)
+        else:
+            # Never auto-count keyword suggestions as caught.
+            matched = False
+            pending = bool(suggested)
+            wrong_reason = bool(flagged and not suggested)
+    else:
+        matched = False
+        pending = False
+        wrong_reason = False
+        judgment = None
     return {
         "id": case["id"],
         "task": case["task"]["id"],
         "is_bug": case["is_bug"],
         "flagged": flagged,
+        "suggested_match": suggested,
+        "suggested_problem": suggested_prob,
         "matched_bug": matched,
-        "wrong_reason": bool(case["is_bug"] and flagged and not matched),
-        "matched_problem": matched_prob,
+        "pending_review": pending,
+        "wrong_reason": wrong_reason,
+        "judgment": judgment,
         "problem_count": len(problems),
         "problems": problems,
         "bug": case["bug"],
@@ -266,12 +302,16 @@ def _summarize_check(rows, match_required=False):
     cleans = [r for r in rows if not r["is_bug"]]
     caught = sum(bool(r.get("matched_bug")) if match_required else bool(r["flagged"]) for r in bugs)
     clean_ok = sum(not r["flagged"] for r in cleans)
+    suggested_matches = sum(bool(r.get("suggested_match")) for r in bugs) if match_required else 0
+    pending_review = sum(bool(r.get("pending_review")) for r in bugs) if match_required else 0
     wrong_reason = sum(bool(r.get("wrong_reason")) for r in bugs) if match_required else 0
     bal = 0.5 * ((caught / len(bugs) if bugs else 0.0) + (clean_ok / len(cleans) if cleans else 0.0))
     return {
         "bugs_caught": caught,
         "bugs_total": len(bugs),
         "missed_bugs": len(bugs) - caught,
+        "suggested_matches": suggested_matches,
+        "pending_review": pending_review,
         "wrong_reason_flags": wrong_reason,
         "clean_approved": clean_ok,
         "clean_total": len(cleans),
@@ -321,19 +361,29 @@ def run_check_suite(llm, load_task, task_names=None, referee_only=False):
     }
 
 
-def rescore_check_result(result, load_task):
-    """Rescores a saved check_suite result JSON from result['log'] using planted-bug matching."""
+def rescore_check_result(result, load_task, verdicts=None):
+    """Rescores a saved check_suite result JSON from result['log'].
+
+    Keywords only suggest matches. When `verdicts` is supplied (dict mapping
+    '<model>::<case_id>' or '<case_id>' to {'verdict': 'yes'|'no', 'reason': '...'}),
+    each verdict is validated and saved in that row's `judgment` field.
+    """
     task_names = None if result.get("task") == "all" else [result["task"]]
     cases = build_check_cases(load_task, task_names)
     rev_logs = [e for e in result.get("log", []) if e.get("role") == "reviewer"]
     if len(rev_logs) != len(cases):
         raise ValueError(f"{result.get('model')}: expected {len(cases)} reviewer replies, found {len(rev_logs)}")
     old_rev = (result.get("check") or {}).get("reviewer") or {}
+    verdicts = verdicts or {}
+    model_name = result.get("model", "")
     rev_rows = []
     for c, entry in zip(cases, rev_logs):
         parsed = chorus.load_json(entry.get("reply") or "")
         problems = (parsed or {}).get("problems") or [] if isinstance(parsed, dict) else []
-        rev_rows.append(_reviewer_row(c, problems))
+        v = verdicts.get(f"{model_name}::{c['id']}")
+        if v is None:
+            v = verdicts.get(c["id"])
+        rev_rows.append(_reviewer_row(c, problems, verdict=v))
     rev_sum = _summarize_check(rev_rows, match_required=True)
     updated = dict(result)
     chk = dict(result.get("check") or {})
@@ -377,9 +427,11 @@ def _cli():
     from . import run
     p = argparse.ArgumentParser()
     p.add_argument("--rescore", required=True, help="check_suite JSON file or directory to rescore")
+    p.add_argument("--verdicts", help="JSON file mapping '<model>::<case_id>' or '<case_id>' to {verdict: yes|no, reason: ...}")
     p.add_argument("--in-place", action="store_true", help="overwrite input JSON files with rescored output")
-    p.add_argument("--verbose", action="store_true", help="print per-bug-case match status and saved problem text")
+    p.add_argument("--verbose", action="store_true", help="print per-bug-case review status and saved problem text")
     a = p.parse_args()
+    verdicts = json.loads(pathlib.Path(a.verdicts).read_text(encoding="utf-8")) if a.verdicts else None
     target = pathlib.Path(a.rescore)
     files = [target] if target.is_file() else sorted(target.rglob("*.json"))
     rescored_count = 0
@@ -387,20 +439,29 @@ def _cli():
         data = json.loads(fp.read_text(encoding="utf-8"))
         if not (isinstance(data, dict) and data.get("arm") == "check_suite"):
             continue
-        updated, old_rev, new_rev = rescore_check_result(data, run.load_task)
+        updated, old_rev, new_rev = rescore_check_result(data, run.load_task, verdicts=verdicts)
         rescored_count += 1
         old_caught = f"{old_rev.get('bugs_caught', '?')}/{old_rev.get('bugs_total', '?')}"
         print(
             f"{data.get('model')} ({fp.name}): old caught={old_caught} "
-            f"-> rescored caught={new_rev['bugs_caught']}/{new_rev['bugs_total']} "
-            f"(missed={new_rev['missed_bugs']}, wrong_reason={new_rev['wrong_reason_flags']}, "
-            f"false_alarms={new_rev['false_alarms']}, bal={new_rev['balanced_accuracy']:.0%})"
+            f"-> caught={new_rev['bugs_caught']}/{new_rev['bugs_total']} "
+            f"(pending_review={new_rev['pending_review']}, suggested={new_rev['suggested_matches']}, "
+            f"wrong_reason={new_rev['wrong_reason_flags']}, false_alarms={new_rev['false_alarms']}, "
+            f"bal={new_rev['balanced_accuracy']:.0%})"
         )
         if a.verbose:
             for r in new_rev["cases"]:
                 if not r["is_bug"]:
                     continue
-                tag = "MATCH" if r["matched_bug"] else ("WRONG_REASON" if r["wrong_reason"] else "MISSED")
+                j = r.get("judgment")
+                if j is not None:
+                    tag = f"CAUGHT: yes — {j['reason']}" if j["caught"] else f"REJECTED: no — {j['reason']}"
+                elif r["pending_review"]:
+                    tag = "PENDING_REVIEW"
+                elif r["wrong_reason"]:
+                    tag = "WRONG_REASON"
+                else:
+                    tag = "MISSED"
                 print(f"  [{tag}] {r['id']} (planted: {r['bug']})")
                 for pr in r["problems"]:
                     print(f"    - {pr['file']}: {pr['problem']}")

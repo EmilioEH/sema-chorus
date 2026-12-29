@@ -43,7 +43,7 @@ Before: 0 of 175 runs got a job fully right, and the team's checker never failed
 
 - **Repeats / 17-point tie rule (Dec 28):** Seeds of the same job differed by ~23 points on average in the rematch. Treat gaps under ~17 points as a tie, and rerun close models with 3 repeats (ask Emilio before starting).
 - **Provisional models (Dec 28):** `SmolSwarm-9B` has no Fold 8 Step 1 result and runs as `Q4_K_M` while `Qwen3.5-9B` and `Ornith-1.5-9B` run as `Q4_0`. Mark its scores provisional until it passes Step 1.
-- **Check scoring (Dec 28):** Count a broken case as caught only when the listed problem matches the planted bug (same file and bug description); save the full problem text in each row.
+- **Check scoring (Dec 28):** Keywords only **suggest** a candidate match. An external reviewer (never the model being tested) reads each suggested match against the planted bug and saves `yes`/`no` with a short reason in the results. Save the full problem text in each row. The same rule applies to the 12 real jobs in [real-jobs-test-plan.md](real-jobs-test-plan.md).
 
 ## Step 3: talking test
 
