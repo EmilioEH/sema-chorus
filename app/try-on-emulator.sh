@@ -22,6 +22,8 @@ tap() { # taps the last thing on the screen with these exact words
 import sys,re,xml.etree.ElementTree as E
 s=open('ui.xml',encoding='utf-8',errors='ignore').read(); s=s[s.index('<?xml'):s.rindex('</hierarchy>')+12]
 hit=[x for x in E.fromstring(s).iter('node') if sys.argv[1] in (x.get('text'),x.get('content-desc'))]
+# LOW=1 takes the lowest one instead: a chat lists its newest message first, whatever is on the screen.
+if __import__('os').environ.get('LOW'): hit.sort(key=lambda x: int(re.findall(r'\d+',x.get('bounds'))[1]))
 if hit: a,b,c,d=map(int,re.findall(r'\d+',hit[-1].get('bounds'))); print((a+c)//2,(b+d)//2)
 P
 )
@@ -60,7 +62,7 @@ tap "Ask Sema or start something"; write "Add a weekly summary"; sees "Add a wee
 unfold; sees "Add a weekly summary"; sees "Projects"; shot typing-unfolded
 cover; sees "Add a weekly summary"
 tap "Send"; sees "Where should this go?"; shot where
-tap "Recipe Box"; sees "Which screen matters most"; shot question-in-chat
+LOW=1 tap "Recipe Box"; sees "Which screen matters most"; shot question-in-chat
 tap "Both"; sees "The plan has 5 steps" 20
 unfold; sees "The plan has 5 steps"; shot sema-unfolded; tap "Read"; sees "What you get"; sees "Made for both screens"; shot plan-unfolded
 tap "Start"; sees "Started"
