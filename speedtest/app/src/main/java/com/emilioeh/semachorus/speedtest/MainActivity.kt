@@ -61,6 +61,7 @@ class MainActivity : Activity() {
     private var note = "" // what happened just before, like a stopped test
     private var pickerOpen = false
     private var pairPickerOpen = false
+    private var embedPairOpen = false
     private var selectedCoderId: String? = null
     private var selectedTalkerId: String? = null
     @Volatile private var stop = false
@@ -279,6 +280,7 @@ class MainActivity : Activity() {
                 say("Step 1 of 3: get the AI model", before + "The test needs a ${gb(m.bytes)} file. Wi-Fi is best, or you can use mobile data (5G / LTE).")
                 button(actions, "Download ${gb(m.bytes)} (Wi-Fi)") { startDownload(m) }
                 link(more, "Use mobile data (5G / LTE) instead (${gb(m.bytes)})") { startMobileDownload(m) }
+                embedPairPicker()
                 if (downloadedCoders.isNotEmpty() && downloadedTalkers.isNotEmpty()) {
                     pairPicker(downloadedCoders, downloadedTalkers)
                 }
@@ -288,6 +290,7 @@ class MainActivity : Activity() {
                 say("The download didn't work", before + state.why)
                 button(actions, "Download it again (Wi-Fi)") { startDownload(m) }
                 link(more, "Use mobile data (5G / LTE) instead (${gb(m.bytes)})") { startMobileDownload(m) }
+                embedPairPicker()
                 modelPicker()
             }
             is ModelState.Downloading -> {
@@ -304,13 +307,28 @@ class MainActivity : Activity() {
             ModelState.Ready -> {
                 val last = lastResults()
                 if (last == null) {
-                    say("Step 2 of 3: run the test", before + "The model is on your phone. The test checks answers, speed, memory, and heat on every chip it can reach.\n\nFirst close other apps. Then leave this screen open until it's finished.")
-                    button(actions, "Run the test") { runModelTest(m) }
-                    link(more, "Run the answer test only (all AI settings)") { checkAnswers(m) }
-                    pairPicker(downloadedCoders, downloadedTalkers)
-                    link(more, "Run the 10-minute steady heat test") { measureSpeed(m, heat = true) }
-                    link(more, "Delete the model from this phone") { remove(m); note = ""; refresh() }
-                    modelPicker()
+                    if (m.role == Role.EMBEDDER) {
+                        val gemma = models.firstOrNull { it.id == "gemma4-e2b-q4_0" }
+                        if (gemma != null && fileOf(gemma).exists()) {
+                            say("Embedding model ready", before + "EmbeddingGemma 2 searches your notes rather than answering chat questions. Both models are on this phone and ready to test together.")
+                            button(actions, "Run Gemma 4 E2B + EmbeddingGemma 2 test") { measureGemmaEmbedPair(gemma, m) }
+                        } else {
+                            say("Embedding model ready", before + "EmbeddingGemma 2 searches your notes rather than answering chat questions. Download Gemma 4 E2B below to test both models in memory together.")
+                            embedPairOpen = true
+                            embedPairPicker(showClosedLink = false)
+                        }
+                        link(more, "Delete the model from this phone") { remove(m); note = ""; refresh() }
+                        modelPicker()
+                    } else {
+                        say("Step 2 of 3: run the test", before + "The model is on your phone. The test checks answers, speed, memory, and heat on every chip it can reach.\n\nFirst close other apps. Then leave this screen open until it's finished.")
+                        button(actions, "Run the test") { runModelTest(m) }
+                        link(more, "Run the answer test only (all AI settings)") { checkAnswers(m) }
+                        embedPairPicker()
+                        pairPicker(downloadedCoders, downloadedTalkers)
+                        link(more, "Run the 10-minute steady heat test") { measureSpeed(m, heat = true) }
+                        link(more, "Delete the model from this phone") { remove(m); note = ""; refresh() }
+                        modelPicker()
+                    }
                 } else showEnd(m, last, downloadedCoders, downloadedTalkers)
             }
         }
@@ -332,10 +350,13 @@ class MainActivity : Activity() {
             output.addView(label(text, 18f))
         }
         more.addView(label("More", 20f, bold = true, top = 28))
-        link(more, "Run the test again") { runModelTest(m) }
+        if (m.role != Role.EMBEDDER) link(more, "Run the test again") { runModelTest(m) }
+        embedPairPicker()
         pairPicker(coders, talkers)
-        link(more, "Run the answer test only (all AI settings)") { checkAnswers(m) }
-        link(more, "Run the 10-minute steady heat test") { measureSpeed(m, heat = true) }
+        if (m.role != Role.EMBEDDER) {
+            link(more, "Run the answer test only (all AI settings)") { checkAnswers(m) }
+            link(more, "Run the 10-minute steady heat test") { measureSpeed(m, heat = true) }
+        }
         link(more, "Delete the model from this phone") { remove(m); note = ""; refresh() }
         modelPicker()
     }
@@ -402,6 +423,46 @@ class MainActivity : Activity() {
             measurePair(c, t)
         }
         link(more, "Close pair test") { pairPickerOpen = false; refresh() }
+    }
+
+    /** Dedicated memory check: Gemma 4 E2B (talking) + EmbeddingGemma 2 (note search) loaded together. */
+    private fun embedPairPicker(showClosedLink: Boolean = true) {
+        if (!embedPairOpen) {
+            if (showClosedLink) link(more, "Test memory: Gemma 4 E2B + EmbeddingGemma 2") { embedPairOpen = true; refresh() }
+            return
+        }
+        val gemma = models.firstOrNull { it.id == "gemma4-e2b-q4_0" } ?: return
+        val embedder = models.firstOrNull { it.id == "embeddinggemma-2-q8_0" } ?: return
+        val gemmaReady = fileOf(gemma).exists()
+        val embedReady = fileOf(embedder).exists()
+        more.addView(label("Memory check: Gemma 4 E2B + EmbeddingGemma 2", 18f, bold = true, top = 16))
+        more.addView(label(
+            "Gemma 4 E2B (${gb(gemma.bytes)}): ${if (gemmaReady) "ready on phone" else "not downloaded"}\n" +
+                "EmbeddingGemma 2 (${gb(embedder.bytes)}): ${if (embedReady) "ready on phone" else "not downloaded"}",
+            15f, dim = true,
+        ))
+        if (!gemmaReady) {
+            link(more, "Download ${gemma.title} (${gb(gemma.bytes)}, Wi-Fi)") {
+                saved.delete(); embedPairOpen = true; model = gemma; prefs.edit().putString("model", gemma.id).apply(); startDownload(gemma)
+            }
+            link(more, "Download ${gemma.title} over mobile data") {
+                saved.delete(); embedPairOpen = true; model = gemma; prefs.edit().putString("model", gemma.id).apply(); startMobileDownload(gemma)
+            }
+        }
+        if (!embedReady) {
+            link(more, "Download ${embedder.title} (${gb(embedder.bytes)}, Wi-Fi)") {
+                saved.delete(); embedPairOpen = true; model = embedder; prefs.edit().putString("model", embedder.id).apply(); startDownload(embedder)
+            }
+            link(more, "Download ${embedder.title} over mobile data") {
+                saved.delete(); embedPairOpen = true; model = embedder; prefs.edit().putString("model", embedder.id).apply(); startMobileDownload(embedder)
+            }
+        }
+        if (gemmaReady && embedReady) {
+            button(more, "Run Gemma 4 E2B + EmbeddingGemma 2 test") {
+                measureGemmaEmbedPair(gemma, embedder)
+            }
+        }
+        if (showClosedLink) link(more, "Close memory check") { embedPairOpen = false; refresh() }
     }
 
     // ---------- the last results, kept so that closing the app doesn't lose them ----------
@@ -665,6 +726,137 @@ class MainActivity : Activity() {
                             readings = caseReadings,
                             passwordAnswer = caseAnswer,
                             problem = caseProblem,
+                        )
+                        talkerHolder.stop()
+                        Thread.sleep(3000)
+                    }
+                }
+                r = r.copy(cases = cases.toList(), warmest = warmest, batteryEnd = batteryHeat())
+            }
+            save(pairEnding(r, leftTheApp), pairLines(r), pairShare(r, phone(), BuildConfig.ENGINE))
+        } finally {
+            talkerHolder.stop()
+        }
+    }
+
+    /** Tests Gemma 4 E2B (talking) + EmbeddingGemma 2 (llama-server --embeddings) loaded simultaneously. */
+    private fun measureGemmaEmbedPair(gemma: Model, embedder: Model) = start {
+        try {
+            val prompt = File(cacheDir, "prompt.txt").apply { writeText(factPrompt()) }
+            var r = PairResults(
+                coder = gemma.title,
+                talker = embedder.title,
+                totalRamMb = totalRamMb(),
+                batteryStart = batteryHeat(),
+                primaryRoleLabel = "Talking",
+                secondaryRoleLabel = "Embedding",
+            )
+            val look = perform(LOOK, 0, 1) ?: return@start
+            val names = parseDevices(look.out)
+            val aiName = names[Chip.AI]
+            if (aiName == null) {
+                r = r.copy(problems = mapOf("AI chip not found" to chipLog(look)), batteryEnd = batteryHeat())
+                save(pairEnding(r, leftTheApp), pairLines(r), pairShare(r, phone(), BuildConfig.ENGINE))
+                return@start
+            }
+            val gemmaPath = fileOf(gemma).path
+            val embedPath = fileOf(embedder).path
+            val baseSteps = pairCoderSteps(gemmaPath, prompt.path, aiName, "base", includeAnswer = false)
+            val cpuSteps = pairCoderSteps(gemmaPath, prompt.path, aiName, "emb-cpu", includeAnswer = true)
+            val aiSteps = pairCoderSteps(gemmaPath, prompt.path, aiName, "emb-ai", includeAnswer = true)
+            val totalParts = baseSteps.size + 1 + cpuSteps.size + 1 + aiSteps.size
+            var part = 0
+
+            // Baseline: Gemma 4 E2B alone on AI chip
+            val baseBefore = freeMb()
+            var baseLowest = baseBefore
+            var warmest = r.warmest
+            val baseReadings = mutableListOf<Reading>()
+            val problems = mutableMapOf<String, String>()
+            for (step in baseSteps) {
+                Thread.sleep(2000)
+                val e = perform(step, ++part, totalParts) { baseLowest = minOf(baseLowest, freeMb()); warmest = maxOf(warmest, warmth()) } ?: return@start
+                if (step.kind == Step.Kind.READ || step.kind == Step.Kind.WRITE) baseReadings += parseBench(e.out, step)
+                if (!e.ok) problems[step.title] = whyFailed(e)
+            }
+            r = r.copy(
+                baselineReadings = baseReadings,
+                baselineRamMb = (baseBefore - baseLowest).coerceAtLeast(0),
+                baselineFreeMb = baseLowest,
+                warmest = warmest,
+                batteryEnd = batteryHeat(),
+                problems = problems,
+            )
+
+            val cases = mutableListOf<PairCase>()
+            val configs = listOf(
+                Triple("EmbeddingGemma 2 on processor + Gemma 4 E2B on AI chip", Chip.PROCESSOR, "none" to cpuSteps),
+                Triple("EmbeddingGemma 2 on AI chip + Gemma 4 E2B on AI chip", Chip.AI, aiName to aiSteps),
+            )
+            for ((label, embChip, devAndSteps) in configs) {
+                coolDownIfHot()
+                if (stop) return@start
+                val (devName, gemmaSteps) = devAndSteps
+                val partLoad = ++part
+                val port = runCatching { java.net.ServerSocket(0).use { it.localPort } }.getOrDefault(18091)
+                ui { if (!stop) {
+                    bar.progress = (partLoad * 1000 / maxOf(1, totalParts)).coerceIn(0, 1000)
+                    say("Step 2 of 3: testing", "Part $partLoad of $totalParts. Loading ${embedder.title} ($label).")
+                } }
+                val beforeAll = freeMb()
+                var lowest = beforeAll
+                val hold = talkerHolder.startServer(embedderHoldStep(embedPath, embChip, devName, port), port) {
+                    lowest = minOf(lowest, freeMb())
+                    warmest = maxOf(warmest, warmth())
+                }
+                when (hold) {
+                    TalkerStart.Cancelled -> return@start
+                    is TalkerStart.Failed -> {
+                        cases += PairCase(label, embChip, talkerLoaded = false, problem = hold.why)
+                        part += gemmaSteps.size
+                    }
+                    is TalkerStart.Loaded -> {
+                        val embRam = (beforeAll - freeMb()).coerceAtLeast(0)
+                        val probeBefore = probeEmbedding(port)
+                        lowest = minOf(lowest, freeMb())
+                        var survived = talkerHolder.isAlive()
+                        val caseReadings = mutableListOf<Reading>()
+                        var caseAnswer: String? = null
+                        var caseProblem: String? = if (probeBefore == null) "Embedding check failed before Gemma ran" else null
+                        for (step in gemmaSteps) {
+                            Thread.sleep(1500)
+                            if (!talkerHolder.isAlive()) survived = false
+                            val e = perform(step, ++part, totalParts) {
+                                lowest = minOf(lowest, freeMb())
+                                warmest = maxOf(warmest, warmth())
+                            } ?: return@start
+                            if (!talkerHolder.isAlive()) survived = false
+                            when (step.kind) {
+                                Step.Kind.READ, Step.Kind.WRITE -> caseReadings += parseBench(e.out, step)
+                                Step.Kind.ANSWER -> if (e.ok) caseAnswer = e.out.trim()
+                                else -> {}
+                            }
+                            if (!e.ok && caseProblem == null) caseProblem = whyFailed(e)
+                        }
+                        val probeAfter = if (survived) probeEmbedding(port) else null
+                        if (survived && probeAfter == null && caseProblem == null) {
+                            caseProblem = "Embedding check failed after Gemma ran"
+                        }
+                        cases += PairCase(
+                            label = label,
+                            talkerChip = embChip,
+                            talkerLoaded = true,
+                            talkerLoadSeconds = hold.seconds,
+                            talkerRamMb = embRam,
+                            talkerSurvived = survived && probeBefore != null && probeAfter != null,
+                            combinedRamMb = (beforeAll - lowest).coerceAtLeast(0),
+                            lowestFreeMb = lowest,
+                            readings = caseReadings,
+                            passwordAnswer = caseAnswer,
+                            problem = caseProblem,
+                            embedDims = probeAfter?.first ?: probeBefore?.first,
+                            embedMsBefore = probeBefore?.second,
+                            embedMsAfter = probeAfter?.second,
                         )
                         talkerHolder.stop()
                         Thread.sleep(3000)

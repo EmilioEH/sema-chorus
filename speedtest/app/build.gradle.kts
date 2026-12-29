@@ -21,6 +21,7 @@ android {
         val emulator = providers.gradleProperty("emulator").isPresent
         buildConfigField("boolean", "EMULATOR", "$emulator")
         manifestPlaceholders["plainHttp"] = "$emulator"
+        manifestPlaceholders["netSec"] = if (emulator) "@xml/network_security_config_emulator" else "@xml/network_security_config"
         buildConfigField("String", "ENGINE", "\"${System.getenv("LLAMA") ?: "local"}\"")
     }
     buildFeatures { buildConfig = true }

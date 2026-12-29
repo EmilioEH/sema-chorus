@@ -179,6 +179,59 @@ class TalkerHolder(private val context: Context) {
         }
     }
 
+    fun startServer(step: Step, port: Int, everySecond: () -> Unit): TalkerStart {
+        stop()
+        disconnected = false
+        folder.mkdirs()
+        val files = listOf("out", "err", "done", "pid").associateWith { File(folder, it).apply { delete() } }
+        val conn = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, service: IBinder) {
+                val b = Bundle().apply {
+                    putString("lib", step.tool.lib); putString("symbol", step.tool.symbol)
+                    for ((k, f) in files) putString(k, f.path)
+                    putStringArray("args", step.args.toTypedArray())
+                    putStringArray("envNames", step.env.keys.toTypedArray())
+                    putStringArray("envValues", step.env.values.toTypedArray())
+                    putBoolean("holdStdin", false)
+                }
+                runCatching { Messenger(service).send(Message.obtain().apply { data = b }) }.onFailure { disconnected = true }
+            }
+            override fun onServiceDisconnected(name: ComponentName) { disconnected = true }
+        }
+        val bound = context.bindService(Intent(context, TalkerService::class.java), conn, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)
+        if (!bound) return TalkerStart.Failed("Could not start the embedding model process.")
+        connection = conn
+        val began = System.nanoTime()
+        var ticks = 0
+        while (true) {
+            Thread.sleep(500)
+            ticks++
+            if (ticks % 2 == 0) everySecond()
+            if (cancelled) {
+                stop()
+                return TalkerStart.Cancelled
+            }
+            val healthy = runCatching {
+                val c = java.net.URI("http://127.0.0.1:$port/health").toURL().openConnection() as java.net.HttpURLConnection
+                c.connectTimeout = 1000; c.readTimeout = 1000
+                try { c.responseCode == 200 } finally { c.disconnect() }
+            }.getOrDefault(false)
+            if (healthy && !disconnected && files["done"]!!.length() == 0L) {
+                val secs = (System.nanoTime() - began) / 1_000_000_000.0
+                return TalkerStart.Loaded(secs)
+            }
+            val doneExists = files["done"]!!.length() > 0L
+            val timedOut = ticks / 2 >= step.limitSeconds
+            if (doneExists || disconnected || timedOut) {
+                val outText = files["out"]!!.let { if (it.exists()) runCatching { it.readText() }.getOrDefault("") else "" }
+                val errText = files["err"]!!.let { if (it.exists()) runCatching { it.readText() }.getOrDefault("") else "" }
+                val code = files["done"]!!.let { if (it.exists()) runCatching { it.readText().trim().toIntOrNull() }.getOrNull() else null }
+                stop()
+                return TalkerStart.Failed(whyFailed(Ended(outText, errText, code, timedOut)))
+            }
+        }
+    }
+
     fun isAlive(): Boolean {
         if (connection == null || disconnected) return false
         val done = File(folder, "done")
@@ -200,6 +253,36 @@ class TalkerHolder(private val context: Context) {
         }
     }
 }
+
+/** Sends a real embedding request to local llama-server and returns (vectorDims, latencyMs) when valid. */
+fun probeEmbedding(port: Int, text: String = "task: search result | query: notes about fold 8 memory"): Pair<Int, Double>? = runCatching {
+    val began = System.nanoTime()
+    val payload = org.json.JSONObject().put("input", text).toString().toByteArray(Charsets.UTF_8)
+    val c = java.net.URI("http://127.0.0.1:$port/v1/embeddings").toURL().openConnection() as java.net.HttpURLConnection
+    c.requestMethod = "POST"
+    c.doOutput = true
+    c.connectTimeout = 5000
+    c.readTimeout = 30000
+    c.setRequestProperty("Content-Type", "application/json")
+    try {
+        c.outputStream.use { it.write(payload) }
+        if (c.responseCode != 200) return@runCatching null
+        val body = c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val vec = org.json.JSONObject(body).getJSONArray("data").getJSONObject(0).getJSONArray("embedding")
+        val dims = vec.length()
+        if (dims <= 0) return@runCatching null
+        var hasNonZero = false
+        for (i in 0 until dims) {
+            val v = vec.getDouble(i)
+            if (!v.isFinite()) return@runCatching null
+            if (v != 0.0) hasNonZero = true
+        }
+        if (!hasNonZero) return@runCatching null
+        dims to ((System.nanoTime() - began) / 1_000_000.0)
+    } finally {
+        c.disconnect()
+    }
+}.getOrNull()
 
 /** One plain line on why a step failed, from the engine's own log. */
 fun whyFailed(e: Ended): String {

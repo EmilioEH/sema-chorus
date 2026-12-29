@@ -1,6 +1,6 @@
 package com.emilioeh.semachorus.speedtest
 
-enum class Role(val title: String) { CODER("Coder"), TALKER("Talking") }
+enum class Role(val title: String) { CODER("Coder"), TALKER("Talking"), EMBEDDER("Embedding") }
 enum class ChatFormat { QWEN, GEMMA4, LFM3 }
 
 /** A model to download. The size and the SHA-256 checksum are the ones Hugging Face lists for the file. */
@@ -27,6 +27,9 @@ val MODELS = listOf(
     Model("gemma4-e2b-q4_0", "Gemma 4 E2B (Q4_0)", "Talking · 3.3 GB. Google QAT 4-bit talking model.",
         "gemma-4-E2B_q4_0-it.gguf", hf("google/gemma-4-E2B-it-qat-q4_0-gguf", "gemma-4-E2B_q4_0-it.gguf"), 3_349_516_256,
         "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634", Role.TALKER, ChatFormat.GEMMA4),
+    Model("embeddinggemma-2-q8_0", "EmbeddingGemma 2 (Q8_0)", "Embedding · 310 MB. Google multimodal/text note search model.",
+        "embeddinggemma-2-Q8_0.gguf", hf("ggml-org/embeddinggemma-2-GGUF", "embeddinggemma-2-Q8_0.gguf"), 309_855_456,
+        "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135", Role.EMBEDDER, ChatFormat.GEMMA4),
     Model("9b-q4_0", "Qwen3.5 9B, made for the AI chip", "Coder · 5.4 GB. Baseline already tested; keep for pair tests.",
         "Qwen3.5-9B-Q4_0.gguf", hf("unsloth/Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q4_0.gguf"), 5_379_417_312,
         "17670346b4260ddcb0173965145155885024f3c9a4a24389a3370751edbcde24", Role.CODER, ChatFormat.QWEN),
@@ -46,6 +49,7 @@ enum class Tool(val lib: String, val symbol: String) {
     BENCH("libllama-bench-impl.so", "_Z11llama_benchiPPc"),
     TOGETHER("libllama-batched-bench-impl.so", "_Z19llama_batched_benchiPPc"),
     TALK("libllama-completion-impl.so", "_Z16llama_completioniPPc"),
+    SERVER("libllama-server-impl.so", "_Z12llama_serveriPPc"),
 }
 
 data class Step(
@@ -181,6 +185,21 @@ fun pairCoderSteps(model: String, promptPath: String, aiName: String, tag: Strin
     }
     return steps
 }
+
+/** Loads EmbeddingGemma 2 via llama-server --embeddings so Gemma 4 E2B can be tested beside it. */
+fun embedderHoldStep(model: String, chip: Chip, deviceName: String, port: Int): Step = Step(
+    "hold-embedder-${chip.name.lowercase()}",
+    "Loading embedding model on ${chip.title.lowercase()}",
+    chip,
+    Tool.SERVER,
+    listOf("-m", model, "-dev", deviceName) +
+        (if (chip == Chip.PROCESSOR) emptyList() else listOf("-ngl", "99")) +
+        listOf("--embeddings", "--host", "127.0.0.1", "--port", port.toString(),
+            "-c", "2048", "-ub", "2048", "-np", "1", "-t", "4", "--no-webui", "--no-mmproj"),
+    180,
+    Step.Kind.ANSWER,
+    if (chip == Chip.AI) AI_SETTINGS else emptyMap(),
+)
 
 // ---------- reading the tools' output ----------
 

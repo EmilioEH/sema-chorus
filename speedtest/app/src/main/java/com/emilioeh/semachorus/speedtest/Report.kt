@@ -249,6 +249,9 @@ data class PairCase(
     val readings: List<Reading> = emptyList(),
     val passwordAnswer: String? = null,
     val problem: String? = null,
+    val embedDims: Int? = null,
+    val embedMsBefore: Double? = null,
+    val embedMsAfter: Double? = null,
 ) {
     fun read(size: Int) = readings.firstOrNull { it.kind == Step.Kind.READ && it.size == size }?.speed
     fun write(depth: Int) = readings.firstOrNull { it.kind == Step.Kind.WRITE && it.size == depth }?.speed
@@ -266,6 +269,8 @@ data class PairResults(
     val batteryEnd: Double? = null,
     val warmest: Int = 0,
     val problems: Map<String, String> = emptyMap(),
+    val primaryRoleLabel: String = "Coder",
+    val secondaryRoleLabel: String = "Talking",
 ) {
     fun baseRead(size: Int) = baselineReadings.firstOrNull { it.kind == Step.Kind.READ && it.size == size }?.speed
     fun baseWrite(depth: Int) = baselineReadings.firstOrNull { it.kind == Step.Kind.WRITE && it.size == depth }?.speed
@@ -290,11 +295,11 @@ fun pairLines(r: PairResults): List<Pair<String, String>> {
         r.baselineRamMb?.let { "Uses ${formatGb(it)}" },
         r.baselineFreeMb?.let { "lowest free ${formatGb(it)}" },
     )
-    lines += "Coder alone (${r.coder})" to if (baseParts.isEmpty()) "Didn't run." else baseParts.joinToString(" · ")
+    lines += "${r.primaryRoleLabel} alone (${r.coder})" to if (baseParts.isEmpty()) "Didn't run." else baseParts.joinToString(" · ")
     for (c in r.cases) {
         val text = when {
-            !c.talkerLoaded -> "Talking model did not load: ${c.problem ?: "unknown reason"}."
-            !c.talkerSurvived -> "Does NOT fit comfortably — the talking model was stopped while the coder ran." +
+            !c.talkerLoaded -> "${r.secondaryRoleLabel} model did not load: ${c.problem ?: "unknown reason"}."
+            !c.talkerSurvived -> "Does NOT fit comfortably — the ${r.secondaryRoleLabel.lowercase()} model was stopped while the ${r.primaryRoleLabel.lowercase()} ran." +
                 (c.problem?.let { " ($it)" } ?: "")
             else -> buildList {
                 add("Both fit in ${formatGb(r.totalRamMb)}.")
@@ -302,6 +307,11 @@ fun pairLines(r: PairResults): List<Pair<String, String>> {
                 slowdownText("Reading 4K", r.baseRead(LONG_PROMPT), c.read(LONG_PROMPT))?.let(::add)
                 slowdownText("Writing 4K", r.baseWrite(LONG_PROMPT), c.write(LONG_PROMPT))?.let(::add)
                 c.passwordAnswer?.let { add("Password check: ${if (answerIsRight(it)) "right" else "wrong"}.") }
+                if (c.embedDims != null) {
+                    val beforeS = c.embedMsBefore?.let { "${it.roundToInt()} ms before" } ?: "missing before"
+                    val afterS = c.embedMsAfter?.let { "${it.roundToInt()} ms after" } ?: "missing after"
+                    add("Embedding check: ${c.embedDims}-dim vector ($beforeS, $afterS).")
+                }
                 c.problem?.let { add("Note: $it") }
             }.joinToString(" ")
         }
@@ -317,7 +327,7 @@ fun pairEnding(r: PairResults, leftTheApp: Boolean): Pair<String, String> {
     val left = if (leftTheApp) " You left the app during the test." else ""
     val fit = r.cases.filter { it.talkerLoaded && it.talkerSurvived && it.readings.isNotEmpty() }
     return when {
-        r.baselineReadings.isEmpty() -> "The pair test didn't work" to "The coder could not run alone. $send"
+        r.baselineReadings.isEmpty() -> "The pair test didn't work" to "The ${r.primaryRoleLabel.lowercase()} could not run alone. $send"
         fit.isNotEmpty() -> "Finished — pair fit in memory" to "${fit.size} of ${r.cases.size} pair modes kept both models alive.$left $send"
         else -> "Finished — pair did not fit" to "Neither pair mode kept both models alive together.$left $send"
     }
@@ -325,7 +335,7 @@ fun pairEnding(r: PairResults, leftTheApp: Boolean): Pair<String, String> {
 
 fun pairShare(r: PairResults, phone: String, build: String): String = buildString {
     appendLine("Sema Pair Test")
-    appendLine("$phone, Coder: ${r.coder}, Talking: ${r.talker}, Total RAM: ${formatGb(r.totalRamMb)}, engine $build")
+    appendLine("$phone, ${r.primaryRoleLabel}: ${r.coder}, ${r.secondaryRoleLabel}: ${r.talker}, Total RAM: ${formatGb(r.totalRamMb)}, engine $build")
     appendLine()
     for ((title, text) in pairLines(r)) appendLine("$title: $text")
     appendLine()
@@ -334,7 +344,10 @@ fun pairShare(r: PairResults, phone: String, build: String): String = buildStrin
     r.baselineRamMb?.let { appendLine("BASELINE RAM_MB: $it (lowest free ${r.baselineFreeMb ?: "?"} MB)") }
     for (c in r.cases) {
         val tag = c.talkerChip.name
-        appendLine("PAIR $tag: loaded=${c.talkerLoaded}, load_s=${c.talkerLoadSeconds?.let { "%.1f".format(java.util.Locale.US, it) } ?: "?"}, talker_ram_mb=${c.talkerRamMb ?: "?"}, survived=${c.talkerSurvived}, combined_ram_mb=${c.combinedRamMb ?: "?"}, lowest_free_mb=${c.lowestFreeMb ?: "?"}")
+        val embExtra = if (c.embedDims != null || c.embedMsBefore != null || c.embedMsAfter != null) {
+            ", embed_dims=${c.embedDims ?: "?"}, embed_ms_before=${c.embedMsBefore?.roundToInt() ?: "?"}, embed_ms_after=${c.embedMsAfter?.roundToInt() ?: "?"}"
+        } else ""
+        appendLine("PAIR $tag: loaded=${c.talkerLoaded}, load_s=${c.talkerLoadSeconds?.let { "%.1f".format(java.util.Locale.US, it) } ?: "?"}, talker_ram_mb=${c.talkerRamMb ?: "?"}, survived=${c.talkerSurvived}, combined_ram_mb=${c.combinedRamMb ?: "?"}, lowest_free_mb=${c.lowestFreeMb ?: "?"}$embExtra")
         for (x in c.readings) appendLine("PAIR $tag ${x.kind} ${x.size}: ${"%.1f".format(java.util.Locale.US, x.speed)}")
         c.passwordAnswer?.let { appendLine("PAIR $tag ANSWER: ${it.trim().take(200).ifEmpty { "(nothing)" }}") }
         c.problem?.let { appendLine("PAIR $tag PROBLEM: $it") }

@@ -80,15 +80,17 @@ class PlanTest {
         assertEquals("took too long and was stopped", whyFailed(Ended("", "", null, true)))
     }
 
-    @Test fun definesAllSevenStep1Models() {
-        assertEquals(7, MODELS.size)
-        assertEquals(7, MODELS.map { it.id }.toSet().size)
-        assertEquals(7, MODELS.map { it.file }.toSet().size)
+    @Test fun definesAllEightModels() {
+        assertEquals(8, MODELS.size)
+        assertEquals(8, MODELS.map { it.id }.toSet().size)
+        assertEquals(8, MODELS.map { it.file }.toSet().size)
         assertTrue(MODELS.all { it.sha256.matches(Regex("[0-9a-f]{64}")) && it.bytes > 0 })
         assertEquals(setOf("bonsai-27b-q2_0", "ornith-9b-q4_0", "gemma4-12b-q4_0", "9b-q4_0", "4b-q4_0"),
             MODELS.filter { it.role == Role.CODER }.map { it.id }.toSet())
         assertEquals(setOf("lfm3-1.7b-q4_0", "gemma4-e2b-q4_0"),
             MODELS.filter { it.role == Role.TALKER }.map { it.id }.toSet())
+        assertEquals(setOf("embeddinggemma-2-q8_0"),
+            MODELS.filter { it.role == Role.EMBEDDER }.map { it.id }.toSet())
         assertEquals(ChatFormat.GEMMA4, MODELS.first { it.id == "gemma4-12b-q4_0" }.chat)
         assertEquals(ChatFormat.GEMMA4, MODELS.first { it.id == "gemma4-e2b-q4_0" }.chat)
         assertEquals(ChatFormat.LFM3, MODELS.first { it.id == "lfm3-1.7b-q4_0" }.chat)
@@ -114,6 +116,17 @@ class PlanTest {
         val holdCpu = talkerHoldStep("/talker.gguf", Chip.PROCESSOR, "none")
         assertEquals(emptyMap<String, String>(), holdCpu.env)
         assertFalse("-ngl" in holdCpu.args)
+
+        val embCpu = embedderHoldStep("/emb.gguf", Chip.PROCESSOR, "none", 8091)
+        assertEquals(Tool.SERVER, embCpu.tool)
+        assertTrue(listOf("--embeddings", "--host", "127.0.0.1", "8091", "-np", "1", "--no-webui", "--no-mmproj").all { it in embCpu.args })
+        assertFalse("-ngl" in embCpu.args)
+        assertEquals(emptyMap<String, String>(), embCpu.env)
+
+        val embAi = embedderHoldStep("/emb.gguf", Chip.AI, "HTP0:0", 8092)
+        assertEquals(Tool.SERVER, embAi.tool)
+        assertTrue("-ngl" in embAi.args && "8092" in embAi.args)
+        assertEquals(AI_SETTINGS, embAi.env)
 
         val basePair = pairCoderSteps("/c.gguf", "/p.txt", "HTP0:0", "base", includeAnswer = false)
         assertEquals(2, basePair.size)
@@ -169,5 +182,27 @@ class PlanTest {
         assertTrue(pLines.getValue("Both on AI chip").contains("Does NOT fit"))
         assertEquals("Finished — pair fit in memory", pairEnding(pr, false).first)
         assertTrue(pairShare(pr, "SM-F971U1", "b13729").contains("PAIR PROCESSOR: loaded=true"))
+
+        val emb = PairResults(
+            coder = "Gemma 4 E2B",
+            talker = "EmbeddingGemma 2",
+            totalRamMb = 11059,
+            baselineReadings = listOf(Reading(Chip.AI, Step.Kind.READ, 4096, 9000.0), Reading(Chip.AI, Step.Kind.WRITE, 4096, 35.0)),
+            baselineRamMb = 4500,
+            baselineFreeMb = 2100,
+            cases = listOf(
+                PairCase("EmbeddingGemma 2 on processor + Gemma 4 E2B on AI chip", Chip.PROCESSOR, true, 3.0, 500, true, 5100, 1800,
+                    listOf(Reading(Chip.AI, Step.Kind.READ, 4096, 8500.0), Reading(Chip.AI, Step.Kind.WRITE, 4096, 34.0)),
+                    "PERSIMMON.", embedDims = 768, embedMsBefore = 120.4, embedMsAfter = 135.2),
+            ),
+            primaryRoleLabel = "Talking",
+            secondaryRoleLabel = "Embedding",
+        )
+        val eLines = pairLines(emb).toMap()
+        assertTrue(eLines.containsKey("Talking alone (Gemma 4 E2B)"))
+        assertTrue(eLines.getValue("EmbeddingGemma 2 on processor + Gemma 4 E2B on AI chip").contains("Embedding check: 768-dim vector (120 ms before, 135 ms after)."))
+        val eShare = pairShare(emb, "SM-F971U1", "b13729")
+        assertTrue(eShare.contains("Talking: Gemma 4 E2B, Embedding: EmbeddingGemma 2"))
+        assertTrue(eShare.contains("embed_dims=768, embed_ms_before=120, embed_ms_after=135"))
     }
 }

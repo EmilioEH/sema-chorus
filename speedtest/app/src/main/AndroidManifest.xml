@@ -10,6 +10,7 @@
         android:icon="@drawable/icon"
         android:largeHeap="true"
         android:usesCleartextTraffic="${plainHttp}"
+        android:networkSecurityConfig="${netSec}"
         android:theme="@style/App">
 
         <!-- The doors to the AI chip and the graphics chip. Not required, so the app still opens without them. -->

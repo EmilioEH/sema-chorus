@@ -10,16 +10,16 @@ tar xzf "$tmp"/*.tar.gz -C "$tmp"
 rm -rf "$libs"; mkdir -p "$libs" app/src/main/assets
 find "$tmp" -name '*.so' -type f -exec cp {} "$libs/" \;
 # Tools this app doesn't use.
-rm -f "$libs"/libllama-{server,cli,perplexity,quantize,imatrix,tts,cvector-generator,export-lora,fit-params,gguf-split,results}-impl.so "$libs"/libmtmd.so
+rm -f "$libs"/libllama-{cli,perplexity,quantize,imatrix,tts,cvector-generator,export-lora,fit-params,gguf-split,results}-impl.so
 cp "$(find "$tmp" -name LICENSE | head -1)" app/src/main/assets/LICENSE-llama.cpp.txt
 mkdir "$tmp/repair"
 bash repair-engine.sh "$LLAMA" "$tmp/repair" "$libs"
 ls -la "$libs"
 
-for want in libllama-bench-impl.so libllama-batched-bench-impl.so libllama-completion-impl.so libggml-hexagon.so libggml-htp-v81.so; do
+for want in libllama-bench-impl.so libllama-batched-bench-impl.so libllama-completion-impl.so libllama-server-impl.so libggml-hexagon.so libggml-htp-v81.so; do
   test -f "$libs/$want" || { echo "missing $want"; exit 1; }
 done
-for pair in "libllama-bench-impl.so _Z11llama_benchiPPc" "libllama-batched-bench-impl.so _Z19llama_batched_benchiPPc" "libllama-completion-impl.so _Z16llama_completioniPPc"; do
+for pair in "libllama-bench-impl.so _Z11llama_benchiPPc" "libllama-batched-bench-impl.so _Z19llama_batched_benchiPPc" "libllama-completion-impl.so _Z16llama_completioniPPc" "libllama-server-impl.so _Z12llama_serveriPPc"; do
   set -- $pair
   readelf --dyn-syms -W "$libs/$1" | grep -q " $2$" || { echo "$2 is not in $1"; exit 1; }
 done
