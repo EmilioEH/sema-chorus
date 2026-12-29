@@ -2,9 +2,11 @@
 
 December 29, 2026. How the test works is in [README.md](README.md).
 
-## Emilio's pick
+## What was decided
 
-**A, Qwen3.5 9B.** He picked without the names, after the first four of the ten messages: "I got to question 4 and it was A all the way." Those four were three opinions and one status question. He had not reached the casual, unknowable, rough day and joke messages, where A is weaker (below).
+**B, Gemma 4 E4B in Unsloth's file, goes into the next test build.** It was wrong least: 1 of 90 answers, against 8 for A. After Emilio saw the scores he wrote: "I said the biggest thing that would make me leave is seems being wrong". So being right comes before the voice he liked. B has not run on his Fold 8 yet. He tries it in the real app, so the speed test app isn't needed for this.
+
+**He liked how A sounds, Qwen3.5 9B.** He picked it without the names, after the first four of the ten messages: "I got to question 4 and it was A all the way." Those four were three opinions and one status question. He had not reached the casual, unknowable, rough day and joke messages, where A is weaker (below).
 
 A was Qwen3.5 9B, B was Gemma 4 E4B and C was Gemma 4 E2B, the last two in Unsloth's files.
 
@@ -14,10 +16,10 @@ An answer counts when it says something untrue about the projects or the app, or
 
 | Model | Wrong on status and unknowable facts (of 30) | Wrong on everything (of 90) | Answers with a question (of 90) | Download | Reads / writes on GitHub's computer (tokens a second) |
 |---|---|---|---|---|---|
-| Gemma 4 E4B, Unsloth's file (B) | 0 | 1 | 21 | 4.22 GB | not measured |
+| Gemma 4 E4B, Unsloth's file (B, next build) | 0 | 1 | 21 | 4.22 GB | not measured |
 | Gemma 4 E4B, Google's file | 0 | 2 | 19 | 5.15 GB | 119 / 12.9 |
 | Gemma 4 E2B, Unsloth's file (C) | 3 | 4 | 14 | 2.62 GB | not measured |
-| Qwen3.5 9B (A, picked) | 3 | 8 | 53 | 5.38 GB | 38 / 7.8 |
+| Qwen3.5 9B (A, the voice he liked) | 3 | 8 | 53 | 5.38 GB | 38 / 7.8 |
 | Gemma 4 E2B, the file in the app today | 5 | 9 | 6 | 3.35 GB | 398 / 25.5 |
 | Bonsai 2 9B | 5 | 13 | 37 | 2.56 GB | 13 / 8.5 |
 | Qwen3.5 4B | 6 | 15 | 34 | 2.58 GB | 70 / 13.7 |
@@ -43,6 +45,8 @@ How far to trust this:
 Gemma 4 E4B wrote "don'm" or "don'd" in 4 of 90 answers from Google's file and 2 of 90 from Unsloth's. Engine settings made no difference. An 8-bit file of the regular E4B gave these almost no chance.
 
 ## One model for talking and coding?
+
+Not the plan now that B does the talking: B and the coder take turns. This stays here in case Qwen3.5 9B comes back as the talker.
 
 Qwen3.5 9B is also the coder that already passed on the Fold 8, so one loaded model could do both jobs. The numbers below are from [fold8-test-results.md](../../docs/fold8-test-results.md).
 

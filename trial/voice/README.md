@@ -1,6 +1,6 @@
 # Which model should be Sema's voice?
 
-**Done on December 29, 2026: Emilio picked Qwen3.5 9B.** Scores, names and what still needs the phone: [results.md](results.md).
+**Done on December 29, 2026: Gemma 4 E4B (Unsloth's file) goes into the next test build,** because it was wrong least. Emilio liked how Qwen3.5 9B sounds, on the first four messages. Scores and names: [results.md](results.md).
 
 Five open models that should fit on the Fold 8 answer the same 30 messages, with the same instructions and the same saved facts. Emilio picked from the best three without knowing which was which.
 
