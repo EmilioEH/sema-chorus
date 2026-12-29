@@ -39,6 +39,25 @@ def load_json(text):
         return None
 
 
+def _step_check(passed, report, later_files, has_later, clean_fn):
+    """Treats missing files owned by later steps as expected while building an earlier step."""
+    if passed:
+        return True, report
+    if report.startswith("There is no index.html yet") and has_later:
+        return True, report
+    if later_files and report.startswith("The page opened with problems:\n"):
+        remaining = []
+        for line in report.splitlines()[1:]:
+            m = re.match(r"^- missing file:\s*/?([^\s?#]+)", line.strip())
+            if m and clean_fn(m.group(1).lstrip("/")) in later_files:
+                continue
+            remaining.append(line)
+        if not remaining:
+            return True, "The page opened with no errors (files owned by later steps are not created yet)."
+        return False, "The page opened with problems:\n" + "\n".join(remaining)
+    return False, report
+
+
 class Team:
     def __init__(self, task, ws, llm, keep_good, planner_llm=None, builder_llm=None, checker_llm=None):
         self.task, self.ws, self.llm, self.keep_good = task, ws, llm, keep_good
@@ -92,6 +111,13 @@ class Team:
     def build(self, plan, n):
         step = plan["steps"][n]
         owned, extra = set(step["files"]), []
+        later_files = {
+            cleaned
+            for later in plan["steps"][n + 1:]
+            for cleaned in (self.ws.clean(f) for f in later.get("files", []))
+            if cleaned
+        }
+        has_later = n + 1 < len(plan["steps"])
 
         def scope(path):
             if path in extra:
@@ -118,7 +144,7 @@ class Team:
         messages = fresh()
         calls = rounds = idle = fails = 0
         think = 1500
-        polished, last_sig, passed, report = False, None, None, ""
+        polished, last_sig, passed, fine, report = False, None, None, False, ""
         while calls < MAX_CALLS:
             text, finish = self.builder_llm.chat(f"builder step {n + 1}", messages, think=think)
             think = 0
@@ -129,19 +155,14 @@ class Team:
                 problems.append(P.CUT)
             idle = 0 if changed else idle + 1
             if changed or passed is None:
-                passed, report = visible(self.task, self.ws.work)
+                passed, raw_report = visible(self.task, self.ws.work)
                 self.keep_good(passed)
-                if passed and changed:
+                fine, report = _step_check(passed, raw_report, later_files, has_later, self.ws.clean)
+                if fine and changed:
                     step_good = self.ws.snapshot()
-                # Files of a later step may still be missing, so an unfinished page is not a failure yet.
-                waiting = report.startswith("There is no index.html yet") and n + 1 < len(plan["steps"])
-                fine = passed or waiting
                 fails = 0 if fine else fails + 1
                 if fails and fails % 2 == 0:
                     think = 1500
-            else:
-                waiting = report.startswith("There is no index.html yet") and n + 1 < len(plan["steps"])
-                fine = passed or waiting
             messages.append({"role": "assistant", "content": text})
 
             if fine and (done or idle >= 2) and finish != "length":
