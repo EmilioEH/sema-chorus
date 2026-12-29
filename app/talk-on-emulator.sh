@@ -36,7 +36,7 @@ adb shell dumpsys meminfo $app:talker | grep -E "TOTAL (PSS|RSS)|TOTAL:" || true
 first=$(talker); [ -n "$first" ] || fail "the model has no process of its own"
 ask "Thanks"
 echo "=== Android closes the model to free memory"
-adb root > /dev/null 2>&1 || true; adb wait-for-device; adb shell kill -9 $first || adb shell am kill $app; sleep 2
+timeout 20 adb shell su 0 kill -9 $first; sleep 2; [ "$(talker)" != "$first" ] || fail "could not close the model"
 ask "What did you find in the dark mode build"
 [ "$(talker)" != "$first" ] || fail "the model was not closed"
 echo "=== asking for work"
