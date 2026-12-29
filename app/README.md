@@ -84,7 +84,7 @@ Every push runs `.github/workflows/app.yml`:
 
 Changes to the talking part also run `.github/workflows/talk.yml`:
 
-- **talk** asks the real Gemma about 70 messages through the app's own code on a computer, and fails when it understands less than nine in ten,
+- **talk** sends the real Gemma about 130 messages through the app's own code on a computer, and fails when it understands less than nine in ten. On December 29 it got 97 of 99 right, and 28 of 30 that were never used to improve it,
 - **in-the-app** downloads Gemma inside the app on an emulator, talks to it, closes it halfway and deletes it, onto the `app-talk` branch.
 
 Only the real Fold can show speed, memory and heat.
