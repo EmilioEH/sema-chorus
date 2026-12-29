@@ -1,0 +1,14 @@
+{
+ "m6": {
+  "name": "Gemma 4 E4B, the same model in Unsloth's file",
+  "repo": "unsloth/gemma-4-E4B-it-qat-GGUF",
+  "file": "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf",
+  "bytes": 4215695776
+ },
+ "m7": {
+  "name": "Gemma 4 E2B, the same model in Unsloth's file",
+  "repo": "unsloth/gemma-4-E2B-it-qat-GGUF",
+  "file": "gemma-4-E2B-it-qat-UD-Q4_K_XL.gguf",
+  "bytes": 2620370976
+ }
+}
