@@ -17,6 +17,10 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
     private val goOn = Regex("^(please )?(resume|continue|go on|carry on|keep going)( please| now| the work| working)*[.! ]*$", RegexOption.IGNORE_CASE)
 
     override suspend fun reply(said: Msg, world: World): Reply {
+        // "Build it, or just talking?" takes a yes or a no. Anything else is simply the next thing you say.
+        if (Prompts.openQuestion(said, world)?.await == Await.BUILD) return when (Fixed.yesOrNo(said.text)) {
+            true -> Reply("", does = Does.TakeAsAnswer); false -> Reply("Good. Talking is free.", light = true); null -> reply(said.copy(replyTo = null), world)
+        }
         if (Moods.inDanger(said.text)) return Reply(Moods.HELP, does = Does.Listen)
         if (!ready()) return sample.reply(said, world)
         val question = Prompts.openQuestion(said, world)
@@ -30,7 +34,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         if (goOn.matches(said.text)) return Fixed.goingOn
         if (question == null && Prompts.isOverview(said.text)) return Reply(world.report(said.projectId))
         return try {
-            if (running(world) == null || question != null) SmallTalk.line(said, world)?.let { return Reply(it + ((if (question == null && !hello.matches(said.text.trim())) null else pickUp(said, world, question, Mood.PLAY))?.let { p -> "\n\n$p" } ?: "")) }
+            if (running(world) == null || question != null) SmallTalk.line(said, world)?.let { return Reply(it + ((if (question == null && !hello.matches(said.text.trim())) null else pickUp(said, world, question, Mood.PLAY))?.let { p -> "\n\n$p" } ?: ""), light = true) }
             if (question == null) SmallTalk.accepted(said, world)?.let { return Reply("", does = Does.StartIdea(it)) }
             Prompts.count(said.text, world)?.let { return Reply(it) }
             world.item(said.aboutItem)?.takeIf { it.open }?.let { Prompts.stuck(said.text, it) }?.let { return Reply(it) }
@@ -64,7 +68,10 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
                     else -> aboutWork(said, world)
                 }
                 // "I'm supposed to be cleaning the garage" is not a job for Sema.
-                Does.AskWhere, is Does.Start, Does.StartNewProject -> if (calm && !Prompts.isOrder(said.text) && !world.names(said.text) && talker.choose(Prompts.wantsWork(said), "AB").also { note("[work %.2f]".format(it[0])) }[0] < .35f) talk(said, world, null)
+                // Right after a joke, "got a better one?" is about the joke, however much it sounds like an order.
+                Does.AskWhere, is Does.Start, Does.StartNewProject -> if (calm && !world.names(said.text) && (!Prompts.isOrder(said.text) || moreOfIt.containsMatchIn(said.text)) && lastWasLight(said, world)?.let { talker.choose(Prompts.wantsWork(said, it), "AB").also { l -> note("[work after small talk %.2f]".format(l[0])) }[0] < .5f } == true) talk(said, world, null)
+                    else if (calm && !Prompts.isOrder(said.text) && !world.names(said.text) && talker.choose(Prompts.wantsWork(said), "AB").also { note("[work %.2f]".format(it[0])) }[0] < .35f) talk(said, world, null)
+                    else if (does == Does.StartNewProject && !Prompts.saysBuild(said.text)) Fixed.askBuild
                     else if (does == Does.AskWhere) Fixed.askWhere(world) else Reply("", does = does)
                 is Does.Pause -> if (does.on) Fixed.paused else Fixed.goingOn
                 // "Could you save it somewhere else?" is your idea for the step that is stuck, not a tap on "Try another way".
@@ -86,7 +93,25 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
     }
     private fun World.names(text: String) = (projects.map { it.name } + jobs.filter { it.live }.map { it.title }).any { text.contains(it, ignoreCase = true) }
 
-    private suspend fun aboutWork(said: Msg, world: World) = Reply(written(said, Prompts.answer(said, world, now()), null) ?: "I don't have an answer to that.")
+    private val moreOfIt = Regex("\\b(one|ones|another|it|that|this|again|more)\\b", RegexOption.IGNORE_CASE)
+    private fun lastWasLight(said: Msg, world: World) = world.chat.lastOrNull { it.id < said.id && !it.mine }?.takeIf { it.light }?.text
+
+    private suspend fun aboutWork(said: Msg, world: World) = known(said, world) ?: Reply(written(said, Prompts.answer(said, world, now()), null) ?: "I don't have an answer to that.")
+
+    /** What the saved work answers completely is written by the app, so nothing gets concluded that isn't there. */
+    private suspend fun known(said: Msg, world: World): Reply? {
+        if (Prompts.openQuestion(said, world) != null) return null
+        val likely = talker.choose(Truth.pick(said, world), Truth.letters())
+        val asks = Truth.decide(likely)
+        note("[$asks %.2f]".format(likely.max()))
+        if (asks == Asks.OTHER) return null
+        var jobs = Truth.jobs(said, world)
+        if (jobs == null && asks <= Asks.TIME) {
+            val all = world.jobs.filter { it.live && (said.projectId == null || it.projectId == said.projectId) }.takeLast(8)
+            if (all.isNotEmpty()) { val which = talker.choose(Truth.pickJob(said, world, all), Truth.letters().take(all.size + 1)); note("[which job %.2f]".format(which.max())); which.indices.maxBy { which[it] }.let { if (it < all.size && which[it] > Truth.SURE) jobs = listOf(all[it]) } }
+        }
+        return Truth.answer(asks, jobs, said, world)?.let { Reply(it) }
+    }
 
     // "Are you ChatGPT?" and "did you push it?" are about Sema and this app. The answers are in the saved facts and rules.
     private val aboutSema = Regex("\\b(you|your|yours|u|ur|sema)\\b", RegexOption.IGNORE_CASE)
@@ -96,6 +121,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         val mood = Moods.decide(said, talker.choose(Moods.pick(said, world), Moods.letters()))
         if (mood == Mood.CANT) return Reply(Prompts.CANT)
         if (mood == Mood.KNOW && aboutSema.containsMatchIn(said.text)) return aboutWork(said, world)
+        if (mood == Mood.KNOW && question == null && nearWork.containsMatchIn(said.text)) known(said, world)?.let { return it }
         val before = if (mood == Mood.PLAY) world.chat.filter { !it.mine }.takeLast(6).map { it.text } else emptyList()
         var text = written(said, Moods.answer(said, world, mood), mood, before) ?: Moods.instead(mood)
         var sure = 1f
@@ -103,9 +129,14 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
             sure = talker.choose(Moods.sure(said, text), "AB")[0]
             if (sure < Moods.SURE) { note("[thrown out: $text]"); text = Moods.DONT_KNOW }
         }
+        // A made-up reason sounds sure of itself. Then a short opinion without one is better.
+        if (mood == Mood.IDEA && Moods.isOpinion(said.text)) {
+            sure = talker.choose(Moods.holds(said, text), "AB")[0]
+            if (sure < Moods.HOLDS) { note("[thrown out %.2f: $text]".format(sure)); text = if (Moods.eitherOr(said.text)) Moods.instead(mood) else talker.choose(Moods.verdict(said, world), "ABC").let { l -> Moods.gut[l.indices.maxBy { l[it] }] } }
+        }
         note("[$mood${if (sure < 1f) " %.2f".format(sure) else ""}]")
         if (mood == Mood.LOW) return Reply(text, does = Does.Listen)
-        return Reply(text + (pickUp(said, world, question, mood)?.let { "\n\n$it" } ?: ""))
+        return Reply(text + (pickUp(said, world, question, mood)?.let { "\n\n$it" } ?: ""), light = mood == Mood.PLAY)
     }
 
     /** Up to three tries. [mood] is null for words about the work. */

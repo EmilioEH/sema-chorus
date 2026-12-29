@@ -3,6 +3,7 @@ package com.emilioeh.semachorus
 import com.emilioeh.semachorus.ai.Brain
 import com.emilioeh.semachorus.ai.Does
 import com.emilioeh.semachorus.ai.Fixed
+import com.emilioeh.semachorus.ai.Reply
 import com.emilioeh.semachorus.ai.Work
 import com.emilioeh.semachorus.talk.Interview
 import kotlinx.coroutines.CoroutineScope
@@ -99,13 +100,16 @@ class Director(
     fun answerNow() = interrupt()
 
     private suspend fun answer(said: Msg) {
-        val reply = brain.reply(said, w)
+        // A bug in an answer must not take the app down, and then again each time it opens.
+        val reply = try { brain.reply(said, w) } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { Reply("Something broke while I was answering that. Say it once more, maybe in other words.") }
         if (w.chat.none { it.id == said.id }) return
         set { copy(chat = chat.map { if (it.id == said.id) it.copy(waiting = false) else it }) }
-        val question = w.chat.firstOrNull { it.id == said.replyTo }
+        val open = w.chat.firstOrNull { it.id == said.replyTo }
+        // "Build it, or just talking?" is over as soon as you say anything.
+        val question = if (open?.await == Await.BUILD && reply.does != Does.TakeAsAnswer) { settled(open); null } else open
         when (val does = reply.does) {
             // Words that don't answer the open question leave it open, right under what Sema says back.
-            Does.Nothing, Does.Listen -> if (question?.await == null) sema(reply.text, said.projectId, reply.chips) else {
+            Does.Nothing, Does.Listen -> if (question?.await == null) sema(reply.text, said.projectId, reply.chips, light = reply.light) else {
                 settled(question)
                 val chips = if (reply.does == Does.Listen) emptyList() else question.chips.ifEmpty { chipsOf(question) }
                 sema(reply.text, question.projectId, chips, question.await, question.awaitJob, question.awaitItem, question.said, question.replyTo, asks = question.asks ?: question.text, aim = question.aim)
@@ -117,6 +121,7 @@ class Director(
             }
             Does.JustBuild -> if (question != null) { settled(question); question.awaitJob?.let { w.job(it) }?.let { enough(it) } }
             Does.AskWhere -> sema(reply.text, null, reply.chips, Await.WHERE, said = said.text, replyTo = said.id)
+            Does.AskBuild -> sema(reply.text, null, reply.chips, Await.BUILD, said = said.text, replyTo = said.id)
             is Does.Start -> begin(does.projectId, said.text, listOf(said.id))
             is Does.StartIdea -> begin(makeProject(null, does.idea), "${does.idea}\n${said.text}", listOf(said.id))
             Does.StartNewProject -> begin(makeProject(null, said.text), said.text, listOf(said.id))
@@ -161,6 +166,7 @@ class Director(
                 w.job(id)?.let { ask(it) }
             }
             Await.LIGHT -> { settled(question); question.awaitItem?.let { fix(it, "Brighter bars, made for: ${said.text.lowercase()}") } }
+            Await.BUILD -> { settled(question); if (Fixed.yesOrNo(said.text) == false) { sema("Good. Talking is free.", null); return }; val ask = question.said ?: said.text; begin(makeProject(null, ask), ask, listOfNotNull(question.replyTo, question.id, said.id)) }
             null -> {}
         }
     }
@@ -198,8 +204,8 @@ class Director(
         sema((if (job.newProject && project?.unnamed == false && project.name == w.job(job.id)?.title) "That's enough to start. I'm calling it ${project.name}, and the plan" else (if (job.asked.isEmpty()) "That's clear enough to start." else "That's enough to start.") + " The plan") + " goes to your Inbox. You can change anything in it.", job.projectId)
     }
 
-    private fun sema(text: String, projectId: String?, chips: List<String> = emptyList(), await: Await? = null, job: Int? = null, item: Int? = null, said: String? = null, replyTo: Int? = null, opens: Int? = null, asks: String? = null, aim: String? = null) =
-        set { copy(nextId = nextId + 1, chat = chat + Msg(nextId, false, text, now(), projectId, chips = chips, await = await, awaitJob = job, awaitItem = item, said = said, replyTo = replyTo, opens = opens, asks = asks, aim = aim)) }
+    private fun sema(text: String, projectId: String?, chips: List<String> = emptyList(), await: Await? = null, job: Int? = null, item: Int? = null, said: String? = null, replyTo: Int? = null, opens: Int? = null, asks: String? = null, aim: String? = null, light: Boolean = false) =
+        set { copy(nextId = nextId + 1, chat = chat + Msg(nextId, false, text, now(), projectId, chips = chips, await = await, awaitJob = job, awaitItem = item, said = said, replyTo = replyTo, opens = opens, asks = asks, aim = aim, light = light)) }
 
     /** Marks what is on the screen as read. */
     fun seen(projectId: String?) {

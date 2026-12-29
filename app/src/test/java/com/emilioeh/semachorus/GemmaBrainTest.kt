@@ -10,14 +10,18 @@ import org.junit.Test
 import java.time.ZoneId
 
 /** A model that picks the meaning the test wants, and remembers what it was shown. */
-private class Script(var picks: String = "", var says: String = "Fine.", var broken: Boolean = false, var mood: Mood = Mood.PLAY, var clear: Float = 0f, var sure: Float = 1f, var name: String = "Nothing", var aside: Float = 0f, var work: Float = 1f) : Talker {
+private class Script(var picks: String = "", var says: String = "Fine.", var broken: Boolean = false, var mood: Mood = Mood.PLAY, var clear: Float = 0f, var sure: Float = 1f, var name: String = "Nothing", var aside: Float = 0f, var work: Float = 1f, var asks: Asks = Asks.OTHER, var holds: Float = 1f, var verdict: Int = 1) : Talker {
     val prompts = mutableListOf<String>()
     override suspend fun choose(prompt: String, letters: String): List<Float> {
         prompts += prompt
         if (broken) throw TalkFailed("It broke.")
         if ("What kind of message is it?" in prompt) return letters.indices.map { if (it == mood.ordinal) .9f else .02f }
         if ("The user talks about something else." in prompt) return listOf(1 - aside, aside, 0f)
-        if ("just talking about their day" in prompt) return listOf(work, 1 - work)
+        if ("What does the user want to know?" in prompt) return letters.indices.map { if (it == asks.ordinal) .9f else .01f }
+        if ("Which of these is the question about?" in prompt) return letters.indices.map { if (it == letters.lastIndex) .9f else .01f }
+        if ("Is every sentence true" in prompt) return listOf(holds, 1 - holds)
+        if ("What is best for most people" in prompt) return letters.indices.map { if (it == verdict) .9f else .05f }
+        if ("just talking about their day" in prompt || "The user reacts to what Sema said" in prompt) return listOf(work, 1 - work)
         if ("Does the request say what to change?" in prompt) return listOf(clear, 1 - clear)
         if ("Is this answer a well-known fact" in prompt) return listOf(sure, 1 - sure)
         val line = prompt.substringAfter("Pick the one line that fits best.\n").lines().first { picks in it }
@@ -247,6 +251,67 @@ class GemmaBrainTest {
         gemma.picks = "asks for a reminder"; gemma.mood = Mood.CANT; gemma.says = "The keys are hiding, and they're good at it."
         d.say("i cant find my keys"); testScheduler.advanceTimeBy(100); assertTrue(d.w.chat.last().text, d.w.chat.last().text.startsWith("The keys are hiding"))
         for (t in listOf("i need you to text my mom", "remind me tomorrow", "whats the weather")) { d.say(t); testScheduler.advanceTimeBy(100); assertEquals(t, Prompts.CANT, d.w.chat.last().text) }
+    }
+
+    @Test fun `what comes after a joke is about the joke`() = play { d, gemma ->
+        gemma.broken = true
+        d.say("tell me a joke"); testScheduler.advanceTimeBy(100); val first = d.w.chat.last().text; assertTrue(d.w.chat.last().light)
+        for (t in listOf("got a better one?", "another", "one more", "do you have any more", "try again", "tell me another one", "you can do better than that", "ok give me a better one")) {
+            d.say(t); testScheduler.advanceTimeBy(100); assertTrue("$t: ${d.w.chat.last().text}", d.w.chat.last().text != first && d.w.chat.last().text != "It broke.")
+        }
+        for (t in listOf("that was bad", "lame", "that's terrible lol", "worst joke ever", "boo", "not funny")) { d.say("tell me a joke"); testScheduler.advanceTimeBy(100); d.say(t); testScheduler.advanceTimeBy(100); assertTrue("$t: ${d.w.chat.last().text}", Regex("Tough crowd|blame the writer|sounded better").containsMatchIn(d.w.chat.last().text)) }
+        d.say("ok fine, one more"); testScheduler.advanceTimeBy(100)
+        assertEquals(3, d.w.projects.size); assertTrue(d.w.chat.none { it.text == "It broke." })
+        // Anything stranger goes to the model, which gets to see the joke.
+        gemma.broken = false; gemma.picks = "wants a new app"; gemma.work = .1f; gemma.says = "The calculator says no."
+        d.say("tell me a joke"); testScheduler.advanceTimeBy(100); d.say("the calculator is so much funnier than that"); testScheduler.advanceTimeBy(100)
+        assertEquals(3, d.w.projects.size)
+    }
+
+    @Test fun `a new project needs clear words, or a yes`() = play { d, gemma ->
+        gemma.picks = "wants a new app"; gemma.says = "What happened the last time?"
+        d.say("flashcards for spanish"); testScheduler.advanceTimeBy(100)
+        assertEquals(3, d.w.projects.size); assertEquals(listOf("Build it", "Just talking"), d.w.chat.last().chips)
+        d.say("Just talking"); testScheduler.advanceTimeBy(100); assertEquals(3, d.w.projects.size); assertNull(d.w.chat.last().await)
+        d.say("flashcards for spanish"); testScheduler.advanceTimeBy(100); d.say("yes please"); testScheduler.advanceTimeBy(100)
+        assertEquals(4, d.w.projects.size); assertEquals("flashcards for spanish", d.w.jobs.last().ask)
+    }
+
+    @Test fun `saying something else closes the question about building`() = play { d, gemma ->
+        gemma.picks = "wants a new app"; d.say("flashcards for spanish"); testScheduler.advanceTimeBy(100)
+        gemma.picks = "just talks"; gemma.says = "The rain has plans."; d.say("its raining again"); testScheduler.advanceTimeBy(100)
+        assertEquals("The rain has plans.", d.w.chat.last().text); assertTrue(d.w.chat.none { it.await != null })
+        for (t in listOf("Make a tip calculator", "something to track what's in my pantry", "i want an app for my garden", "i need something to log my runs", "a budgeting app")) assertTrue(t, Prompts.saysBuild(t))
+        for (t in listOf("got a better one?", "another", "the calculator one", "that was bad")) assertFalse(t, Prompts.saysBuild(t))
+    }
+
+    @Test fun `the state of the work is written by the app`() = play { d, gemma ->
+        gemma.picks = "asks about their work"; gemma.says = "MADE UP"
+        fun ask(t: String, a: Asks, project: String? = null, item: Int? = null): String { gemma.asks = a; d.say(t, project, item); testScheduler.advanceTimeBy(100); return d.w.chat.last().text.also { println("$t\n   ${it.replace("\n", "\n   ")}") } }
+        val bars = ask("what did the check say about the dark mode", Asks.FOUND)
+        assertEquals("The check found 1 problem in build 0.4: Streak bars are hard to see in dim light. What it saw besides that: Filters now fit on one row. Tap “Fix the bars” on the build and I'll do that first, or try it as it is.", bars)
+        assertEquals("It's waiting on a choice from you, in the Inbox. Pick an icon size: Small (5 recipes on the cover screen) or Large (4 recipes, easier to tap). 2 of 4 steps are done.", ask("why is the recipe box waiting", Asks.WAITING))
+        assertTrue("Not yet. It's waiting on a choice from you, in the Inbox. Merge 3 settings tabs into 1? Merge into one (saves 2 taps, all 4 switches fit) or" in ask("is the settings page finished?", Asks.DONE))
+        val both = ask("why is the habit app waiting", Asks.WAITING); assertTrue(both, "“Dark mode”: Build 0.4" in both && "“Simpler settings”: It's waiting on a choice" in both)
+        assertTrue(ask("is the budget thing done", Asks.DONE).startsWith("I don't see that in your projects."))
+        assertTrue(ask("did you save my streaks", Asks.DONE).startsWith("It's finished, and you kept the build."))
+        assertTrue(ask("how long will the test app take", Asks.TIME).startsWith("I can't say how long"))
+        assertTrue(ask("what changed in this one?", Asks.CHANGED, "habit", 20).contains("Every screen uses them."))
+        assertTrue(ask("what's wrong with it", Asks.FOUND, "recipe", 22).startsWith("Nothing was checked yet"))
+        for (a in listOf(Asks.APP, Asks.CAN, Asks.REAL, Asks.KEEP, Asks.DROP, Asks.START, Asks.PRIVATE)) ask("tell me about $a", a).let { assertFalse(it, "without internet" in it); assertTrue(it, it.length < 330) }
+        assertTrue(d.w.chat.none { "MADE UP" in it.text })
+        assertEquals("MADE UP", ask("what are the 4 switches?", Asks.OTHER, "habit", 21))
+        // Every state a job can be in has its own words.
+        d.approve(23); testScheduler.advanceTimeBy(1000); println(Truth.state(d.w.job(13)!!, d.w)); assertTrue("I'm on “Set up the project”" in Truth.state(d.w.job(13)!!, d.w))
+        d.pause(13, true); testScheduler.advanceTimeBy(10); assertTrue("It's paused." in Truth.state(d.w.job(13)!!, d.w)); println(Truth.state(d.w.job(13)!!, d.w))
+    }
+
+    @Test fun `an opinion with a made-up reason loses the reason`() = play { d, gemma ->
+        gemma.picks = "just talks"; gemma.mood = Mood.IDEA; gemma.says = "A freeze stops bad habits from getting worse."; gemma.holds = .2f
+        d.say("should habits have a streak freeze?"); testScheduler.advanceTimeBy(100); assertEquals(Moods.gut[1], d.w.chat.last().text)
+        gemma.holds = .9f; gemma.says = "A missed day hurts less with a freeze. I'd allow one a week."; d.say("should habits have a streak freeze?"); testScheduler.advanceTimeBy(100)
+        assertEquals("A missed day hurts less with a freeze. I'd allow one a week.", d.w.chat.last().text)
+        assertFalse(Manners.fits("I'm sorry. We can look at the budget together.", Mood.LOW))
     }
 
     @Test fun `is it done gets the truth, never a joke`() = play { d, gemma ->

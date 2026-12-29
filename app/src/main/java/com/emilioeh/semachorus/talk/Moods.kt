@@ -145,6 +145,18 @@ object Moods {
     /** Asked after an answer to a question for a fact. The model knows better whether something is true than when to stay quiet. */
     fun sure(said: Msg, answer: String) = Prompts.turn("user", "Question: ${Prompts.plain(said.text, 400)}\nAnswer: ${Prompts.plain(answer, 400)}\n\nIs this answer a well-known fact that is surely right?\nA. Yes, surely right.\nB. No, or it can't be known.\nAnswer with one letter.") + Prompts.ANSWER
 
+    const val HOLDS = .5f
+    /** Asked after an opinion. A small model finds a wrong reason sooner than a right one. */
+    fun holds(said: Msg, answer: String) = Prompts.turn("user", "Someone who makes phone apps asked: ${Prompts.plain(said.text, 400)}\nThe advice: ${Prompts.plain(answer, 400)}\n\nRead the advice sentence by sentence. Is every sentence true, and does it make sense for this question?\nA. Yes, all of it is true and makes sense.\nB. No, at least one sentence is wrong, odd or doesn't fit the question.\nAnswer with one letter.") + Prompts.ANSWER
+    fun verdict(said: Msg, world: World) = Prompts.turn("user", "Someone who makes phone apps asks: ${Prompts.plain(said.text, 400)}\n\nWhat is best for most people who use the app?\nA. Do it.\nB. Leave it out.\nC. Make it a choice that is off at first.\nAnswer with one letter.") + Prompts.ANSWER
+    fun eitherOr(text: String) = Regex("\\bor\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
+    /** An opinion that doesn't pretend to have a reason. */
+    val gut = listOf(
+        "I'd try it. That's a gut feeling and not a fact, so live with it for a week and see.",
+        "I'd leave it out for now. That's a gut feeling and not a fact, so if you miss it, we add it.",
+        "I'd make it a choice, and leave it off at first. That's a gut feeling and not a fact, so try it and see.",
+    )
+
     val lines = (examples.values.flatten() + opinions).map { it.second }
 
     /** When nothing good came back. Plain beats odd. */
@@ -175,6 +187,8 @@ object Manners {
     private val insides = Regex("\\b(batter(y|ies)|processors?|processing|circuits?|code|coding|algorithms?|pixels?|digital|software|hardware|update cycle|loading|standby|data|my screen|screens?|an app|as an ai|existential|program)\\b", RegexOption.IGNORE_CASE)
     private val stiff = Regex("\\b(i hear (that|you)|i understand|how can i (help|assist)|what specifically|i apologize)\\b", RegexOption.IGNORE_CASE)
     private val blaming = Regex("\\b(your (life )?choices|life choices|you (told|mentioned|said|asked)|judge (you|your)|(you're|you are) (just|being|making)|did you (even|just|remember)|don't forget|without me|forgotten|abandoned|ghosted?|neglect\\w*)\\b", RegexOption.IGNORE_CASE)
+    // "We can look at your budget together" is kind, and not true.
+    private val offers = Regex("\\b(we (can|could)|let's|i (can|could) (help|look|show|give|make|find)|i'll help)\\b", RegexOption.IGNORE_CASE)
     private val silly = Regex("\\b(lol|haha\\w*|just kidding|funny)\\b", RegexOption.IGNORE_CASE)
 
     /** Takes out what is easy to take out: emoji, praise, promises Sema can't keep, a second question, shouting. */
@@ -196,7 +210,7 @@ object Manners {
 
     fun fits(text: String, mood: Mood?) = text.length in 2..380 && !sticky.containsMatchIn(text) && when (mood) {
         Mood.PLAY -> text.length < 170 && !insides.containsMatchIn(text) && !blaming.containsMatchIn(text) && !stiff.containsMatchIn(text)
-        Mood.LOW -> !silly.containsMatchIn(text) && !stiff.containsMatchIn(text)
+        Mood.LOW -> !offers.containsMatchIn(text) && !silly.containsMatchIn(text) && !stiff.containsMatchIn(text)
         Mood.IDEA -> !Regex("^no\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
         Mood.WRONG -> !stiff.containsMatchIn(text)
         else -> true

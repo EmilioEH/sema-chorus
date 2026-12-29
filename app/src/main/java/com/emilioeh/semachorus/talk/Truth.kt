@@ -1,0 +1,152 @@
+package com.emilioeh.semachorus.talk
+
+import com.emilioeh.semachorus.*
+
+/**
+ * Questions that the saved work answers completely: is it done, why does it wait, what did the check find. Gemma knew
+ * the facts and still drew the wrong conclusion from them ("the bars are too dark, so it's ready to try"). So here the
+ * model only says which question it is, and which job it is about. The app writes the answer.
+ */
+enum class Asks(val says: String) {
+    DONE("Whether something is done, how far it is, how it is going or what is left."),
+    WAITING("Why something waits, stands still or isn't running, or what the user has to do for it."),
+    FOUND("What the check found in a build, or what is wrong or broken in it."),
+    CHANGED("What was already done or changed in a job or a build."),
+    TIME("How long something takes or took, or when it will be ready."),
+    KEEP("What happens when the user keeps a build, or how to keep one."),
+    DROP("What happens when the user throws a build away, or how to do that."),
+    START("What happens after the user presses Start."),
+    APP("What this app, Sema Chorus, is or does."),
+    CAN("What Sema can do for the user."),
+    REAL("Whether the work, the builds or the apps are real."),
+    PRIVATE("Whether anything leaves the phone or goes online, or where the AI runs."),
+    OTHER("Something else: an opinion, a comparison, a choice, how a part works, or anything that is not in this list."),
+}
+
+object Truth {
+    private val order = Asks.entries
+    const val SURE = .6f
+    fun letters() = "ABCDEFGHIJKLM"
+
+    /** Which question is it? Short on purpose: no facts are needed for this, so the phone reads it fast. */
+    fun pick(said: Msg, world: World) = Prompts.turn("system", "You sort questions that a user asks Sema. Sema lives in Sema Chorus, an app that plans, builds and checks small apps for the user.") +
+        Prompts.turn("user", "The user's projects: ${world.projects.take(8).joinToString("; ") { p -> p.name + world.jobsOf(p.id).filter { it.live }.takeLast(3).joinToString(", ") { it.title }.let { if (it.isEmpty()) "" else " ($it)" } }.ifEmpty { "none" }}.\n" +
+            before(said, world) + "The user asks: ${Prompts.plain(said.text, 600)}\n\nWhat does the user want to know?\n" + order.mapIndexed { i, a -> "${letters()[i]}. ${a.says}" }.joinToString("\n") + "\nAnswer with one letter.") + Prompts.ANSWER
+
+    private fun before(said: Msg, world: World) = (world.item(said.aboutItem)?.let { "On the screen: ${it.title}\n" } ?: "") + (world.chat.lastOrNull { it.id < said.id && !it.mine }?.let { "Sema said before: ${Prompts.plain(it.text, 200)}\n" } ?: "")
+
+    fun decide(likely: List<Float>): Asks = likely.indices.maxBy { likely[it] }.let { if (likely[it] >= SURE) order[it] else Asks.OTHER }
+
+    /** Which job? Only asked when your words name none of them. The last letter is "none of these". */
+    fun pickJob(said: Msg, world: World, jobs: List<Job>) = Prompts.turn("user", before(said, world) + "The user asks: ${Prompts.plain(said.text, 600)}\n\nWhich of these is the question about?\n" +
+        jobs.mapIndexed { i, j -> "${letters()[i]}. ${j.title}: ${Prompts.plain(j.ask, 120)} (${world.project(j.projectId)?.name})" }.joinToString("\n") + "\n${letters()[jobs.size]}. None of these, or something that isn't in the list.\nAnswer with one letter.") + Prompts.ANSWER
+
+    /** Words that ask about work without saying which. */
+    private val general = setOf("check", "checked", "found", "find", "build", "built", "step", "plan", "finish", "finished", "done", "ready", "wait", "waiting", "wrong", "broken", "broke", "left", "still", "going", "coming", "along", "thing", "stuff", "work", "working", "work", "today", "going", "happen", "happened", "happening", "change", "changed", "take", "took", "long", "need", "want", "where", "when", "have", "does", "running", "nothing", "stopped", "stuck", "there", "about", "anything", "something", "everything", "already", "yet", "first", "last", "next", "more", "whats", "hows", "whys", "tell", "said", "show", "much", "many", "project", "version", "newest", "right", "really", "actually", "sema", "chorus", "should", "would", "could", "will", "been", "start", "started", "making", "make", "made", "this", "here", "page", "app").map { it.removeSuffix("s") }.toSet()
+
+    /** The jobs your words are about. Null when your words name something that matches none of them. */
+    fun jobs(said: Msg, world: World): List<Job>? {
+        val mine = Prompts.words(said.text)
+        val named = world.projects.filter { said.text.contains(it.name, ignoreCase = true) || (mine intersect (Prompts.words(it.name) - general)).isNotEmpty() }
+        val other = mine - general - named.flatMap { Prompts.words(it.name) }.toSet()
+        val scores = world.jobs.associateWith { j -> (other intersect Prompts.words(j.title + " " + j.ask)).size }
+        val best = scores.filter { (j, s) -> s > 0 && (named.isEmpty() || named.any { it.id == j.projectId }) }.let { all -> all.values.maxOrNull()?.let { m -> all.filterValues { it == m }.keys } }.orEmpty()
+        fun live(all: Collection<Job>) = all.filter { it.live }.ifEmpty { all.toList().takeLast(1) }
+        if (best.isNotEmpty()) return live(best)
+        if (named.isNotEmpty()) return live(named.flatMap { world.jobsOf(it.id) })
+        if ((mine - general).isNotEmpty() && world.item(said.aboutItem) == null) return null
+        return here(said, world)
+    }
+
+    /** What "it" is: the build on the screen, the project you are in, or what was talked about last. */
+    fun here(said: Msg, world: World): List<Job> {
+        world.item(said.aboutItem)?.let { i -> world.job(i.jobId)?.let { return listOf(it) } }
+        val last = world.chat.lastOrNull { it.id < said.id && !it.mine }
+        if (said.projectId == null) world.item(last?.opens)?.let { i -> world.job(i.jobId)?.let { return listOf(it) } }
+        val project = said.projectId ?: last?.projectId ?: return emptyList()
+        return world.jobsOf(project).let { all -> all.filter { it.live }.ifEmpty { all.takeLast(1) } }
+    }
+
+    private fun dot(s: String) = s.trim().let { if (it.isEmpty() || it.last() in ".?!”") it else "$it." }
+    private fun World.need(j: Job) = items.lastOrNull { it.jobId == j.id && it.open }
+    private fun World.builds(j: Job) = items.filter { it.jobId == j.id && it.kind == Kind.BUILD }
+
+    /** Where one job is, and what moves it on. Every sentence comes from one saved thing. */
+    fun state(j: Job, w: World): String {
+        val item = w.need(j)
+        val done = j.steps.count { it.state == StepState.DONE }
+        val far = "$done of ${j.steps.size} steps ${if (done == 1) "is" else "are"} done"
+        val now = j.steps.firstOrNull { it.state == StepState.WORKING }
+        val stops = when { w.trouble.hot -> "The phone is too hot, so all work is paused until it cools down. "; w.trouble.lowBattery -> "The battery is low, so all work is paused. "; else -> "" }
+        return when {
+            j.phase == Phase.DROPPED -> "You threw that one away."
+            j.phase == Phase.DONE -> if (w.builds(j).any { !it.open }) "It's finished, and you kept the build." else "It's finished."
+            j.phase == Phase.ASKING -> w.chat.lastOrNull { it.awaitJob == j.id && it.await != null }.let { q -> "It waits for your answer before I write the plan." + (q?.let { " I asked: “${(it.asks ?: it.text).trim()}”" } ?: "") }
+            item?.kind == Kind.PLAN -> "Nothing is built yet. The plan is ready, with ${j.steps.size} steps. Read it in the Inbox and press Start, and I'll begin."
+            item?.kind == Kind.STUCK -> "$far, and then I got stuck. " + (if (item.broke.isEmpty()) dot(item.title) else "${item.broke} ${item.next}") + " It's in the Inbox."
+            item?.kind == Kind.BUILD -> "Build ${buildName(item.build)} is made, and it waits in the Inbox for you to try. " + problems(item).let { if (it.isEmpty()) "The check found no problems." else "The check found ${count(it.size)}: ${list(it)}" }
+            item != null -> "It's waiting on a choice from you, in the Inbox. ${item.title.trimEnd('.', ' ')}${if (item.title.endsWith("?") || item.options.isEmpty()) "" else ":"} ${choices(item)}".trim() + " $far."
+            j.phase == Phase.PLANNING -> if (j.paused) "It's paused, before the plan was written. Say “continue” and I'll go on." else "${stops}I'm writing the plan for it."
+            j.paused -> "It's paused. $far. Say “continue” and I'll go on."
+            now != null -> "$far, and I'm on “${now.title}”."
+            stops.isNotEmpty() -> "$stops$far."
+            w.othersTurn(j) -> "$far. It's next in line, because the phone does one job at a time."
+            else -> "$far. Next is “${j.steps.firstOrNull { it.state == StepState.QUEUED }?.title ?: "the end"}”."
+        }
+    }
+    private fun choices(i: Item) = i.options.joinToString(" or ") { o -> o.label + if (o.detail.isBlank()) "" else " (" + o.detail.trim().trimEnd('.').split(". ").joinToString(", ") { soft(it) } + ")" }.let { if (it.isEmpty()) "" else "$it." }
+    /** "Saves 2 taps" in the middle of a sentence. "GitHub" stays as it is. */
+    private fun soft(s: String) = if (s.substringBefore(' ').drop(1).any { it.isUpperCase() }) s else s.replaceFirstChar { it.lowercaseChar() }
+    private fun problems(i: Item) = i.findings.filter { it.problem }.map { it.text }
+    private fun count(n: Int) = if (n == 1) "1 problem" else "$n problems"
+    private fun list(all: List<String>) = all.joinToString(" ") { dot(it) }
+
+    private fun named(j: Job, w: World) = "“${j.title}” in ${w.project(j.projectId)?.name}"
+    /** One job gets its state. Several get a line each, so nothing is left out. */
+    private fun states(jobs: List<Job>, w: World, one: (Job) -> String) = if (jobs.size == 1) one(jobs[0]) else jobs.takeLast(3).joinToString("\n") { "“${it.title}”: ${one(it)}" }
+
+    private fun found(j: Job, w: World): String {
+        w.need(j)?.takeIf { it.kind == Kind.STUCK && it.broke.isNotEmpty() }?.let { return "${it.broke} ${it.why} ${it.next}" }
+        val build = w.builds(j).lastOrNull() ?: return "Nothing was checked yet, because there's no build of ${named(j, w)} so far. ${state(j, w)}"
+        val bad = problems(build); val fine = build.findings.filter { !it.problem }.map { it.text }
+        return (if (bad.isEmpty()) "The check found no problems in build ${buildName(build.build)}." else "The check found ${count(bad.size)} in build ${buildName(build.build)}: ${list(bad)}") +
+            (if (fine.isEmpty()) "" else " What it saw besides that: ${list(fine)}") +
+            (if (!build.open) " ${dot(build.outcome!!)}" else if (bad.isNotEmpty() && build.fix != null) " Tap “${build.fix}” on the build and I'll do that first, or try it as it is." else " It's in the Inbox, ready for you to try.")
+    }
+
+    private fun changed(j: Job, w: World): String {
+        val log = j.steps.filter { it.state == StepState.DONE && it.short != "Plan" }.flatMap { it.log }
+        return if (log.isEmpty()) "Nothing is changed yet in ${named(j, w)}. ${state(j, w)}" else "So far in ${named(j, w)}: ${list(log.takeLast(5))}"
+    }
+
+    const val APP = "It's this app. You tell me what you want, it gets planned, built and checked, and then you try it and decide what stays. The thinking happens on your phone. Building and testing are meant to run on GitHub, but that isn't connected yet, so the builds you see now are samples."
+    const val REAL = "Only my side of the talking is real. The plans, steps and builds in this version are made-up samples, so there's no app to install yet."
+    const val PRIVATE = "What you say stays on this phone, and my thinking happens here too. Later, building and testing apps is meant to run on GitHub, but that isn't connected yet."
+    const val KEEP = "Open the build in the Inbox and press Keep it. Then it's part of the project. You can reopen that choice until something new gets built on it."
+    const val DROP = "The project stays as it was before that build. You throw it away on the build's page in the Inbox, and you can reopen that choice until something new gets built. If you tell me what was off, I'll try another way."
+    const val START = "I do the steps one after another. If something is yours to decide, I stop and ask in the Inbox. At the end there's a build for you to try."
+    const val CAN = "Tell me about an app you'd like, or what bugs you in one you have. I ask a question or two, write a plan, and change it until you're happy with it. In this version the builds after that are samples."
+
+    /** Null when the saved work doesn't answer it, and Gemma should. */
+    fun answer(asks: Asks, jobs: List<Job>?, said: Msg, w: World): String? = when (asks) {
+        Asks.OTHER -> null
+        Asks.APP -> APP
+        Asks.REAL -> REAL
+        Asks.PRIVATE -> PRIVATE
+        Asks.KEEP -> KEEP
+        Asks.DROP -> DROP
+        Asks.START -> START
+        Asks.CAN -> CAN
+        else -> when {
+            jobs == null -> "I don't see that in your projects. " + w.report(said.projectId)
+            jobs.isEmpty() -> w.report(said.projectId)
+            asks == Asks.FOUND -> states(jobs, w) { found(it, w) }
+            asks == Asks.CHANGED -> states(jobs, w) { changed(it, w) }
+            asks == Asks.TIME -> "I can't say how long, because I don't keep track of time yet. " + states(jobs, w) { state(it, w) }.let { if (jobs.size > 1) "\n$it" else it }
+            else -> {
+                val yesNo = asks == Asks.DONE && jobs.size == 1 && jobs[0].live && Regex("^(so |ok |hey |and )*(is|are|did|have|has|was|were)\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text.trim())
+                (if (!yesNo) "" else if (jobs[0].phase == Phase.REVIEW) "Almost. " else "Not yet. ") + states(jobs, w) { state(it, w) }
+            }
+        }
+    }
+}

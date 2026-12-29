@@ -88,7 +88,22 @@ object SmallTalk {
 
     private val joke = Regex("\\b(jokes?|puns?)\\b|^(make me laugh|something funny|say something funny|be funny)$", RegexOption.IGNORE_CASE)
     private val aboutJokes = Regex("\\b(app|widget|build|add|page|button)\\b", RegexOption.IGNORE_CASE)
-    private val again = Regex("^(got |have |give me |tell me )?(a |an )?(another|another one|(better|different|other|new) one|one more|more|again|next)( one)?( please)?$", RegexOption.IGNORE_CASE)
+    // What people say right after a joke or an idea. It is never the start of a project.
+    // Word by word, and only when every word is known: "another one" is more of the same, "another app" is not.
+    private fun set(words: String) = words.split(' ').toSet()
+    private val filler = set("ok okay fine sure alright yes yeah and but no not well wow oh man omg um hm hmm so really very pretty kinda actually just honestly still that this it that's thats it's its was is a an the one ones joke jokes idea ideas me us i you u can could do did got have give tell hit make try want need any some few how what about there let's lets hear see know please now then for in left like got'em ha haha hahaha lol lmao though too")
+    private val moreWords = set("another more better different other new funnier worse second real smarter again next harder encore shorter longer")
+    private val badWords = set("bad terrible awful horrible lame cheesy corny dumb stupid silly worst weak painful cringe cringey boring rough meh groan boo booo yikes ouch oof ugh unfunny ever dad flat land")
+    private val goodWords = set("good nice great solid funny clever hilarious love")
+    private val denied = set("no not isn't isnt wasn't wasnt didn't didnt never")
+    private fun all(text: String, vararg known: Set<String>) = Regex("[\\p{L}']+").findAll(text.lowercase()).map { it.value }.toList().let { w -> if (w.isNotEmpty() && w.size < 9 && w.all { x -> x in filler || x in denied || known.any { x in it } }) w else emptyList() }
+    private fun again(text: String) = all(text, moreWords, set("than")).any { it in moreWords }
+    private fun groan(text: String) = all(text, badWords, goodWords).let { w -> w.any { it in badWords } || w.any { it in goodWords } && w.any { it in denied } || "didn't like" in text || "didnt like" in text }
+    private fun laughs(text: String) = all(text, goodWords).let { w -> w.any { it in goodWords } && w.none { it in denied } } || Regex("^(ok )?(you|u) got me( there)?$", RegexOption.IGNORE_CASE).matches(text)
+    private val lost = Regex("^(i )?(don't|dont|didn't|didnt|do not) (get|understand) (it|that|that one|the joke)$|^(huh|what|explain)$", RegexOption.IGNORE_CASE)
+    private val groans = listOf("Tough crowd. The next one is worse, if you're feeling brave.", "I'd blame the writer, but that's me. Want to risk another?", "Fair. It sounded better in my head. One more try?")
+    private val losts = listOf("If I have to explain it, it's already over. Another one?", "It's a joke that needed one more hour in the oven. Another one?")
+    private val pass = Regex("^(no|nah|nope|pass|not (that|this)( one)?|hate it|i don't like (it|that)|not for me)$", RegexOption.IGNORE_CASE)
     private val weirdIdea = Regex("^(ok |okay |a |the |give me (a |the )?|go with (the )?|let's (do|hear) (the |a )?)*(weird|crazy|silly|random|strange)( (app|one|idea|app idea))*( please)?$", RegexOption.IGNORE_CASE)
 
     private fun fresh(lines: List<String>, said: Msg, world: World): String {
@@ -104,14 +119,21 @@ object SmallTalk {
         val text = said.text.replace('’', '\'').replace(Regex("[.!?…,]+$|,? *\\b(sema|lol|haha|man|dude)\\b[.!?]*$", RegexOption.IGNORE_CASE), "").trim().replace(Regex("^(so|ok so|well|hey sema|sema)[, ]+", RegexOption.IGNORE_CASE), "").trimEnd('.', '!', '?', ' ')
         val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.text.orEmpty()
         val offered = WORK_LATER in before
+        val joked = jokes.any { before.startsWith(it) }; val sorry = (groans + losts).any { before.startsWith(it) }
+        val idea = (weird + useful).any { before.startsWith(it) }; val odd = weird.any { before.startsWith(it) }
         return when {
             text.isEmpty() -> null
-            weirdIdea.matches(text) || (offered || weird.any { before.startsWith(it) }) && again.matches(text) || offered && Regex("\\b(app|idea|weird|first)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> fresh(weird, said, world) + GO
-            giveIdea.matches(text) || useful.any { before.startsWith(it) } && again.matches(text) -> fresh(useful, said, world) + GO
-            joke.containsMatchIn(text) && !aboutJokes.containsMatchIn(text) || jokes.any { before.startsWith(it) } && again.matches(text) || offered && Regex("\\b(bad|second|joke)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> fresh(jokes, said, world)
+            (joked || sorry) && laughs(text) -> fresh(listOf("Glad that one landed.", "Thanks. I'll pretend that was easy."), said, world)
+            joked && lost.matches(text) -> fresh(losts, said, world)
+            (joked || sorry) && again(text) || sorry && yes.matches(text) -> fresh(jokes, said, world)
+            (joked || sorry) && groan(text) -> fresh(groans, said, world)
+            idea && (groan(text) || pass.matches(text) || again(text)) -> fresh(if (odd) weird else useful, said, world) + GO
+            weirdIdea.matches(text) || offered && again(text) || offered && Regex("\\b(app|idea|weird|first)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> fresh(weird, said, world) + GO
+            giveIdea.matches(text) -> fresh(useful, said, world) + GO
+            joke.containsMatchIn(text) && !aboutJokes.containsMatchIn(text) || offered && Regex("\\b(bad|second|joke)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> fresh(jokes, said, world)
             else -> bits.firstOrNull { it.words.matches(text) }?.let { fresh(it.lines, said, world) }
         }
     }
 
-    val all = bits.flatMap { it.lines } + jokes + weird + useful
+    val all = bits.flatMap { it.lines } + jokes + weird + useful + groans + losts
 }

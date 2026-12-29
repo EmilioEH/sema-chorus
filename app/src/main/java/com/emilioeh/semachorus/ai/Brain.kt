@@ -31,7 +31,7 @@ interface Brain {
 
 data class Question(val text: String, val chips: List<String> = emptyList(), val aim: String = "")
 
-data class Reply(val text: String, val chips: List<String> = emptyList(), val does: Does = Does.Nothing)
+data class Reply(val text: String, val chips: List<String> = emptyList(), val does: Does = Does.Nothing, /** Small talk or a joke. */ val light: Boolean = false)
 
 /** What should happen besides the words. The Director does it, so the AI can't do anything that is not listed here. */
 sealed interface Does {
@@ -40,6 +40,8 @@ sealed interface Does {
     data object AskWhere : Does
     data class Start(val projectId: String) : Does
     data object StartNewProject : Does
+    /** It might be an idea for an app, or just talk. Starting something you didn't ask for is worse than one short question. */
+    data object AskBuild : Does
     /** You said yes to an idea that Sema gave. */
     data class StartIdea(val idea: String) : Does
     data class Pause(val on: Boolean) : Does
@@ -72,6 +74,12 @@ object Fixed {
     const val JUST_BUILD = "Just build it"
     private val enough = Regex("^(ok(ay)?[, ]+|please |no[, ]+|just |nah[, ]+)*(just )?(build it|make it|start( building)?|go( ahead)?|do it|skip( (it|this|that|the questions?))?|(no more|enough|stop with the|stop) questions?|that's (enough|it|all)|surprise me)( now| already| please| then| for me)*[.! ]*$", RegexOption.IGNORE_CASE)
     fun justBuild(text: String) = enough.matches(text.trim().replace('’', '\''))
+    const val BUILD_IT = "Build it"; const val JUST_TALKING = "Just talking"
+    val askBuild = Reply("Is that something you'd like me to build, or are we just talking?", listOf(BUILD_IT, JUST_TALKING), Does.AskBuild)
+    private val yes = Regex("^(ok(ay)?|yes|yeah|yep|yup|sure|please|build (it|that)|do it|go( ahead| for it)?|let's (build|do|make) (it|that))([, ]+(please|build (it|that)|do it|go ahead))*$", RegexOption.IGNORE_CASE)
+    private val no = Regex("^(no+|nah|nope|not (now|really|yet)|just (talking|chatting|kidding|thinking)|never ?mind|nvm|forget it)([, ]+(just (talking|chatting|kidding|thinking)|thanks|not now|never ?mind))*$", RegexOption.IGNORE_CASE)
+    /** Yes, no, or null when you said something else. */
+    fun yesOrNo(text: String) = text.trim().replace('’', '\'').trimEnd('.', '!', ' ').let { if (yes.matches(it)) true else if (no.matches(it)) false else null }
     fun askWhere(world: World) = Reply("Where should this go?", world.projects.take(3).map { it.name } + "New project", Does.AskWhere)
 
     /** The first words in a new project are always the idea for it. */

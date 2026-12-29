@@ -122,7 +122,7 @@ data class Item(
 }
 
 @Serializable
-enum class Await { WHERE, CLARIFY, LIGHT }
+enum class Await { WHERE, CLARIFY, LIGHT, BUILD }
 
 /** One line of the conversation. There is one conversation; a project shows its own part of it. */
 @Serializable
@@ -147,6 +147,8 @@ data class Msg(
     /** What the question is after, see Interview.Aim. */
     val aim: String? = null,
     val opens: Int? = null,
+    /** Small talk or a joke, so what comes next is probably more of that. */
+    val light: Boolean = false,
     val seen: Boolean = false,
 )
 

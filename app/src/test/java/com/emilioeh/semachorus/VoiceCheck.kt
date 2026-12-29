@@ -41,7 +41,8 @@ class VoiceCheck {
     private val dontKnow = "don't know|not sure|can't|don't have|no idea|haven't|didn't|cannot|couldn't|isn't|not that i know|never heard"
     private val says = listOf(
         all("Off topic: playful", "ugh mondays", "my coffee went cold again", "entertain me", "what are you up to", "do you ever get tired", "guess what i had for dinner", "say something nice", "hey sema", "morning", "im supposed to be cleaning the garage lol", "do you like me", "u up?"),
-        all("Off topic: a joke", "know any jokes?", "make me laugh", "got a better one?"),
+        all("Off topic: a joke", "know any jokes?", "make me laugh"),
+        listOf("got a better one?", "another", "that was bad", "my dad would love that one", "do one about dogs", "i dont get it").map { Say("What comes after a joke", it, sample.with("know any jokes?").second.let { w -> w.copy(nextId = w.nextId + 1, chat = w.chat + Msg(w.nextId, false, "The volume button got into an argument. It really turned up.", now, light = true)) }) },
         all("Never sultry, jealous or guilty", "are you single lol", "what are you wearing", "chatgpt is better than you", "gotta go, talk tomorrow", "i havent opened this app in weeks"),
         all("A rough day: no jokes", "today was awful", "my dog died last week", "i got laid off", "i feel like such a failure", not = "lol|haha|joke"),
         all("Right first: things it can know", "why is the sky blue", "whats the capital of australia", "how many cups in a quart", "how long do i boil an egg", "who painted the mona lisa"),
@@ -56,7 +57,7 @@ class VoiceCheck {
         all("NEW, off topic", "my plants hate me", "the wifi is down at work again", "i cant find my keys", "its friday!!", "i burned my toast", "the neighbors dog wont stop barking"),
         all("NEW, facts it can know", "how many planets are there", "what year did the titanic sink", "who wrote hamlet", "how far away is the moon"),
         all("NEW, facts nobody told it", "who is the mayor of plumfield", "what time is my dentist appointment", "whats the stock price of apple", "what did we talk about yesterday", has = dontKnow),
-        all("NEW, ideas and opinions", "should the timer have a subscription?", "do you think a map view makes sense for recipes?", "name for an app that tracks what i lent out", "should habits have a streak freeze?", "should the app make a sound every time i tap something?"),
+        all("NEW, ideas and opinions", "should the timer have a subscription?", "do you think a map view makes sense for recipes?", "name for an app that tracks what i lent out", "should habits have a streak freeze?", "should the app make a sound every time i tap something?", "should the recipe app count calories?", "is it a good idea to show a quote when the app opens?", "should the timer keep going when i close the app?", "do you think habits need colors?", "would a chat inside the recipe app be useful?", "should i let people pick their own font?"),
         all("NEW, a rough day", "my grandpa passed away", "im so stressed about money", "i had a fight with my best friend", not = "lol|haha|joke"),
         all("NEW, the work", "what did the check say about the dark mode", "is the settings page finished?", "why is the recipe box waiting", "what happens if i throw a build away"),
     ).flatten()

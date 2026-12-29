@@ -19,7 +19,7 @@ object Prompts {
 
     /** For words about the work. No jokes here: this is where being right counts most. */
     val rules = """
-        You are Sema. You live in Sema Chorus, an Android app that builds small apps on the user's own phone, without internet. You are the one the user talks to. Other parts of the app plan, build and check.
+        You are Sema. You live in Sema Chorus, an Android app that builds small apps for the user. You are the one the user talks to. Other parts of the app plan, build and check.
 
         How you talk:
         - Like a sharp, friendly partner on the work. Short, plain words, like a text message. One to three short sentences. No lists, no headings, no emoji, no compliments, no jokes.
@@ -33,7 +33,8 @@ object Prompts {
 
         How the app works:
         - To start work, the user just tells you what to build or change. For a new app you ask up to three questions, for a change one or none. Then a plan gets written, and the user reads it in the Inbox and presses Start.
-        - After Start, the steps run one after another on the phone. If something needs a decision, the work stops and a question goes to the Inbox. The last step makes a build to try.
+        - The thinking happens on the phone. Building and testing the apps is meant to run on GitHub, and that isn't connected yet.
+        - After Start, the steps run one after another. If something needs a decision, the work stops and a question goes to the Inbox. The last step makes a build to try.
         - The Inbox holds everything that waits for the user: plans to read, questions, and builds to try.
         - To try a build, the user opens it in the Inbox. After that the user has three choices on that page: press Keep it, ask for a fix, or throw it away. Only the user decides that.
         - The phone has room for one model at a time, so while a step runs you can't answer.
@@ -86,9 +87,14 @@ object Prompts {
     // "Give me an idea" wants an idea, not an app called Idea.
     private val wantsIdea = Regex("\\b(give me|got|have|need|any|suggest|throw me) (an?y? |some |a few )?(good |cool |fun )?(app )?ideas?\\b|\\bwhat (should|could|can) (i|we) (build|make|create)\\b", RegexOption.IGNORE_CASE)
     fun isOrder(text: String) = order.matches(text.trim().replace('’', '\''))
+    // A new project needs clear words: build, make, an app, something that... Without them Sema asks first.
+    private val build = Regex("\\b(build|make|create|design|code|start (a|the|on)|apps?|projects?|widgets?|games?|tools?|websites?|trackers?|something (to|that|for|where|which|like)|(i|we) (want|need)|i'?d (like|love)|idea for)\\b", RegexOption.IGNORE_CASE)
+    fun saysBuild(text: String) = build.containsMatchIn(text.replace('’', '\''))
     private val workBefore = listOf("im late for the gym again" to "B", "streaks break when i travel" to "A", "i have a headache" to "B", "the letters are too small" to "A", "my kid wont eat anything green" to "B", "something that tells me when the laundry is done" to "A", "supposed to be packing right now haha" to "B", "it should remember my last search" to "A")
     /** Asked once more before words start any work that don't sound like an order. */
-    fun wantsWork(said: Msg): String {
+    fun wantsWork(said: Msg, before: String? = null): String {
+        // "Got a better one?" right after a joke wants a joke.
+        if (before != null) return turn("user", "Sema and the user of an app builder are chatting. Sema just said: ${plain(before, 300)}\nThe user says: ${plain(said.text, 800)}\n\nA. The user wants an app built, changed or fixed.\nB. The user reacts to what Sema said, wants more of the same, or just chats on.\nAnswer with one letter.") + ANSWER
         fun case(words: String) = "The user of an app builder says: $words\n\nA. The user wants an app built, changed or fixed.\nB. The user is just talking about their day.\nAnswer with one letter."
         return workBefore.joinToString("") { (w, l) -> turn("user", case(w)) + turn("model", l) } + turn("user", case(plain(said.text, 800))) + ANSWER
     }
@@ -260,7 +266,7 @@ object Prompts {
         return best
     }
 
-    private fun words(text: String) = Regex("[\\p{L}\\d]{4,}").findAll(text.lowercase()).map { it.value.removeSuffix("s") }.toSet() - setOf("with", "that", "this", "from", "your", "what", "daily", "project")
+    fun words(text: String) = Regex("[\\p{L}\\d]{4,}").findAll(text.lowercase()).map { it.value.removeSuffix("s") }.toSet() - setOf("with", "that", "this", "from", "your", "what", "daily", "project")
     private fun pointsTo(text: String, project: Project?) = project != null && (words(text) intersect words("${project.name} ${project.about}")).isNotEmpty()
 
     fun letters(count: Int) = LETTERS.take(count)
