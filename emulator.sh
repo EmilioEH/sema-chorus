@@ -4,7 +4,15 @@ screen=$app/com.emilioeh.semachorus.MainActivity
 mkdir -p $shots; n=0
 
 shot() { n=$((n+1)); adb exec-out screencap -p | python3 -c 'import sys; b=sys.stdin.buffer.read(); sys.stdout.buffer.write(b[b.index(b"\x89PNG"):])' > "$shots/$(printf %02d $n)-$1.png"; }
-look() { adb exec-out uiautomator dump /dev/tty > ui.xml 2>/dev/null || true; }
+look() {
+  adb exec-out uiautomator dump /dev/tty > ui.xml 2>/dev/null || true
+  # The emulator's own launcher sometimes hangs at the start and puts a message on top of the app. That isn't the app's fault.
+  if grep -q "Launcher isn.t responding" ui.xml || grep -q "System UI isn.t responding" ui.xml; then
+    echo "(the emulator's launcher hung, waiting)"
+    adb shell input tap $(python3 -c 'import re; s=open("ui.xml",errors="ignore").read(); m=re.search(r"text=.Wait.[^>]*?bounds=.\[(\d+),(\d+)\]\[(\d+),(\d+)\]",s); a=list(map(int,m.groups())); print((a[0]+a[2])//2,(a[1]+a[3])//2)'); sleep 3
+    adb exec-out uiautomator dump /dev/tty > ui.xml 2>/dev/null || true
+  fi
+}
 fail() { echo "FAILED: $1"; grep -oE '(text|content-desc)="[^"]+"' ui.xml || true; shot failed; adb logcat -d | grep -A30 "FATAL EXCEPTION" || true; exit 1; }
 has() { python3 - "$1" <<'P'
 import html,sys
