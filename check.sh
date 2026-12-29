@@ -31,3 +31,6 @@ for _ in $(seq 1 180); do look; has "Sema is " || break; sleep 5; done; shot ans
 echo "on the screen:"; grep -oE ' text="[^"]{8,}"' ui.xml
 adb logcat -d | grep -iE "SIGILL|Fatal signal|libggml|libllama|libsematalk" | grep -v "Punching" | tail -8 | cut -c1-200 || true
 has "stopped" && fail "x"; has "talking model" && fail "the phone's engine did not work"; echo "The phone's own engine answered."
+echo "=== deleting the model"
+tap "Settings"; sees "Talks with you"; tap "Delete it"; sees "Delete Gemma 4 E2B?"; LOW=1 tap "Delete it"; sees "Download"
+adb shell ls -la /sdcard/Android/data/$app/files/models; pages; tap "Sema"; sees "written in advance"; echo "Deleted."
