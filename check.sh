@@ -27,7 +27,7 @@ adb install -r second.apk; version
 adb shell am start -W -n $screen > /dev/null; sees "Gemma 4 E2B, on this phone" 60; shot second
 now=$(adb shell ls -la /sdcard/Android/data/$app/files/models); echo "$now"; [ "$was" = "$now" ] || fail "the model changed"
 tap "Projects"; tap "Recipe Box"; tap "Notes"; sees "Metric only"; shot note-kept
-pages; tap "Projects"; sees "Packing lists"; not "Ok help me build"; shot new-name
+pages; tap "Projects"; sees "Packing lists"; not "Ok help me build"; tap "Packing lists"; sleep 1; not "Ok help me build an app then ·"; shot new-name
 echo "All good: it updated and kept the note and the model."
 echo "=== extra: does the phone's own engine answer here?"
 pages; tap "Sema"; tap "Ask Sema or start something"; write "my coffee went cold again"; tap "Send"
