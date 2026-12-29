@@ -6,8 +6,11 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 - **The app is on `main`** in [app/](../app/README.md) (PR #4, merge commit `338fb00`). Emilio tried build 17 on his Fold 8 on December 29, said "Lgtm" and then "Merge it".
   - **Real:** every screen folded and unfolded, saving, one thing at a time, pausing, and the paths from a request to keep or fix.
-  - **Still made up:** Sema's replies, first questions, plans, steps, builds and findings, the sample projects, the GitHub list, and the heat, battery and offline states, which are switches in Settings. No model is connected, and the app asks for no permissions.
-  - `ai/SampleBrain.kt` makes up the AI. Everything goes through the four functions in `ai/Brain.kt`.
+  - **Still made up:** plans, steps, builds and findings (`ai/SampleBrain.kt`), the sample projects, the GitHub list, and the heat, battery and offline states, which are switches in Settings.
+- **Gemma 4 E2B talks** (branch `claude/gemma-talk`, open pull request, waits for Emilio's yes): Sema's replies and first questions are real once the model is downloaded in the app. How it works, and what the app doesn't leave to the model, is in [app/README.md](../app/README.md).
+  - Planner, builder and checker plug in the same way: a class that implements `ai/Brain.kt`, like `ai/GemmaBrain.kt`.
+  - The app passes Emilio's exact words to the planner as `Job.ask`, with his answers in `Job.answers`. Gemma never rewrites them.
+- **Builds for Emilio's phone are signed with one permanent key** (his "Add the key", December 29). The key is not on GitHub. **Antigravity: a build that you sign can't install over his.** See "Signed builds" in [app/README.md](../app/README.md).
 - **PR #3 merged** (`e29696e`): Step 2 prep (16 verified tasks, 16 reference plans, 12 verified check mutants, Round 1–3 harness with RAM-safe `llama-server --models-max 1` router mode) and Step 3 blind test are now on `main`.
 - **PR #2 merged** (`1b2f1ed`): Step 1 `speedtest/` app (`sema-test-18.apk`) is now on `main`.
 - **Step 1 phone tests finished** (recorded in [fold8-test-results.md](fold8-test-results.md), measured on Fold 8 `SM-F971U1`, 10.8 GB usable RAM, engine `b13729`, `GGML_HEXAGON_HOSTBUF=0`):
@@ -51,6 +54,7 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 ## Log
 
+- **Dec 29, Claude:** Gemma 4 E2B talks in the app, on `claude/gemma-talk`. New checks in `talk.yml`: the real model through the app's own code on a computer, and inside the app on an emulator. App builds for the Fold are now made without a signature on GitHub and signed in private.
 - **Dec 29, Claude:** merged PR #4 on Emilio's "Merge it". The app is on `main` with sample AI replies. No release was made. Then he said "Connect Gemma next", so Claude claimed that. It touches nothing in `trial/` or `speedtest/`.
 - **Dec 28, Claude:** build 17 of the app UI is in PR #4. Tests pass, and so does the emulator walk, folded and unfolded, with the pearl moving. The emulator's software OpenGL freezes on Android 15 and 16 images while the pearl moves; Vulkan and two other software renderers run it fine, so the walk uses Vulkan. How smooth the pearl is on the real Fold is not measured. The branch `claude/pearl-check` was only for finding that and can be deleted.
 - **Dec 28, Claude:** added [real-jobs-test-plan.md](real-jobs-test-plan.md) for Antigravity, on Emilio's go-ahead ("Put it on GitHub"): 12 jobs like the ones he asks for most, a checker that uses the app, and the order for rounds 1 to 3. The jobs are not built or run yet.
