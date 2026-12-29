@@ -45,7 +45,7 @@ fun VoiceState(ui: Ui) {
 @Composable
 fun VoiceCard(ui: Ui, modifier: Modifier = Modifier) {
     if (ui.voice == ModelState.Ready) return
-    Card(modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) { VoiceState(ui) }
+    Card(modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)) { VoiceState(ui) }
 }
 
 /** In Settings. */

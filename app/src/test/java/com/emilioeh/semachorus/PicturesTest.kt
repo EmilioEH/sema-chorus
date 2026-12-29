@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import com.emilioeh.semachorus.ai.*
+import com.emilioeh.semachorus.talk.*
 import com.emilioeh.semachorus.ui.*
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -59,9 +60,9 @@ class PicturesTest {
         return out
     }
 
-    private fun shoot(name: String, size: String, world: World = SampleWorld.make(System.currentTimeMillis()), here: Here = Here(), font: Float = 1f, pearl: PearlState? = null, then: (ChorusModel) -> Unit = {}) {
+    private fun shoot(name: String, size: String, world: World = SampleWorld.make(System.currentTimeMillis()), here: Here = Here(), font: Float = 1f, pearl: PearlState? = null, voice: Voice = StillVoice(ModelState.Ready), then: (ChorusModel) -> Unit = {}) {
         RuntimeEnvironment.setQualifiers("+$size")
-        val model = ChorusModel(ApplicationProvider.getApplicationContext(), Still, world, null)
+        val model = ChorusModel(ApplicationProvider.getApplicationContext(), Still, world, null, voice)
         model.here = here
         rule.setContent {
             val d = LocalDensity.current
@@ -118,6 +119,17 @@ class PicturesTest {
 
     @Test fun a29() = shoot("cover-29-typing", cover, here = at(Place.Projects, habit, drafts = mapOf("habit" to "Add a weekly summary that shows my best day and my worst day")))
     @Test fun a30() = shoot("cover-30-kept", cover, tried(), at(Place.Inbox, Place.Review(20))) { m -> m.act("Kept") { m.director.keep(20) }; m.back() }
+
+    // The model Sema talks with: not there, on its way, damaged, there, and waking up.
+    private val half = ModelState.Downloading(1_406_796_827, 240.0)
+    @Test fun a31() = shoot("cover-41-model-missing", cover, World(welcomed = true), voice = StillVoice())
+    @Test fun a32() = shoot("cover-42-model-missing-chat", cover, voice = StillVoice())
+    @Test fun a33() = shoot("cover-43-model-downloading", cover, voice = StillVoice(half))
+    @Test fun a34() = shoot("cover-44-model-broken", cover, voice = StillVoice(ModelState.Broken(failedBecause(1006))))
+    @Test fun a35() = shoot("cover-45-model-waking", cover, voice = StillVoice(ModelState.Ready, waking = true)) { it.director.say("How is it going?") }
+    @Test fun a36() = shoot("cover-46-settings-model-missing", cover, here = at(Place.Inbox, Place.Options), voice = StillVoice())
+    @Test fun a37() = shoot("cover-47-settings-downloading-big-text", cover, here = at(Place.Inbox, Place.Options), font = 1.5f, voice = StillVoice(half))
+    @Test fun b20() = shoot("open-20-model-downloading", open, voice = StillVoice(half))
 
     @Test fun b01() = shoot("open-01-inbox", open, here = inbox)
     @Test fun b02() = shoot("open-02-chat-beside-build", open, talking, at(Place.Projects, habit, Place.Review(20), chat = true))

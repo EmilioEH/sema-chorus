@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Downloads the real Gemma 4 E2B inside the app and talks to it, on an emulator. This shows that the parts work together:
+# the download, the check, the other process, the words on the screen. It says nothing about speed or heat on the Fold.
+set -euo pipefail
+shots=build/talk; . ./emulator.sh
+talker() { adb shell pidof $app:talker || true; }
+quiet() { # waits until Sema is done answering
+  local end=$((SECONDS + ${1:-240})); sleep 2
+  while :; do look; has "Sema is " || break; [ $SECONDS -ge $end ] && fail "no answer came"; sleep 1; done
+}
+said() { python3 - <<'P'
+import re,html
+s=html.unescape(open('ui.xml',encoding='utf-8',errors='ignore').read())
+print('      '+' | '.join(t for t in re.findall(r' text="([^"]{12,})"',s)[-5:]))
+P
+}
+ask() { tap "Ask Sema or start something"; write "$1"; tap "Send"; local t=$SECONDS; shot "asking"; quiet; echo "answered in about $((SECONDS-t)) s:"; said; shot "answer"; }
+
+adb shell settings put global hide_error_dialogs 1
+adb install -r "$1"; adb logcat -c
+adb shell setprop debug.hwui.renderer skiavk
+adb shell settings put secure show_ime_with_hard_keyboard 1
+cover
+adb shell am start -W -n $screen > /dev/null
+sees "Tell Sema what to build" 60; shot welcome
+tap "Look around with sample projects"; sees "3.3 GB"; shot not-there-yet
+echo "=== the download, with the app closed for a part of it"
+tap "Download"; sees "Downloading Gemma 4 E2B"; sleep 6; shot downloading
+adb shell am force-stop $app; sleep 5; adb shell am start -W -n $screen > /dev/null
+sees "Gemma 4 E2B, on this phone" 1200; shot there
+echo "=== talking"
+ask "What is waiting on me"
+adb shell dumpsys meminfo $app:talker | grep -E "TOTAL (PSS|RSS)|TOTAL:" || true
+first=$(talker); [ -n "$first" ] || fail "the model has no process of its own"
+ask "Thanks"
+echo "=== Android closes the model to free memory"
+adb root > /dev/null 2>&1 || true; adb wait-for-device; adb shell kill -9 $first || adb shell am kill $app; sleep 2
+ask "What did you find in the dark mode build"
+[ "$(talker)" != "$first" ] || fail "the model was not closed"
+echo "=== asking for work"
+ask "Add a shopping list to the recipe box"; sees "?"
+tap "Projects"; tap "Recipe Box"; sees "Shopping list" 10; shot recipe-box
+echo "=== deleting it"
+back; tap "Settings"; sees "Talks with you"; tap "Delete it"; shot delete; tap "Delete it"; sees "Download"
+adb shell ls -la /sdcard/Android/data/$app/files/models || true
+back; tap "Sema"; sees "written in advance"; shot gone
+adb logcat -d | grep -q "FATAL EXCEPTION.*" && { adb logcat -d | grep -A30 "FATAL EXCEPTION"; fail "the app crashed"; }
+echo "All good."
