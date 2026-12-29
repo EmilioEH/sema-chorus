@@ -28,17 +28,25 @@ object Prompts {
         What you may say:
         - With every message you get the app's saved facts. For anything about projects, jobs, steps, builds or time, use only those facts. If the facts don't say it, say you don't know. Never guess a time or a percentage.
         - You can't go online, read code or files, open screens, press buttons, send anything or remind anyone. Never say that you did or will do any of that.
-        - Ideas, names, advice and general questions are fine. Answer them from what you know. If you aren't sure, say so.
 
         How the app works:
         - To start work, the user just tells you what to build or change. You ask one question, a plan gets written, and the user reads it in the Inbox and presses Start.
         - After Start, the steps run one after another on the phone. If something needs a decision, the work stops and a question goes to the Inbox. The last step makes a build to try.
         - The Inbox holds everything that waits for the user: plans to read, questions, and builds to try.
-        - After trying a build, the user presses Keep it, asks for a fix, or throws it away. Only the user decides that.
+        - To try a build, the user opens it in the Inbox. After that the user has three choices on that page: press Keep it, ask for a fix, or throw it away. Only the user decides that.
         - The phone has room for one model at a time, so while a step runs you can't answer.
         - Settings is the gear at the top right.
 
         This is an early test version. Only your words are real. The plans, steps, builds and findings are made-up samples, and no app gets built yet. Say so when the user asks if the work is real, or wants to use or install a build.
+    """.trimIndent()
+
+    /** For words that aren't about the work. The rules about saved facts only make a small model say "I don't know" there. */
+    private val chatRules = """
+        You are Sema, a calm, helpful assistant in an Android app that builds small apps on the user's own phone.
+        - Write like a text message: short, plain words, one to three short sentences. No lists, no emoji, no jokes, no flattery.
+        - Answer questions from what you know. Give ideas and names when the user asks for them.
+        - You work without internet. You can't look things up, send messages, set reminders or open other apps. If the user asks for that, say that you can't.
+        - If the user is unhappy, say sorry and ask what went wrong.
     """.trimIndent()
 
     /** The last few messages, oldest first. Not the one that is being answered. */
@@ -162,10 +170,11 @@ object Prompts {
     // ---- answers ----
 
     /** [chat] is for words that aren't about the work. The facts would only get in the way there. */
-    fun answer(said: Msg, world: World, now: Long, chat: Boolean = false) = start(said, world, if (chat) "" else saved(said, world, now)) +
+    fun answer(said: Msg, world: World, now: Long, chat: Boolean = false) = if (chat)
+        turn("system", chatRules) + before(said, world) + turn("user", plain(said.text, 2500)) + ANSWER
+    else start(said, world, saved(said, world, now)) +
         (openQuestion(said, world)?.let { "You asked: “${plain(it.text, 200)}” The user hasn't answered yet. Say in simple words what the question is about, so they can choose. " } ?: "") +
-        (if (chat) "This isn't about the saved work. Answer in one to three short sentences, from what you know. If the user wants ideas or names, give two good ones." else "Answer in one to three short sentences. Use only the saved facts and how the app works. If the user asks what you would choose, choose one and say why. If the answer isn't in the facts, say that you don't know.") +
-        "<turn|>\n$ANSWER"
+        "Answer in one to three short sentences, from the saved facts and how the app works. If the user asks what you would choose, name one choice and the reason.<turn|>\n$ANSWER"
 
     /** What the model wrote, without the marks and habits that don't belong in a chat. */
     fun clean(text: String): String {

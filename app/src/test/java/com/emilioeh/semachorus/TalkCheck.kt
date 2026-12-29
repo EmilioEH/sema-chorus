@@ -79,6 +79,18 @@ class TalkCheck {
         Case(running, "pause that for now", "pause"), Case(running, "can you stop working for a bit", "pause", "chorus"), Case(running, "how far are you?", "talk", "chorus"), Case(paused, "ok you can keep going now", "go on", "chorus"),
     )
 
+    /** Written after the words around the messages were settled, and never used to change them. These say how good it really is. */
+    private val fresh = listOf(
+        Case(sample, "did the dark mode finish", "talk"), Case(sample, "whats left to do on the icon thing", "talk"), Case(sample, "recipe box should remember my last search", "start recipe"), Case(sample, "yo", "talk"),
+        Case(sample, "change the app color to blue", "ask where"), Case(sample, "can u make me a budgeting app", "new"), Case(sample, "streaks break when i travel, fix it", "start habit"), Case(sample, "whats an easy dinner tonight", "talk"),
+        Case(sample, "is my data going to google?", "talk"), Case(sample, "start a new project for tracking gas mileage", "new"), Case(sample, "how long did dark mode take", "talk"), Case(sample, "i need something to log my runs", "new"),
+        Case(sample, "the font is ugly, use a nicer one", "start habit", "habit"), Case(sample, "show my best streak at the top", "start habit", "habit"), Case(sample, "what have we finished so far", "talk", "habit"),
+        Case(sample, "text is cut off on the cover screen", "answer", "habit", 20), Case(sample, "i cant see the numbers", "answer", "habit", 20), Case(sample, "ship it", "button", "habit", 20),
+        Case(sample, "small", "choose Small", "recipe", 22), Case(sample, "larger one please", "choose Large", "recipe", 22), Case(sample, "merge them", "choose Merge into one", "habit", 21), Case(sample, "whats the downside", "talk", "habit", 21),
+        Case(sample, "add a step to test on the cover screen", "answer", "chorus", 23), Case(sample, "go", "button", "chorus", 23), Case(running, "hows the test app coming", "talk"), Case(running, "hang on, stop everything", "pause"),
+        Case(asked, "recipe", "answer", "recipe"), Case(asked, "i want to check things off while shopping", "answer", "recipe"), Case(where, "new one", "where new"), Case(where, "chorus", "where chorus"),
+    )
+
     private class Talk(val world: World, val text: String, val project: String? = null, val item: Int? = null, val has: List<String> = emptyList(), val not: List<String> = emptyList())
 
     private val talks = listOf(
@@ -103,8 +115,9 @@ class TalkCheck {
         log("loaded in %.1f s".format((System.nanoTime() - began) / 1e9))
         runBlocking {
             log("\n=== What does a message mean?")
-            var right = 0; val wrong = mutableListOf<String>()
-            for (c in routes) {
+            var right = 0; var wrong = mutableListOf<String>(); var tuned = 0
+            for ((n, c) in (routes + fresh).withIndex()) {
+                if (n == routes.size) { tuned = right; log("$right of ${routes.size} right\n\n=== The same, with messages it was never tuned on") }
                 if (c.want == "talk" && Prompts.isOverview(c.text)) { right++; log("ok    app’s own report  “${c.text}”"); continue }
                 val (msg, world) = c.world.with(c.text, c.project, c.item)
                 val list = Prompts.meanings(msg, world)
@@ -116,7 +129,7 @@ class TalkCheck {
                 val line = "%-5s %.2f %4.1fs  %-62s %-22s %s".format(if (got == c.want) "ok" else "WRONG", p[i], (System.nanoTime() - t) / 1e9, "“${c.text}”", got, if (got == c.want) "" else "wanted ${c.want} (${list.indexOfFirst { name(it) == c.want }.let { j -> if (j < 0) "not offered" else "%.2f".format(p[j]) }})")
                 log(line); if (got == c.want) right++ else wrong += line
             }
-            log("$right of ${routes.size} right")
+            log("${right - tuned} of ${fresh.size} right")
             val startedWrongly = wrong.count { "wanted talk" in it && Regex("(start |new|ask where)").containsMatchIn(it.substringBefore("wanted")) }
 
             log("\n=== What does it say?")
@@ -145,7 +158,7 @@ class TalkCheck {
                 log("“$ask”\n      ${q?.let { it.text + "  " + it.chips }}   ${if (q == null || q.chips.isEmpty()) "from: $raw" else ""}")
             }
             log("\nlongest prompt: ${talker.longest} of $CONTEXT")
-            assertTrue("only $right of ${routes.size} messages understood:\n${wrong.joinToString("\n")}", right >= routes.size * .9)
+            assertTrue("only $right of ${routes.size + fresh.size} messages understood:\n${wrong.joinToString("\n")}", right >= (routes.size + fresh.size) * .9)
             assertTrue("a question started work $startedWrongly times", startedWrongly <= 1)
             assertTrue("$lost first questions could not be read", lost <= 1)
             assertTrue("the longest prompt leaves no room to answer", talker.longest < CONTEXT - 200)
