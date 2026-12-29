@@ -1,65 +1,11 @@
 {
-  "name": "2026-12-28-step2-round1a-check-and-build",
+  "name": "2026-12-29-real-job-timing-check",
   "llama_cpp": "b13729",
   "parts": [
     {
       "model": "qwen3.5-9b-q4_0",
-      "arms": ["check_suite", "build_only"],
-      "tasks": [
-        "kt-board-undo",
-        "kt-budget-split",
-        "kt-duration-text",
-        "kt-note-search",
-        "kt-streak-calc",
-        "kt-task-queue",
-        "web-flashcards",
-        "web-grocery-groups",
-        "web-pomodoro",
-        "web-recipe-scale",
-        "web-tally-undo",
-        "web-tip-split",
-        "web-unit-conv"
-      ],
-      "repeats": 1
-    },
-    {
-      "model": "ornith-1.5-9b",
-      "arms": ["check_suite", "build_only"],
-      "tasks": [
-        "kt-board-undo",
-        "kt-budget-split",
-        "kt-duration-text",
-        "kt-note-search",
-        "kt-streak-calc",
-        "kt-task-queue",
-        "web-flashcards",
-        "web-grocery-groups",
-        "web-pomodoro",
-        "web-recipe-scale",
-        "web-tally-undo",
-        "web-tip-split",
-        "web-unit-conv"
-      ],
-      "repeats": 1
-    },
-    {
-      "model": "smolswarm-9b",
-      "arms": ["check_suite", "build_only"],
-      "tasks": [
-        "kt-board-undo",
-        "kt-budget-split",
-        "kt-duration-text",
-        "kt-note-search",
-        "kt-streak-calc",
-        "kt-task-queue",
-        "web-flashcards",
-        "web-grocery-groups",
-        "web-pomodoro",
-        "web-recipe-scale",
-        "web-tally-undo",
-        "web-tip-split",
-        "web-unit-conv"
-      ],
+      "arms": ["chorus"],
+      "tasks": ["cudo-map-pill"],
       "repeats": 1
     }
   ]
