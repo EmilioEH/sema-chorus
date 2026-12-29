@@ -38,6 +38,8 @@ adb install -r "$1"; adb logcat -c
 # The emulator's software OpenGL freezes the whole emulator while the pearl moves. The same drawing runs fine through
 # Vulkan and on two other software renderers (checked December 29, 2026), so the walk uses Vulkan.
 adb shell setprop debug.hwui.renderer skiavk
+# The emulator starts with animations off. The pearl has to move here, as it does on a phone.
+for a in animator_duration_scale transition_animation_scale window_animation_scale; do adb shell settings put global $a 1; done
 adb shell settings put secure show_ime_with_hard_keyboard 1
 adb shell settings put system user_rotation 0; adb shell settings put system accelerometer_rotation 0
 cover
@@ -93,7 +95,7 @@ echo "=== starting with nothing"
 tap "Settings"; adb shell input swipe 600 1600 600 200 200; sleep 1; tap "Start over"; tap "Start over"
 tap "Start empty"; sees "Say what to build"; shot empty; tap "Inbox"; sees "Nothing here yet"; tap "Sema"
 echo "=== the pearl while it thinks"
-tap "Ask Sema or start something"; write "Build me a pantry tracker"; adb shell dumpsys gfxinfo $app reset > /dev/null; tap "Send"; shot thinking; sees "What should you see first"; shot first-project
+tap "Ask Sema or start something"; write "Build me a pantry tracker"; adb shell dumpsys gfxinfo $app reset > /dev/null; tap "Send"; for i in 1 2 3; do shot thinking; done; sees "What should you see first"; shot first-project
 adb shell dumpsys gfxinfo $app framestats > frames.txt || true
 python3 - <<'P' || true
 import statistics as st
