@@ -35,6 +35,9 @@ pages() { for _ in 1 2 3 4 5; do look; has 'text="Inbox"' && { echo "ok, back at
 back() { adb shell input keyevent BACK; sleep 1; }
 
 adb install -r "$1"; adb logcat -c
+# The emulator's software OpenGL freezes the whole emulator while the pearl moves. The same drawing runs fine through
+# Vulkan and on two other software renderers (checked December 29, 2026), so the walk uses Vulkan.
+adb shell setprop debug.hwui.renderer skiavk
 adb shell settings put secure show_ime_with_hard_keyboard 1
 adb shell settings put system user_rotation 0; adb shell settings put system accelerometer_rotation 0
 cover
@@ -91,7 +94,17 @@ tap "Settings"; adb shell input swipe 600 1600 600 200 200; sleep 1; tap "Start 
 tap "Start empty"; sees "Say what to build"; shot empty; tap "Inbox"; sees "Nothing here yet"; tap "Sema"
 echo "=== the pearl while it thinks"
 tap "Ask Sema or start something"; write "Build me a pantry tracker"; adb shell dumpsys gfxinfo $app reset > /dev/null; tap "Send"; shot thinking; sees "What should you see first"; shot first-project
-adb shell dumpsys gfxinfo $app | grep -E "Total frames|Janky|percentile" | head -12 || true
+adb shell dumpsys gfxinfo $app framestats > frames.txt || true
+python3 - <<'P' || true
+import statistics as st
+head=None; rows=[]
+for l in open('frames.txt'):
+    c=l.strip().split(',')
+    if l.startswith('Flags,'): head=c
+    elif head and len(c)==len(head) and c[0]=='0': rows.append(dict(zip(head,map(lambda v:int(v or 0),c))))
+ms=sorted((r['SyncQueued']-r['DrawStart'])/1e6 for r in rows)
+if ms: print(f"The app's own drawing work per frame, on this slow computer: middle {st.median(ms):.2f} ms, slowest {ms[-1]:.2f} ms, {len(ms)} frames")
+P
 adb logcat -d | grep -q "FATAL EXCEPTION.*" && { adb logcat -d | grep -A30 "FATAL EXCEPTION"; fail "the app crashed"; }
 adb shell wm size reset; adb shell wm density reset
 echo "All good."
