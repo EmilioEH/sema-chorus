@@ -37,7 +37,8 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
             val calm = question == null && world.item(said.aboutItem)?.open != true
             if (question == null && Prompts.isScolded(said.text)) return Reply(if (said.id % 2 == 0) "That's on me. Tell me what you wanted, and I'll start from there." else "Fair. What did I miss? Say it your way, and I'll go from that.")
             if (Prompts.wantsToInstall(said.text)) return Reply(Prompts.NOT_REAL)
-            if (calm && Prompts.isDisputed(said.text)) return aboutWork(said, world)
+            if (calm && Prompts.isDisputed(said.text)) return Prompts.disputed(said.text, world)?.let { Reply(it) } ?: aboutWork(said, world)
+            if (calm && Prompts.isLongAgo(said.text)) return Reply(Prompts.NO_MEMORY)
             if (question?.await == Await.CLARIFY && !Prompts.isQuestion(said.text) && world.projects.none { it.id != question.projectId && said.text.contains(it.name, ignoreCase = true) }) {
                 val likely = talker.choose(Interview.heard(question.asks ?: question.text, said, world.job(question.awaitJob)), "ABC")
                 note("[answer %.2f aside %.2f asks %.2f]".format(likely[0], likely[1], likely[2]))
@@ -53,7 +54,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
                 null, Does.Nothing -> when {
                     means.reply != null -> Reply(means.reply)
                     // "When I open the Habit App it's slow" is a complaint, and a job.
-                    means.chat && calm && !Prompts.isQuestion(said.text) && world.projects.count { said.text.contains(it.name, ignoreCase = true) } == 1 && talker.choose(Prompts.wantsWork(said), "AB")[0] > .6f ->
+                    means.reply == null && calm && !Prompts.isQuestion(said.text) && world.projects.count { said.text.contains(it.name, ignoreCase = true) } == 1 && talker.choose(Prompts.wantsWork(said), "AB")[0] > .6f ->
                         Reply("", does = Does.Start(world.projects.first { said.text.contains(it.name, ignoreCase = true) }.id))
                     means.chat && question == null && isAboutWork(said, world) && !(calm && Moods.isOpinion(said.text)) -> aboutWork(said, world)
                     means.chat || calm && Moods.isOpinion(said.text) -> talk(said, world, question)
@@ -65,6 +66,8 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
                 Does.AskWhere, is Does.Start, Does.StartNewProject -> if (calm && !Prompts.isOrder(said.text) && !world.names(said.text) && talker.choose(Prompts.wantsWork(said), "AB").also { note("[work %.2f]".format(it[0])) }[0] < .35f) talk(said, world, null)
                     else if (does == Does.AskWhere) Fixed.askWhere(world) else Reply("", does = does)
                 is Does.Pause -> if (does.on) Fixed.paused else Fixed.goingOn
+                // "Could you save it somewhere else?" is your idea for the step that is stuck, not a tap on "Try another way".
+                is Does.Choose -> Reply("", does = if (world.item(said.aboutItem)?.kind == Kind.STUCK && does.label.startsWith("Try") && Prompts.ownWay(said.text)) Does.TakeAsAnswer else does)
                 else -> Reply("", does = does)
             }
         } catch (e: TalkFailed) { Reply(e.message!!) }

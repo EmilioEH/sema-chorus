@@ -42,8 +42,16 @@ ask "What did you find in the dark mode build"
 echo "=== asking for work"
 ask "Add a shopping list to the recipe box"; not "Where should this go?"
 tap "Projects"; tap "Recipe Box"; tap "Direct Recipe Box"; adb shell input keyevent BACK; sleep 1; tap "Open the chat"; sees "Add a shopping list to the recipe box" 10; shot recipe-box; back
+back; tap "Sema"
+echo "=== a new app: questions one at a time, and a name made of what it is for"
+ask "Ok help me build an app then"; sees "that an app could fix"
+ask "Creating packing lists"; sees "Packing"; sees "Just build it"
+ask "last week i forgot my charger and had to buy one"
+tap "Just build it"; sees "calling it" 60; shot named
+echo "=== off topic"
+ask "my coffee went cold again"; ask "tell me a joke"
 echo "=== deleting it"
-back; tap "Settings"; sees "Talks with you"; tap "Delete it"; shot delete; tap "Delete it"; sees "Download"
+ tap "Settings"; sees "Talks with you"; tap "Delete it"; shot delete; tap "Delete it"; sees "Download"
 adb shell ls -la /sdcard/Android/data/$app/files/models || true
 back; tap "Sema"; sees "written in advance"; shot gone
 adb logcat -d | grep -q "FATAL EXCEPTION.*" && { adb logcat -d | grep -A30 "FATAL EXCEPTION"; fail "the app crashed"; }

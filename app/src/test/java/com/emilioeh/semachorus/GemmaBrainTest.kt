@@ -263,6 +263,13 @@ class GemmaBrainTest {
         assertEquals("a question is never play", Mood.KNOW, Moods.decide(d.w.ask("what did i tell you last month"), List(6) { if (it == 0) .9f else .02f }))
         assertEquals(Mood.PLAY, Moods.decide(d.w.ask("do you dream?"), List(6) { if (it == 0) .9f else .02f }))
         assertFalse(Manners.fits("You told me about the weird cloud.", Mood.PLAY))
+        d.say("no thats wrong, i only have 2 projects"); testScheduler.advanceTimeBy(100)
+        assertEquals("I see 3 saved: Habit App, Recipe Box and Sema Chorus. Which one shouldn't be there?", d.w.chat.last().text)
+        d.say("you told me the recipe app was done"); testScheduler.advanceTimeBy(100)
+        assertTrue(d.w.chat.last().text, "Pick an icon size" in d.w.chat.last().text)
+        d.say("what did we talk about yesterday"); testScheduler.advanceTimeBy(100); assertEquals(Prompts.NO_MEMORY, d.w.chat.last().text)
+        assertEquals("The plan for it is ready. It's short.", Prompts.clean("The plan for it is ready. It is short."))
+        assertEquals("That's in my notes.", Prompts.clean("That is in the app's saved facts."))
         d.say("how many apps have we made"); testScheduler.advanceTimeBy(100)
         assertTrue(d.w.chat.last().text, d.w.chat.last().text.startsWith("You have 3 projects: Habit App, Recipe Box and Sema Chorus. None is a real app yet")); assertTrue(gemma.prompts.isEmpty())
     }
@@ -301,13 +308,15 @@ class GemmaBrainTest {
         assertEquals("Four cups.", d.w.chat.last().text)
     }
 
-    @Test fun `bad news says what broke, how it works, and what is next`() = play { d, _ ->
+    @Test fun `bad news says what broke, how it works, and what is next`() = play { d, gemma ->
         d.trouble { copy(stickNext = true) }; d.decide(21, "Keep 3 tabs"); testScheduler.advanceTimeBy(4_000)
         val said = d.w.chat.last { !it.mine }.text
         for (part in listOf("broke twice", "trip over each other", "Next I'd save", "do you see another way?")) assertTrue(said, part in said)
         val stuck = d.w.items.last { it.kind == Kind.STUCK }
         d.say("is my stuff gone?", "habit", stuck.id); testScheduler.advanceTimeBy(100); assertTrue(d.w.chat.last().text.startsWith("Nothing is lost."))
         d.say("why did it break", "habit", stuck.id); testScheduler.advanceTimeBy(100); assertTrue(d.w.chat.last().text, "trip over each other" in d.w.chat.last().text)
+        gemma.picks = "chooses “Try another way”"; d.say("could you just save it somewhere else?", "habit", stuck.id); testScheduler.advanceTimeBy(100)
+        assertEquals("could you just save it somewhere else?", d.w.job(stuck.jobId)!!.answers.last()); assertTrue(d.w.chat.last { !it.mine }.text, "your way" in d.w.chat.last { !it.mine }.text)
         assertNull("your idea is not a question", Prompts.stuck("what if you save it somewhere else", stuck))
     }
 

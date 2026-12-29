@@ -115,6 +115,23 @@ object Prompts {
         return if (names.isEmpty()) "None yet. Tell me what to build, and we'll have one." else "You have ${names.size} ${if (names.size == 1) "project" else "projects"}: $list. None is a real app yet, because the builds in this version are samples."
     }
 
+    /** A small model gives in or argues. The app just looks, and says what is true now. */
+    fun disputed(text: String, world: World): String? {
+        if (!isDisputed(text)) return null
+        val names = world.projects.map { it.name }
+        if (Regex("\\b(apps?|projects?)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) && Regex("\\b(\\d+|one|two|three|four|five|no|only)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) && names.size > 1)
+            return "I see ${names.size} saved: ${names.dropLast(1).joinToString(", ")} and ${names.last()}. Which one shouldn't be there?"
+        val project = near(text, world) ?: return null
+        return "If I said that, I got it wrong. Here's where ${project.name} really is. ${world.report(project.id)}"
+    }
+    /** The one project these words point to. */
+    fun near(text: String, world: World) = world.projects.filter { (words(text) intersect words(it.name)).isNotEmpty() }.singleOrNull()
+
+    private val remembering = Regex("\\b(what (did|have) (i|we|you)|do you remember|remember when|did (i|we) (ever )?(tell|told|say|mention|talk))\\b", RegexOption.IGNORE_CASE)
+    private val longAgo = Regex("\\b(yesterday|last (time|week|month|year|night)|ago|the other day|back then|this morning|before christmas)\\b", RegexOption.IGNORE_CASE)
+    fun isLongAgo(text: String) = remembering.containsMatchIn(text) && longAgo.containsMatchIn(text) && Regex("\\b(tell|told|say|said|talk|talked|mention|mentioned|ask|asked|discuss|remember)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
+    const val NO_MEMORY = "I don't know. I only see the last few messages here and what's saved in your projects. Tell me again, and we'll go from there."
+
     /** Bad news is told the way it was written down by whoever got stuck. */
     fun stuck(text: String, item: Item): String? {
         val t = text.trim().replace('’', '\'').trimEnd('?', '!', '.', ' ')
@@ -128,6 +145,9 @@ object Prompts {
             else -> null
         }
     }
+
+    /** Says how, and not only "try again". */
+    fun ownWay(text: String) = Regex("[\\p{L}']+").findAll(text).count() > 3 && !Regex("\\b(another way|again|once more|different way|try (it|that)|start over)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
 
     const val CANT = "I can't do that one. I stay offline and only work on your apps in here."
 
@@ -251,7 +271,7 @@ object Prompts {
     fun answer(said: Msg, world: World, now: Long) = start(said, world, saved(said, world, now)) +
         (openQuestion(said, world)?.let { "You asked: “${plain(it.asks ?: it.text, 300)}” The user hasn't answered yet. Say in simple words what the question is about, so they can choose. " } ?: "") +
         "Answer in one to three short sentences, from the saved facts and how the app works." + (if (choosing.containsMatchIn(said.text)) " Name the one choice you would make, and the reason." else "") + (if (world.item(said.aboutItem)?.let { it.open && it.kind == Kind.STUCK } == true) " This is bad news, so no jokes. Use what's on the user's screen, in the simplest everyday words, and compare it to something in a house or a kitchen if that helps." else "") +
-        (if (isDisputed(said.text)) " The user thinks you have it wrong. If the facts agree with the user, start with \"You're right\". If they don't, say kindly what you have saved, by name. Never say what the user thinks or why." else "") + "<turn|>\n$ANSWER"
+        (if (isDisputed(said.text)) " The user thinks you have something wrong. Say kindly what you have saved about it, by name. Never say what the user thinks or why, and never say that the user is right or wrong." else "") + "<turn|>\n$ANSWER"
 
     /** What the model wrote, without the marks and habits that don't belong in a chat. */
     fun clean(text: String): String {
@@ -260,12 +280,12 @@ object Prompts {
         // A long answer that ran out of room: end on the last whole sentence.
         if (t.length > 350 && t.last() !in ".!?”)") t.indexOfLast { it in ".!?" }.let { if (it > 20) t = t.take(it + 1) }
         // The words for the model aren't words for you.
-        t = t.replace(Regex("\\b(the |my |any )?saved facts\\b", RegexOption.IGNORE_CASE)) { m -> if (m.range.first == 0) "My notes" else if (m.value.startsWith("any")) "any notes" else "my notes" }
+        t = t.replace(Regex("\\b(the app's |the |my |any )?(saved facts|my notes)\\b", RegexOption.IGNORE_CASE)) { m -> if (m.range.first == 0) "My notes" else if (m.value.startsWith("any", true)) "any notes" else "my notes" }
         return casual(t.replace(Regex("\n{3,}"), "\n\n"))
     }
 
     private val stiff = listOf("I am" to "I'm", "I will" to "I'll", "I have not" to "I haven't", "It is" to "It's", "it is" to "it's", "That is" to "That's", "You are" to "You're", "you are" to "you're", "do not" to "don't", "Do not" to "Don't",
-        "does not" to "doesn't", "did not" to "didn't", "is not" to "isn't", "are not" to "aren't", "cannot" to "can't", "will not" to "won't").map { (a, b) -> Regex("\\b$a\\b(?= [a-z])") to b }
+        "does not" to "doesn't", "did not" to "didn't", "is not" to "isn't", "are not" to "aren't", "cannot" to "can't", "will not" to "won't").map { (a, b) -> Regex((if (a == "it is") "(?<!\\b(for|of|with|to|in|on|about|from|behind|after|before) )" else "") + "\\b$a\\b(?= [a-z])") to b }
     /** The model writes like a letter. This makes it a text message. "It is." at the end of a sentence stays. */
     private fun casual(text: String) = stiff.fold(text) { t, (long, short) -> t.replace(long, short) }
 }

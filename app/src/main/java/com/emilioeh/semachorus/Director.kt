@@ -304,8 +304,11 @@ class Director(
             Kind.STUCK -> {
                 val out = answer.startsWith("Leave")
                 close(id, if (out) "You left it out" else "You said: $answer")
+                // Your own idea goes to whoever does the step, word for word.
+                val mine = item.options.none { it.label == answer }
+                if (mine) job(item.jobId) { copy(answers = answers + answer) }
                 item.stepId?.let { step(item.jobId, it) { copy(state = if (out) StepState.SKIPPED else StepState.QUEUED, log = emptyList()) } }
-                sema(if (out) "Leaving that step out. The rest goes on." else "Starting that step over, a different way.", item.projectId)
+                sema(if (mine) "Good, let's try it your way. That step starts over with it." else if (out) "Leaving that step out. The rest goes on." else "Starting that step over, a different way.", item.projectId)
             }
             Kind.QUESTION, Kind.PICK -> {
                 close(id, "You chose: $answer")

@@ -115,7 +115,7 @@ object Moods {
             "The user says: ${Prompts.plain(said.text, 600)}\n\nWhat kind of message is it?\n" + order.mapIndexed { i, m -> "${letters()[i]}. ${m.says}" }.joinToString("\n") + "\nAnswer with one letter.") + Prompts.ANSWER
 
     private val low = Regex("\\b(died|passed away|funeral|cancer|hospital|laid off|got fired|lost my job|divorce|broke up|depressed|anxious|panic|awful|terrible|horrible|worst (day|week|month)|failure|hopeless|worthless|crying|cried|lonely|rough (day|week)|heartbroken|burn(ed|t) out)\\b", RegexOption.IGNORE_CASE)
-    private val opinion = Regex("\\b(should (i|we|it|the|my|people|users)|do you think|what do you think|would (it|a|an|the|that|this|you)|is it (smart|worth|ok|okay|a good|a bad|better|dumb|weird|too)|good idea|bad idea|worth (it|adding))\\b", RegexOption.IGNORE_CASE)
+    private val opinion = Regex("\\b(should (?!(i|we) (do|start|go|be doing)\\b)[a-z]+|do you think|what do you think|would (it|a|an|the|that|this|you)|is it (smart|worth|ok|okay|a good|a bad|better|dumb|weird|too)|good idea|bad idea|worth (it|adding))\\b", RegexOption.IGNORE_CASE)
     fun isOpinion(text: String) = opinion.containsMatchIn(text.replace('’', '\''))
 
     /** The model's pick, except where the words leave no doubt. A joke after bad news is worse than a serious answer to a joke. */
