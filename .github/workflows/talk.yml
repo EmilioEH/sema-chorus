@@ -10,6 +10,7 @@ on:
       - app/src/main/java/com/emilioeh/semachorus/ai/**
       - app/src/test/java/com/emilioeh/semachorus/TalkCheck.kt
       - app/get-engine.sh
+      - app/talk-on-emulator.sh
       - .github/workflows/talk.yml
   workflow_dispatch:
 
