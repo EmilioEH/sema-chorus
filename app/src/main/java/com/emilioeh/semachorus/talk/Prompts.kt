@@ -85,6 +85,8 @@ object Prompts {
     // "Show my best streak at the top" is work. "Show me what's waiting" is not.
     private val order = Regex("^(please |just |now |and |also |can you |could you |can u )*(add|show|make|change|fix|remove|put|move|let|use|hide|turn|rename|replace|sort|save|keep|group|write|draw|create|build)\\b(?! (me|it up|sure|sense|going|up)\\b).+", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val vague = Regex("^(hm+ |um+ |well |honestly |i |i'm |im |i am )*(not sure|unsure|dunno|idk|don't know|no idea)\\b.{0,24}$", RegexOption.IGNORE_CASE)
+    // "Good name for a pantry app" wants a name, not an app.
+    private val ideas = Regex("^(any |a |some |got |need |give me |i need |i want )*(good |nice |cool |better |short |new |other |more )*(names?|ideas?|advice|tips?|words?|titles?)\\b.{0,12}\\b(for|about|on|to)\\b.*", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val choosing = Regex("\\b(would|should|do) (you|u|i) (pick|choose|recommend|suggest|prefer|go with|take|use)|\\bwhich (one|is better|do you)\\b|\\bbetter\\b", RegexOption.IGNORE_CASE)
 
     const val CANT = "I can't do that. I don't go online, and I only work on your projects in this app."
@@ -157,8 +159,8 @@ object Prompts {
             val named = world.projects.filter { (words(text) intersect words(it.name)).isNotEmpty() }
             if (named.size == 1) of(Does.Where(named[0].id)).let { if (it >= 0) return meanings[it] }
         }
-        // Not sure of anything: that is talk, not work.
-        if (question == null && said.aboutItem == null && vague.matches(text)) return meanings.first { it.chat }
+        // Not sure of anything, or asking for ideas: that is talk, not work.
+        if (question == null && said.aboutItem == null && (vague.matches(text) || ideas.matches(text))) return meanings.first { it.chat }
         // An order is never small talk.
         if (best.does == null && question == null && order.matches(text)) meanings.indices.filter { meanings[it].does != null }.maxByOrNull { likely[it] }?.let { return decideWhere(said, world, meanings, meanings[it]) }
         // "Which one would you pick?" is about what is on the screen, or what was just asked.

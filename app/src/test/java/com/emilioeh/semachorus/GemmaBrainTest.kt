@@ -138,6 +138,9 @@ class GemmaBrainTest {
     @Test fun `a guess about the project becomes a question`() {
         val w = SampleWorld.make(start)
         fun got(text: String) = w.ask(text).let { m -> val all = Prompts.meanings(m, w); Prompts.decide(m, w, all, all.map { if (it.does == Does.Start("habit")) .9f else 0f }).does }
+        fun wrongly(text: String) = w.ask(text).let { m -> val all = Prompts.meanings(m, w); Prompts.decide(m, w, all, all.map { if (it.does == Does.StartNewProject) .9f else 0f }) }
+        for (t in listOf("Good name for a pantry app", "any ideas for a small app", "give me some names for it")) assertTrue(t, wrongly(t).chat)
+        for (t in listOf("Name the app Pantry", "a tip calculator", "an ideas app for my notes")) assertFalse(t, wrongly(t).chat)
         assertEquals(Does.AskWhere, got("Add a search bar")); assertEquals(Does.Start("habit"), got("make the streaks bigger"))
         assertEquals(Does.Start("recipe"), got("a bigger font in the recipe app"))
     }
