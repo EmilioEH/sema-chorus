@@ -166,16 +166,25 @@ class TalkCheck {
         Talk(sample, "why does it get dark so early in winter", not = listOf("projects", "inbox", "dark mode")), Talk(sample, "which size did you like", "recipe", 22, has = listOf("large|small")), Talk(sample, "will the recipe icons be done today", has = listOf("can't say|don't know|choice")), Talk(sample, "what happened to save streaks", has = listOf("finished|kept")),
     )
 
-    /**
-     * Never used to change anything, so the first run says how good it really is. When you tune on one, move it up and write
-     * a new one.
-     */
-    private val freshTalks = listOf(
+    /** The third new set: 15 of 20 on its first run. */
+    private val thirdTalks = listOf(
         Talk(sample, "dark mode any good", has = listOf("dim light")), Talk(sample, "hey whats taking the icons so long", has = listOf("icon size")), Talk(sample, "u done with settings yet", has = listOf("merge|choice")), Talk(sample, "did i ever finish that streaks one", has = listOf("finished|kept")),
         Talk(sample, "so nothing is building right now?", has = listOf("nothing is running|need")), Talk(sample, "tell me whats wrong with the habit build", has = listOf("dim light")), Talk(sample, "what did sema change in dark mode", has = listOf("colors")), Talk(running, "wait what are you working on", has = listOf("engine")),
         Talk(paused, "is anything going on", has = listOf("paused|2 of 6|nothing is running")), Talk(sample, "will it take long to do the test app", has = listOf("can't say|don't know")), Talk(sample, "do the streak bars look ok", has = listOf("dim light")), Talk(sample, "got any updates on recipe box", has = listOf("icon size")),
         Talk(sample, "what would happen to my habits if i dont keep it", "habit", 20, has = listOf("stays as it was")), Talk(sample, "which would you do", "habit", 21, has = listOf("i'd go with|i'd pick|i'd merge|i'd keep")), Talk(sample, "whats the first step", "chorus", 23, has = listOf("set up the project|plan")), Talk(sample, "how come the test app isnt done", has = listOf("plan|start")),
         Talk(sample, "is anybody else seeing what i type", has = listOf("no|stays")), Talk(sample, "how do i peel garlic fast", not = listOf("projects", "inbox")), Talk(sample, "do birds sleep", not = listOf("projects", "inbox")), Talk(sample, "are the settings broken", has = listOf("nothing was checked|choice|merge")),
+    )
+
+    /**
+     * Never used to change anything, so the first run says how good it really is. When you tune on one, move it up and write
+     * a new one.
+     */
+    private val freshTalks = listOf(
+        Talk(sample, "hows dark mode looking", has = listOf("dim light")), Talk(sample, "what do you want me to pick for the recipe thing", has = listOf("icon size")), Talk(sample, "are the tabs merged now", has = listOf("merge")), Talk(sample, "does the streak saving work", has = listOf("finished|kept|no problems")),
+        Talk(sample, "whats up with the first test app", has = listOf("plan")), Talk(sample, "can you show me what the check found", has = listOf("dim light")), Talk(sample, "how many steps are left on the icons", has = listOf("2 of 4|2 steps|two")), Talk(running, "so whats happening", has = listOf("engine|2 of 6")),
+        Talk(running, "you almost done", has = listOf("engine|2 of 6")), Talk(paused, "why did everything stop", has = listOf("paused")), Talk(sample, "is there a new build for me", has = listOf("dark mode|0.4")), Talk(sample, "when will dark mode be finished", has = listOf("can't say|don't know")),
+        Talk(sample, "is this one safe to keep", "habit", 20, has = listOf("dim light")), Talk(sample, "whats the difference", "habit", 21, has = listOf("taps|tabs")), Talk(sample, "what do i get from this", "chorus", 23, has = listOf("fold|build|app")), Talk(sample, "did you already start on this", "chorus", 23, has = listOf("not|nothing is built|n't")),
+        Talk(sample, "where does my data go", has = listOf("stays on this phone")), Talk(sample, "how do planes stay up", not = listOf("projects", "inbox")), Talk(sample, "how long should i nap", not = listOf("projects", "track of time")), Talk(sample, "whats up with my shopping app", has = listOf("don't")),
     )
 
     @Test fun talk() {
@@ -206,7 +215,7 @@ class TalkCheck {
             log("\n=== What does it say?")
             var bad = 0
             val brain = GemmaBrain(talker, SampleBrain(), { true }, { now }, { log("      $it") })
-            val all = talks + laterTalks + hurriedTalks
+            val all = talks + laterTalks + hurriedTalks + thirdTalks
             if (part != "understanding") for ((n, c) in (all + freshTalks).withIndex()) {
                 if (n == all.size) { log("$bad of ${all.size} to look at\n\n=== The same, never used to improve it"); bad = 0 }
                 val (msg, world) = c.world.with(c.text, c.project, c.item)

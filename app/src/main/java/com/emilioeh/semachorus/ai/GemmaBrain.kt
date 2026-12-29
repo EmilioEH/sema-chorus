@@ -67,7 +67,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
                         Reply("", does = Does.Start(world.projects.first { said.text.contains(it.name, ignoreCase = true) }.id))
                     means.chat && question == null && isAboutWork(said, world) && !(calm && Moods.isOpinion(said.text)) -> aboutWork(said, world)
                     // "What's holding up the recipe icons?" can look like chat. "An easy recipe for dinner?" is.
-                    means.chat && calm && Prompts.isQuestion(said.text) && !Moods.isOpinion(said.text) && Truth.names(said, world) -> known(said, world, sure = false) ?: talk(said, world, null)
+                    means.chat && calm && !Moods.isOpinion(said.text) && (world.names(said.text) || Prompts.isQuestion(said.text) && Truth.names(said, world)) -> known(said, world, sure = false) ?: talk(said, world, null)
                     means.chat || calm && Moods.isOpinion(said.text) -> talk(said, world, question)
                     // "What's the tallest mountain?" can look like a question about the work, and then the only answer is "I don't know".
                     calm && said.projectId == null && !nearWork.containsMatchIn(said.text) && !world.names(said.text) && !Truth.names(said, world) && talker.choose(Moods.pick(said, world), Moods.letters())[Mood.KNOW.ordinal] > .6f -> talk(said, world, null)
@@ -115,7 +115,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         var jobs = Truth.jobs(said, world)
         // "How long do I boil an egg?" is not about any job.
         if (!sure && asks <= Asks.TIME && jobs.isNullOrEmpty()) return null
-        if (jobs == null && asks <= Asks.TIME) {
+        if (jobs == null && asks <= Asks.TIME && !Truth.unknownApp(said, world)) {
             val all = world.jobs.filter { it.phase != Phase.DROPPED && (said.projectId == null || it.projectId == said.projectId) }.sortedBy { it.live }.takeLast(8)
             if (all.isNotEmpty()) { val which = talker.choose(Truth.pickJob(said, world, all), Truth.letters().take(all.size + 2)); note("[which job %.2f]".format(which.max())); which.indices.maxBy { which[it] }.let { if (it < all.size && which[it] > Truth.SURE) jobs = listOf(all[it]) else if (it <= all.size) jobs = Truth.all(world) } }
         }

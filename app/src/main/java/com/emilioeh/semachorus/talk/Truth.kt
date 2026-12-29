@@ -20,7 +20,7 @@ enum class Asks(val says: String) {
     NAME("What the name Sema or Sema Chorus means."),
     CAN("What Sema can do for the user."),
     REAL("Whether the work, the builds or the apps are real."),
-    PRIVATE("Whether anything leaves the phone or goes online, or where the AI, the builds or the apps run."),
+    PRIVATE("Whether anyone else can see this, whether anything leaves the phone or goes online, or where the AI, the builds or the apps run."),
     PUSHED("Whether something was pushed, saved or sent to GitHub."),
     OTHER("Something else: an opinion, a comparison, a choice, how a part works, or anything that is not in this list."),
 }
@@ -47,7 +47,7 @@ object Truth {
         jobs.mapIndexed { i, j -> "${letters()[i]}. ${j.title}: ${Prompts.plain(j.ask, 120)} (${world.project(j.projectId)?.name})" }.joinToString("\n") + "\n${letters()[jobs.size]}. All the work, or what Sema is doing right now.\n${letters()[jobs.size + 1]}. Something that isn't in this list.\nAnswer with one letter.") + Prompts.ANSWER
 
     /** Words that ask about work without saying which. */
-    private val general = setOf("check", "checked", "found", "find", "build", "built", "step", "plan", "finish", "finished", "done", "ready", "wait", "waiting", "wrong", "broken", "broke", "left", "still", "going", "coming", "along", "thing", "stuff", "work", "working", "work", "today", "going", "happen", "happened", "happening", "change", "changed", "take", "took", "long", "need", "want", "where", "when", "have", "does", "running", "nothing", "stopped", "stuck", "there", "about", "anything", "something", "everything", "already", "yet", "first", "last", "next", "more", "whats", "hows", "whys", "tell", "said", "show", "much", "many", "project", "version", "newest", "right", "really", "actually", "sema", "chorus", "should", "would", "could", "will", "been", "start", "started", "making", "make", "made", "problem", "issue", "bug", "error", "latest", "fail", "failed", "break", "crash", "crashed", "weird", "problems", "pass", "passed", "yesterday", "earlier", "other", "again", "before", "arent", "isnt", "dont", "doesnt", "didnt", "hasnt", "havent", "wasnt", "aren", "doesn", "didn", "hasn", "haven", "doing", "good", "status", "holding", "blocking", "supposed", "step", "until", "just", "whole", "please", "again", "into", "stop", "mess", "messed", "this", "here", "page", "app").map { it.removeSuffix("s") }.toSet()
+    private val general = setOf("check", "checked", "found", "find", "build", "built", "step", "plan", "finish", "finished", "done", "ready", "wait", "waiting", "wrong", "broken", "broke", "left", "still", "going", "coming", "along", "thing", "stuff", "work", "working", "work", "today", "going", "happen", "happened", "happening", "change", "changed", "take", "took", "long", "need", "want", "where", "when", "have", "does", "running", "nothing", "stopped", "stuck", "there", "about", "anything", "something", "everything", "already", "yet", "first", "last", "next", "more", "whats", "hows", "whys", "tell", "said", "show", "much", "many", "project", "version", "newest", "right", "really", "actually", "sema", "chorus", "should", "would", "could", "will", "been", "start", "started", "making", "make", "made", "problem", "issue", "bug", "error", "latest", "fail", "failed", "break", "crash", "crashed", "weird", "problems", "pass", "passed", "yesterday", "earlier", "other", "again", "before", "arent", "isnt", "dont", "doesnt", "didnt", "hasnt", "havent", "wasnt", "aren", "doesn", "didn", "hasn", "haven", "doing", "good", "status", "holding", "blocking", "supposed", "step", "until", "just", "whole", "please", "again", "into", "stop", "mess", "messed", "keep", "kept", "close", "open", "feel", "like", "look", "many", "this", "here", "page", "app").map { it.removeSuffix("s") }.toSet()
 
     /** Your words say which job they are about. */
     fun names(said: Msg, world: World) = world.item(said.aboutItem) == null && (Prompts.words(said.text) - general).isNotEmpty() && !jobs(said, world).isNullOrEmpty()
@@ -55,18 +55,23 @@ object Truth {
     /** The jobs your words are about. Null when your words name something that matches none of them. */
     fun jobs(said: Msg, world: World): List<Job>? {
         val mine = Prompts.words(said.text)
+        // What is on the screen wins, unless you name another job.
+        if (world.item(said.aboutItem) != null) return world.jobs.filter { said.text.contains(it.title, ignoreCase = true) }.takeIf { it.size == 1 } ?: here(said, world)
         val named = world.projects.filter { said.text.contains(it.name, ignoreCase = true) || (mine intersect (Prompts.words(it.name) - general)).isNotEmpty() }
         val other = mine - general - named.flatMap { Prompts.words(it.name) }.toSet()
-        val scores = world.jobs.associateWith { j -> (other intersect Prompts.words(j.title + " " + j.ask)).size }
+        val scores = world.jobs.associateWith { j -> (other intersect (Prompts.words(j.title + " " + j.ask + " " + world.items.filter { it.jobId == j.id }.joinToString(" ") { i -> i.title + " " + i.findings.joinToString(" ") { it.text } }) - general)).size }
         val best = scores.filter { (j, s) -> s > 0 && (named.isEmpty() || named.any { it.id == j.projectId }) }.let { all -> all.values.maxOrNull()?.let { m -> all.filterValues { it == m }.keys } }.orEmpty()
         fun live(all: Collection<Job>) = all.filter { it.live }.ifEmpty { all.toList().takeLast(1) }
         if (best.isNotEmpty()) return live(best)
         if (named.isNotEmpty()) return live(named.flatMap { world.jobsOf(it.id) })
-        if ((mine - general).isNotEmpty() && world.item(said.aboutItem) == null) return null
+        if ((mine - general).isNotEmpty()) return null
         // "Are you still working?" is about Sema, not about the last thing you talked about.
-        if (said.aboutItem == null && said.projectId == null && Regex("\\b(you|u)\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text) && !Regex("\\b(it|that|this|they|them|those|these)\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text)) return all(world)
+        if (said.aboutItem == null && said.projectId == null && Regex("\\b(you|u|anything|nothing|everything|something)\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text) && !Regex("\\b(it|that|this|they|them|those|these)\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text)) return all(world)
         return here(said, world)
     }
+
+    /** "My budget app", and there is none. */
+    fun unknownApp(said: Msg, world: World) = Regex("\\bmy ([a-z]{4,}) (app|project)\\b", RegexOption.IGNORE_CASE).find(said.text)?.groupValues?.get(1)?.let { n -> world.projects.none { (Prompts.words(it.name + " " + it.about) intersect Prompts.words(n)).isNotEmpty() } } == true
 
     /** What Sema is doing right now, or what was paused. Empty means the whole overview. */
     fun all(world: World) = listOfNotNull(world.jobs.firstOrNull { j -> j.steps.any { it.state == StepState.WORKING } } ?: world.jobs.firstOrNull { it.live && it.paused } ?: world.jobs.firstOrNull { it.live && it.working })
