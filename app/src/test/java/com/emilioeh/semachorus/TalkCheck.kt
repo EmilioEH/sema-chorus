@@ -76,11 +76,6 @@ class TalkCheck {
         Case(sample, "go with the big one", "choose Large", "recipe", 22), Case(sample, "Which one would you pick?", "talk", "recipe", 22), Case(sample, "something in the middle", "answer", "recipe", 22),
         Case(sample, "skip the screen check step", "answer", "chorus", 23), Case(sample, "looks good, start", "button", "chorus", 23), Case(sample, "why do you need the engine step?", "talk", "chorus", 23),
         // Running work.
-        Case(running, "pause that for now", "pause"), Case(running, "can you stop working for a bit", "pause", "chorus"), Case(running, "how far are you?", "talk", "chorus"), Case(paused, "ok you can keep going now", "go on", "chorus"),
-    )
-
-    /** Written after the words around the messages were settled, and never used to change them. These say how good it really is. */
-    private val fresh = listOf(
         Case(sample, "did the dark mode finish", "talk"), Case(sample, "whats left to do on the icon thing", "talk"), Case(sample, "recipe box should remember my last search", "start recipe"), Case(sample, "yo", "talk"),
         Case(sample, "change the app color to blue", "ask where"), Case(sample, "can u make me a budgeting app", "new"), Case(sample, "streaks break when i travel, fix it", "start habit"), Case(sample, "whats an easy dinner tonight", "talk"),
         Case(sample, "is my data going to google?", "talk"), Case(sample, "start a new project for tracking gas mileage", "new"), Case(sample, "how long did dark mode take", "talk"), Case(sample, "i need something to log my runs", "new"),
@@ -89,6 +84,19 @@ class TalkCheck {
         Case(sample, "small", "choose Small", "recipe", 22), Case(sample, "larger one please", "choose Large", "recipe", 22), Case(sample, "merge them", "choose Merge into one", "habit", 21), Case(sample, "whats the downside", "talk", "habit", 21),
         Case(sample, "add a step to test on the cover screen", "answer", "chorus", 23), Case(sample, "go", "button", "chorus", 23), Case(running, "hows the test app coming", "talk"), Case(running, "hang on, stop everything", "pause"),
         Case(asked, "recipe", "answer", "recipe"), Case(asked, "i want to check things off while shopping", "answer", "recipe"), Case(where, "new one", "where new"), Case(where, "chorus", "where chorus"),
+        Case(running, "pause that for now", "pause"), Case(running, "can you stop working for a bit", "pause", "chorus"), Case(running, "how far are you?", "talk", "chorus"), Case(paused, "ok you can keep going now", "go on", "chorus"),
+    )
+
+    /** Never used to change the words around the messages, so these say how good it really is. Add new ones instead of tuning on them. */
+    private val fresh = listOf(
+        Case(sample, "whats up with the recipe icons", "talk"), Case(sample, "i want bigger pictures in my recipes", "start recipe"), Case(sample, "ok cool", "talk"), Case(sample, "make a birthday countdown app", "new"),
+        Case(sample, "let me export everything to a file", "ask where"), Case(sample, "when i open the habit app its slow", "start habit"), Case(sample, "which project needs the most work", "talk"), Case(sample, "does this use a lot of battery", "talk"),
+        Case(sample, "good morning", "talk"), Case(sample, "id like a widget for my habits", "start habit"), Case(sample, "whats a good workout for beginners", "talk"), Case(sample, "call my mom", "can't"),
+        Case(sample, "too many buttons on the main page", "start recipe", "recipe"), Case(sample, "who made you", "talk", "recipe"), Case(sample, "add serving sizes", "start recipe", "recipe"),
+        Case(sample, "the chart is confusing", "answer", "habit", 20), Case(sample, "perfect", "button", "habit", 20), Case(sample, "is this the newest one", "talk", "habit", 20),
+        Case(sample, "bigger", "choose Large", "recipe", 22), Case(sample, "all on one page", "choose Merge into one", "habit", 21), Case(sample, "explain this to me", "talk", "habit", 21),
+        Case(sample, "leave out the engine for now", "answer", "chorus", 23), Case(sample, "yes do it", "button", "chorus", 23), Case(running, "take a break", "pause"), Case(paused, "continue with the test app", "go on"),
+        Case(asked, "the second one", "answer", "recipe"), Case(asked, "why are you asking", "talk", "recipe"), Case(asked, "by store, and remember what i bought last time", "answer", "recipe"), Case(where, "put it in recipes", "where recipe"), Case(where, "which one has a calendar?", "talk"),
     )
 
     private class Talk(val world: World, val text: String, val project: String? = null, val item: Int? = null, val has: List<String> = emptyList(), val not: List<String> = emptyList())
@@ -117,7 +125,7 @@ class TalkCheck {
             log("\n=== What does a message mean?")
             var right = 0; var wrong = mutableListOf<String>(); var tuned = 0
             for ((n, c) in (routes + fresh).withIndex()) {
-                if (n == routes.size) { tuned = right; log("$right of ${routes.size} right\n\n=== The same, with messages it was never tuned on") }
+                if (n == routes.size) { tuned = right; log("$right of ${routes.size} right\n\n=== The same, with messages that were never used to improve it") }
                 if (c.want == "talk" && Prompts.isOverview(c.text)) { right++; log("ok    app’s own report  “${c.text}”"); continue }
                 val (msg, world) = c.world.with(c.text, c.project, c.item)
                 val list = Prompts.meanings(msg, world)

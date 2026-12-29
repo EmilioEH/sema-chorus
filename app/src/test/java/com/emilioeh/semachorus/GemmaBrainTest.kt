@@ -124,10 +124,10 @@ class GemmaBrainTest {
 
     @Test fun `a question never starts work`() {
         val w = SampleWorld.make(start)
-        for (t in listOf("What changed in this one?", "how big should buttons be?", "ok, which one would you pick?", "Is it done?")) {
+        for (t in listOf("What changed in this one?", "how big should buttons be?", "ok, which one would you pick?", "Is it done?", "whats left to do", "how long did it take")) {
             assertTrue(t, Prompts.isQuestion(t)); assertTrue(t, Prompts.meanings(w.ask(t, "habit", 20), w).all { it.does == null })
         }
-        for (t in listOf("How about bigger bars?", "Can you add a search bar?", "What if the bars were orange?", "Why don't you make it blue?", "Add dark mode")) assertFalse(t, Prompts.isQuestion(t))
+        for (t in listOf("How about bigger bars?", "Can you add a search bar?", "What if the bars were orange?", "Why don't you make it blue?", "Add dark mode", "what i want is bigger text")) assertFalse(t, Prompts.isQuestion(t))
     }
 
     @Test fun `asking how it goes gets the report`() {

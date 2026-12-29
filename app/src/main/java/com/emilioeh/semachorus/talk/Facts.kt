@@ -67,7 +67,7 @@ private fun World.state(j: Job): String {
         Phase.PLANNING -> if (j.paused) " Paused before the plan was written." else " The plan is being written."
         Phase.PLAN_READY -> " The plan has ${j.steps.size} steps and waits for the user to read it. Nothing is built yet."
         Phase.WORKING -> (if (j.paused) " Paused." else "") + if (item != null) ask(item) else ""
-        Phase.REVIEW -> if (item == null) "" else " Build ${buildName(item.build)}, a made-up sample, waits in the Inbox for the user to try. You found this in it: ${found(item)}."
+        Phase.REVIEW -> if (item == null) "" else " Build ${buildName(item.build)}, a made-up sample, waits in the Inbox for the user to try. What the check found: ${found(item)}."
         Phase.DONE, Phase.DROPPED -> ""
     }
     return "“${j.title}”." + steps + now
@@ -80,7 +80,7 @@ private fun ask(item: Item) = " Question for the user: “${item.title}”" + if
 private fun World.onScreen(item: Item) = buildString {
     val name = job(item.jobId)?.title ?: item.title
     append(when (item.kind) {
-        Kind.BUILD -> "On the user's screen: build ${buildName(item.build)} of “$name”, a made-up sample. You found this in it: ${found(item)}."
+        Kind.BUILD -> "On the user's screen: build ${buildName(item.build)} of “$name”, a made-up sample. What the check found: ${found(item)}."
         Kind.PLAN -> {
             val job = job(item.jobId)
             "On the user's screen: the plan for “$name”. Steps: " + job?.steps.orEmpty().mapIndexed { i, s -> "${i + 1}. ${s.title}" }.joinToString(" ") +

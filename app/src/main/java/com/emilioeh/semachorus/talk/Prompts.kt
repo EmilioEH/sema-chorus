@@ -77,8 +77,15 @@ object Prompts {
 
     // "How big should it be?" is a question, whatever the model thinks. "How about bigger?" and "Can you add..." are not.
     private val asking = Regex("^((so|ok|okay|and|but|wait|hey|hm+)[, ]+)*(what|what's|whats|which|who|why|when|where|how|how's|hows|is|are|do|does|did|was|were|am|will|should)\\b.*\\?$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
-    private val wishing = Regex("\\b(how about|what about|what if|why not|why don't|will you|is it possible|is there a way)\\b", RegexOption.IGNORE_CASE)
-    fun isQuestion(text: String) = text.trim().replace('’', '\'').let { asking.matches(it) && !wishing.containsMatchIn(it) }
+    // Typed in a hurry, without the question mark. Only words that hardly ever start anything else.
+    private val askingFast = Regex("^((so|ok|okay|and|but|wait|hey|hm+)[, ]+)*(what|what's|whats|which|who|why|how|how's|hows|where's|wheres|when is|when will|is|are|did|does|was|were|can i|should i)\\b.*$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val wishing = Regex("\\b(how about|what about|what if|why not|why don't|will you|is it possible|is there a way|what (i|we) (want|need|mean))\\b", RegexOption.IGNORE_CASE)
+    fun isQuestion(text: String) = text.trim().replace('’', '\'').let { (asking.matches(it) || askingFast.matches(it)) && !wishing.containsMatchIn(it) }
+
+    // "Show my best streak at the top" is work. "Show me what's waiting" is not.
+    private val order = Regex("^(please |just |now |and |also |can you |could you |can u )*(add|show|make|change|fix|remove|put|move|let|use|hide|turn|rename|replace|sort|save|keep|group|write|draw|create|build)\\b(?! (me|it up|sure|sense|going|up)\\b).+", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val vague = Regex("^(hm+ |um+ |well |honestly |i |i'm |im |i am )*(not sure|unsure|dunno|idk|don't know|no idea)\\b.{0,24}$", RegexOption.IGNORE_CASE)
+    private val choosing = Regex("\\b(would|should|do) (you|u|i) (pick|choose|recommend|suggest|prefer|go with|take|use)|\\bwhich (one|is better|do you)\\b|\\bbetter\\b", RegexOption.IGNORE_CASE)
 
     const val CANT = "I can't do that. I don't go online, and I only work on your projects in this app."
 
@@ -129,7 +136,7 @@ object Prompts {
             if (world.projects.isNotEmpty()) add(Meaning("The user wants something added, changed or fixed, but doesn't say in which project.", Does.AskWhere))
             add(Meaning("The user wants a new app or a new project, or names something to build.", Does.StartNewProject))
         }
-        val running = world.jobs.filter { (said.projectId == null || it.projectId == said.projectId) && it.phase in listOf(Phase.PLANNING, Phase.WORKING) }
+        val running = world.jobs.filter { (said.projectId == null || it.projectId == said.projectId) && (it.working || it.paused) && it.live }
         if (running.any { !it.paused }) add(Meaning("The user wants running work to stop or pause.", Does.Pause(true)))
         if (running.any { it.paused }) add(Meaning("The user wants paused work to go on.", Does.Pause(false)))
     }
@@ -142,18 +149,35 @@ object Prompts {
 
     /** What the message means, from how likely the model finds each line. */
     fun decide(said: Msg, world: World, meanings: List<Meaning>, likely: List<Float>): Meaning {
+        val text = said.text.trim().replace('’', '\'')
         val best = meanings[likely.withIndex().maxBy { it.value }.index]
         fun of(does: Does) = meanings.indexOfFirst { it.does == does }
+        val question = openQuestion(said, world)
+        if (question?.await == Await.WHERE && !isQuestion(text)) {
+            val named = world.projects.filter { (words(text) intersect words(it.name)).isNotEmpty() }
+            if (named.size == 1) of(Does.Where(named[0].id)).let { if (it >= 0) return meanings[it] }
+        }
+        // Not sure of anything: that is talk, not work.
+        if (question == null && said.aboutItem == null && vague.matches(text)) return meanings.first { it.chat }
+        // An order is never small talk.
+        if (best.does == null && question == null && order.matches(text)) meanings.indices.filter { meanings[it].does != null }.maxByOrNull { likely[it] }?.let { return decideWhere(said, world, meanings, meanings[it]) }
+        // "Which one would you pick?" is about what is on the screen, or what was just asked.
+        if (best.chat && (question != null || world.item(said.aboutItem)?.open == true) && choosing.containsMatchIn(text)) return meanings.first { it.does == null && it.reply == null && !it.chat }
         // You were just asked something, and this isn't a question back. Then it is the answer.
-        if (best.does == null && !unsure.containsMatchIn(said.text.replace('’', '\''))) of(Does.TakeAsAnswer).let { if (it >= 0 && openQuestion(said, world) != null) return meanings[it] }
+        if (best.does == null && question != null && !unsure.containsMatchIn(text)) of(Does.TakeAsAnswer).let { if (it >= 0) return meanings[it] }
+        // With no projects at all, a wish is easy to mistake for small talk.
+        if (best.chat && world.projects.isEmpty() && !unsure.containsMatchIn(text)) of(Does.StartNewProject).let { if (it >= 0 && likely[it] > .12f) return meanings[it] }
+        return decideWhere(said, world, meanings, best)
+    }
+
+    private fun decideWhere(said: Msg, world: World, meanings: List<Meaning>, best: Meaning): Meaning {
+        fun of(does: Does) = meanings.indexOfFirst { it.does == does }
         // Where work belongs: your words decide first. Without a word that points to a project, one tap beats a guess.
         if (said.projectId == null && (best.does is Does.Start || best.does == Does.AskWhere)) {
             val named = world.projects.filter { (words(said.text) intersect words(it.name)).isNotEmpty() }
             if (named.size == 1) of(Does.Start(named[0].id)).let { if (it >= 0) return meanings[it] }
             if (best.does is Does.Start && world.projects.size > 1 && !pointsTo(said.text, world.project(best.does.projectId))) return meanings.getOrElse(of(Does.AskWhere)) { best }
         }
-        // With no projects at all, a wish is easy to mistake for small talk.
-        if (best.chat && world.projects.isEmpty()) of(Does.StartNewProject).let { if (it >= 0 && likely[it] > .12f) return meanings[it] }
         return best
     }
 
@@ -174,7 +198,7 @@ object Prompts {
         turn("system", chatRules) + before(said, world) + turn("user", plain(said.text, 2500)) + ANSWER
     else start(said, world, saved(said, world, now)) +
         (openQuestion(said, world)?.let { "You asked: “${plain(it.text, 200)}” The user hasn't answered yet. Say in simple words what the question is about, so they can choose. " } ?: "") +
-        "Answer in one to three short sentences, from the saved facts and how the app works. If the user asks what you would choose, name one choice and the reason.<turn|>\n$ANSWER"
+        "Answer in one to three short sentences, from the saved facts and how the app works." + (if (choosing.containsMatchIn(said.text)) " Name the one choice you would make, and the reason." else "") + "<turn|>\n$ANSWER"
 
     /** What the model wrote, without the marks and habits that don't belong in a chat. */
     fun clean(text: String): String {
