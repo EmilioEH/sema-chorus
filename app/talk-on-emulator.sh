@@ -27,7 +27,8 @@ tap "Look around with sample projects"; sees "3.3 GB"; shot not-there-yet
 echo "=== the download, with the app closed for a part of it"
 tap "Download"; sees "Downloading Gemma 4 E2B"; sleep 6; shot downloading
 adb shell am force-stop $app; sleep 5; adb shell am start -W -n $screen > /dev/null
-sees "Gemma 4 E2B, on this phone" 1200; shot there
+for _ in $(seq 1 60); do look; has "Gemma 4 E2B, on this phone" && break; python3 -c 'import re;print("     ",*re.findall(r"text=\"([^\"]*(?:GB|Checking|Wi-Fi|ownload)[^\"]*)",open("ui.xml",errors="ignore").read()))'; sleep 12; done
+sees "Gemma 4 E2B, on this phone"; shot there
 echo "=== talking"
 ask "What is waiting on me"
 adb shell dumpsys meminfo $app:talker | grep -E "TOTAL (PSS|RSS)|TOTAL:" || true

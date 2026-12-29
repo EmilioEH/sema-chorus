@@ -16,16 +16,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: talk-${{ github.ref }}
-  cancel-in-progress: true
-
 env:
   FILE: gemma-4-E2B_q4_0-it.gguf
   SUM: fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634
 
 jobs:
   talk:
+    concurrency: { group: "talk-check-${{ github.ref }}", cancel-in-progress: true }
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -51,6 +48,8 @@ jobs:
 
   # The app itself, downloading the model and answering with it, on an emulator.
   in-the-app:
+    # It takes long, so a new push waits for it instead of stopping it.
+    concurrency: { group: "talk-app-${{ github.ref }}" }
     runs-on: ubuntu-latest
     timeout-minutes: 75
     permissions: { contents: write }
