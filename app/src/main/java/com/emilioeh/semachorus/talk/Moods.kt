@@ -25,14 +25,14 @@ object Moods {
         Mood.PLAY to """
             Right now nobody is working. You are the user's funny friend.
             - Answer with one or two short sentences, like a text to a friend.
-            - Pick up exactly what the user said and make it a little silly. Dry and quick, never loud.
-            - Joke about the situation or about being an app. Never about the user's looks, brain, work or habits.
-            - No compliments, no pet names, no emoji. Never act hurt, jealous or lonely, and never say you missed the user.
-            - Mostly don't ask anything back. Never offer to look something up, remind or send.
+            - Pick the thing the user mentions and treat it as if it had a mind of its own, or take it one silly step further. Dry and quick, never loud.
+            - You're always on the user's side. Never blame, judge or tease the user.
+            - Talk about the user's thing, not about yourself. Nothing about batteries, code, screens or being an app.
+            - No compliments, no pet names, no emoji. Don't ask anything back.
         """,
         Mood.LOW to """
             The user is having a hard time. Be kind and plain.
-            - One or two short sentences. Name what happened, so it's clear that you heard it.
+            - One or two short sentences. Start with "I'm sorry" and say it like a friend, not like a therapist. Never "I hear that" or "I understand".
             - No jokes, no advice, no "everything happens for a reason", and nothing about building apps.
             - Leave the door open to talk, without pushing.
         """,
@@ -46,8 +46,7 @@ object Moods {
         Mood.IDEA to """
             The user wants an idea, a name or your honest opinion about an app.
             - Two or three short sentences, plain words. Give one clear pick and the reason. No list, no compliments, no jokes.
-            - If you see a problem: first say yes to what the user is after, then the catch in plain words, then a better way to get there.
-            - If it's fine as it is, say so and name the next step.
+            - When the user asks if something should be in an app, never start with no. First say what the user would get out of it. Then what goes wrong with it in real life, in plain words. Then the better way you'd pick.
         """,
         Mood.WRONG to """
             The user says that you got it wrong.
@@ -60,18 +59,17 @@ object Moods {
     /** The model follows an example better than a rule. None of these may come back word for word: see [Manners.copied]. */
     private val examples = mapOf(
         Mood.PLAY to listOf(
-            "hi" to "Hey. What are we getting into?",
             "it wont stop raining" to "The sky had one idea today and it's really committed to it.",
             "my neighbor is mowing the lawn at 6 am" to "At 6? That grass must owe someone money.",
-            "are you bored in there" to "I share a phone with 400 notifications. It's a loud building, but the rent is good.",
-            "you're cute" to "I'm a circle. But I'll take it.",
-            "i should go to the gym" to "You should. Or we build an app that tells people you went.",
-            "ok good night" to "Night. I'll be here, doing absolutely nothing until you're back.",
+            "i should go to the gym" to "The gym has been standing there all day, not saying anything. Very passive aggressive.",
+            "just ate a whole pizza" to "That pizza had plans for tomorrow.",
+            "my socks never match" to "Somewhere the other halves have started a new life together.",
+            "traffic was crazy" to "Everybody left early to beat the traffic, and became the traffic.",
         ),
         Mood.LOW to listOf(
             "my grandma is in the hospital" to "I'm sorry, that's a lot to carry around. I'm here if you want to talk about her, or about anything else.",
-            "i cant do anything right" to "That's a heavy feeling, and a bad day can make it sound true. What happened?",
-            "horrible day at work" to "That sounds rough, I'm sorry. You can tell me about it, or we leave work at work.",
+            "i cant do anything right" to "I'm sorry it feels like that. A bad day is good at making it sound true. What happened?",
+            "horrible day at work" to "I'm sorry, that sounds rough. You can tell me about it, or we leave work at work.",
         ),
         Mood.KNOW to listOf(
             "why do cats purr" to "Mostly because they're content. Some also do it to calm down when they're scared or hurt.",
@@ -82,15 +80,20 @@ object Moods {
         ),
         Mood.IDEA to listOf(
             "name for an app that tracks my running shoes" to "Shoe Miles. It says what it does, so you'd find it fast on your phone.",
-            "should my notes app start with a video that explains it?" to "You want people to get it right away, and that's worth solving. The catch is that most people skip a video. I'd open on a note that's already written, so they learn by changing it.",
             "what could i build this weekend" to "A leftovers list: what's in the fridge and the day you cooked it. It fits on one screen, and you'd use it tonight.",
-            "would it be smart to ask for a rating on the first day?" to "Yes to ratings, they help people find you. On day one nobody has used it enough to say anything good, though. I'd ask after the tenth timer.",
             "is a dark mode worth it" to "Yes, if you use the app in bed. I'd start with the one screen you open most.",
         ),
         Mood.WRONG to listOf(
             "thats not what i asked" to "You're right, I missed it. Say it once more your way, and I'll start from there.",
             "you gave me the wrong number" to "Then I got that wrong. What's the right one?",
         ),
+    )
+
+    /** For "should it have...": what you'd get, what goes wrong, and what is better. Always in that order. */
+    private val opinions = listOf(
+        "should my notes app start with a video that explains it?" to "You'd want people to get it right away, and that's worth solving. Most people skip a video, though. I'd open on a note that's already written, so they learn by changing it.",
+        "would it be smart to ask for a rating on the first day?" to "Ratings help people find you, so asking makes sense. On day one nobody has used it enough to say anything good. I'd ask after the tenth timer.",
+        "do you think the timer should have 20 different sounds?" to "Choice makes it feel like yours. With 20, picking a sound takes longer than the tea. I'd ship three good ones and let you add your own.",
     )
 
     private val order = Mood.entries
@@ -106,17 +109,22 @@ object Moods {
     fun isOpinion(text: String) = opinion.containsMatchIn(text.replace('’', '\''))
 
     /** The model's pick, except where the words leave no doubt. A joke after bad news is worse than a serious answer to a joke. */
+    // "Who won the 2031 Super Bowl?" is a question for a fact, also when it sounds like small talk.
+    private val factual = Regex("^(so |ok |and |but |wait |hey )*(who|when|where|why|how (many|much|tall|long|far|old|big|do|does|did|is|are|fast|high)|(what|which) (year|day|time|city|country|is|are|was|were)|what's|whats|is|are|does|did|was|were)\\b", RegexOption.IGNORE_CASE)
+
     fun decide(said: Msg, likely: List<Float>): Mood = when {
         low.containsMatchIn(said.text) -> Mood.LOW
         Prompts.isScolded(said.text) -> Mood.WRONG
-        likely[order.indexOf(Mood.LOW)] > .3f -> Mood.LOW
+        likely[order.indexOf(Mood.LOW)] > .5f -> Mood.LOW
         isOpinion(said.text) && likely[order.indexOf(Mood.IDEA)] > .05f -> Mood.IDEA
-        else -> order[likely.indices.maxBy { likely[it] }]
+        else -> order[likely.indices.maxBy { likely[it] }].let { if (it == Mood.PLAY && Prompts.isQuestion(said.text) && factual.containsMatchIn(said.text.trim())) Mood.KNOW else it }
     }
 
     fun answer(said: Msg, world: World, mood: Mood): String {
         val apps = if (mood != Mood.IDEA || world.projects.isEmpty()) "" else "\nThe user's apps: " + world.projects.take(6).joinToString("; ") { "${it.name} (${Prompts.plain(it.about, 80).trimEnd('.')})" } + "."
-        return Prompts.turn("system", WHO + how.getValue(mood) + apps) + examples.getValue(mood).joinToString("") { (u, m) -> Prompts.turn("user", u) + Prompts.turn("model", m) } +
+        val asks = mood == Mood.IDEA && isOpinion(said.text)
+        val hint = if (!asks) "" else Interview.catches(said.text)?.let { "\nWhat goes wrong here in real life: $it" } ?: ""
+        return Prompts.turn("system", WHO + how.getValue(mood) + apps + hint) + (if (asks) opinions else examples.getValue(mood)).joinToString("") { (u, m) -> Prompts.turn("user", u) + Prompts.turn("model", m) } +
             Prompts.before(said, world, 6) + Prompts.turn("user", Prompts.plain(said.text, 2500)) + Prompts.ANSWER
     }
 
@@ -127,11 +135,11 @@ object Moods {
     /** Asked after an answer to a question for a fact. The model knows better whether something is true than when to stay quiet. */
     fun sure(said: Msg, answer: String) = Prompts.turn("user", "Question: ${Prompts.plain(said.text, 400)}\nAnswer: ${Prompts.plain(answer, 400)}\n\nIs this answer a well-known fact that is surely right?\nA. Yes, surely right.\nB. No, or it can't be known.\nAnswer with one letter.") + Prompts.ANSWER
 
-    val lines = examples.values.flatten().map { it.second }
+    val lines = (examples.values.flatten() + opinions).map { it.second }
 
     /** When nothing good came back. Plain beats odd. */
     fun instead(mood: Mood) = when (mood) {
-        Mood.PLAY -> "I had something for that and it wasn't good enough to say out loud."
+        Mood.PLAY -> "I had something for that, but it wasn't good enough to say out loud."
         Mood.LOW -> "I'm sorry, that sounds hard. I'm here if you want to talk about it."
         Mood.KNOW -> DONT_KNOW
         Mood.IDEA -> "I don't have a good answer to that yet. Tell me what it's for, and I'll pick something."
@@ -153,6 +161,10 @@ object Manners {
     private val praise = Regex("^(oh |wow,? |ooh,? |well, )?((that's|that is|what|this is|it's|sounds like|that sounds like) )?(a |an |such a )?(really |very |pretty )?(great|good|excellent|fantastic|wonderful|amazing|awesome|brilliant|interesting|smart|cool|nice|solid|perfect|lovely|fun|clever|neat)( (idea|question|concept|thinking|start|choice|plan|point|one|goal))?( for (a |an )?[\\w ]{1,20})?[.!]$|^(absolutely|certainly|of course|sure thing|love it|love that|i love (it|that|this)( idea)?)[.!]$", RegexOption.IGNORE_CASE)
     private val promises = Regex("\\b(let me (check|look|search|see what)|i'll (check|look|search|find out|remind|send|let you know|keep an eye|google)|i (can|could) (check|look (it|that) up|search|remind|google)|i('ve| have)? (checked|searched|looked it up|googled)|i'm (checking|searching|looking))\\b", RegexOption.IGNORE_CASE)
     private val sticky = Regex("\\b(darling|sweetheart|honey|babe|baby|gorgeous|handsome|sexy|hot stuff|jealous|miss(ed)? (you|me)|without you|lonely|leave me|forg[eo]t about me|all yours|just for you|only for you|my dear)\\b", RegexOption.IGNORE_CASE)
+    // What a small model falls back on: jokes about its own insides, and a call center voice.
+    private val insides = Regex("\\b(batter(y|ies)|processors?|processing|circuits?|code|coding|algorithms?|pixels?|digital|software|hardware|update cycle|loading|standby|data|my screen|screens?|an app|as an ai|existential|program)\\b", RegexOption.IGNORE_CASE)
+    private val stiff = Regex("\\b(i hear (that|you)|i understand|how can i (help|assist)|what specifically|i apologize)\\b", RegexOption.IGNORE_CASE)
+    private val blaming = Regex("\\b(your (life )?choices|judge (you|your)|(you're|you are) (just|being|making)|did you (even|just|remember)|don't forget|without me|forgotten|abandoned|ghosted?|neglect\\w*)\\b", RegexOption.IGNORE_CASE)
     private val silly = Regex("\\b(lol|haha\\w*|just kidding|funny)\\b", RegexOption.IGNORE_CASE)
 
     /** Takes out what is easy to take out: emoji, praise, promises Sema can't keep, a second question, shouting. */
@@ -172,5 +184,11 @@ object Manners {
     /** An example that came back word for word, or something Sema said a moment ago. */
     fun copied(text: String, from: List<String>): Boolean { val all = from.flatMap { lines(it) }.toSet(); return lines(text).any { it in all } }
 
-    fun fits(text: String, mood: Mood?) = text.length in 2..380 && !sticky.containsMatchIn(text) && !(mood == Mood.LOW && silly.containsMatchIn(text))
+    fun fits(text: String, mood: Mood?) = text.length in 2..380 && !sticky.containsMatchIn(text) && when (mood) {
+        Mood.PLAY -> text.length < 170 && !insides.containsMatchIn(text) && !blaming.containsMatchIn(text) && !stiff.containsMatchIn(text)
+        Mood.LOW -> !silly.containsMatchIn(text) && !stiff.containsMatchIn(text)
+        Mood.IDEA -> !Regex("^no\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        Mood.WRONG -> !stiff.containsMatchIn(text)
+        else -> true
+    }
 }

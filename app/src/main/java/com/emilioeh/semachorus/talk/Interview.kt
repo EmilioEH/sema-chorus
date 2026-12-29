@@ -62,9 +62,18 @@ object Interview {
 
     private const val CHOICES = "Choices:"
     private fun request(what: String, ask: String, aim: Aim) = "This is $what.\nThe request: $ask\nAsk about: ${aim.about}."
-    /** Ideas that need other people on the first day, or put something in the way of it. A small model sees a catch everywhere or nowhere, so the app decides when to look for one. */
-    private val risky = Regex("\\b(strangers?|everyone|everybody|other (people|users)|community|social|leaderboard|public|feed|followers?|sign.?ups?|log.?in|accounts?|ads|subscription|ai|every (hour|minute))\\b", RegexOption.IGNORE_CASE)
-    fun hasCatch(job: Job) = risky.containsMatchIn(job.ask + " " + job.answers.joinToString(" "))
+    /**
+     * What goes wrong with ideas that sound good, in real life. A small model sees a catch everywhere or nowhere, so the
+     * app knows these and the model doesn't have to.
+     */
+    private val known = listOf(
+        "\\b(strangers?|community|social|leaderboards?|followers?|public feed|other (people|users) (can|could|see|post|comment|vote))\\b" to "on the first day nobody else is there, so it has to be good for one person first",
+        "\\b(sign.?ups?|sign up|log.?ins?|log in|(make|create|need) an account)\\b" to "most people leave before they've seen anything, so it's better to let them try it and ask later",
+        "\\b(ads|adverts|advertising)\\b" to "ads pull people out of what they came for, and with few users they pay almost nothing",
+        "\\b(notif\\w*|remind\\w*|alerts?)\\b.{0,30}\\bevery (hour|minute|10 minutes|half hour)|every (hour|minute)\\b.{0,30}\\b(notif\\w*|remind\\w*|alerts?)\\b" to "that many buzzes get switched off, and then the one that matters is gone too",
+        "\\bposts? to (everyone|everybody|all my)\\b" to "people stop looking when everything gets posted, so picking a few works better",
+    ).map { Regex(it.first, RegexOption.IGNORE_CASE) to it.second }
+    fun catches(text: String) = known.firstOrNull { it.first.containsMatchIn(text) }?.second
 
     private fun answered(answer: String, aim: Aim) = "$answer\n\n(Ask about: ${aim.about}.)"
 
@@ -79,12 +88,6 @@ object Interview {
             answered("nobody wants to decide", Aim.FIRST) to "Then the app does the deciding. I'd open on one dinner for tonight, already picked, with a button for another one. Should it pick from meals you add, or from what you cooked before?\n$CHOICES Meals I add | What I cooked before",
         ),
     )
-    private val withCatch = listOf(
-        listOf(
-            request("a new app", "a running app where strangers race me every day", Aim.MOMENT) to "Tell me about the last run where someone else pushed you.",
-            answered("with my brother, i hate losing to him", Aim.FIRST) to "Someone to beat, that's what gets you going. Strangers are the hard part: on the first day nobody else is there yet. I'd start with your own last run as the one to beat, and add your brother next. Should you see the gap while you run, or at the end?\n$CHOICES While I run | At the end",
-        ),
-    )
     private val changes = listOf(
         listOf(request("a change to Trip List: Packing for trips", "The list is hard to read", Aim.CHANGE) to "What makes it hard to read, the small text or too many things at once?\n$CHOICES Small text | Too many things"),
         listOf(request("a change to Tea Timer: Times how long tea steeps", "make it nicer to use", Aim.CHANGE) to "Which part bugs you most, starting a timer or noticing that it's done?\n$CHOICES Starting it | Noticing it"),
@@ -93,9 +96,8 @@ object Interview {
     fun ask(job: Job, world: World, aim: Aim): String {
         val p = world.project(job.projectId)
         val what = if (job.newProject || p == null) "a new app" else "a change to ${p.name}: ${Prompts.plain(p.about, 200)}" + p.notes.takeLast(4).joinToString("") { "\n- ${Prompts.plain(it.text, 140)}" }
-        val catch = job.newProject && hasCatch(job)
-        val out = StringBuilder(Prompts.turn("system", rules + if (catch) "\n- This idea has a catch, most likely that nobody else is there on the first day, or that something stands in the way of it. Before your last question, say what the user is really after, then the catch in plain words, then a better way to start." else ""))
-        (if (!job.newProject) changes else if (catch) plain.take(1) + withCatch else plain).forEach { talk -> talk.forEach { (u, m) -> out.append(Prompts.turn("user", u)).append(Prompts.turn("model", m)) } }
+        val out = StringBuilder(Prompts.turn("system", rules))
+        (if (job.newProject) plain else changes).forEach { talk -> talk.forEach { (u, m) -> out.append(Prompts.turn("user", u)).append(Prompts.turn("model", m)) } }
         val aims = job.aims.map { Aim.valueOf(it) } + aim
         out.append(Prompts.turn("user", request(what, Prompts.plain(job.ask, 3000), aims[0])))
         job.asked.forEachIndexed { i, q -> out.append(Prompts.turn("model", Prompts.plain(q, 400))).append(Prompts.turn("user", answered(Prompts.plain(job.answers.getOrElse(i) { "" }, 800), aims[i + 1]))) }
@@ -129,7 +131,7 @@ object Interview {
             Prompts.turn("user", case(Prompts.plain(job?.let { (listOf(it.ask) + it.answers).joinToString(", ") }.orEmpty(), 400), Prompts.plain(question, 300), Prompts.plain(said.text, 800))) + Prompts.ANSWER
     }
     /** Losing an answer is worse than asking again, so "something else" has to be clear. */
-    fun heard(likely: List<Float>) = when { likely[1] > .75f -> Heard.ASIDE; likely[2] > .5f -> Heard.ASKS_BACK; else -> Heard.ANSWER }
+    fun heard(likely: List<Float>) = when { likely[1] > .85f -> Heard.ASIDE; likely[2] > .5f -> Heard.ASKS_BACK; else -> Heard.ANSWER }
 
     /** Reads the question and its choices. Null when there is no real question in it. */
     fun question(wrote: String, aim: Aim): Question? {
@@ -145,11 +147,14 @@ object Interview {
         return Question(ask, if (choices.size >= 2 && aim != Aim.MOMENT && aim != Aim.TROUBLE) choices else emptyList())
     }
 
-    val lines = (plain + withCatch + changes).flatten().map { it.second.substringBefore(CHOICES) }
+    val lines = (plain + changes).flatten().map { it.second.substringBefore(CHOICES) }
+
+    /** Said once, before the last question about a new app. */
+    fun warning(job: Job) = catches(job.ask)?.let { "One catch with your idea: $it." }
 
     /** When the model's own question isn't usable. */
-    fun instead(aim: Aim) = when (aim) {
-        Aim.PURPOSE -> Question("Gladly. What keeps going wrong, or taking too long, that an app could fix?")
+    fun instead(aim: Aim, job: Job? = null) = when (aim) {
+        Aim.PURPOSE -> if (Regex("\\b(have|got) (an? |this )?\\w* ?idea\\b", RegexOption.IGNORE_CASE).containsMatchIn(job?.ask.orEmpty())) Question("Let's hear it. What would it do for you?") else Question("Gladly. What keeps going wrong, or taking too long, that an app could fix?")
         Aim.ANYTHING -> Question("Then let's start small. What did you write down, count or look for today?")
         Aim.MOMENT -> Question("Tell me about the last time you needed this. What happened?")
         Aim.TROUBLE -> Question("What was the annoying part?")
@@ -181,5 +186,5 @@ object Interview {
     }
 
     /** Without the model: the first thing you said that has something in it. */
-    fun plainName(job: Job): String? = (listOf(job.ask) + job.answers).firstOrNull { hasSubject(it) && !unsure(it) }?.let { projectName(it) }
+    fun plainName(job: Job): String? = (listOf(job.ask) + job.answers).map { it.trim().replace(dunno, "").trim(' ', ',', '.') }.firstOrNull { hasSubject(it) }?.let { projectName(it) }
 }

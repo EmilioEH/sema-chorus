@@ -28,6 +28,7 @@ fun World.facts(projectId: String?, itemId: Int?, now: Long, zone: ZoneId = Zone
     val waiting = waitingItems(projectId)
     appendLine(if (waiting.isEmpty()) "Nothing in the Inbox needs the user." else "In the Inbox, waiting for the user (${waiting.size}): " + waiting.take(6).joinToString("; ") { "${it.title.trimEnd('.')} (${project(it.projectId)?.name})" } + ".")
     if (projects.isEmpty()) appendLine("There are no projects yet.")
+    else appendLine("The user has ${projects.size} ${if (projects.size == 1) "project" else "projects"}. Real, installable apps made so far: none, because this version only makes samples.")
     val near = projects.filter { projectId == null || it.id == projectId }.take(8)
     near.forEach { p -> append(about(p, detail = projectId != null)) }
     val far = projects - near.toSet()
@@ -86,7 +87,7 @@ private fun World.onScreen(item: Item) = buildString {
             "On the user's screen: the plan for “$name”. Steps: " + job?.steps.orEmpty().mapIndexed { i, s -> "${i + 1}. ${s.title}" }.joinToString(" ") +
                 job?.plan?.let { ". The user gets: ${it.youGet.joinToString("; ")}. Left out for now: ${it.notNow.joinToString("; ")}. Watch for: ${it.watchFor}" }.orEmpty()
         }
-        Kind.QUESTION, Kind.PICK, Kind.STUCK -> "On the user's screen: “${item.title}” ${item.body}" + if (item.options.isEmpty()) "" else " Choices: " + item.options.joinToString("; ") { "${it.label}: ${it.detail.trimEnd('.')}" } + "."
+        Kind.QUESTION, Kind.PICK, Kind.STUCK -> "On the user's screen: “${item.title}” ${if (item.kind == Kind.STUCK) "Nothing is lost, everything from before this step is safe. " else ""}${item.body}" + if (item.options.isEmpty()) "" else " Choices: " + item.options.joinToString("; ") { "${it.label}: ${it.detail.trimEnd('.')}" } + "."
     })
     if (!item.open) append(" This is already decided: ${item.outcome}.")
     appendLine()

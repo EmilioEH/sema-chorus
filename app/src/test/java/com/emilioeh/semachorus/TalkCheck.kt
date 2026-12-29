@@ -51,9 +51,10 @@ class TalkCheck {
 
     private class Case(val world: World, val text: String, val want: String, val project: String? = null, val item: Int? = null)
 
-    private fun name(m: Meaning) = if (m.reply == Prompts.CANT) "can't" else when (val d = m.does) {
-        null -> "talk"; Does.Nothing -> "button"; Does.AskWhere -> "ask where"; is Does.Start -> "start ${d.projectId}"; Does.StartNewProject -> "new"
-        is Does.Pause -> if (d.on) "pause" else "go on"; Does.TakeAsAnswer -> "answer"; is Does.Where -> "where ${d.projectId ?: "new"}"; is Does.Choose -> "choose ${d.label}"; is Does.AskAboutLight -> "light"; Does.JustBuild -> "just build"; Does.Listen -> "listen"
+    private fun name(r: Reply) = when (val d = r.does) {
+        Does.Nothing -> if (r.text == Prompts.CANT) "can't" else if (Regex("^(If you're happy with it, press|You can throw it away on|Press Start under)").containsMatchIn(r.text)) "button" else "talk"
+        Does.AskWhere -> "ask where"; is Does.Start -> "start ${d.projectId}"; Does.StartNewProject -> "new"; is Does.Pause -> if (d.on) "pause" else "go on"; Does.TakeAsAnswer -> "answer"
+        is Does.Where -> "where ${d.projectId ?: "new"}"; is Does.Choose -> "choose ${d.label}"; is Does.AskAboutLight -> "light"; Does.JustBuild -> "just build"; Does.Listen -> "talk"
     }
 
     private val routes = listOf(
@@ -99,7 +100,7 @@ class TalkCheck {
         Case(sample, "the chart is confusing", "answer", "habit", 20), Case(sample, "perfect", "button", "habit", 20), Case(sample, "is this the newest one", "talk", "habit", 20),
         Case(sample, "bigger", "choose Large", "recipe", 22), Case(sample, "all on one page", "choose Merge into one", "habit", 21), Case(sample, "explain this to me", "talk", "habit", 21),
         Case(sample, "leave out the engine for now", "answer", "chorus", 23), Case(sample, "yes do it", "button", "chorus", 23), Case(running, "take a break", "pause"), Case(paused, "continue with the test app", "go on"),
-        Case(asked, "the second one", "answer", "recipe"), Case(asked, "omg i just spilled coffee everywhere", "talk", "recipe"), Case(asked, "we never remember the milk", "answer", "recipe"), Case(asked, "why are you asking", "talk", "recipe"), Case(asked, "our store moves everything around every month", "answer", "recipe"), Case(asked, "brb someones at the door", "talk", "recipe"), Case(sample, "whats the tallest mountain", "talk"), Case(sample, "you never listen", "talk"), Case(asked, "by store, and remember what i bought last time", "answer", "recipe"), Case(where, "put it in recipes", "where recipe"), Case(where, "which one has a calendar?", "talk"),
+        Case(asked, "the second one", "answer", "recipe"), Case(asked, "omg i just spilled coffee everywhere", "talk", "recipe"), Case(asked, "we never remember the milk", "answer", "recipe"), Case(asked, "why are you asking", "talk", "recipe"), Case(asked, "our store moves everything around every month", "answer", "recipe"), Case(asked, "brb someones at the door", "talk", "recipe"), Case(sample, "whats the tallest mountain", "talk"), Case(sample, "you never listen", "talk"), Case(sample, "im supposed to be cleaning the garage lol", "talk"), Case(sample, "my back hurts from this chair", "talk"), Case(sample, "no thats wrong, i only have 2 projects", "talk"), Case(sample, "give me an idea for something to build", "talk"), Case(asked, "by store, and remember what i bought last time", "answer", "recipe"), Case(where, "put it in recipes", "where recipe"), Case(where, "which one has a calendar?", "talk"),
     )
 
     private class Talk(val world: World, val text: String, val project: String? = null, val item: Int? = null, val has: List<String> = emptyList(), val not: List<String> = emptyList())
@@ -126,27 +127,15 @@ class TalkCheck {
         log("loaded in %.1f s".format((System.nanoTime() - began) / 1e9))
         runBlocking {
             log("\n=== What does a message mean?")
+            // The words don't matter here, only what Sema would do. So it picks for real, and doesn't write.
+            val quiet = object : Talker by talker { override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = "Fine." }
             var right = 0; var wrong = mutableListOf<String>(); var tuned = 0
             for ((n, c) in (routes + fresh).withIndex()) {
                 if (n == routes.size) { tuned = right; log("$right of ${routes.size} right\n\n=== The same, with messages that were never used to improve it") }
-                if (c.want == "talk" && Prompts.isOverview(c.text)) { right++; log("ok    app’s own report  “${c.text}”"); continue }
                 val (msg, world) = c.world.with(c.text, c.project, c.item)
-                // An open question before a plan has its own short check, so this goes the whole way.
-                if (c.world === asked) {
-                    val heard = mutableListOf<String>()
-                    val r = GemmaBrain(talker, SampleBrain(), { true }, { now }, { heard += it }).reply(msg, world)
-                    val got = if (r.does == Does.TakeAsAnswer) "answer" else "talk"
-                    val line = "%-5s %-70s %-8s %s".format(if (got == c.want) "ok" else "WRONG", "“${c.text}”", got, heard.joinToString(" "))
-                    log(line); if (got == c.want) right++ else wrong += "$line wanted ${c.want}"
-                    continue
-                }
-                val list = Prompts.meanings(msg, world)
-                val t = System.nanoTime()
-                val p = talker.choose(Prompts.pick(msg, world, list, now), Prompts.letters(list.size))
-                val means = Prompts.decide(msg, world, list, p)
-                val i = list.indexOf(means)
-                val got = name(means)
-                val line = "%-5s %.2f %4.1fs  %-62s %-22s %s".format(if (got == c.want) "ok" else "WRONG", p[i], (System.nanoTime() - t) / 1e9, "“${c.text}”", got, if (got == c.want) "" else "wanted ${c.want} (${list.indexOfFirst { name(it) == c.want }.let { j -> if (j < 0) "not offered" else "%.2f".format(p[j]) }})")
+                val t = System.nanoTime(); val heard = mutableListOf<String>()
+                val got = name(GemmaBrain(quiet, SampleBrain(), { true }, { now }, { heard += it }).reply(msg, world))
+                val line = "%-5s %4.1fs  %-62s %-22s %s".format(if (got == c.want) "ok" else "WRONG", (System.nanoTime() - t) / 1e9, "“${c.text}”", got, if (got == c.want) "" else "wanted ${c.want}") + "  ${heard.filter { "again" !in it }.joinToString(" ")}"
                 log(line); if (got == c.want) right++ else wrong += line
             }
             log("${right - tuned} of ${fresh.size} right")

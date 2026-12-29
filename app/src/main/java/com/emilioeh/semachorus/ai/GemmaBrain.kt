@@ -29,6 +29,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         if (goOn.matches(said.text)) return Fixed.goingOn
         if (question == null && Prompts.isOverview(said.text)) return Reply(world.report(said.projectId))
         return try {
+            if (running(world) == null || question != null) SmallTalk.line(said, world)?.let { return Reply(it + ((if (question == null && !hello.matches(said.text.trim())) null else pickUp(said, world, question, Mood.PLAY))?.let { p -> "\n\n$p" } ?: "")) }
             val calm = question == null && world.item(said.aboutItem)?.open != true
             if (question == null && Prompts.isScolded(said.text)) return talk(said, world, null)
             if (Prompts.wantsToInstall(said.text)) return Reply(Prompts.NOT_REAL)
@@ -47,15 +48,32 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
             when (val does = means.does) {
                 null, Does.Nothing -> when {
                     means.reply != null -> Reply(means.reply)
+                    means.chat && question == null && isAboutWork(said, world) && !(calm && Moods.isOpinion(said.text)) -> aboutWork(said, world)
                     means.chat || calm && Moods.isOpinion(said.text) -> talk(said, world, question)
+                    // "What's the tallest mountain?" can look like a question about the work, and then the only answer is "I don't know".
+                    calm && said.projectId == null && !nearWork.containsMatchIn(said.text) && !world.names(said.text) && talker.choose(Moods.pick(said, world), Moods.letters())[Mood.KNOW.ordinal] > .6f -> talk(said, world, null)
                     else -> aboutWork(said, world)
                 }
-                Does.AskWhere -> Fixed.askWhere(world)
+                // "I'm supposed to be cleaning the garage" is not a job for Sema.
+                Does.AskWhere, is Does.Start, Does.StartNewProject -> if (calm && !Prompts.isOrder(said.text) && !world.names(said.text) && talker.choose(Prompts.wantsWork(said), "AB").also { note("[work %.2f]".format(it[0])) }[0] < .35f) talk(said, world, null)
+                    else if (does == Does.AskWhere) Fixed.askWhere(world) else Reply("", does = does)
                 is Does.Pause -> if (does.on) Fixed.paused else Fixed.goingOn
                 else -> Reply("", does = does)
             }
         } catch (e: TalkFailed) { Reply(e.message!!) }
     }
+
+    private fun running(world: World) = world.jobs.firstOrNull { j -> j.steps.any { it.state == StepState.WORKING } }
+
+    // "Did you finish it?" gets the truth, never a joke.
+    private val aboutDone = Regex("\\b(did|have|has|are|is|was|were) (you|u|it|we|the|my|that|this)\\b.*\\b(done|finish(ed)?|ready|built|build|made|make|fix(ed)?|start(ed)?|change[d]?|gone|safe|saved|lost|broken?|broke|push(ed)?)\\b", RegexOption.IGNORE_CASE)
+    private val nearWork = Regex("\\b(it|this|that|these|they|you|your|u|we|my|our|i|me|sema|gemma|apps?|builds?|projects?|plans?|inbox|steps?|jobs?|work|phone|data|settings?|start|done|finished|waiting|running)\\b", RegexOption.IGNORE_CASE)
+    private val pointing = Regex("\\b(it|this|that|these|those|they|my|now|happened|broke|break|here)\\b", RegexOption.IGNORE_CASE)
+    private fun isAboutWork(said: Msg, world: World): Boolean {
+        val asks = Prompts.isQuestion(said.text) || Regex("^(explain|tell me (about|what|why|how))\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text.trim())
+        return asks && (aboutDone.containsMatchIn(said.text) || world.item(said.aboutItem)?.open == true && pointing.containsMatchIn(said.text) || world.names(said.text))
+    }
+    private fun World.names(text: String) = (projects.map { it.name } + jobs.filter { it.live }.map { it.title }).any { text.contains(it, ignoreCase = true) }
 
     private suspend fun aboutWork(said: Msg, world: World) = Reply(written(said, Prompts.answer(said, world, now()), null) ?: "I don't have an answer to that.")
 
@@ -108,10 +126,10 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         } ?: return null
         val job = world.job(item.jobId)?.title ?: return null
         return when (item.kind) {
-            Kind.BUILD -> "“$job” is still waiting for you to try it."
-            Kind.PLAN -> "Your plan for “$job” is still waiting to be read."
-            Kind.QUESTION, Kind.PICK -> "I still need your call on “$job”."
-            Kind.STUCK -> "“$job” is still stuck, whenever you want to look at it."
+            Kind.BUILD -> "Also, “$job” is ready whenever you want to try it."
+            Kind.PLAN -> "Also, the plan for “$job” is ready whenever you want to read it."
+            Kind.QUESTION, Kind.PICK -> "Also, “$job” can go on once you pick."
+            Kind.STUCK -> "Also, “$job” is still stuck, whenever you want to look at it."
         }
     }
 
@@ -120,8 +138,10 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         val aim = Interview.next(job) ?: return null
         // Without a question the plan just gets written. That is better than losing the request.
         return try {
-            if (aim == Interview.Aim.PURPOSE || aim == Interview.Aim.ANYTHING) return Interview.instead(aim)?.copy(aim = aim.name)
+            if (aim == Interview.Aim.PURPOSE || aim == Interview.Aim.ANYTHING) return Interview.instead(aim, job)?.copy(aim = aim.name)
             if (aim == Interview.Aim.CHANGE) {
+                // Pushing back starts with what you're after.
+                Interview.catches(job.ask)?.let { return Question("One catch with that: $it. What are you hoping it does for you?", aim = aim.name) }
                 val clear = talker.choose(Interview.clear(job, world), "AB")[0]
                 note("[clear %.2f]".format(clear))
                 if (clear > Interview.CLEAR) return null
@@ -129,7 +149,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
             val prompt = Interview.ask(job, world, aim)
             for (n in 0..2) {
                 val wrote = talker.say(prompt, most = 130, heat = .3f, seed = job.id + n * 31)
-                Interview.question(wrote, aim)?.let { return it.copy(aim = aim.name) }
+                Interview.question(wrote, aim)?.let { q -> return q.copy(text = (if (aim == Interview.Aim.FIRST) Interview.warning(job)?.let { "$it " }.orEmpty() else "") + q.text, aim = aim.name) }
                 note("[again: $wrote]")
             }
             Interview.instead(aim)?.copy(aim = aim.name)

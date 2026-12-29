@@ -10,13 +10,14 @@ import org.junit.Test
 import java.time.ZoneId
 
 /** A model that picks the meaning the test wants, and remembers what it was shown. */
-private class Script(var picks: String = "", var says: String = "Fine.", var broken: Boolean = false, var mood: Mood = Mood.PLAY, var clear: Float = 0f, var sure: Float = 1f, var name: String = "Nothing", var aside: Float = 0f) : Talker {
+private class Script(var picks: String = "", var says: String = "Fine.", var broken: Boolean = false, var mood: Mood = Mood.PLAY, var clear: Float = 0f, var sure: Float = 1f, var name: String = "Nothing", var aside: Float = 0f, var work: Float = 1f) : Talker {
     val prompts = mutableListOf<String>()
     override suspend fun choose(prompt: String, letters: String): List<Float> {
         prompts += prompt
         if (broken) throw TalkFailed("It broke.")
         if ("What kind of message is it?" in prompt) return letters.indices.map { if (it == mood.ordinal) .9f else .02f }
         if ("The user talks about something else." in prompt) return listOf(1 - aside, aside, 0f)
+        if ("just talking about their day" in prompt) return listOf(work, 1 - work)
         if ("Does the request say what to change?" in prompt) return listOf(clear, 1 - clear)
         if ("Is this answer a well-known fact" in prompt) return listOf(sure, 1 - sure)
         val line = prompt.substringAfter("Pick the one line that fits best.\n").lines().first { picks in it }
@@ -78,7 +79,7 @@ class GemmaBrainTest {
     }
 
     @Test fun `when the model breaks, Sema says so and nothing is lost`() = play(script = Script(broken = true)) { d, _ ->
-        d.say("hello there"); testScheduler.advanceTimeBy(100)
+        d.say("what is a quark"); testScheduler.advanceTimeBy(100)
         assertEquals("It broke.", d.world.value.chat.last().text); assertFalse(d.world.value.chat.any { it.waiting })
         // A request in a new project still becomes a plan, only without the question.
         d.newProject("Pantry", "A pantry tracker"); testScheduler.advanceTimeBy(6000)
@@ -192,6 +193,8 @@ class GemmaBrainTest {
         assertNull(Interview.readName("StockUp", job)); assertNull(Interview.readName("My New App", job)); assertNull(Interview.readName("The very best packing list app", job))
         assertEquals("Packing lists", Interview.plainName(job))
         assertNull(Interview.plainName(job.copy(answers = listOf("idk"))))
+        assertEquals("Cooking", Interview.plainName(job.copy(answers = listOf("i dunno, something for cooking"))))
+        assertTrue(Interview.unsure("idk")); assertTrue(Interview.unsure("you pick")); assertFalse(Interview.unsure("i dunno, something for cooking")); assertFalse(Interview.unsure("idk what that means"))
     }
 
     @Test fun `a project that was named after nothing gets its name`() {
@@ -212,7 +215,42 @@ class GemmaBrainTest {
         assertEquals("Great shot of the dog is what I'd open on.", Manners.tidy("Great shot of the dog is what I'd open on."))
         assertFalse(Manners.fits("I missed you.", Mood.PLAY)); assertFalse(Manners.fits("Haha, sorry about your dog.", Mood.LOW))
         assertTrue(Manners.copied("Ha. The sky had one idea today and it's really committed to it!", Moods.lines))
-        assertTrue(Moods.lines.none { Manners.tidy(it, Mood.IDEA) != it || !Manners.fits(it, Mood.PLAY) })
+        for (l in Moods.lines) { assertEquals(l, Manners.tidy(l, Mood.IDEA)); assertTrue(l, Manners.fits(l, null)) }
+        for (l in SmallTalk.all) { assertEquals(l, Manners.tidy(l, Mood.PLAY)); assertTrue(l, Manners.fits(l, null)) }
+        assertFalse("jokes about its own insides", Manners.fits("My battery feels the same way.", Mood.PLAY)); assertFalse(Manners.fits("I hear that you lost your dog.", Mood.LOW)); assertFalse(Manners.fits("No, that's too many.", Mood.IDEA))
+    }
+
+    @Test fun `small talk is written by hand, and doesn't repeat`() {
+        fun at(text: String, before: String = "Fine.", id: Int = 200) = World(chat = listOf(Msg(100, false, before, start))).let { SmallTalk.line(Msg(id, true, text, start), it) }
+        for (t in listOf("hey sema", "Hi!", "morning", "I'm bored", "tell me a joke", "thanks", "are you single lol", "gotta go, talk tomorrow", "i havent opened this app in weeks", "you're cute", "make me laugh")) assertNotNull(t, at(t))
+        for (t in listOf("add a joke of the day", "build a joke app", "hey can you add a search bar", "thanks, now make it blue", "im bored of the blue, make it green", "morning routine app", "another one", "the second one")) assertNull(t, at(t))
+        assertTrue(at("weird idea", "Good, I needed an excuse. Weird app idea or bad joke?")!!.endsWith("Say the word and we'll build it."))
+        assertNotNull(at("bad joke please", "Good, I needed an excuse. Weird app idea or bad joke?"))
+        var w = World(); val heard = mutableListOf<String>()
+        repeat(16) { val m = Msg(w.nextId, true, if (it == 0) "tell me a joke" else "another one", start); val l = SmallTalk.line(m, w.copy(chat = w.chat + m))!!; heard += l; w = w.copy(nextId = w.nextId + 2, chat = w.chat + m + Msg(m.id + 1, false, l, start)) }
+        assertEquals(16, heard.toSet().size)
+    }
+
+    @Test fun `talking about your day starts no work`() = play { d, gemma ->
+        gemma.picks = "doesn't say in which project"; gemma.work = .1f; gemma.says = "The garage waited this long."
+        d.say("im supposed to be cleaning the garage"); testScheduler.advanceTimeBy(100)
+        assertTrue(d.w.chat.last().text, d.w.chat.last().text.startsWith("The garage waited this long."))
+        d.say("add a garage list"); testScheduler.advanceTimeBy(100)
+        assertEquals("an order is an order", "Where should this go?", d.w.chat.last().text)
+    }
+
+    @Test fun `is it done gets the truth, never a joke`() = play { d, gemma ->
+        gemma.picks = "just talks"; gemma.mood = Mood.PLAY; gemma.says = "Not yet, you still have to pick a size."
+        for (t in listOf("did you finish the recipe icons", "is the icon size done?", "have you fixed the bars?")) {
+            gemma.prompts.clear(); d.say(t); testScheduler.advanceTimeBy(100)
+            assertTrue(t, gemma.prompts.last().contains("The app's saved facts") && gemma.prompts.none { "funny friend" in it })
+        }
+    }
+
+    @Test fun `an idea with a catch gets a yes, and`() = play { d, gemma ->
+        gemma.picks = "fixed in Habit App"; d.say("Add a leaderboard with strangers to the habit app"); testScheduler.advanceTimeBy(100)
+        assertTrue(d.w.chat.last().text, "nobody else is there" in d.w.chat.last().text && d.w.chat.last().text.endsWith("What are you hoping it does for you?"))
+        assertNull(Interview.catches("Add a weekly summary")); assertNull(Interview.catches("remind me every morning")); assertNotNull(Interview.catches("a notification every hour"))
     }
 
     @Test fun `wandering off keeps the question, once`() = play { d, gemma ->

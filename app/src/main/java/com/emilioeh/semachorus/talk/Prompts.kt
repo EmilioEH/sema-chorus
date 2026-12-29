@@ -23,8 +23,8 @@ object Prompts {
 
         How you talk:
         - Like a sharp, friendly partner on the work. Short, plain words, like a text message. One to three short sentences. No lists, no headings, no emoji, no compliments, no jokes.
-        - Say the answer first. When the facts show one clear next step, end with it. Talk to the user as "you". You are "I". Write "I'm", "don't" and "can't".
-        - When something broke: say what broke, how that works underneath in everyday words, and what comes next. Never name code or files.
+        - Say the answer first. When there is one clear next step for exactly that question, end with it. Talk to the user as "you". You are "I". Write "I'm", "don't" and "can't".
+        - When the user asks what is wrong or what broke: name the problem from the facts first. Then how that works underneath, in everyday words, then what comes next. Never name code or files.
         - When the user says you're wrong, look at the facts. If the user is right, say "You're right" and give the right version. If not, say what the app has saved.
 
         What you may say:
@@ -72,9 +72,9 @@ object Prompts {
     private const val LETTERS = "ABCDEFGHIJKLMNOP"
 
     // "How big should it be?" is a question, whatever the model thinks. "How about bigger?" and "Can you add..." are not.
-    private val asking = Regex("^((so|ok|okay|and|but|wait|hey|hm+)[, ]+)*(what|what's|whats|which|who|why|when|where|how|how's|hows|is|are|do|does|did|was|were|am|will|should)\\b.*\\?$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val asking = Regex("^((so|ok|okay|and|but|wait|hey|hm+)[, ]+)*(what(?! a\\b)|what's|whats|which|who|why|when|where|how|how's|hows|is|are|do|does|did|was|were|am|will|should|have|has)\\b.*\\?$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     // Typed in a hurry, without the question mark. Only words that hardly ever start anything else.
-    private val askingFast = Regex("^((so|ok|okay|and|but|wait|hey|hm+)[, ]+)*(what|what's|whats|which|who|why|how|how's|hows|where's|wheres|when is|when will|is|are|did|does|was|were|can i|should i)\\b.*$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val askingFast = Regex("^((so|ok|okay|and|but|wait|hey|hm+)[, ]+)*(what(?! a\\b)|what's|whats|which|who|why|how|how's|hows|where's|wheres|when is|when will|is|are|did|does|was|were|can i|should i)\\b.*$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val wishing = Regex("\\b(how about|what about|what if|why not|why don't|will you|is it possible|is there a way|what (i|we) (want|need|mean))\\b", RegexOption.IGNORE_CASE)
     fun isQuestion(text: String) = text.trim().replace('’', '\'').let { (asking.matches(it) || askingFast.matches(it)) && !wishing.containsMatchIn(it) }
 
@@ -83,6 +83,16 @@ object Prompts {
     private val vague = Regex("^(hm+ |um+ |well |honestly |i |i'm |im |i am )*(not sure|unsure|dunno|idk|don't know|no idea)\\b.{0,24}$", RegexOption.IGNORE_CASE)
     // "Good name for a pantry app" wants a name, not an app.
     private val ideas = Regex("^(any |a |some |got |need |give me |i need |i want )*(good |nice |cool |better |short |new |other |more )*(names?|ideas?|advice|tips?|words?|titles?)\\b.{0,12}\\b(for|about|on|to)\\b.*", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    // "Give me an idea" wants an idea, not an app called Idea.
+    private val wantsIdea = Regex("\\b(give me|got|have|need|any|suggest|throw me) (an?y? |some |a few )?(good |cool |fun )?(app )?ideas?\\b|\\bwhat (should|could|can) (i|we) (build|make|create)\\b", RegexOption.IGNORE_CASE)
+    fun isOrder(text: String) = order.matches(text.trim().replace('’', '\''))
+    private val workBefore = listOf("im late for the gym again" to "B", "streaks break when i travel" to "A", "i have a headache" to "B", "the letters are too small" to "A", "my kid wont eat anything green" to "B", "something that tells me when the laundry is done" to "A", "supposed to be packing right now haha" to "B", "it should remember my last search" to "A")
+    /** Asked once more before words start any work that don't sound like an order. */
+    fun wantsWork(said: Msg): String {
+        fun case(words: String) = "The user of an app builder says: $words\n\nA. The user wants an app built, changed or fixed.\nB. The user is just talking about their day.\nAnswer with one letter."
+        return workBefore.joinToString("") { (w, l) -> turn("user", case(w)) + turn("model", l) } + turn("user", case(plain(said.text, 800))) + ANSWER
+    }
+
     private val choosing = Regex("\\b(would|should|do) (you|u|i) (pick|choose|recommend|suggest|prefer|go with|take|use)|\\bwhich (one|is better|do you)\\b|\\bbetter\\b", RegexOption.IGNORE_CASE)
 
     /** Nothing can be installed yet, and a small model forgets to say so. */
@@ -92,7 +102,7 @@ object Prompts {
 
     // "You told me it was done" and "that's wrong" are about the work, never new work. "You're useless" is about Sema.
     private val disputed = Regex("\\b((you|u) (told|said|promised|claimed)|(that|this|it)('s| is|s)? (wrong|not (right|true|correct))|no,? (thats|that's|you're|youre) wrong|(you're|youre|you are|ur) wrong|you got (it|that) wrong)\\b", RegexOption.IGNORE_CASE)
-    private val scolded = Regex("\\b(you|you're|youre|you are|ur|u r|u are) (a |an |so |really |just |kind of |pretty |totally )*(useless|dumb|stupid|bad|terrible|awful|annoying|slow|boring|broken|idiot|suck|sucks|not (listening|helping|helpful))\\b|^(this|that) (sucks|is (useless|stupid|dumb))\\b|\\bnot what i (said|asked|meant|wanted)\\b|\\byou('re| are) not (listening|getting it)\\b", RegexOption.IGNORE_CASE)
+    private val scolded = Regex("\\b(you|you're|youre|you are|ur|u r|u are) (a |an |so |really |just |kind of |pretty |totally )*(useless|dumb|stupid|bad|terrible|awful|annoying|slow|boring|broken|idiot|suck|sucks|not (listening|helping|helpful))\\b|^(this|that) (sucks|is (useless|stupid|dumb))\\b|\\b(you|u) never (listen|learn|get it)\\b|\\bnot what i (said|asked|meant|wanted)\\b|\\byou('re| are) not (listening|getting it)\\b", RegexOption.IGNORE_CASE)
     fun isDisputed(text: String) = disputed.containsMatchIn(text.replace('’', '\''))
     fun isScolded(text: String) = scolded.containsMatchIn(text.replace('’', '\''))
 
@@ -107,8 +117,7 @@ object Prompts {
         if (question != null) add(Meaning("The user wants to know more about your question before answering it.")) else {
             add(Meaning("The user asks about their work: a project, job, build, step or choice, how it is going, or how this app works."))
         }
-        add(Meaning("The user just talks, complains, says hi or thanks, or asks for an idea, a name or advice.", chat = true))
-        add(Meaning("The user asks for general knowledge that has nothing to do with their projects or this app.", chat = true))
+        add(Meaning("The user just talks, complains, says hi or thanks, or asks for an idea, advice or general knowledge.", chat = true))
         add(Meaning("The user asks for a reminder, the weather, news, mail, a call, or something on the internet.", reply = CANT))
         if (asks) return@buildList
         if (question?.await == Await.WHERE) {
@@ -167,8 +176,10 @@ object Prompts {
             val named = world.projects.filter { (words(text) intersect words(it.name)).isNotEmpty() }
             if (named.size == 1) of(Does.Where(named[0].id)).let { if (it >= 0) return meanings[it] }
         }
+        // "Something in the middle" picks none of the choices on the screen.
+        if (question == null && world.item(said.aboutItem)?.let { it.open && it.options.isNotEmpty() } == true && inBetween.containsMatchIn(text)) of(Does.TakeAsAnswer).let { if (it >= 0) return meanings[it] }
         // Not sure of anything, or asking for ideas: that is talk, not work.
-        if (question == null && said.aboutItem == null && (vague.matches(text) || ideas.matches(text))) return meanings.first { it.chat }
+        if (question == null && said.aboutItem == null && (vague.matches(text) || ideas.matches(text) || wantsIdea.containsMatchIn(text) && !Regex("\\bi (have|got|'ve got) an? \\w*? ?idea\\b", RegexOption.IGNORE_CASE).containsMatchIn(text))) return meanings.first { it.chat }
         // An order is never small talk.
         if (best.does == null && question == null && order.matches(text)) meanings.indices.filter { meanings[it].does != null }.maxByOrNull { likely[it] }?.let { return decideWhere(said, world, meanings, meanings[it]) }
         // "Which one would you pick?" is about what is on the screen, or what was just asked.
@@ -179,6 +190,8 @@ object Prompts {
         if (best.chat && world.projects.isEmpty() && !unsure.containsMatchIn(text)) of(Does.StartNewProject).let { if (it >= 0 && likely[it] > .12f) return meanings[it] }
         return decideWhere(said, world, meanings, best)
     }
+
+    private val inBetween = Regex("\\b(neither|in the middle|in between|between the two|something else|none of (them|these|those))\\b", RegexOption.IGNORE_CASE)
 
     private fun decideWhere(said: Msg, world: World, meanings: List<Meaning>, best: Meaning): Meaning {
         fun of(does: Does) = meanings.indexOfFirst { it.does == does }
@@ -206,7 +219,7 @@ object Prompts {
     /** For words about the work. For everything else, see [Moods]. */
     fun answer(said: Msg, world: World, now: Long) = start(said, world, saved(said, world, now)) +
         (openQuestion(said, world)?.let { "You asked: “${plain(it.asks ?: it.text, 300)}” The user hasn't answered yet. Say in simple words what the question is about, so they can choose. " } ?: "") +
-        "Answer in one to three short sentences, from the saved facts and how the app works." + (if (choosing.containsMatchIn(said.text)) " Name the one choice you would make, and the reason." else "") + "<turn|>\n$ANSWER"
+        "Answer in one to three short sentences, from the saved facts and how the app works." + (if (choosing.containsMatchIn(said.text)) " Name the one choice you would make, and the reason." else "") + (if (world.item(said.aboutItem)?.let { it.open && it.kind == Kind.STUCK } == true) " This is bad news, so no jokes. Use what's on the user's screen: say what broke and why in everyday words, and that nothing is lost if the user worries about that. Then what you'd try next." else "") + "<turn|>\n$ANSWER"
 
     /** What the model wrote, without the marks and habits that don't belong in a chat. */
     fun clean(text: String): String {
