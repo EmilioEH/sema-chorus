@@ -182,6 +182,17 @@ class DirectorTest {
         assertEquals(StepState.DONE, again.w.job(13)!!.steps[1].state)
     }
 
+    @Test fun `closing the app before the first question still gets you the question`() = play { d ->
+        d.say("Add a weekly summary to the habit app")
+        while (d.w.jobs.none { it.phase == Phase.ASKING }) advanceTimeBy(10)
+        val saved = d.w
+        assertTrue(saved.chat.none { it.waiting })
+        val again = Director(backgroundScope, SampleBrain(), saved, { start })
+        advanceTimeBy(5_000)
+        assertEquals(1, again.w.chat.count { it.await == Await.CLARIFY })
+        assertEquals(again.w.jobs.last().id, again.last().awaitJob)
+    }
+
     @Test fun `an answer in your own words is taken as the answer`() = play { d ->
         d.say("Merge them but keep dark mode on top", "habit", aboutItem = 21)
         advanceTimeBy(2_000)

@@ -50,9 +50,12 @@ class Director(
         if (w.trouble.stops) return false
         val said = w.chat.firstOrNull { it.waiting }
         val job = w.jobs.filter { it.working && !it.paused }.sortedBy { if (it.phase == Phase.PLANNING) 0 else 1 }.firstOrNull { it.phase == Phase.PLANNING || nextSteps(it).isNotEmpty() || allDone(it) }
-        busyNow.value = when { said != null -> Busy.TALKING; job != null -> Busy.WORKING; else -> Busy.NOTHING }
+        // The app was closed before Sema could ask its first question about a job.
+        val unasked = w.jobs.firstOrNull { j -> j.phase == Phase.ASKING && w.chat.none { it.awaitJob == j.id && it.await != null } }
+        busyNow.value = when { said != null || unasked != null -> Busy.TALKING; job != null -> Busy.WORKING; else -> Busy.NOTHING }
         val unit = when {
             said != null -> scope.launch { answer(said) }
+            unasked != null -> scope.launch { ask(unasked) }
             job != null && job.phase == Phase.PLANNING -> scope.launch { plan(job) }
             job != null -> scope.launch { doSteps(job, nextSteps(job)) }
             else -> return false
@@ -144,9 +147,13 @@ class Director(
         val team = w.settings.team
         val job = Job(id, projectId, shortTitle(ask, project.name), ask, team = team, newProject = w.jobsOf(projectId).isEmpty() && project.repo == null)
         set { copy(nextId = nextId + 1, jobs = jobs + job, chat = chat.map { if (it.id in messages) it.copy(projectId = projectId) else it }) }
+        ask(job)
+    }
+
+    private suspend fun ask(job: Job) {
         val question = brain.firstQuestion(job, w)
-        if (question == null) { job(id) { copy(phase = Phase.PLANNING) }; sema("Got it. I'll write the plan and put it in your Inbox.", projectId) }
-        else sema(question.text, projectId, question.chips, Await.CLARIFY, job = id)
+        if (question == null) { job(job.id) { copy(phase = Phase.PLANNING) }; sema("Got it. I'll write the plan and put it in your Inbox.", job.projectId) }
+        else sema(question.text, job.projectId, question.chips, Await.CLARIFY, job = job.id)
     }
 
     private fun sema(text: String, projectId: String?, chips: List<String> = emptyList(), await: Await? = null, job: Int? = null, item: Int? = null, said: String? = null, replyTo: Int? = null, opens: Int? = null) =
