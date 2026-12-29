@@ -40,8 +40,8 @@ timeout 20 adb shell su 0 kill -9 $first; sleep 2; [ "$(talker)" != "$first" ] |
 ask "What did you find in the dark mode build"
 [ "$(talker)" != "$first" ] || fail "the model was not closed"
 echo "=== asking for work"
-ask "Add a shopping list to the recipe box"; sees "?"
-tap "Projects"; tap "Recipe Box"; sees "Shopping list" 10; shot recipe-box
+ask "Add a shopping list to the recipe box"; not "Where should this go?"
+tap "Projects"; tap "Recipe Box"; tap "Direct Recipe Box"; adb shell input keyevent BACK; sleep 1; tap "Open the chat"; sees "Add a shopping list to the recipe box" 10; shot recipe-box; back
 echo "=== deleting it"
 back; tap "Settings"; sees "Talks with you"; tap "Delete it"; shot delete; tap "Delete it"; sees "Download"
 adb shell ls -la /sdcard/Android/data/$app/files/models || true
