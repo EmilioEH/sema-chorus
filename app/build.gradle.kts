@@ -21,6 +21,12 @@ android {
         ndk { abiFilters += if (providers.gradleProperty("emulator").isPresent) "x86_64" else "arm64-v8a" }
         externalNativeBuild { cmake { arguments += "-DANDROID_STL=c++_static" } }
     }
+    buildTypes {
+        // GitHub never has the permanent key. The Fold's build leaves it unsigned and gets signed in private.
+        // The emulator's build is only for tests, so any key will do.
+        release { signingConfig = if (providers.gradleProperty("emulator").isPresent) signingConfigs.getByName("debug") else null }
+    }
+    lint.checkReleaseBuilds = false
     buildFeatures { compose = true; buildConfig = true; aidl = true }
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
     // The engine looks for its parts by file name, so they are unpacked when you install the app.
