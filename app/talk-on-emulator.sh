@@ -17,7 +17,7 @@ P
 ask() { tap "Ask Sema or start something"; write "$1"; tap "Send"; local t=$SECONDS; shot "asking"; quiet; echo "answered in about $((SECONDS-t)) s:"; said; shot "answer"; }
 
 adb shell settings put global hide_error_dialogs 1
-echo "this emulator has $(adb shell nproc) cores and $(adb shell grep -m1 -oE "avx2|avx512f|sse4_2" /proc/cpuinfo | sort -u | tr "\n" " ")"
+echo "this emulator has $(adb shell nproc) cores and $(adb shell cat /proc/cpuinfo < /dev/null | grep -oE "avx2|avx512f|sse4_2" | sort -u | tr "\n" " ")"
 adb install -r "$1"; adb logcat -c
 adb shell setprop debug.hwui.renderer skiavk
 adb shell settings put secure show_ime_with_hard_keyboard 1
