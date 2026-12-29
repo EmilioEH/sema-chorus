@@ -27,7 +27,7 @@ jobs:
         run: app/get-engine.sh phone
       - name: Build
         working-directory: app
-        run: gradle --no-daemon assembleRelease && cp build/outputs/apk/release/app-release-unsigned.apk "sema-chorus-$GITHUB_RUN_NUMBER-unsigned.apk"
+        run: gradle --no-daemon assembleRelease && cp build/outputs/apk/release/*-unsigned.apk "sema-chorus-$GITHUB_RUN_NUMBER-unsigned.apk"
       # The test library fetches Android itself on its own, and a busy library server sometimes says no.
       - uses: actions/cache@v4
         with: { path: ~/.m2/repository/org/robolectric, key: robolectric-15 }
@@ -78,7 +78,7 @@ jobs:
         with: { path: app/engine-emulator, key: "engine-emulator-${{ hashFiles('app/get-engine.sh') }}" }
       - name: Build the app for the emulator's processor
         working-directory: app
-        run: ./get-engine.sh emulator && gradle --no-daemon assembleRelease -Pemulator && cp build/outputs/apk/release/app-release.apk emulator.apk
+        run: ./get-engine.sh emulator && gradle --no-daemon assembleRelease -Pemulator && cp build/outputs/apk/release/*.apk emulator.apk
       - name: Let the emulator use the fast mode
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
