@@ -149,6 +149,11 @@ object Prompts {
     /** Says how, and not only "try again". */
     fun ownWay(text: String) = Regex("[\\p{L}']+").findAll(text).count() > 3 && !Regex("\\b(another way|again|once more|different way|try (it|that)|start over)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
 
+    // "I can't find my keys" asks for nothing. "I need you to text mom" does.
+    private val telling = Regex("^(i|i'm|im|my|the|our|it|it's|its|we|this|that|they|he|she)\\b", RegexOption.IGNORE_CASE)
+    private val errand = Regex("\\b(you|u|text|call|email|mail|message|remind\\w*|play|search|google|look up|order|send|alarm|timer|weather|news|book|directions)\\b", RegexOption.IGNORE_CASE)
+    fun isTelling(text: String) = text.trim().replace('’', '\'').let { telling.containsMatchIn(it) && !isQuestion(it) && !errand.containsMatchIn(it) }
+
     const val CANT = "I can't do that one. I stay offline and only work on your apps in here."
 
     /** Everything the message could mean right now. */

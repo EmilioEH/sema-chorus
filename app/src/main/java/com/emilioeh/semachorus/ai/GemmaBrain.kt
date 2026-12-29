@@ -52,6 +52,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
             val means = Prompts.decide(said, world, meanings, talker.choose(Prompts.pick(said, world, meanings, now()), Prompts.letters(meanings.size)))
             when (val does = means.does) {
                 null, Does.Nothing -> when {
+                    means.reply == Prompts.CANT && Prompts.isTelling(said.text) -> talk(said, world, question)
                     means.reply != null -> Reply(means.reply)
                     // "When I open the Habit App it's slow" is a complaint, and a job.
                     means.reply == null && calm && !Prompts.isQuestion(said.text) && world.projects.count { said.text.contains(it.name, ignoreCase = true) } == 1 && talker.choose(Prompts.wantsWork(said), "AB")[0] > .6f ->

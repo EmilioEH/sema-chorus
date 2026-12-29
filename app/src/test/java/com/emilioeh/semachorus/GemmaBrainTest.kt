@@ -242,6 +242,12 @@ class GemmaBrainTest {
         assertEquals("an order is an order", "Where should this go?", d.w.chat.last().text)
     }
 
+    @Test fun `telling something is not asking for an errand`() = play { d, gemma ->
+        gemma.picks = "asks for a reminder"; gemma.mood = Mood.CANT; gemma.says = "The keys are hiding, and they're good at it."
+        d.say("i cant find my keys"); testScheduler.advanceTimeBy(100); assertTrue(d.w.chat.last().text, d.w.chat.last().text.startsWith("The keys are hiding"))
+        for (t in listOf("i need you to text my mom", "remind me tomorrow", "whats the weather")) { d.say(t); testScheduler.advanceTimeBy(100); assertEquals(t, Prompts.CANT, d.w.chat.last().text) }
+    }
+
     @Test fun `is it done gets the truth, never a joke`() = play { d, gemma ->
         gemma.picks = "just talks"; gemma.mood = Mood.PLAY; gemma.says = "Not yet, you still have to pick a size."
         for (t in listOf("did you finish the recipe icons", "is the icon size done?", "have you fixed the bars?")) {

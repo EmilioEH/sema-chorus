@@ -128,7 +128,7 @@ object Moods {
         Prompts.isScolded(said.text) -> Mood.WRONG
         likely[order.indexOf(Mood.LOW)] > .5f -> Mood.LOW
         isOpinion(said.text) && likely[order.indexOf(Mood.IDEA)] > .05f -> Mood.IDEA
-        else -> order[likely.indices.maxBy { likely[it] }].let { if (it == Mood.PLAY && Prompts.isQuestion(said.text) && !silly.containsMatchIn(said.text.trim())) Mood.KNOW else it }
+        else -> order[likely.indices.maxBy { likely[it] }].let { if (it == Mood.PLAY && Prompts.isQuestion(said.text) && !silly.containsMatchIn(said.text.trim())) Mood.KNOW else if (it == Mood.CANT && Prompts.isTelling(said.text)) Mood.PLAY else it }
     }
 
     fun answer(said: Msg, world: World, mood: Mood): String {
