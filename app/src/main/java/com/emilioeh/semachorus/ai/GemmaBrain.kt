@@ -69,7 +69,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
                 }
                 // "I'm supposed to be cleaning the garage" is not a job for Sema.
                 // Right after a joke, "got a better one?" is about the joke, however much it sounds like an order.
-                Does.AskWhere, is Does.Start, Does.StartNewProject -> if (calm && !world.names(said.text) && (!Prompts.isOrder(said.text) || moreOfIt.containsMatchIn(said.text)) && lastWasLight(said, world)?.let { talker.choose(Prompts.wantsWork(said, it), "AB").also { l -> note("[work after small talk %.2f]".format(l[0])) }[0] < .5f } == true) talk(said, world, null)
+                Does.AskWhere, is Does.Start, Does.StartNewProject -> if (calm && !world.names(said.text) && !Prompts.wantsApp(said.text) && (!Prompts.isOrder(said.text) || moreOfIt.containsMatchIn(said.text)) && lastWasLight(said, world)?.let { talker.choose(Prompts.wantsWork(said, it), "AB").also { l -> note("[work after small talk %.2f]".format(l[0])) }[0] < .5f } == true) talk(said, world, null)
                     else if (calm && !Prompts.isOrder(said.text) && !world.names(said.text) && talker.choose(Prompts.wantsWork(said), "AB").also { note("[work %.2f]".format(it[0])) }[0] < .35f) talk(said, world, null)
                     else if (does == Does.StartNewProject && !Prompts.saysBuild(said.text)) Fixed.askBuild
                     else if (does == Does.AskWhere) Fixed.askWhere(world) else Reply("", does = does)
@@ -102,7 +102,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
     private suspend fun known(said: Msg, world: World, sure: Boolean = true): Reply? {
         if (Prompts.openQuestion(said, world) != null) return null
         val likely = talker.choose(Truth.pick(said, world), Truth.letters())
-        val asks = Truth.decide(likely)
+        val asks = Truth.decide(said, likely)
         note("[$asks %.2f]".format(likely.max()))
         if (asks == Asks.OTHER) return null
         var jobs = Truth.jobs(said, world)
@@ -134,7 +134,9 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         // A made-up reason sounds sure of itself. Then a short opinion without one is better.
         if (mood == Mood.IDEA && Moods.isOpinion(said.text)) {
             sure = talker.choose(Moods.holds(said, text), "AB")[0]
-            if (sure < Moods.HOLDS) { note("[thrown out %.2f: $text]".format(sure)); text = if (Moods.eitherOr(said.text)) Moods.instead(mood) else talker.choose(Moods.verdict(said, world), "ABC").let { l -> Moods.gut[l.indices.maxBy { l[it] }] } }
+            val each = if (sure < Moods.HOLDS) emptyList() else Moods.sentences(text).map { talker.choose(Moods.holdsAlone(said, it), "AB")[0] }
+            if (each.isNotEmpty()) note("[each ${each.joinToString(" ") { "%.2f".format(it) }}]")
+            if (sure < Moods.HOLDS || each.any { it < Moods.HOLDS_ALONE }) { note("[thrown out %.2f: $text]".format(sure)); text = if (Moods.eitherOr(said.text)) Moods.instead(mood) else talker.choose(Moods.verdict(said, world), "ABC").let { l -> Moods.gut[l.indices.maxBy { l[it] }] } }
         }
         note("[$mood${if (sure < 1f) " %.2f".format(sure) else ""}]")
         if (mood == Mood.LOW) return Reply(text, does = Does.Listen)

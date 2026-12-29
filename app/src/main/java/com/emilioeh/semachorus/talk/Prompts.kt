@@ -247,6 +247,7 @@ object Prompts {
         return decideWhere(said, world, meanings, best)
     }
 
+    fun wantsApp(text: String) = wantsApp.containsMatchIn(text)
     private val wantsApp = Regex("\\b(want|need|like|love|build|make|create)\\b.{0,20}\\b(app|widget|tracker)\\b", RegexOption.IGNORE_CASE)
     private val newThing = Regex("\\b(new|apps?|projects?|tracker|game|build me|make me|separate|its own)\\b", RegexOption.IGNORE_CASE)
     private val changing = Regex("^(please |just |now |and |also |can you |could you |can u )*(add|change|fix|remove|hide|rename|move|sort|put)\\b", RegexOption.IGNORE_CASE)

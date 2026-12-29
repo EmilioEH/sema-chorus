@@ -19,7 +19,7 @@ private class Script(var picks: String = "", var says: String = "Fine.", var bro
         if ("The user talks about something else." in prompt) return listOf(1 - aside, aside, 0f)
         if ("What does the user want to know?" in prompt) return letters.indices.map { if (it == asks.ordinal) .9f else .01f }
         if ("Which of these is the question about?" in prompt) return letters.indices.map { if (it == letters.lastIndex) .9f else .01f }
-        if ("Is every sentence true" in prompt) return listOf(holds, 1 - holds)
+        if ("Is every sentence true" in prompt || "Does that make sense as an answer?" in prompt) return listOf(holds, 1 - holds)
         if ("What is best for most people" in prompt) return letters.indices.map { if (it == verdict) .9f else .05f }
         if ("just talking about their day" in prompt || "The user reacts to what Sema said" in prompt) return listOf(work, 1 - work)
         if ("Does the request say what to change?" in prompt) return listOf(clear, 1 - clear)
@@ -297,6 +297,7 @@ class GemmaBrainTest {
         assertTrue(ask("did you save my streaks", Asks.DONE).startsWith("It's finished, and you kept the build."))
         assertEquals(Truth.NAME, ask("what does your name mean", Asks.NAME))
         assertTrue(ask("any problems with the last build?", Asks.FOUND).startsWith("The last build is “Dark mode” in Habit App."))
+        assertTrue(ask("did anything break in the newest build", Asks.FOUND).startsWith("The last build is “Dark mode”"))
         gemma.picks = "just talks"; gemma.mood = Mood.KNOW; assertEquals("MADE UP", ask("how long do i boil an egg", Asks.TIME)); gemma.picks = "asks about their work"; d.say("status"); testScheduler.advanceTimeBy(100)
         assertTrue(ask("how long will the test app take", Asks.TIME).startsWith("I can't say how long"))
         assertTrue(ask("what changed in this one?", Asks.CHANGED, "habit", 20).contains("Every screen uses them."))
