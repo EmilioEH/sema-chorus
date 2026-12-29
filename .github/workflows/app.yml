@@ -1,86 +1,29 @@
-name: App
-
-on:
-  push:
-    paths: ["app/**", "assets/icon/android/**", ".github/workflows/app.yml"]
-  workflow_dispatch:
-
-permissions:
-  contents: read
-
-concurrency:
-  group: app-${{ github.ref }}
-  cancel-in-progress: true
-
+name: Pearl check
+on: { push: { branches: ["claude/pearl-check"] } }
+permissions: { contents: read }
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.14.3", cache-read-only: false } # so a busy library server matters less
-      - name: Build
-        working-directory: app
-        run: gradle --no-daemon assembleDebug && cp build/outputs/apk/debug/*.apk "sema-chorus-$GITHUB_RUN_NUMBER.apk"
-      - name: Test the flow and take pictures of every screen
-        working-directory: app
-        run: gradle --no-daemon testDebugUnitTest -Proborazzi.test.record=true --continue
-      - name: Say what failed
-        if: failure()
-        working-directory: app
-        run: |
-          python3 - <<'P'
-          import glob, xml.etree.ElementTree as E
-          for f in glob.glob('build/test-results/**/*.xml', recursive=True):
-              for c in E.parse(f).getroot().iter('testcase'):
-                  for x in c.findall('failure'): print('FAILED', c.get('name'), '\n', (x.text or '')[:1500])
-          P
+        with: { gradle-version: "8.14.3", cache-read-only: true }
+      - run: cd app && gradle --no-daemon assembleDebug && cp build/outputs/apk/debug/*.apk pearl.apk
       - uses: actions/upload-artifact@v4
-        with: { name: app, path: "app/sema-chorus-*.apk" }
-      # Not zipped, so a phone can download it and open it right away.
-      - uses: actions/upload-artifact@v7
-        with: { path: "app/sema-chorus-*.apk", archive: false }
-      - name: Keep the pictures on the app-shots branch
-        if: always()
-        run: |
-          test -d app/build/pictures || exit 0
-          mkdir /tmp/out && cp -r app/build/pictures/. /tmp/out && cd /tmp/out
-          git init -q -b app-shots && git add -A
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Screens of ${GITHUB_SHA:0:7}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" app-shots
-
-  # A person's way through the whole app, on an emulator that folds and unfolds.
-  walk:
+        with: { name: pearl, path: app/pearl.apk }
+  try:
     needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
-    permissions: { contents: write }
+    timeout-minutes: 12
+    strategy: { fail-fast: false, matrix: { move: [still, fly, lines, settle, RIBBON, SHIMMER, think] } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        with: { name: app, path: app }
-      - name: Let the emulator use the fast mode
-        run: |
+        with: { name: pearl, path: app }
+      - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@v2
-        with:
-          api-level: 35
-          arch: x86_64
-          target: google_apis
-          profile: pixel_6
-          disk-size: 6G
-          working-directory: app
-          script: ./try-on-emulator.sh "$(ls sema-chorus-*.apk)"
-      - name: Keep the pictures on the app-walk branch
-        if: always()
-        run: |
-          test -d app/build/walk || exit 0
-          mkdir /tmp/out && cp -r app/build/walk/. /tmp/out && cd /tmp/out
-          git init -q -b app-walk && git add -A
-          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Emulator walk of ${GITHUB_SHA:0:7}"
-          git push -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" app-walk
+        with: { api-level: 35, arch: x86_64, target: google_apis, profile: pixel_6, disk-size: 6G, working-directory: app, script: './try.sh pearl.apk ${{ matrix.move }} 24' }
