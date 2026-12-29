@@ -19,7 +19,7 @@ private class Script(var picks: String = "", var says: String = "Fine.", var bro
         if ("The user talks about something else." in prompt) return listOf(1 - aside, aside, 0f)
         if ("What does the user want to know?" in prompt) return letters.indices.map { if (it == asks.ordinal) .9f else .01f }
         if ("Which of these is the question about?" in prompt) return letters.indices.map { if (it == letters.lastIndex) .9f else .01f }
-        if ("Is every sentence true" in prompt || "Does that make sense as an answer?" in prompt) return listOf(holds, 1 - holds)
+        if ("Is every sentence true" in prompt) return listOf(holds, 1 - holds)
         if ("What is best for most people" in prompt) return letters.indices.map { if (it == verdict) .9f else .05f }
         if ("just talking about their day" in prompt || "The user reacts to what Sema said" in prompt) return listOf(work, 1 - work)
         if ("Does the request say what to change?" in prompt) return listOf(clear, 1 - clear)
@@ -305,6 +305,8 @@ class GemmaBrainTest {
         for (a in listOf(Asks.APP, Asks.CAN, Asks.REAL, Asks.KEEP, Asks.DROP, Asks.START, Asks.PRIVATE)) ask("tell me about $a", a).let { assertFalse(it, "without internet" in it); assertTrue(it, it.length < 330) }
         assertEquals(1, d.w.chat.count { "MADE UP" in it.text })
         assertEquals("MADE UP", ask("what are the 4 switches?", Asks.OTHER, "habit", 21))
+        gemma.picks = "just talks"; assertTrue(ask("whats holding up the recipe icons", Asks.WAITING).startsWith("It's waiting on a choice from you"))
+        gemma.mood = Mood.IDEA; assertEquals("MADE UP", ask("whats an easy recipe for dinner", Asks.OTHER)); assertFalse(Moods.isOpinion("you should do standup")); assertTrue(Prompts.isQuestion("anything broken in habit app"))
         // Every state a job can be in has its own words.
         d.approve(23); testScheduler.advanceTimeBy(1000); println(Truth.state(d.w.job(13)!!, d.w)); assertTrue("I'm on “Set up the project”" in Truth.state(d.w.job(13)!!, d.w))
         d.pause(13, true); testScheduler.advanceTimeBy(10); assertTrue("It's paused." in Truth.state(d.w.job(13)!!, d.w)); println(Truth.state(d.w.job(13)!!, d.w))

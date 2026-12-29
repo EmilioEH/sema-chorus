@@ -62,6 +62,8 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
                     means.reply == null && calm && !Prompts.isQuestion(said.text) && world.projects.count { said.text.contains(it.name, ignoreCase = true) } == 1 && talker.choose(Prompts.wantsWork(said), "AB")[0] > .6f ->
                         Reply("", does = Does.Start(world.projects.first { said.text.contains(it.name, ignoreCase = true) }.id))
                     means.chat && question == null && isAboutWork(said, world) && !(calm && Moods.isOpinion(said.text)) -> aboutWork(said, world)
+                    // "What's holding up the recipe icons?" can look like chat. "An easy recipe for dinner?" is.
+                    means.chat && calm && Prompts.isQuestion(said.text) && !Moods.isOpinion(said.text) && Truth.names(said, world) -> known(said, world, sure = false) ?: talk(said, world, null)
                     means.chat || calm && Moods.isOpinion(said.text) -> talk(said, world, question)
                     // "What's the tallest mountain?" can look like a question about the work, and then the only answer is "I don't know".
                     calm && said.projectId == null && !nearWork.containsMatchIn(said.text) && !world.names(said.text) && talker.choose(Moods.pick(said, world), Moods.letters())[Mood.KNOW.ordinal] > .6f -> talk(said, world, null)
@@ -85,7 +87,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
 
     // "Did you finish it?" gets the truth, never a joke.
     private val aboutDone = Regex("\\b(did|have|has|are|is|was|were) (you|u|it|we|the|my|that|this)\\b.*\\b(done|finish(ed)?|ready|built|build|made|make|fix(ed)?|start(ed)?|change[d]?|gone|safe|saved|lost|broken?|broke|push(ed)?)\\b", RegexOption.IGNORE_CASE)
-    private val nearWork = Regex("\\b(it|this|that|these|they|you|your|u|we|my|our|i|me|sema|gemma|apps?|builds?|projects?|plans?|inbox|steps?|jobs?|work|phone|data|settings?|start|done|finished|waiting|running)\\b", RegexOption.IGNORE_CASE)
+    private val nearWork = Regex("\\b(it|this|that|these|they|you|your|u|we|my|our|i|me|sema|gemma|apps?|builds?|projects?|plans?|inbox|steps?|jobs?|work|phone|data|settings?|start|done|finished|waiting|running|checks?|passed)\\b", RegexOption.IGNORE_CASE)
     private val pointing = Regex("\\b(it|this|that|these|those|they|my|now|happened|broke|break|here)\\b", RegexOption.IGNORE_CASE)
     private fun isAboutWork(said: Msg, world: World): Boolean {
         val asks = Prompts.isQuestion(said.text) || Regex("^(explain|tell me (about|what|why|how))\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text.trim())
@@ -134,9 +136,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         // A made-up reason sounds sure of itself. Then a short opinion without one is better.
         if (mood == Mood.IDEA && Moods.isOpinion(said.text)) {
             sure = talker.choose(Moods.holds(said, text), "AB")[0]
-            val each = if (sure < Moods.HOLDS) emptyList() else Moods.sentences(text).map { talker.choose(Moods.holdsAlone(said, it), "AB")[0] }
-            if (each.isNotEmpty()) note("[each ${each.joinToString(" ") { "%.2f".format(it) }}]")
-            if (sure < Moods.HOLDS || each.any { it < Moods.HOLDS_ALONE }) { note("[thrown out %.2f: $text]".format(sure)); text = if (Moods.eitherOr(said.text)) Moods.instead(mood) else talker.choose(Moods.verdict(said, world), "ABC").let { l -> Moods.gut[l.indices.maxBy { l[it] }] } }
+            if (sure < Moods.HOLDS) { note("[thrown out %.2f: $text]".format(sure)); text = if (Moods.eitherOr(said.text)) Moods.instead(mood) else talker.choose(Moods.verdict(said, world), "ABC").let { l -> Moods.gut[l.indices.maxBy { l[it] }] } }
         }
         note("[$mood${if (sure < 1f) " %.2f".format(sure) else ""}]")
         if (mood == Mood.LOW) return Reply(text, does = Does.Listen)

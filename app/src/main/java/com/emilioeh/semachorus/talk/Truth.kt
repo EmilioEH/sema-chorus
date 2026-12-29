@@ -8,9 +8,9 @@ import com.emilioeh.semachorus.*
  * model only says which question it is, and which job it is about. The app writes the answer.
  */
 enum class Asks(val says: String) {
-    DONE("Whether something is done, how far it is, how it is going or what is left."),
-    WAITING("Why something waits, stands still or isn't running, or what the user has to do for it."),
-    FOUND("What the check found in a build, or what is wrong or broken in it."),
+    DONE("Whether something is done, good to go or ready, how far it is, how it is going or what is left."),
+    WAITING("Why something waits, stands still or isn't running, what is holding it up, or what Sema needs the user for."),
+    FOUND("What Sema or the check found in a build, or whether something is wrong or broken in it."),
     CHANGED("What was already done or changed in a job or a build."),
     TIME("How long something takes or took, or when it will be ready."),
     KEEP("What happens when the user keeps a build, or how to keep one."),
@@ -47,7 +47,10 @@ object Truth {
         jobs.mapIndexed { i, j -> "${letters()[i]}. ${j.title}: ${Prompts.plain(j.ask, 120)} (${world.project(j.projectId)?.name})" }.joinToString("\n") + "\n${letters()[jobs.size]}. None of these, or something that isn't in the list.\nAnswer with one letter.") + Prompts.ANSWER
 
     /** Words that ask about work without saying which. */
-    private val general = setOf("check", "checked", "found", "find", "build", "built", "step", "plan", "finish", "finished", "done", "ready", "wait", "waiting", "wrong", "broken", "broke", "left", "still", "going", "coming", "along", "thing", "stuff", "work", "working", "work", "today", "going", "happen", "happened", "happening", "change", "changed", "take", "took", "long", "need", "want", "where", "when", "have", "does", "running", "nothing", "stopped", "stuck", "there", "about", "anything", "something", "everything", "already", "yet", "first", "last", "next", "more", "whats", "hows", "whys", "tell", "said", "show", "much", "many", "project", "version", "newest", "right", "really", "actually", "sema", "chorus", "should", "would", "could", "will", "been", "start", "started", "making", "make", "made", "problem", "issue", "bug", "error", "latest", "fail", "failed", "break", "crash", "crashed", "weird", "this", "here", "page", "app").map { it.removeSuffix("s") }.toSet()
+    private val general = setOf("check", "checked", "found", "find", "build", "built", "step", "plan", "finish", "finished", "done", "ready", "wait", "waiting", "wrong", "broken", "broke", "left", "still", "going", "coming", "along", "thing", "stuff", "work", "working", "work", "today", "going", "happen", "happened", "happening", "change", "changed", "take", "took", "long", "need", "want", "where", "when", "have", "does", "running", "nothing", "stopped", "stuck", "there", "about", "anything", "something", "everything", "already", "yet", "first", "last", "next", "more", "whats", "hows", "whys", "tell", "said", "show", "much", "many", "project", "version", "newest", "right", "really", "actually", "sema", "chorus", "should", "would", "could", "will", "been", "start", "started", "making", "make", "made", "problem", "issue", "bug", "error", "latest", "fail", "failed", "break", "crash", "crashed", "weird", "problems", "pass", "passed", "yesterday", "earlier", "other", "again", "before", "arent", "isnt", "dont", "doesnt", "didnt", "hasnt", "havent", "wasnt", "aren", "doesn", "didn", "hasn", "haven", "doing", "good", "status", "holding", "blocking", "supposed", "step", "until", "just", "whole", "please", "again", "into", "this", "here", "page", "app").map { it.removeSuffix("s") }.toSet()
+
+    /** Your words say which job they are about. */
+    fun names(said: Msg, world: World) = world.item(said.aboutItem) == null && (Prompts.words(said.text) - general).isNotEmpty() && !jobs(said, world).isNullOrEmpty()
 
     /** The jobs your words are about. Null when your words name something that matches none of them. */
     fun jobs(said: Msg, world: World): List<Job>? {

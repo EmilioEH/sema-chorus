@@ -78,7 +78,7 @@ The app decides what to ask about and when it is enough (`Interview.next`). Gemm
 
 A new project gets its name once you've said what it's for. "Call it Trip Stuff" changes it. A name has to be short and made of your own words, or the app cuts one from what you said.
 
-`TalkCheck` and `VoiceCheck` run all of this against the real model on GitHub (the Talk workflow) and print every reply, to be read by a person. `TalkCheck.fresh` and `freshTalks` were never used to change anything, so their score is the honest one. When you tune on one, move it to the others and write a new one.
+`TalkCheck` and `VoiceCheck` run all of this against the real model on GitHub (the Talk workflow) and print every reply, to be read by a person. `TalkCheck.freshTalks` were never used to change anything, so the score of their first run is the honest one. When you tune on one, move it to the others and write a new one.
 
 Engine: llama.cpp `b13729`, the official Android build, on the processor only. That took the least memory on the Fold 8 (1.5 to 1.6 GB, 27 to 34 tokens per second, see [docs/fold8-test-results.md](../docs/fold8-test-results.md)). The model loads when you start typing and leaves memory after five quiet minutes. If Android closes it, the app stays open and loads it again.
 

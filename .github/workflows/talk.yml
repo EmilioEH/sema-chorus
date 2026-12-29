@@ -26,7 +26,7 @@ jobs:
   talk:
     # Understanding: what do you mean, and is it true? Voice: does it sound like docs/how-sema-talks.md?
     # Questions: what it asks before a plan, and what it calls a new app.
-    strategy: { fail-fast: false, matrix: { part: [understanding, voice-1, voice-2, questions] } }
+    strategy: { fail-fast: false, matrix: { part: [understanding, voice-1, voice-2, voice-3, voice-4, questions] } }
     concurrency: { group: "talk-check-${{ matrix.part }}-${{ github.ref }}", cancel-in-progress: true }
     runs-on: ubuntu-latest
     timeout-minutes: 45

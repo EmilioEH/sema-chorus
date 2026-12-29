@@ -118,7 +118,9 @@ object Moods {
     private val opinion = Regex("\\b(should (?!(i|we) (do|start|go|be doing)\\b)[a-z]+|do you think|what do you think|would (it|a|an|the|that|this|you)|is it (smart|worth|ok|okay|a good|a bad|better|dumb|weird|too)|good idea|bad idea|worth (it|adding))\\b", RegexOption.IGNORE_CASE)
     // "Should the app count calories?" wants an opinion, not the calories.
     private val about = Regex("\\b(apps?|timer|lists?|page|screen|button|widget|habits?|recipes?|users?|people|feature)\\b", RegexOption.IGNORE_CASE)
-    fun isOpinion(text: String) = opinion.containsMatchIn(text.replace('’', '\''))
+    fun isOpinion(text: String) = opinion.containsMatchIn(text.replace('’', '\'')) && !(adviceForSema.containsMatchIn(text) && !about.containsMatchIn(text))
+    // "You should do standup" is about Sema, and just talk.
+    private val adviceForSema = Regex("\\b(you|u) should\\b", RegexOption.IGNORE_CASE)
 
     /** The model's pick, except where the words leave no doubt. A joke after bad news is worse than a serious answer to a joke. */
     // A question is a question for a fact, also when it sounds like small talk. Playing along with "what did I tell you
@@ -147,13 +149,9 @@ object Moods {
     /** Asked after an answer to a question for a fact. The model knows better whether something is true than when to stay quiet. */
     fun sure(said: Msg, answer: String) = Prompts.turn("user", "Question: ${Prompts.plain(said.text, 400)}\nAnswer: ${Prompts.plain(answer, 400)}\n\nIs this answer a well-known fact that is surely right?\nA. Yes, surely right.\nB. No, or it can't be known.\nAnswer with one letter.") + Prompts.ANSWER
 
-    const val HOLDS = .78f
+    const val HOLDS = .88f
     /** Asked after an opinion. A small model finds a wrong reason sooner than a right one. */
     fun holds(said: Msg, answer: String) = Prompts.turn("user", "Someone who makes phone apps asked: ${Prompts.plain(said.text, 400)}\nThe advice: ${Prompts.plain(answer, 400)}\n\nRead the advice sentence by sentence. Is every sentence true, and does it make sense for this question?\nA. Yes, all of it is true and makes sense.\nB. No, at least one sentence is wrong, odd or doesn't fit the question.\nAnswer with one letter.") + Prompts.ANSWER
-    /** One sentence at a time: next to two good ones, a wrong one gets through. */
-    fun sentences(answer: String) = answer.split(Regex("(?<=[.!?])\\s+")).map { it.trim() }.filter { it.length > 12 }
-    fun holdsAlone(said: Msg, sentence: String) = Prompts.turn("user", "Someone who makes phone apps asked: ${Prompts.plain(said.text, 400)}\nA friend answered: ${Prompts.plain(sentence, 200)}\n\nDoes that make sense as an answer?\nA. Yes, it's true and I see what it means.\nB. No, it's wrong, or it doesn't mean anything here.\nAnswer with one letter.") + Prompts.ANSWER
-    const val HOLDS_ALONE = .5f
     fun verdict(said: Msg, world: World) = Prompts.turn("user", "Someone who makes phone apps asks: ${Prompts.plain(said.text, 400)}\n\nWhat is best for most people who use the app?\nA. Do it.\nB. Leave it out.\nC. Make it a choice that is off at first.\nAnswer with one letter.") + Prompts.ANSWER
     fun eitherOr(text: String) = Regex("\\bor\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
     /** An opinion that doesn't pretend to have a reason. */
