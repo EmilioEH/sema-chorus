@@ -207,7 +207,7 @@ object Agreed {
 object Claims {
     private val promise = Regex("\\b(i'?ll (?!(be (here|around|right here)|take (that|it)|admit|give you that|never|just (be|wait|sit)))|i will|i'?m (going to|gonna|building|making|fixing|working|starting|checking|adding|changing)|i('ve| have)? ?(just )?(built|made|fixed|started|checked|added|changed|sent|pushed|finished|saved|set up|updated|noted|wrote (that|it) down))\\b|\\b(home screen|play store|notifications?|remind(er|ers)?|github|ten agents)\\b", RegexOption.IGNORE_CASE)
     private val work = Regex("\\b(your (app|apps|project|projects|build|builds|plan)|the (build|plan|inbox|check|step|steps)|in the inbox|is (done|ready|finished|running|waiting)|waits? for you)\\b", RegexOption.IGNORE_CASE)
-    private val busy = Regex("\\bi'?m (still |already |just |now |currently )?(working on|building|fixing|making|adding|changing|writing)\\b(?! (jokes?|sure|fun|conversation|small talk))", RegexOption.IGNORE_CASE)
+    private val busy = Regex("\\bi'?m (still |already |just |now |currently )?(working on|building|fixing|making|adding|changing|writing)\\b(?! (jokes?|sure|fun|conversation|small talk))|\\btinkering\\b", RegexOption.IGNORE_CASE)
     /** "I'm working on it", with nothing running. That is never true, so nobody has to be asked. */
     fun claimsWork(answer: String, world: World) = world.jobs.none { j -> j.phase == Phase.PLANNING || j.steps.any { it.state == StepState.WORKING } } && busy.containsMatchIn(answer.replace('’', '\'').replace(Regex("\\bi'?m not [^.!?]*", RegexOption.IGNORE_CASE), ""))
     /** When the one who checks has to be loaded first, only what could be a claim is worth the seconds. */
