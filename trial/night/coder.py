@@ -102,7 +102,7 @@ class Try:
         self.good = None         # the last files that compiled and passed
         self.used_app = None     # (text of the change, what was seen)
         self.refused = self.same_said = 0
-        self.reads, self.toured, self.idle, self.trouble, self.effort, self.built = [], None, 0, False, None, None
+        self.reads, self.toured, self.idle, self.trouble, self.effort, self.built, self.extra = [], None, 0, False, None, None, ""
         self.phone = app.Phone(ws.work, old)
         self.stats = {"edits": 0, "refused_edits": 0, "checks": 0, "broken_builds": 0, "app": 0, "restarts": 0, "reviews": []}
 
@@ -114,7 +114,7 @@ class Try:
 
     def run(self):
         """Works until the model finishes, gives up or runs out of time. Returns why it ended."""
-        messages, quiet, last, base = self.start(), 0, [], 0
+        messages, quiet, last, base = self.start(self.extra), 0, [], 0
         ts = tools(past=bool(self.past))
         self.effort = None  # it stands at the very top of the prompt: changing it halfway means rereading everything
         for turn in range(self.max_turns):
@@ -215,6 +215,18 @@ class Try:
         if self.checked and self.checked[0] == diff:
             extra += f"\n\nThe last check said: {self.checked[2][:1200]}"
         return self.start(extra)
+
+    def changed_code(self):
+        """The places of the change so far, as they are now, for whoever goes on with it."""
+        rows, path = [], ""
+        for l in self.change().split("\n"):
+            if l.startswith("+++ "):
+                path = l[4:].strip().removeprefix("b/")
+            m = re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))? @@", l)
+            if m and path:
+                rows.append(f"{path}: {m.group(1)}-{int(m.group(1)) + int(m.group(2) or 1)}")
+        code = self.shown("\n".join(rows)) if rows else ""
+        return "\n\nThe places you changed, as they are now. Don't read them again:\n" + code if code else ""
 
     def shown(self, note, size=17_000):
         """The text of every place the note names. Without any, the last places that were read."""

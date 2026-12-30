@@ -3,6 +3,7 @@
 Every step is a fresh, short conversation. Code decides when a step is over, never the model that did it.
 """
 import json
+import pathlib
 import time
 
 from . import app, coder, examples, model as M, tester
@@ -76,7 +77,13 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
         me = llm(maker, minutes=options.get("try_minutes", 120))
         t = coder.Try(task, ws, me, log, spec=spec, notes=said, limit=options.get("limit", 26_000), past=past, old=options.get("old"))
         try:
-            rec["end"] = t.run()
+            if options.get("resume") and n == 0:  # go on from the edits of an earlier log, to test what comes after them
+                for l in json.loads(pathlib.Path(options["resume"]).read_text()):
+                    if l.get("tool") in ("Edit", "Write"):
+                        t.do(l["tool"], l["args"])
+                rec["end"] = "went on from " + options["resume"]
+            else:
+                rec["end"] = t.run()
         except M.OutOfTime:
             rec["end"] = "out of time"
         except Exception as e:
@@ -100,6 +107,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
                 fix = coder.Try(task, ws, llm(maker, minutes=60), log, spec=spec, limit=options.get("limit", 26_000), past=past, old=options.get("old"), max_turns=45,
                                 notes=said + f"You already made this change:\n{ws.diff()[:9000]}\n\nSomeone used the app and found:\n" + "\n".join("- " + p for p in v["problems"]) + "\nFix that. Look for the real cause first.\n")
                 before = ws.snapshot()
+                fix.extra = fix.changed_code()
                 try:
                     fix.run()
                 except M.OutOfTime:
