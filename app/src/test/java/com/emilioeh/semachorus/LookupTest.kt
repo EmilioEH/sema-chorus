@@ -323,6 +323,17 @@ class LookupTest {
         }
     }
 
+    @Test fun `an answer beside the question means another search`() {
+        val inner = Mind(says = mutableListOf("Recruiters earn a fee for every nurse they place.", "Pay them for an hour of their time, and a bit more."))
+        val mind = object : Talker by inner {
+            override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = if ("Write other words for a new search" in prompt) "paying research participants nurses" else inner.say(prompt, most, heat, seed)
+            override suspend fun choose(prompt: String, letters: String) = if (("very same thing" in prompt || "at least a part" in prompt) && "Recruiters earn" in prompt) floatArrayOf(.1f, .9f).toList() else inner.choose(prompt, letters)
+        }
+        val asked = mutableListOf<String>(); val m = said("look up what to pay nurses for an interview")
+        val r = runBlocking { GemmaBrain(mind, SampleBrain(), { true }, { start }, look = { w -> asked += w; if (asked.size == 1) listOf(Found("Jobs", "https://a.example/x", "Recruiters earn a fee for every nurse they place in a hospital.")) else listOf(Found("Pay", "https://b.example/y", "Pay them for an hour of their time, and a bit more, when they are nurses.")) }).reply(m, world().let { it.copy(chat = it.chat + m) }) }
+        assertEquals("Pay them for an hour of their time, and a bit more.", r.text); assertEquals(2, asked.size)
+    }
+
     @Test fun `a correction after an answer from the web goes back to the web`() {
         val web = Msg(1, false, "A heat pump moves heat.", start, from = "2 pages", pages = listOf(WebPage("Heat", "https://energy.gov/x"))); val chat = Msg(1, false, "Ha, nice.", start)
         fun after(m: Msg, t: String) = Lookup.narrows(Msg(2, true, t, start), World(welcomed = true, chat = listOf(m)))

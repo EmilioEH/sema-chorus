@@ -375,7 +375,8 @@ class GemmaBrain(
                 val here = read.ifEmpty { found.take(3) }.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) }; pages += here
                 if (fitting.size < found.size) note("[another thing with nearly the same name: ${(found - fitting.toSet()).joinToString { Lookup.site(it.address) }}]")
                 steps.end(if (read.isEmpty() && found.isNotEmpty()) "These pages are about something else" else if (read.isEmpty()) "Nothing useful came back" else "Read ${if (read.size == 1) "one page" else "${read.size} pages"}", pages = here)
-                if (read.isNotEmpty()) (fromPages(said, asked, read, here, now) ?: if (steps.last() == What.WRITE) null else fromNotes(said, asked, fitting, now))?.let { return it.copy(searched = tried.joinToString("”, “")) }
+                beside = false
+                if (read.isNotEmpty()) (fromPages(said, asked, read, here, now) ?: if (steps.last() == What.WRITE || beside) null else fromNotes(said, asked, fitting, now))?.let { return it.copy(searched = tried.joinToString("”, “")) }
                 if (tried.size == 1) { steps.begin(What.WORDS); next = Private.safe(Prompts.clean(talker.say(Lookup.otherWords(question, now), 40, .5f, said.seed)).lines().first().let { w -> Lookup.names(question).firstOrNull()?.takeIf { n -> n.split(' ').none { it.lowercase() in w.lowercase() } }?.let { "$it $w" } ?: w }, said, world)?.takeIf { !it.equals(now, ignoreCase = true) && Gist.hasSubject(it) && !Lookup.needsPlace(it) } }
             }
             val all = tried.joinToString("”, “")
@@ -383,6 +384,7 @@ class GemmaBrain(
         } finally { looking(null) }
     }
 
+    private var beside = false
     /** The answer that these pages give, or the part of it that holds. Null when they don't answer it. */
     private suspend fun fromPages(said: Msg, asked: Msg, read: List<Found>, pages: List<WebPage>, words: String): Reply? {
         repeat(2) { n ->
@@ -396,6 +398,10 @@ class GemmaBrain(
                 !Lookup.numbersHold(text, asked, read) -> { note("[a number that isn't on the pages: $text]"); 0f }
                 else -> { steps.begin(What.COMPARE); talker.choose(Lookup.holds(asked, read, text), "AB")[0].also { note("[holds %.2f]".format(it)) } }
             }
+            // Everything in it was on the pages, and still it was about what recruiters earn, not about what to pay the nurses.
+            if (holds >= Lookup.HOLDS) { val fits = talker.choose(Lookup.fits(asked.text, text), "AB")[0]; note("[fits %.2f]".format(fits))
+                // Last month's best seller isn't this month's, and still it helps.
+                if (fits < Lookup.FITS && talker.choose(Lookup.helps(asked.text, text), "AB")[0] < .9f) { steps.end("The pages say so, but it's beside your question", text); beside = true; return null } }
             if (holds >= Lookup.HOLDS) { if (steps.last() == What.COMPARE) steps.end("The pages say so, ${sure(holds)}"); return Reply(text, searched = words, pages = pages, from = Lookup.from(pages.size)) }
             // One sentence that says too much once threw out the right one next to it. So each is asked about by itself, and what holds stays.
             if (usable) {

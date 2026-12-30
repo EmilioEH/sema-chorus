@@ -140,7 +140,7 @@ object Lookup {
 
     private val narrowing = Regex("\\bi (mean|meant)\\b|\\bi'?m (talking|asking) about\\b|\\bi was (talking|asking) about\\b|^((ok|okay|and|so|hm+|yeah|but)[, ]+)*(what|how) about\\b|^(no|nah|nope|not)\\b[, ]+(for|in|the|a|an|not)\\b", RegexOption.IGNORE_CASE)
     /** "In texas i mean", right after an answer from the web, is still that question. It once got a guess that was too long to send. */
-    fun narrows(said: Msg, world: World) = said.text.length < 90 && narrowing.containsMatchIn(said.text.trim().replace('’', '\'')) && Gist.hasSubject(said.text) && world.chat.lastOrNull { it.id < said.id && !it.mine }?.pages.orEmpty().let { p -> p.isNotEmpty() && p.none { it.address == Weather.page.address } }
+    fun narrows(said: Msg, world: World) = said.text.length < 90 && narrowing.containsMatchIn(said.text.trim().replace('’', '\'')) && Gist.hasSubject(said.text) && world.chat.filter { it.id < said.id && !it.mine }.takeLast(2).any { m -> m.pages.isNotEmpty() && m.pages.none { it.address == Weather.page.address } }
 
     private val naming = Regex("(?<![.!?“\"])(?<=\\s)(?!(?:I|I'm|I'd|AI|OK|TV|US|USA|UK|A|AM|PM|Mon|Tues|Wednes|Thurs|Fri|Satur|Sun|January|February|March|April|May|June|July|August|September|October|November|December|Christmas|Easter|American|English)(?:day)?\\b)\\p{Lu}[\\p{L}\\d'’&+-]*(?: (?:\\p{Lu}[\\p{L}\\d'’&+-]*|\\d+))*")
     private val setting = Regex("\\b(in|at|near|from|for|on|around|to|of|with|by|like|using) (the |a |an |my |your )?$", RegexOption.IGNORE_CASE)
@@ -190,6 +190,9 @@ object Lookup {
     /** The answer is that there is no answer, and nothing else in it helps. */
     fun offPage(text: String) = text.replace('’', '\'').split(Regex("(?<=[.!?])\\s+")).let { s -> s.isNotEmpty() && off.containsMatchIn(s[0]) }
     fun otherWords(question: String, words: String) = Prompts.turn("user", "Question: ${Prompts.plain(question, 300)}\nA web search for “$words” found nothing that answers it. Write other words for a new search, 3 to 8 of them, the way somebody would type them. Only the words. Keep the name of the thing that it is about. Leave out names of private people, places they live, numbers and codes.") + Prompts.ANSWER
+    /** Measured on fourteen answers: right ones get .92 and more, and the six about something close to it .66 at most, five of them .19. */
+    const val FITS = .3f
+    fun fits(question: String, answer: String) = Prompts.turn("user", "Question: ${Prompts.plain(question, 400)}\n\nAnswer: “${Prompts.plain(answer, 700)}”\n\nIs that answer about the very same thing, the same people and the same place as the question?\nA. Yes, it answers this question.\nB. No, it's about something close to it, or about somebody else.\nAnswer with one letter.") + Prompts.ANSWER
     fun helps(question: String, part: String) = Prompts.turn("user", "A friend asked: ${Prompts.plain(question, 400)}\n\nThe reply: “${Prompts.plain(part, 500)}”\n\nDoes that tell them at least a part of what they wanted to know?\nA. Yes.\nB. No, it's beside the question.\nAnswer with one letter.") + Prompts.ANSWER
 
     const val MEMORY = "from memory, not checked"; const val MY_NOTES = "the notes I made"; const val YOUR_NOTES = "your notes"
