@@ -278,7 +278,9 @@ object Limits {
     /** What Sema just offered that can't be done. A sentence that says no to it is fine. */
     fun offered(answer: String, before: String?): String? { val t = flat(answer)
         if (!making.containsMatchIn(t) && !making.containsMatchIn(flat(before.orEmpty()))) return null
-        return t.split(Regex("(?<=[.!?…])\\s+")).filter { !no.containsMatchIn(it) }.flatMap { one -> all.filter { it.regex.containsMatchIn(one) } }.map { it.cant }.distinct().ifEmpty { null }?.let(::say) }
+        // "It doesn't lock anything, it just gives you a notification": the second half still promises one.
+        return t.split(parts).filter { !no.containsMatchIn(it) }.flatMap { one -> all.filter { it.regex.containsMatchIn(one) } }.map { it.cant }.distinct().ifEmpty { null }?.let(::say) }
+    private val parts = Regex("(?<=[.!?…])\\s+|,\\s+(?=(but |and |then |so )?(it|you|we|i)('ll|'d| just| would| could| can| will)\\b(?!'?t| not))", RegexOption.IGNORE_CASE)
 
     /** What a question before a plan offers and no app here can do. "By taking a picture, or just by typing?" */
     fun inQuestion(text: String): List<String> = flat(text).split(Regex("(?<=[.!?…])\\s+")).filter { !no.containsMatchIn(it) }.flatMap { one -> all.filter { it.regex.containsMatchIn(one) } }.map { it.cant }.distinct()
