@@ -98,6 +98,17 @@ class WebCoderTest {
         assertEquals(Work.Done, shop.run(shop.change).last()); assertTrue("Split" in shop.file("index.html"))
     }
 
+    @Test fun `a page that uses the ready-made parts gets them, before its own code`() {
+        assertTrue(Kit.names.toString(), Kit.names.containsAll(listOf("load", "save", "today", "due", "startTimer", "everySecond", "money"))); assertEquals(14, Kit.names.size)
+        val ws = Workspace(tmp.newFolder()); ws.initWebStarter("Plants"); Kit.into(ws); assertFalse(File(ws.workDir, "kit.js").exists())
+        ws.write("app.js", "let items = kit.load('plants', []);\nkit.everySecond(draw);"); Kit.into(ws); val page = File(ws.workDir, "index.html").readText()
+        assertTrue(page, page.indexOf("<script src=\"kit.js\">") in 1 until page.indexOf("<script src=\"app.js\">")); assertEquals(Kit.JS, File(ws.workDir, "kit.js").readText())
+        Kit.into(ws); assertEquals("once is enough", page, File(ws.workDir, "index.html").readText()); assertEquals(emptyList<String>(), WebCoder.problems(ws)); assertFalse("kit.js =" in WebCoder.files(ws))
+        // The model writes the page again and forgets it, or puts it after its own code.
+        ws.write("index.html", page.replace(Regex(".*kit.js.*\\n"), "").replace("</body>", "<script src='kit.js'></script>\n</body>")); Kit.into(ws); assertEquals(1, Regex("kit\\.js").findAll(File(ws.workDir, "index.html").readText()).count()); assertTrue(File(ws.workDir, "index.html").readText().let { it.indexOf("kit.js") < it.indexOf("app.js") })
+        ws.write("app.js", "kit.nextWeek()"); assertTrue(WebCoder.problems(ws).toString(), WebCoder.problems(ws).single().startsWith("app.js uses kit.nextWeek, and there is no such part."))
+    }
+
     @Test fun `a clock that only a button gets going also goes on after opening again`() {
         val tea = "(function() {\n  let id = null, ends = +localStorage.getItem('ends');\n  function draw() {\n    if (ends) { out.textContent = ends - Date.now(); }\n  }\n  function start(m) {\n    id = setInterval(draw, 1000);\n    draw();\n  }\n  btn.addEventListener('click', () => start(3));\n  draw();\n})();"
         fun shown(back: String) = listOf("Tea", "Tea\n02:59", "Tea\n02:55", "Tea\n00:54", "Tea\nDone!", "Tea\n$back")
@@ -124,7 +135,7 @@ class WebCoderTest {
     }
 
     @Test fun `what is known about time and days comes only when it's about that`() {
-        assertEquals(0, WebCoder.knowHow("an app that splits the dinner bill").size); assertEquals(1, WebCoder.knowHow("a timer for my tea").size); assertEquals(2, WebCoder.knowHow("I want to count my pushups every day").size); assertEquals(1, WebCoder.knowHow("Let me check off a gift I already bought").size)
+        assertEquals(1, WebCoder.knowHow("an app that splits the dinner bill").size); assertEquals(0, WebCoder.knowHow("a dice for board games").size); assertEquals(1, WebCoder.knowHow("a timer for my tea").size); assertEquals(2, WebCoder.knowHow("I want to count my pushups every day").size); assertEquals(1, WebCoder.knowHow("Let me check off a gift I already bought").size)
         assertTrue(WebCoder.knowHow("so I know which plant needs water today. I forget which one I watered").any { it.startsWith("Things that come back") }); assertTrue(WebCoder.knowHow("something to track my water").none { it.startsWith("Things that come back") })
     }
 

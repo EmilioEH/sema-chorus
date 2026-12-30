@@ -112,6 +112,7 @@ internal class WebCoder(
      * follows the earlier edits, sees what is already there, and finds the one other file that has these lines.
      */
     private fun put(ws: Workspace, a: Action, owned: Set<String>?, earlier: MutableList<Action.Edit>): String {
+        if ((a as? Action.Write)?.path == Kit.FILE || (a as? Action.Edit)?.path == Kit.FILE) return "ERROR: ${Kit.FILE} stays as it is. Change app.js instead."
         val said = apply(ws, a, owned)
         if (a !is Action.Edit) return said
         if (!said.startsWith("ERROR:")) { earlier += a; return said }
@@ -221,7 +222,7 @@ internal class WebCoder(
         /** What nobody can see in a picture of the page. */
         private val unseenAsk = Regex("\\b(sounds?|beeps?|vibrat\\w*|buzz\\w*|notif\\w*|remembers?|saves?|keeps?|offline|faster|sort(ed)?|order|top)\\b", RegexOption.IGNORE_CASE)
         const val SAME = "This change made no difference on the page: it looks and works exactly as before. The rule or code that was changed belongs to nothing that is shown."
-        val SYSTEM = "You are a careful web developer. You write a small web app for a phone, for someone who can't code.\n${CoderBrain.WEB_APP}\n${ActionParser.EDIT_HELP}\nWrite no explanations outside the tags."
+        val SYSTEM = "You are a careful web developer. You write a small web app for a phone, for someone who can't code.\n${CoderBrain.WEB_APP}\nReady-made parts are already on the page, tested, under the name kit. Use them and don't write your own: kit.load(\"plants\", []) reads what was saved, or gives the second one when nothing was. kit.save(\"plants\", items) saves it. kit.newId() makes an id.\n${ActionParser.EDIT_HELP}\nWrite no explanations outside the tags."
 
         /** [new] is a part of a file, without a word about where it goes. The whole file with that part in it, or null when the place isn't certain. */
         fun partOf(path: String, old: String, new: String) = (if (path.endsWith(".css")) mix(old, new) else null) ?: blend(old, new)
@@ -274,7 +275,7 @@ internal class WebCoder(
         /** All files, whole. A small model invents names for what it can't see. */
         fun files(ws: Workspace, most: Int = 26_000): String {
             var left = most
-            return ws.list(limit = 40).filter { it.substringAfterLast('.') in setOf("html", "js", "css", "json", "svg") }.sortedBy { listOf("html", "js", "css").indexOf(it.substringAfterLast('.')).let { i -> if (i < 0) 9 else i } }.joinToString("\n") { name ->
+            return ws.list(limit = 40).filter { it.substringAfterLast('.') in setOf("html", "js", "css", "json", "svg") && it != Kit.FILE }.sortedBy { listOf("html", "js", "css").indexOf(it.substringAfterLast('.')).let { i -> if (i < 0) 9 else i } }.joinToString("\n") { name ->
                 val text = File(ws.workDir, name).readText(); val part = text.take(left); left -= part.length
                 "===== $name =====\n$part${if (part.length < text.length) "\n(the rest is left out)" else ""}"
             }
@@ -294,7 +295,7 @@ internal class WebCoder(
         private val worldDay = Regex("new Date\\(\\)\\.toISOString\\(\\)\\.(split\\(\\s*['\"`]T['\"`]\\s*\\)\\[0\\]|(slice|substring|substr)\\(\\s*0\\s*,\\s*10\\s*\\))")
         /** "Today", the way small models write it, is the day in London: in the evening it's already tomorrow. The app puts the phone's own day there. */
         fun ownDay(code: String) = worldDay.replace(code, "new Date().toLocaleDateString('sv')")
-        fun ownDay(ws: Workspace) = ws.list(limit = 40).filter { it.endsWith(".js") || it.endsWith(".html") }.forEach { name -> val was = File(ws.workDir, name).readText(); val now = ownDay(was); if (now != was) ws.write(name, now) }
+        fun ownDay(ws: Workspace) = ws.list(limit = 40).filter { it.endsWith(".js") || it.endsWith(".html") }.forEach { name -> val was = File(ws.workDir, name).readText(); val now = ownDay(was); if (now != was) ws.write(name, now) }.also { Kit.into(ws) }
 
         /** The usual reason a page is a bit too wide: the space inside a box is added to its width. One line ends that, so the app writes it. */
         fun fit(ws: Workspace): Boolean {
@@ -327,7 +328,7 @@ internal class WebCoder(
             ws.write("app.js", (lines.take(at + 1) + (lines[at].takeWhile { it == ' ' || it == '\t' } + "setInterval($draw, 1000); // goes on after the app was closed") + lines.drop(at + 1)).joinToString("\n")); return true
         }
 
-        fun problems(ws: Workspace) = ws.staticSyntaxCheck() + missing(ws)
+        fun problems(ws: Workspace) = ws.staticSyntaxCheck() + missing(ws) + Kit.unknown(ws)
 
         fun snapshot(ws: Workspace): Map<String, String> = ws.list(limit = 200).filter { it.substringAfterLast('.') in setOf("html", "js", "css", "json", "svg", "txt", "md") }.associateWith { File(ws.workDir, it).readText() }
         fun restore(ws: Workspace, files: Map<String, String>) {
@@ -357,14 +358,16 @@ internal class WebCoder(
         fun knowHow(words: String) = KNOW.filter { it.first.containsMatchIn(words) }.map { it.second }
         private val KNOW = listOf(
             Regex("\\b(timers?|count ?down|minutes?|hours?|how long|remind(er|s)?|clock|stopwatch)\\b", RegexOption.IGNORE_CASE) to
-                "Time: one minute has 60 seconds. When something starts, save when it ends in localStorage: endsAt = Date.now() + minutes * 60000. Use one setInterval for the whole page, every second, started when the page opens and not by a button, and show endsAt - Date.now() as minutes and seconds. When the app opens again, load endsAt and go on, because the phone closes apps in the background. When nothing is running, take the saved time away with localStorage.removeItem and show no time. A button that names what is timed, like “Green tea”, starts it right away, unless the user wants a start button. When it is over, say so in big words and keep it there until the user taps it away.",
+                "Time: kit.startTimer(\"Green tea\", 3) starts 3 minutes and remembers them when the phone closes the app. kit.secondsLeft(\"Green tea\") gives the seconds that are left, 0 when it's over, and null when it isn't running. kit.stopTimer(\"Green tea\") ends it. kit.clock(175) writes 2:55. End app.js with kit.everySecond(draw): it calls draw() now and every second, so use no setInterval of your own. A button that names what is timed, like “Green tea”, starts it right away, unless the user wants a start button. When it isn't running, show no time. When 0 is left, say so in big words and keep it there until the user taps it away.",
             Regex("\\b(today|days?|daily|every ?day|yesterday|weekly|week|streaks?|habits?)\\b", RegexOption.IGNORE_CASE) to
-                "Days: save numbers under their day, like {\"2026-06-15\": 40}, with a name made from getFullYear(), getMonth() + 1 and getDate(). Work out which day it is each time the page draws itself, not once at the start. Today starts at 0 by itself, and the days before stay saved. What is saved for a day keeps one shape: either always a number, or always a list. Read it back in exactly that shape.",
+                "Days: kit.today() is the day today, like \"2026-06-15\". kit.addDays(day, 7), kit.daysBetween(day, kit.today()) and kit.sayDay(day), which writes “today”, “yesterday” or “Jun 15”, work with such days. Make no Date of your own. Save numbers under their day, like {\"2026-06-15\": 40}. Call kit.today() each time the page draws itself, not once at the start. Today starts at 0 by itself, and the days before stay saved. What is saved for a day keeps one shape: either always a number, or always a list.",
             // The first plan for a plant list had a check box and nothing that says how often: every plant was thirsty every day.
             Regex("\\b(water(ed|ing|s)? .{0,30}(plants?|garden|flowers)|plants? .{0,40}water\\w*|chores?|clean(ed|ing) schedule|every (few|couple of|other|\\d+|two|three) (days?|weeks?|months?)|overdue|due again|last time i (did|changed|cleaned|watered|fed)|feed(ing)? .{0,20}(fish|cat|dog|starter))\\b", RegexOption.IGNORE_CASE) to
-                "Things that come back: every entry has a name, after how many days it is due again (a number box, filled in with 7) and the day it was last done. It is due on that day plus so many days. What is due today or late stands at the top and says “today” or “2 days late”, the rest says “in 3 days”. One button on every entry, like “Watered”, sets the last day to today. A new entry that was never done is due today.",
+                "Things that come back: every entry has a name, after how many days it is due again (a number box, filled in with 7) and the day it was last done, made with kit.today(). It is due on kit.addDays(item.last, item.every), and kit.due(that day) writes “today”, “2 days late” or “in 3 days”. Sort by that day, so what is due stands at the top. One button on every entry, like “Watered”, sets item.last = kit.today(). A new entry that was never done is due today.",
             Regex("\\b(lists?|check(ing|ed|s)? .{0,25}\\boff|notes?|ideas?|items?|collect\\w*|remember|entries)\\b", RegexOption.IGNORE_CASE) to
-                "Lists: keep the list in one variable for the whole page (let items = load();) and never load a second copy inside a function. Every add, check and delete changes that one variable, saves it in localStorage and draws the list again. Give every entry its own id and find it by that id, because two entries can have the same name. A check box shows what is saved, and changing it saves.",
+                "Lists: keep the list in one variable for the whole page (let items = kit.load(\"items\", []);) and never load a second copy inside a function. Every add, check and delete changes that one variable, saves it with kit.save and draws the list again. Give every entry its own id with kit.newId() and find it by that id, because two entries can have the same name. A check box shows what is saved, and changing it saves.",
+            Regex("\\b(bill|tip|price|cost|money|pay|budget|dollars?|split)\\b|\\$", RegexOption.IGNORE_CASE) to
+                "Money: kit.money(12.5) writes 12.50, and you put the sign in front.",
             Regex("\\b(count(er|ing)?|sets|tally|how (many|much))\\b", RegexOption.IGNORE_CASE) to
                 "Counting: count what the user counts. When it comes in groups, like sets of pushups or glasses of water, the user types or taps how many, and that number is added to the total. Let the user take back the last one.",
         )
