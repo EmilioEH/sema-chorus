@@ -7,6 +7,7 @@ from .checks import BuildGuard, visible
 
 CONTEXT_CHARS = 50_000  # about 16,000 tokens, which leaves room to think and reply in 24,000
 PAGES_AT_ONCE = 20_000
+LOOKS_BEFORE_A_WORD = 8  # looking things up this often in a row, without changing anything
 LEFT_OUT = " ... (left out to save room, look it up again if you need it)"
 
 
@@ -22,7 +23,7 @@ def make_room(messages, limit=CONTEXT_CHARS):
     """
     out = [dict(m) for m in messages]
     for m in out[2:-4]:
-        if size(out) <= limit * 0.6:
+        if size(out) <= limit * 0.4:
             break
         keep = 160 if m["role"] == "user" else 500
         if len(m["content"]) > keep + len(LEFT_OUT) and not m["content"].endswith(LEFT_OUT):
@@ -43,7 +44,7 @@ def run(task, ws, llm, keep_good):
     if task.get("with_tests"):
         start = "\n\nHow the project does now:\n" + visible(task, ws.work)[1]
     messages = fresh(start)
-    think, idle, fails, reviews = 3000, 0, 0, 0
+    think, idle, fails, reviews, looks = 3000, 0, 0, 0, 0
     passed, report = None, ""
     session = None
 
@@ -112,6 +113,10 @@ def run(task, ws, llm, keep_good):
                 return "stopped: no changes four times in a row"
 
             extra = ([report] + ([revert_note] if revert_note else [])) if (changed or done) else ([] if (looked_up or used_app) else [P.NOTHING])
+            looks = 0 if changed else looks + 1
+            if is_android and looks and looks % LOOKS_BEFORE_A_WORD == 0:
+                extra = [*extra, P.LOOKED_ENOUGH]
+                think = 1500  # its only other plan was made before it had seen any code
             pages = "\n".join(notes)
             if len(pages) > PAGES_AT_ONCE:
                 pages = pages[:PAGES_AT_ONCE] + "\n... (the rest was left out, that was too much to show at once)"

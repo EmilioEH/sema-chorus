@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: trial-${{ github.ref }}
+  group: trial-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -24,6 +24,7 @@ jobs:
       llama: ${{ steps.p.outputs.llama }}
       parallel: ${{ steps.p.outputs.parallel }}
       live: ${{ steps.p.outputs.live }}
+      seconds: ${{ steps.p.outputs.seconds }}
     steps:
       - uses: actions/checkout@v4
       - id: p
@@ -183,6 +184,7 @@ jobs:
           MODEL: ${{ matrix.job.model }}
           LABEL: ${{ matrix.job.label }}
           SCALE: ${{ matrix.job.scale }}
+          MAX_SECONDS: ${{ needs.plan.outputs.seconds }}
           PLAN_FILE: ${{ matrix.job.plan_file }}
           PLANNER_MODEL: ${{ matrix.job.planner_model }}
           BUILDER_MODEL: ${{ matrix.job.builder_model }}
@@ -201,7 +203,7 @@ jobs:
             if [ -n "${CHECKER_SERVER_MODEL:-}" ]; then extra+=(--checker-server-model "$CHECKER_SERVER_MODEL"); fi
           fi
           python3 -m sema_trial.run --task "$TASK" --arm "$ARM" --seed "$SEED" --model "$MODEL" --label "$LABEL" \
-            --budget-scale "$SCALE" --max-seconds 18900 --out results --work work "${extra[@]}"
+            --budget-scale "$SCALE" --max-seconds "$MAX_SECONDS" --out results --work work "${extra[@]}"
       - name: Show the try
         if: always()
         run: |

@@ -225,6 +225,8 @@ The live app check and existing tests found these problems:
 Fix them, then write <done/>."""
 
 NOTHING = "Nothing was changed. Use the tags to change files, or write <done/> if the work is finished."
+LOOKED_ENOUGH = ("You have looked around for a while and changed nothing. Decide now how you will do it, "
+                 "then make the change with the tags.")
 CUT = "Your reply was cut off because it was too long. Parts with complete tags were saved. Continue with smaller pieces."
 
 

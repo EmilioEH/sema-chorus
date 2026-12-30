@@ -82,5 +82,5 @@ if __name__ == "__main__":
     real_tasks = sorted(p.parent.name for p in (ROOT / "real_tasks").glob("*/task.json")) if (ROOT / "real_tasks").is_dir() else []
     jobs, used = plan(run, models, std_tasks, real_tasks)
     for key, value in {"jobs": json.dumps(jobs), "models": json.dumps(used), "name": run["name"], "llama": run["llama_cpp"], "parallel": run.get("parallel", 16),
-                       "live": run.get("live_branch", "")}.items():
+                       "live": run.get("live_branch", ""), "seconds": run.get("max_seconds", 18900)}.items():
         print(f"{key}={value}")

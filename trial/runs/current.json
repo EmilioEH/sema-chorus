@@ -1,7 +1,9 @@
 {
-  "name": "2026-12-30-many-tries-third-look",
+  "name": "2026-12-30-many-tries",
   "llama_cpp": "b13729",
-  "parallel": 2,
+  "parallel": 10,
+  "live_branch": "claude/many-tries-live",
+  "max_seconds": 12600,
   "parts": [
     {
       "model": "qwen3.5-9b-q4_0",
@@ -12,9 +14,8 @@
       "tasks": [
         "cudo-map-pill"
       ],
-      "first_seed": 103,
-      "repeats": 1
+      "first_seed": 1,
+      "repeats": 15
     }
-  ],
-  "live_branch": "claude/many-tries-live"
+  ]
 }

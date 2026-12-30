@@ -18,7 +18,7 @@ def tests_say_yes(r):
 
 
 def hit_the_cap(r):
-    return r["end"].startswith("budget used up")
+    return r["end"].startswith(("budget used up", "time used up"))
 
 
 def phone_minutes(r):
@@ -28,7 +28,7 @@ def phone_minutes(r):
 
 def own_score(r):
     v = r.get("own_verdict") or {}
-    return ({"yes": 1, "unclear": 0.5}.get(v.get("says"), 0), v.get("yes") or 0)
+    return {"yes": 1, "no": -1}.get(v.get("says"), 0) * (v.get("sure") or 0)
 
 
 def chance_of_picking_right(rows, score, n, rounds=4000):
@@ -68,7 +68,7 @@ def text(rows):
     line("Best score", lambda v: f"{max(r['passed'] for r in v)} of {v[0]['total']}")
     line("Scores", lambda v: ", ".join(f"{k} of {v[0]['total']}: {n}" for k, n in sorted(collections.Counter(r["passed"] for r in v).items())))
     line("The tests it can run all pass", lambda v: sum(map(tests_say_yes, v)))
-    line("Hit the writing or reading cap", lambda v: sum(map(hit_the_cap, v)))
+    line("Hit a cap (writing, reading or time)", lambda v: sum(map(hit_the_cap, v)))
     line("Said it was finished", lambda v: sum(r["end"].startswith("finished") for r in v))
     line("Tokens written, middle try", lambda v: f"{median([r['budget']['written'] for r in v]):,.0f}")
     line("Tokens read, middle try", lambda v: f"{median([r['budget']['read'] for r in v]):,.0f}")
@@ -105,7 +105,7 @@ def text(rows):
         for r in v:
             t, w = r.get("request_tests") or {}, r.get("own_verdict") or {}
             out.append(f"| {GROUPS[a]} | {r['seed']} | {r['passed']} of {r['total']} | {t.get('passed', '-')} of {t.get('total', '-')} | "
-                       f"{w.get('says', '-')} ({w.get('yes') or 0:.2f}) | {r['budget']['written']:,} | {r['budget']['seconds'] / 60:.0f} | "
+                       f"{w.get('says', '-')}, {w.get('sure', 0)}% sure | {r['budget']['written']:,} | {r['budget']['seconds'] / 60:.0f} | "
                        f"{r['end']}{'' if r['valid'] else ' (not counted)'} |")
     return "\n".join(out) + "\n"
 

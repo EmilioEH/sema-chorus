@@ -75,24 +75,20 @@ def add_request_tests(task, folder):
     return paths
 
 
-JUDGE_OPTIONS = ["Yes. Everything the request asks for is there and works.",
-                 "No. Something the request asks for is missing or does not work."]
-
-
 def judge_own_work(task, ws, llm):
     """Asks the same model, with fresh eyes, if a finished try is right. Used to see if it could
     pick the right try out of many by itself. It is not told any test result."""
     diff = ws.diff()
     if not diff:
-        return {"yes": 0.0, "says": "no", "why": "nothing was changed"}
+        return {"says": "no", "sure": 100, "why": "nothing was changed"}
     question = (f"A programmer was asked to change an Android app.\n\nThe request:\n{task['request']}\n\n"
-                f"The whole change, as a diff:\n{diff[:24_000]}\n\nDid the change do what was asked?")
-    yes = llm.score_options("judge", question, JUDGE_OPTIONS)[0]
-    text, _ = llm.chat("judge", [{"role": "user", "content": question + "\n\nWalk through what a person sees and taps. "
-                       "Then write one last line: VERDICT: YES if everything works, or VERDICT: NO if anything is "
-                       "missing or broken."}], max_tokens=1200, think=2000, temperature=0)
-    says = re.findall(r"VERDICT:\W*(YES|NO)", text.upper())
-    return {"yes": yes, "says": says[-1].lower() if says else "unclear", "why": text[-1500:]}
+                f"The whole change, as a diff:\n{diff[:14_000]}\n\nDid the change do what was asked? In a few short "
+                "sentences, walk through what a person sees and taps. Then end with this line, with your own answer in it:\n"
+                "VERDICT: YES or NO, SURE: 0 to 100")
+    text, _ = llm.chat("judge", [{"role": "user", "content": question}], max_tokens=500, think=1000, temperature=0)
+    found = re.findall(r"VERDICT:\W*(YES|NO)\b(?:.*?SURE:\W*(\d+))?", text.upper())
+    says, sure = found[-1] if found else ("UNCLEAR", "")
+    return {"says": says.lower(), "sure": int(sure or 50), "why": text[-1500:]}
 
 
 def run_one(name, arm, seed, url, model, out, work, scale=1.0, max_seconds=None, temperature=0.6,
@@ -237,7 +233,8 @@ def run_one(name, arm, seed, url, model, out, work, scale=1.0, max_seconds=None,
         except BudgetExhausted:
             end = "budget used up"
         except WallClockExceeded:
-            end, valid = "the machine was too slow", False
+            # One agent alone is scored as it stands: the time limit is one more cap, the same for both groups.
+            end, valid = ("time used up", True) if arm in ("solo", "solo_tests") else ("the machine was too slow", False)
         except Exception as e:  # keep the log, so a broken run can be read
             end, valid = f"the test rig broke: {type(e).__name__}: {e}"[:400], False
 
@@ -251,13 +248,13 @@ def run_one(name, arm, seed, url, model, out, work, scale=1.0, max_seconds=None,
         else:
             score = checks.hidden(task, ws.work)
             if is_android and checks.request_test_files(task):
-                stats["request_tests"] = checks.android_request_tests(task, ws.work)
                 judge_log = []
                 try:
+                    stats["request_tests"] = checks.android_request_tests(task, ws.work)
                     stats["own_verdict"] = judge_own_work(task, ws, LLM(url, Budget(20_000, 120_000), seed=seed, log=judge_log,
                                                                         can_think=can_think, model_name=model))
                 except Exception as e:
-                    stats["own_verdict"] = {"yes": None, "says": "unclear", "why": f"{type(e).__name__}: {e}"[:300]}
+                    stats["own_verdict"] = {"says": "unclear", "sure": 0, "why": f"{type(e).__name__}: {e}"[:300]}
                 stats["judge_log"] = judge_log
     finally:
         if is_android:

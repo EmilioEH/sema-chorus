@@ -1551,6 +1551,26 @@ class TestsAnAgentMayRun(unittest.TestCase):
         self.assertEqual(len(talk), len(out))
         self.assertEqual(1007, len(talk[3]["content"]))  # the original is not touched
 
+    def test_an_agent_that_only_looks_around_is_asked_to_decide(self):
+        from sema_trial import prompts, solo
+        told, thinks = [], []
+
+        class Looker:
+            def chat(self, role, messages, think=0, **kw):
+                told.append(messages[-1]["content"])
+                thinks.append(think)
+                if len(told) > 9:
+                    raise BudgetExhausted()
+                return '<search query="map"/>', "stop"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pathlib.Path(tmp, "A.kt").write_text("map\n")
+            with self.assertRaises(BudgetExhausted):
+                solo.run({"id": "x", "kind": "android", "size": "small", "request": "r"}, Workspace(tmp, tmp), Looker(), lambda p: None)
+        self.assertEqual([8], [i for i, t in enumerate(told) if prompts.LOOKED_ENOUGH in t])
+        self.assertEqual(1500, thinks[8])
+        self.assertEqual([0] * 7, thinks[1:8])
+
     def test_the_hidden_tests_are_not_shown_or_copied(self):
         folder = ROOT / "real_tasks" / "cudo-map-pill"
         mine = [p.read_text() for p in (folder / "run_tests").glob("*.kt")]
