@@ -146,10 +146,10 @@ def _way(steps, new, i):
             else:
                 got = _names(was, now)
         elif way and _look(now) == start:
-            got = back
+            got = f"this is the way back, it undoes {first}"
         else:
             got = " | ".join(app._step(was, now))
-        if not (way and way[-1].endswith(back) and got in (STAYS, "it stays like that")):  # nothing new after all is back
+        if not (way and (way[-1].endswith(back) or "the way back" in way[-1]) and got in (STAYS, "it stays like that")):  # nothing new after all is back
             way.append(f"{said}: {got}")
         j += 1
     return way
@@ -173,6 +173,7 @@ def run(new, old, more=True):
     for i in things:
         pick = {"do": "tap", "target": i}
         scripts += [[pick, {"do": "drag", "target": i, "from": "bottom right", "dx": 40, "dy": 0}],
+                    [pick, {"do": "drag", "target": i, "from": "bottom right", "dx": -30, "dy": 0}],
                     [pick, {"do": "drag", "target": i, "from": "bottom right", "dx": 40, "dy": 40}],
                     [pick, {"do": "drag", "target": i, "dx": 30, "dy": 30}], [{"do": "double_tap", "target": i}], [{"do": "long_press", "target": i}]]
     done = t.go(scripts)
