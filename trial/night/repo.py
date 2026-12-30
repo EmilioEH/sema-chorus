@@ -310,6 +310,9 @@ class Project:
                 if members:
                     near = difflib.get_close_matches(name, members, 6, 0.4)
                     return f"{owner.group(1)} has no {name}. It has: {', '.join(near + [x for x in members if x not in near])[:500]}"
+            used = self._used_as(path, name, owner.group(1) if owner else "")
+            if used:
+                return used
             names = {d["name"]: f for f in self.kotlin(True) for d in self.decls(f)}
             near = difflib.get_close_matches(name, names, 4, 0.6)
             return f"nothing here is called {name}." + (f" Close names: {', '.join(near)}" if near else "")
@@ -320,6 +323,17 @@ class Project:
                     for d in self.decls(f):
                         if d["name"] == call and d["kind"] in ("fun", "class"):
                             return d["sig"][:400]
+        return ""
+
+    def _used_as(self, path, name, but):
+        """The same name written right somewhere else, in this file first."""
+        for f in [path] + [f for f in self.kotlin(True) if f != path]:
+            for n, l in enumerate(self.ws.read(f).split("\n"), 1):
+                for whose in re.findall(r"(\w+)\." + name + r"\b", l):
+                    if whose != but and not l.strip().startswith(("import ", "//", "*")):
+                        where = "in this file" if f == path else f"in {f}"
+                        made = next((x.strip() for x in self.ws.read(f).split("\n") if re.search(r"\bva[lr] " + whose + r"\b\s*=", x)), "")
+                        return (f"{but} has no {name}. " if but else "") + f"Elsewhere it is {whose}.{name}, {where}, line {n}" + (f", with {made[:120]}" if made else "")
         return ""
 
     def _no_parameter(self, lines, n, msg):
