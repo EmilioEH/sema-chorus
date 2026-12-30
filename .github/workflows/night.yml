@@ -66,10 +66,55 @@ jobs:
         run: |
           sudo fallocate -l 10G /mnt/more-swap && sudo chmod 600 /mnt/more-swap && sudo mkswap /mnt/more-swap >/dev/null && sudo swapon /mnt/more-swap || true
           free -h
-      - name: Work
+      - name: Start working
         env:
           JOB: ${{ toJson(matrix.job) }}
-        run: cd trial && python3 -m night.shift
+        run: |
+          cd trial
+          nohup sh -c 'python3 -m night.shift; echo $? > done.txt' > work.log 2>&1 &
+          sleep 5
+      - name: Work until minute 25
+        run: for i in $(seq 150); do [ -f trial/done.txt ] && break; sleep 10; done; tail -5 trial/work.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: peek-1-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
+          path: |
+            trial/results/
+            trial/work.log
+      - name: Work until minute 60
+        run: for i in $(seq 210); do [ -f trial/done.txt ] && break; sleep 10; done; tail -5 trial/work.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: peek-2-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
+          path: |
+            trial/results/
+            trial/work.log
+      - name: Work until minute 110
+        run: for i in $(seq 300); do [ -f trial/done.txt ] && break; sleep 10; done; tail -5 trial/work.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: peek-3-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
+          path: |
+            trial/results/
+            trial/work.log
+      - name: Work until minute 170
+        run: for i in $(seq 360); do [ -f trial/done.txt ] && break; sleep 10; done; tail -5 trial/work.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: peek-4-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
+          path: |
+            trial/results/
+            trial/work.log
+      - name: Work until minute 230
+        run: for i in $(seq 360); do [ -f trial/done.txt ] && break; sleep 10; done; tail -5 trial/work.log
+      - uses: actions/upload-artifact@v4
+        with:
+          name: peek-5-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
+          path: |
+            trial/results/
+            trial/work.log
+      - name: Work until the end
+        run: while [ ! -f trial/done.txt ]; do sleep 10; done; cat trial/work.log | tail -200; exit "$(cat trial/done.txt)"
       - name: Speed
         if: always()
         run: grep -hE "tokens per second" trial/server*.log | tail -8 || true
@@ -97,7 +142,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           for i in 1 2 3 4 5; do
             rm -rf out; git worktree prune; git fetch -q origin results && git worktree add -f out origin/results -B results
-            mkdir -p "out/night/$NAME"; cp got/*.json "out/night/$NAME/"
+            mkdir -p "out/night/$NAME"; rm -f got/live-*.json; cp got/*.json "out/night/$NAME/"
             (cd out && git add -A && git commit -qm "Night shift results: $NAME" && git push -q origin results) && exit 0
             sleep $((i * 5))
           done

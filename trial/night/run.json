@@ -1,8 +1,11 @@
 {
-  "name": "shakedown-1",
-  "parallel": 4,
+  "name": "series-1",
+  "parallel": 12,
   "parts": [
-    {"models": ["nanbeige"], "tasks": ["cudo-map-pill"], "minutes": 60, "tries": 1},
-    {"models": ["spark"], "tasks": ["cudo-text-box", "cudo-group-box"], "minutes": 60, "tries": 1}
+    {"models": ["spark+nanbeige"], "tasks": ["cudo-map-pill", "cudo-text-box", "cudo-group-box", "cudo-blank-name"], "minutes": 305, "options": {"series": true}},
+    {"models": ["qwen"], "tasks": ["cudo-map-pill", "cudo-text-box"], "minutes": 305, "options": {"series": true}},
+    {"models": ["spark"], "tasks": ["cudo-group-box"], "minutes": 240, "options": {"eval_tester": true, "repeats": 2}},
+    {"models": ["nanbeige"], "tasks": ["cudo-blank-name"], "minutes": 240, "options": {"eval_tester": true, "repeats": 2}},
+    {"models": ["qwen"], "tasks": ["cudo-text-box"], "minutes": 240, "options": {"eval_tester": true, "repeats": 2}}
   ]
 }

@@ -63,6 +63,8 @@ def series_job(job, server):
     folder.mkdir(exist_ok=True)
     path = folder / f"series-{job['model'].replace('+', '-')}__{job['task']}__{job['seed']}.json"
 
+    job["options"]["live"] = str(folder / f"live-{path.name}")
+
     def keep(out):
         slim = {**out, "tries": [{k: v for k, v in t.items() if k != "files"} for t in out["tries"]]}
         path.write_text(json.dumps({"task": job["task"], "models": job["models"], "options": job["options"], **slim}, indent=1), encoding="utf-8")

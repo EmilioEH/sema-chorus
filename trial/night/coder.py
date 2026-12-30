@@ -31,6 +31,13 @@ ASK = """His request:
 {notes}
 Start now."""
 
+NOTE = """PLACES
+<file>: <function names, or line numbers like 120-180>     (every piece of code you need for this change, at most 8 rows, the most important first)
+LEARNED
+<how it works now, in a few short rows>
+PLAN
+<what to change in which function, step by step, and what is already done>"""
+
 TOOLS = [
     ("Grep", "Search all source files. Shows each line that matches, with its file, line number and the function it is in.",
      {"pattern": ("string", "a regular expression, not case sensitive"), "path": ("string", "only in this file or folder")}, ["pattern"]),
@@ -72,6 +79,7 @@ class Try:
         self.good = None         # the last files that compiled and passed
         self.used_app = None     # (text of the change, what was seen)
         self.refused = 0
+        self.reads = []
         self.stats = {"edits": 0, "refused_edits": 0, "checks": 0, "broken_builds": 0, "app": 0, "restarts": 0, "reviews": []}
 
     # ---- the conversation ----
@@ -128,22 +136,64 @@ class Try:
         return "used all its turns"
 
     def restart(self, messages):
-        """The conversation got too long for the phone's memory: keep a note and the change, drop the rest."""
+        """The conversation got too long for the phone's memory. The model says which code matters and what comes next; then it
+        starts over with exactly that code in front of it, so nothing has to be read twice."""
         self.stats["restarts"] += 1
         note = ""
+        ask = "Pause. Your memory is nearly full, so everything above will be cleared. Don't use a tool now. Write a note to yourself in this form:\n" + NOTE
         try:
-            r = self.llm.chat(messages[:2] + [{"role": "user", "content": "This is what you did so far:\n" + self.story(messages[2:]) +
-                                               "\n\nWrite a note to yourself of at most 150 words: what you learned about the code (files, functions), what you changed, what still has to be done or fixed."}],
-                              max_tokens=500, think=0, temperature=0.3, role="note")
+            r = self.llm.chat(messages + [{"role": "user", "content": ask}], tools=tools(), max_tokens=900, think=800, temperature=0.4, role="note")
             note = r["content"].strip()
         except (M.TooLong, RuntimeError):
             pass
-        diff = self.ws.diff()
-        extra = "\n\nYou already worked on this.\nYour note: " + (note or "(none)")
+        if len(note) < 40:
+            try:
+                r = self.llm.chat(messages[:2] + [{"role": "user", "content": "This is what you did so far:\n" + self.story(messages[2:]) + "\n\nWrite a note to yourself in this form:\n" + NOTE}],
+                                  max_tokens=900, think=0, temperature=0.3, role="note")
+                note = r["content"].strip()
+            except (M.TooLong, RuntimeError):
+                pass
+        note = re.sub(r"</?\w[^>]*>", "", note)[:3500]
+        diff = self.change()
+        extra = "\n\nYou already worked on this.\nYour note:\n" + (note or "(none)")
         extra += f"\n\nYour change so far:\n{diff[:9000]}" if diff else "\n\nNothing is changed yet."
-        if self.checked and self.checked[0] == self.change():
+        code = self.shown(note)
+        if code:
+            extra += "\n\nThe code you need, as it is now. Don't read it again:\n" + code
+        if self.checked and self.checked[0] == diff:
             extra += f"\n\nThe last check said: {self.checked[2][:1200]}"
         return self.start(extra)
+
+    def shown(self, note, size=17_000):
+        """The text of every place the note names. Without any, the last places that were read."""
+        places = []
+        for row in note.split("\n"):
+            for f in re.findall(r"[\w/.\-]+\.kts?\b", row):
+                p = self.repo.find_path(f)
+                if not p:
+                    continue
+                rest = row.split(f, 1)[1]
+                names = {d["name"]: d for d in self.repo.decls(p)} if p.endswith(".kt") else {}
+                got = [(p, names[w]["start"], names[w]["end"]) for w in dict.fromkeys(re.findall(r"\w+", rest)) if w in names and names[w]["kind"] in ("fun", "class", "object", "interface")]
+                small = [g for g in got if g[2] - g[1] <= 130]
+                got = small or got[:1] or [(p, int(x), int(y or int(x) + 40)) for x, y in re.findall(r"(\d+)(?:\s*(?:-|–|to)\s*(\d+))?", rest) if int(x) > 0]
+                places += got
+        if not places:
+            places = self.reads[-4:]
+        out, done, room = [], {}, size
+        for p, a, b in places[:14]:
+            lines = self.ws.read(p).split("\n")
+            cut = b - a > 130
+            b = min(len(lines), a + 90 if cut else b)
+            if any(x <= a and b <= y for x, y in done.get(p, [])):
+                continue
+            text = "\n".join(f"{n:>5}\t{lines[n - 1]}" for n in range(max(1, a), b + 1))
+            if len(text) > room:
+                continue
+            room -= len(text)
+            done.setdefault(p, []).append((a, b))
+            out.append(f"{p}, lines {a} to {b}" + (" (it goes on)" if cut else "") + f"\n{text}")
+        return "\n\n".join(out)
 
     @staticmethod
     def story(messages, size=9000):
@@ -218,6 +268,7 @@ class Try:
         b = min(b or len(lines), a + int(limit or 200) - 1, a + 249, len(lines))
         if a > len(lines):
             return f"{p} has only {len(lines)} lines."
+        self.reads.append((p, a, b))
         out = "\n".join(f"{n:>5}\t{lines[n - 1]}" for n in range(max(1, a), b + 1))
         return f"{p}, lines {a} to {b} of {len(lines)}\n{out}"
 

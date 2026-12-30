@@ -18,8 +18,22 @@ from . import coder, model as M, review, tester
 MODELS = json.loads(pathlib.Path(__file__).with_name("models.json").read_text(encoding="utf-8"))
 
 
+class Live(list):
+    """A log that is also written to disk now and then, so a long run can be read while it works."""
+
+    def __init__(self, path=None):
+        super().__init__()
+        self.path, self.at = path, 0.0
+
+    def append(self, x):
+        super().append(x)
+        if self.path and time.time() - self.at > 60:
+            self.at = time.time()
+            pathlib.Path(self.path).write_text(json.dumps(list(self)), encoding="utf-8")
+
+
 def one_try(task, ws, name, url, deadline, seed, options):
-    log, t0 = [], time.time()
+    log, t0 = Live(options.get("live")), time.time()
     llm = M.Model(url, MODELS[name], name, deadline, log, seed=seed)
     look = {"read": lambda: review.reviewer(llm), "hands": lambda: tester.reviewer(lambda: llm, log)}.get(options.get("review"), lambda: None)()
     t = coder.Try(task, ws, llm, log, reviewer=look, limit=options.get("limit", 26_000))
@@ -66,6 +80,7 @@ def main():
     ws = Workspace(work, work)
     out = pathlib.Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
+    options["live"] = str(out / f"live-{a.model}__{a.task}__{a.first_seed}.json")
     tries = []
     try:
         for n in range(a.tries):

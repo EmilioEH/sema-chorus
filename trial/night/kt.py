@@ -154,6 +154,8 @@ def _end_of(bare, i):
                 depth += 1
             elif c in ")]}":
                 depth -= 1
+                if depth < 0:  # a parameter: the bracket around it closes here
+                    return max(i, j - 1)
         if depth <= 0:
             nxt = next((bare[k] for k in range(j + 1, min(j + 4, len(bare))) if bare[k].strip()), "")
             if _CONT_END.search(bare[j]) or _CONT_START.match(nxt):

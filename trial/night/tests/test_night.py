@@ -164,6 +164,15 @@ class Trying(unittest.TestCase):
         self.assertIn("haven't used the app", told[3] if len(told) > 3 else "")
         self.assertEqual(t.summary, "done")
 
+    def test_a_restart_keeps_the_code_the_note_names(self):
+        t = coder.Try({"request": "x"}, project(), None, [])
+        got = t.shown("PLACES\n- `ui/MiniMap.kt`: `MiniMap`\nmodel/Item.kt: lines 4-6\nPLAN\nfold it")
+        self.assertIn("fun MiniMap(", got)
+        self.assertIn("lines 4 to 6", got)
+        self.assertNotIn("object Icons", got)
+        t.do("Read", {"file_path": "Item.kt", "name": "wider"})
+        self.assertIn("fun wider", t.shown("no places here"))
+
     def test_calls_written_as_text(self):
         got = model.stray_calls('<tool_call>\n<function=Grep>\n<parameter=pattern>\nMini\n</parameter>\n</function>\n</tool_call>', ["Grep"])
         self.assertEqual(json.loads(got[0]["function"]["arguments"]), {"pattern": "Mini"})

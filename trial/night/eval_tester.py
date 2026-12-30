@@ -8,6 +8,7 @@ from sema_trial import android_repo, checks, run as trial
 from sema_trial.workspace import Workspace
 
 from . import model as M, series, tester
+from .run import Live
 
 
 def main(job, server):
@@ -22,7 +23,7 @@ def main(job, server):
     folder = pathlib.Path("results")
     folder.mkdir(exist_ok=True)
     path = folder / f"tester-{job['model']}__{job['task']}__{job['seed']}.json"
-    stop, log, rows, spec = time.time() + job["minutes"] * 60, [], [], ""
+    stop, log, rows, spec = time.time() + job["minutes"] * 60, Live(str(folder / f"live-{path.name}")), [], ""
     name = job["models"][0]
 
     def llm(n):

@@ -6,6 +6,7 @@ import json
 import time
 
 from . import app, coder, examples, model as M, tester
+from .run import Live
 
 SPEC_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["now", "after", "same"], "properties": {
     "now": {"type": "string"},
@@ -40,14 +41,14 @@ def understand(task, work, llm):
 
 def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
     """Returns {tries, picked, spec, log}. Stops early when a try holds up twice."""
-    t0, log = time.time(), []
+    t0, log = time.time(), Live(options.get("live"))
     stop = t0 + seconds
     calls = 0
 
-    def llm(name, tag=0):
+    def llm(name, tag=0, minutes=None):
         nonlocal calls
         calls += 1
-        return M.Model(server.use(name), M_CFG[name], name, stop, log, seed=seed + 17 * calls + tag)
+        return M.Model(server.use(name), M_CFG[name], name, min(stop, time.time() + minutes * 60) if minutes else stop, log, seed=seed + 17 * calls + tag)
 
     M_CFG = server.models
     out = {"tries": [], "picked": None, "log": log}
@@ -71,7 +72,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
         if failed:
             said += "Earlier tries at this did not work. Don't make the same mistakes:\n" + "\n".join(failed[-3:]) + "\n"
         rec = {"maker": maker, "checker": checker, "n": n + 1, "at": round(time.time() - t0)}
-        me = llm(maker)
+        me = llm(maker, minutes=options.get("try_minutes", 120))
         t = coder.Try(task, ws, me, log, spec=spec, notes=said, limit=options.get("limit", 26_000))
         try:
             rec["end"] = t.run()
@@ -94,7 +95,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
                 rec["verdicts"].append({k: v[k] for k in ("works", "problems", "asked_for")} | {"by": checker, "round": round_})
                 if v["works"] or stop - time.time() < 20 * 60 or round_ + 1 >= options.get("rounds", 3) or not v["problems"]:
                     break
-                fix = coder.Try(task, ws, llm(maker), log, spec=spec, limit=options.get("limit", 26_000), max_turns=45,
+                fix = coder.Try(task, ws, llm(maker, minutes=60), log, spec=spec, limit=options.get("limit", 26_000), max_turns=45,
                                 notes=said + f"You already made this change:\n{ws.diff()[:9000]}\n\nSomeone used the app and found:\n" + "\n".join("- " + p for p in v["problems"]) + "\nFix that. Look for the real cause first.\n")
                 before = ws.snapshot()
                 try:
