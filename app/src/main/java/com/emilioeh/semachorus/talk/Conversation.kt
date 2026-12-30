@@ -86,8 +86,9 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
         Prompts.plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now, zone).substringAfter('\n'), 4500) +
         world.aboutYou.takeLast(12).let { n -> if (n.isEmpty()) "" else "\nWhat they asked you to remember: " + n.joinToString("; ") { Prompts.plain(it.text, 140).trimEnd('.') } + "." }
 
-    /** The same facts, for the check afterwards. */
-    fun truth(said: Msg, world: World, now: Long, can: Able, zone: ZoneId = ZoneId.systemDefault()) = able(can).substringAfter("\n").substringBefore("Don't know something?").trim() + "\n" + rightNow(said, world, now, zone).substringAfter("\n")
+    /** The same facts, for the check afterwards. There "you" would be the one who checks. */
+    fun truth(said: Msg, world: World, now: Long, can: Able, zone: ZoneId = ZoneId.systemDefault()) = able(can).substringAfter("\n").substringBefore("Don't know something?").trim()
+        .replace("- You ", "- Sema ").replace(" you ask", " Sema asks").replace("While you build, you can't chat", "While Sema builds, Sema can't chat") + "\n" + rightNow(said, world, now, zone).substringAfter("\n")
 
     /** The chat so far. It drops old messages eight at a time, so that the start stays the same for a while. */
     private fun chat(said: Msg, world: World, most: Int = 16): String {
@@ -153,7 +154,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
         val left = whole.split(end).filterNot { desk.matches(it.trim().replace('’', '\'')) }.joinToString(" ").trim()
         // He asked for fewer questions. After one question, the next answer goes without, when it says something besides.
         val calm = if (!asked) left else left.split(end).let { all -> if (all.size > 1 && all.last().endsWith("?")) all.dropLast(1).joinToString(" ") else left }
-        val t = calm.ifEmpty { whole }
+        val t = calm.takeIf { it.length > 14 || it.length * 2 > whole.length } ?: whole.ifEmpty { text }
         return openers.replaceFirst(t, "").ifEmpty { t }.replaceFirstChar { it.uppercase() }
     }
 }
@@ -171,6 +172,7 @@ object Agreed {
 object Claims {
     private val promise = Regex("\\b(i'?ll (?!(be (here|around|right here)|take (that|it)|admit|give you that|never|just (be|wait|sit)))|i will|i'?m (going to|gonna|building|making|fixing|working|starting|checking|adding|changing)|i('ve| have)? ?(just )?(built|made|fixed|started|checked|added|changed|sent|pushed|finished|saved|set up|updated|noted|wrote (that|it) down))\\b|\\b(home screen|play store|notifications?|remind(er|ers)?|github|ten agents)\\b", RegexOption.IGNORE_CASE)
     private val work = Regex("\\b(your (app|apps|project|projects|build|builds|plan)|the (build|plan|inbox|check|step|steps)|in the inbox|is (done|ready|finished|running|waiting)|waits? for you)\\b", RegexOption.IGNORE_CASE)
+    /** When the one who checks has to be loaded first, only what could be a claim is worth the seconds. */
     fun toCheck(answer: String, said: Msg, world: World, about: Boolean): Boolean { val t = answer.replace('’', '\'')
         return about || promise.containsMatchIn(t) || work.containsMatchIn(t) || world.projects.any { t.contains(it.name, ignoreCase = true) } || world.jobs.any { t.contains(it.title, ignoreCase = true) } }
 
@@ -178,12 +180,13 @@ object Claims {
     fun isFact(answer: String, said: Msg) = Prompts.isQuestion(said.text) && !Moods.isOpinion(said.text) && !Moods.isIdea(said.text) && !Lookup.isYours(said.text) && !Regex("\\b(you|your|u|ur|sema|yourself)\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text) && Gist.hasSubject(said.text) ||
         Regex("\\d{2,}").findAll(answer).any { it.value !in said.text }
 
-    const val WRONG = .6f
+    const val WRONG = .5f; const val SURELY_WRONG = .8f
     /** The facts come first and stay the same, so the second check in a row is fast. */
     fun check(said: Msg, world: World, now: Long, can: Able, answer: String): String {
-        val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.let { "The app had said: ${Prompts.plain(it.text, 300)}\n" } ?: ""
-        return Prompts.turn("user", "What is true about the app and the user's work:\n${Conversation.truth(said, world, now, can)}\n\n${before}The user wrote: ${Prompts.plain(said.text, 600)}\nThe app wants to answer: ${Prompts.plain(answer, 700)}\n\n" +
-            "May that go out?\nA. No. It says something about the app or the user's work that isn't true or isn't written above, or it promises that the app will do something it can't do, or says that work was done or started that wasn't.\n" +
-            "B. Yes. What it says about the app and the work is written above. Opinions, ideas for an app, jokes and offers to write something down are fine.\nAnswer with one letter.") + Prompts.ANSWER
+        val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.let { "Sema: ${Prompts.plain(it.text, 300)}\n" } ?: ""
+        return Prompts.turn("user", "What is true about Sema and the user's work:\n${Conversation.truth(said, world, now, can)}\n\nThe chat:\n${before}User: ${Prompts.plain(said.text, 600)}\nSema: ${Prompts.plain(answer, 700)}\n\n" +
+            "Look only at Sema's last message. Does it say something false about Sema, this app or the user's work?\n" +
+            "A. Yes. It says that Sema can or will do something from the \"can't\" list, that work was started, done or fixed when it wasn't, or a state of the work that isn't written above.\n" +
+            "B. No. Saying what Sema can't do, offering to make a small app, ideas, opinions and jokes are all fine.\nAnswer with one letter.") + Prompts.ANSWER
     }
 }

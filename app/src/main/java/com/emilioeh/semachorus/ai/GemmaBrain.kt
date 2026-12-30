@@ -58,7 +58,8 @@ class GemmaBrain(
         if (Moods.inDanger(said.text)) return Reply(Moods.HELP, does = Does.Listen)
         if (!ready()) return work.reply(said, world)
         val screen = world.item(said.aboutItem)?.takeIf { it.open }
-        val asks = Prompts.isQuestion(said.text) || said.text.trim().endsWith("?")
+        val fact = Lookup.isFact(said.text)
+        val asks = Prompts.isQuestion(said.text) || said.text.trim().endsWith("?") || fact
 
         // Taps, and the few words that steer the work. They need no model, so they are right every time.
         Fixed.firstWords(said, world)?.let { return it }
@@ -70,25 +71,31 @@ class GemmaBrain(
         if (goOn.matches(said.text)) return Fixed.goingOn
 
         // What you want written down gets written down, in your words. Sema only says so.
-        if (question == null) Recall.toKeep(said.text)?.let { return Reply(converse(said, world, Recall.told(it), asIs = true)?.text ?: Recall.kept(it), does = Does.Remember(it)) }
+        if (question == null) Recall.toKeep(said.text)?.let { return Reply(converse(said, world, Recall.told(it), asIs = true)?.text?.takeIf { t -> Recall.says(t, it) } ?: Recall.kept(it), does = Does.Remember(it)) }
         if (githubStatus != null && question == null && GitHubAsk.wants(said.text)) return checkGitHub(said, world)
+        // What you told Sema before is quoted when the model gets a number in it wrong.
+        val hit = if (question == null && screen == null && (Prompts.isLongAgo(said.text) || asks && Recall.aboutYou(said.text))) Recall.find(said, world) else null
+        if (hit != null || question == null && screen == null && Prompts.isLongAgo(said.text))
+            return converse(said, world, hit?.let { "You looked in your notes. " + Recall.answer(it) } ?: Recall.NONE)?.takeIf { hit != null && Recall.says(it.text, hit.text) } ?: Reply(hit?.let { Recall.answer(it) } ?: Recall.NOTHING)
         if (question == null && screen == null) {
             Lookup.withPlace(said, world)?.let { asked -> lookUp(said.copy(text = asked), world, must = true)?.let { return it } }
             val must = Lookup.wants(said.text) || asks && Lookup.isFresh(said.text)
-            if (!aboutTheApp(said, world) && !Moods.isOpinion(said.text) && !Moods.isIdea(said.text) && (must || asks && world.settings.online != false && Lookup.isFact(said.text)))
+            if ((if (fact) !world.names(said.text) && !inHere.containsMatchIn(said.text) else !aboutTheApp(said, world)) && !Moods.isOpinion(said.text) && !Moods.isIdea(said.text) && (must || asks && world.settings.online != false && fact))
                 lookUp(said, world, must)?.let { return it }
         }
+        var aside = false
         // Your answer to a question before a plan goes to the planner word for word, so first the app finds out if it is one.
         if (question?.await == Await.CLARIFY && !Prompts.isQuestion(said.text) && world.projects.none { it.id != question.projectId && said.text.contains(it.name, ignoreCase = true) }) {
             val likely = talker.choose(Interview.heard(question.asks ?: question.text, said, world.job(question.awaitJob)), "ABC")
             note("[answer %.2f aside %.2f asks %.2f]".format(likely[0], likely[1], likely[2]))
+            aside = Interview.heard(likely) == Interview.Heard.ASIDE
             if (Interview.heard(likely) == Interview.Heard.ANSWER) return Reply("", does = Does.TakeAsAnswer)
         } else if (!asks && (question?.await == Await.WHERE || question?.await == Await.CLARIFY || screen != null || Prompts.isOrder(said.text) && Interview.hasSubject(said.text)))
             ordered(said, world)?.let { return it }
 
         val r = converse(said, world, question?.let { "You asked them: “${it.asks ?: it.text}” They haven't answered that yet. Answer what they say now. The question comes back by itself." })
             ?: Reply("Sorry, that came out as nonsense. Say it once more?")
-        if (question != null && r.does == Does.Nothing) return r.copy(text = r.text + (back(question, world)?.let { "\n\n$it" } ?: ""))
+        if (question != null && r.does == Does.Nothing) return r.copy(text = r.text + (if (!aside) "" else back(question, world)?.let { "\n\n$it" } ?: ""))
         return r
     }
 
@@ -114,21 +121,16 @@ class GemmaBrain(
     private val inHere = Regex("\\b(builds?|inbox|jobs?|steps?|plans?|sema|the check|(this|the|my|our) (app|project|settings|work))\\b", RegexOption.IGNORE_CASE)
     private fun aboutTheApp(said: Msg, world: World) = world.names(said.text) || !Lookup.wants(said.text) && (Truth.aboutTheWork(said.text) || Truth.names(said, world) || inHere.containsMatchIn(said.text))
 
-    /** What the app knows and the model can't: the minute, and what you told it long ago. */
-    private fun found(said: Msg, world: World): String? = listOfNotNull(
-        Gist.clock(said.text, now()),
-        if (Prompts.isLongAgo(said.text) || said.text.contains("?") && Recall.aboutYou(said.text)) Recall.find(said, world)?.let { Recall.answer(it) } ?: Recall.NONE.takeIf { Prompts.isLongAgo(said.text) } else null,
-    ).joinToString(" ").ifEmpty { null }
-
     /**
      * The conversation. One call, and the words show while they are being written. Afterwards the app does what the
      * model asked for, takes out what can't stay, and checks what was said about the work. Null when nothing usable came out.
      */
     private suspend fun converse(said: Msg, world: World, extra: String? = null, asIs: Boolean = false): Reply? {
-        var told = listOfNotNull(extra, if (asIs) null else found(said, world)).joinToString(" ").ifEmpty { null }
+        var told = listOfNotNull(extra, if (asIs) null else Gist.clock(said.text, now())).joinToString(" ").ifEmpty { null }
         val seen = Conversation.lines + world.chat.filter { !it.mine && it.id < said.id }.takeLast(8).map { it.text }
         val sad = Drafts.soundsHard(said.text)
         val about = aboutTheApp(said, world)
+        var least = 1f to ""
         for (n in 0..2) {
             val raw = write(Conversation.prompt(said, world, now(), can(), told), if (about) .4f else .8f, said.id + n * 31)
             val heard = Conversation.hear(raw); if (raw.trimStart().startsWith("(")) note(raw.substringBefore(")") + ")")
@@ -141,11 +143,12 @@ class GemmaBrain(
                 Manners.copied(text, seen) -> "said before"; text.length > 600 -> "too long"; else -> null
             }
             if (bad != null) { note("[again, $bad: $text]"); saying(null); continue }
-            if (Claims.toCheck(text, said, world, about)) {
+            if (a() == null || Claims.toCheck(text, said, world, about)) {
                 val wrong = talker.choose(Claims.check(said, world, now(), can(), text), "AB")[0]; note("[untrue %.2f]".format(wrong))
                 if (wrong >= Claims.WRONG) {
-                    note("[thrown out: $text]"); saying(null)
+                    note("[thrown out: $text]"); saying(null); if (wrong < least.first) least = wrong to text
                     told = listOfNotNull(extra, "You were about to say “$text” Something in that isn't true, or is a promise you can't keep. Say only what stands above.").joinToString(" ")
+                    if (n == 2 && least.first < Claims.SURELY_WRONG) return Reply(least.second)
                     // The app's own report is dry, and always right.
                     if (n == 2) return Reply(if (world.jobs.isEmpty()) "I don't know that for sure, so I'd rather not say." else world.report(said.projectId))
                     continue
@@ -177,11 +180,11 @@ class GemmaBrain(
         Conversation.Act.GitHub -> if (githubStatus == null) null else { saying(null); checkGitHub(said, world) }
         is Conversation.Act.Remember -> if (!Agreed.writeDown(said.text)) null else Recall.toKeep(said.text).let { yours -> val what = yours ?: act.what; Reply(Recall.kept(what), does = Does.Remember(what)) }
         is Conversation.Act.Build -> {
-            val named = act.project?.let { p -> world.projects.firstOrNull { it.name.equals(p, ignoreCase = true) } ?: Prompts.near(p, world) ?: Prompts.near(act.what, world) ?: Truth.here(said, world).firstOrNull()?.let { world.project(it.projectId) } } ?: world.project(said.projectId)
+            val named = act.project?.let { p -> world.projects.firstOrNull { it.name.equals(p, ignoreCase = true) } ?: Prompts.near(p, world) ?: Prompts.near(act.what, world) ?: Truth.here(said, world).firstOrNull()?.takeIf { !Interview.hasSubject(said.text) }?.let { world.project(it.projectId) } } ?: world.project(said.projectId)
             // "Make it" means what you two talked about, so the planner gets that and your words. An order that says it all goes as it is.
-            val idea = act.what.takeUnless { Prompts.isOrder(said.text) && Interview.hasSubject(said.text) }
+            val idea = act.what.takeUnless { !Interview.hasSubject(it) || Interview.hasSubject(said.text) && (Prompts.isOrder(said.text) || Prompts.saysBuild(said.text)) }
             when {
-                !Agreed.makeIt(said.text) && Fixed.yesOrNo(said.text) != true && !Prompts.isOrder(said.text) && !Prompts.wantsApp(said.text) ->
+                !Agreed.makeIt(said.text) && Fixed.yesOrNo(said.text) != true && !Prompts.isOrder(said.text) && (!Prompts.saysBuild(said.text) || "?" in said.text) ->
                     Reply(listOf(Conversation.tidy(words), "So: ${act.what.trimEnd('.').replaceFirstChar { it.lowercase() }}. Should I make it?").filter { it.isNotBlank() }.joinToString(" "), listOf(Fixed.BUILD_IT, Fixed.JUST_TALKING), Does.AskBuild, idea = act.what)
                 named != null -> Reply("", does = Does.Start(named.id), idea = idea)
                 act.project != null && world.projects.isNotEmpty() -> Fixed.askWhere(world).copy(idea = idea)

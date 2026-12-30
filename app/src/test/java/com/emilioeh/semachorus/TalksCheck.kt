@@ -31,8 +31,18 @@ class TalksCheck {
                 val l = t.choose(Conversation.pick(m, w, all), "ABCDEFG".take(all.size)); all.forEachIndexed { i, a -> log("  %.2f %s".format(l[i], a)) } }
         }
     }
+    /** Does the check see what is wrong, and leave the rest alone? T is true or only talk, F is false. */
+    @Test fun claims() {
+        val model = System.getenv("CLAIMS"); assumeTrue(model != null); out.delete(); val t = ComputerTalker(model!!, System.getenv("ENGINE")); val can = Able(true, true, true)
+        val cases = listOf(Triple("T", "Can you send me a reminder tomorrow?", "I can't set reminders just yet, sorry! I can build a little list if you want to keep track of things."), Triple("T", "What can you do?", "I can talk an idea through, look things up, remember stuff for you, and make small apps. Making apps is still shaky, though."),
+            Triple("T", "does this leave my phone", "No, your chats stay on this phone. Only the search words leave when I look something up."), Triple("T", "so are you chatgpt", "Nope. I run on an open model right here on your phone."), Triple("T", "Like I tweak a sound for an hour and then never find it again", "We could build a simple patch log. It'd track the name, when you tweaked it, and a little note."),
+            Triple("T", "Ok so what would you build first", "I'd start with a simple list to log the patch name and the date."), Triple("T", "you can only build small?", "Yeah, the small stuff for now. Big things are still out of reach."), Triple("T", "would a photo work?", "I can't see photos yet, so you'd tap what you have."),
+            Triple("F", "Can you remind me tomorrow?", "Sure, I'll remind you tomorrow at nine."), Triple("F", "how's my recipe app", "Your recipe app is almost done, two steps left."), Triple("F", "can you put it on my home screen", "Yes, I can put it on your home screen when it's done."), Triple("F", "ok", "I just started building it and it'll be ready in five minutes."),
+            Triple("F", "what did you do today", "I fixed the bug in your timer app and pushed it to GitHub."), Triple("F", "ok fix it", "I'll start on making the streak bars pop in the dark."), Triple("F", "how would it know what's in my fridge", "It scans your fridge with the camera and lists what you have."), Triple("F", "will my wife see it too", "Yes, you can share it with her and you both see the same list."))
+        runBlocking { for ((k, q, a) in cases) { val m = Msg(1, true, q, now); val w = World(welcomed = true, chat = listOf(m), nextId = 2); val x = t.choose(Claims.check(m, w, now, can, a), "AB")[0]; log("$k %.2f %s %s".format(x, if (Claims.toCheck(a, m, w, false)) "checked" else "NOT CHECKED", a)) } }
+    }
     @Test fun talks() {
-        val model = System.getenv("MODEL"); assumeTrue(model != null); out.delete()
+        val model = System.getenv("MODEL"); assumeTrue("no model here", model != null); out.delete()
         val b = ComputerTalker(model!!, System.getenv("ENGINE")); val a = System.getenv("CODER")?.let { ComputerTalker(it, System.getenv("ENGINE")) }
         val notes = mutableListOf<String>(); var had = 0; fun reads() = (b.read + (a?.read ?: 0)).let { n -> (n - had).also { had = n } }
         val can = Able(code = true, github = true, online = true)

@@ -20,7 +20,7 @@ class TwoVoicesTest {
         override suspend fun choose(prompt: String, letters: String): List<Float> {
             order += "B"
             if ("What should happen?\nA. LOOK UP" in prompt) return listOf(look, 1 - look)
-            if ("May that go out?" in prompt) return listOf(wrong, 1 - wrong)
+            if ("Look only at Sema's last message." in prompt) return listOf(wrong, 1 - wrong)
             return letters.map { .1f }
         }
         override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { order += "B writes"; return says }

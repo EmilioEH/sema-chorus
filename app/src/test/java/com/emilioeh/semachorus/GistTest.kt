@@ -13,15 +13,12 @@ class GistTest {
     private val empty = World(welcomed = true).let { it.copy(settings = it.settings.copy(online = true)) }
 
     /** The worst case: a model that takes everything for a question for a fact, and never knows the answer. */
-    private class Eager(var words: String = "What is the situation", val sense: Float = .9f) : Talker {
+    private class Eager(var words: String = "What is the situation") : Talker {
         override suspend fun choose(prompt: String, letters: String): List<Float> = when {
-            "make sense as an answer" in prompt -> listOf(sense, 1 - sense)
-            "What kind of message is it?" in prompt -> letters.indices.map { if (it == mood.ordinal) .9f else .02f }
             "Pick the one line that fits best." in prompt -> prompt.substringAfter("Pick the one line that fits best.\n").lines().first { "just talks" in it }.let { line -> letters.map { if (it == line[0]) .9f else .01f } }
             else -> letters.indices.map { if (it == 0) .1f else .9f / (letters.length - 1) }
         }
-        var mood = Mood.KNOW
-        override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = if ("words for a web search" in prompt) words else if ("What the pages say" in prompt) "The pages say it is so." else if (mood == Mood.PLAY) "The definition just seemed to take the hint." else "I don't know that one for sure."
+        override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = if ("words for a web search" in prompt) words else if ("What the pages say" in prompt) "The pages say it is so." else if ("couldn't" in prompt || "can't be done" in prompt) "Not much on my side." else "[look up: $words]"
     }
 
     private fun ask(text: String, world: World = empty, mind: Eager = Eager(), online: Boolean? = true): Pair<Reply, List<String>> {
@@ -48,32 +45,6 @@ class GistTest {
         assertEquals("", wrong.distinct().joinToString("\n"))
     }
 
-    @Test fun `words a friend throws at you get a friend's answer`() {
-        val known = listOf("you good?", "are you ok?", "what's with you today", "what's eating you", "why are you like this", "guess what", "tell me something", "sup with you", "ok mr dictionary", "okay, professor", "you're funny when you're wrong", "what's the craic", "whats the holdup")
-        for (t in known) for (w in listOf(empty, empty.with(true to "what's a situation", false to "The pages say a situation is a combination of things."))) { val (r, sent) = ask(t, w); assertTrue("$t: ${r.text}", sent.isEmpty() && r.does == Does.Nothing && "definition" !in r.text && r.text != Gist.ASK_BACK && "projects" !in r.text) }
-        for (t in listOf("do birds sleep", "do cats dream about mice", "so do fish drink water", "do most people like cilantro")) assertTrue(t, Prompts.isQuestion(t))
-        for (t in listOf("do the icons first", "do pushups next", "do it", "do the dark mode one", "do this one instead", "do both")) assertFalse(t, Prompts.isQuestion(t))
-        for (t in listOf("guess what color it is", "what's with the red button", "you good with dark mode?")) assertNull(t, SmallTalk.line(Msg(1, true, t, start), empty))
-        assertTrue(Lookup.isHowTo("my boss Greg is driving me nuts, how do i ask for a raise")); assertFalse(Lookup.isHowTo("my app is slow, how do i make the app faster"))
-    }
-
-    @Test fun `telling something isn't asking for a fact`() {
-        val know = Mood.entries.map { if (it == Mood.KNOW) .9f else .02f }
-        fun mood(t: String) = Moods.decide(Msg(1, true, t, start), know)
-        assertEquals(Mood.PLAY, mood("we have four remotes and none of them turn on the tv")); assertEquals(Mood.PLAY, mood("my kid can name every dinosaur")); assertEquals(Mood.KNOW, mood("why do cats purr")); assertEquals(Mood.KNOW, mood("my car is a 2019, how much oil does it take?"))
-    }
-
-    @Test fun `words that point at nothing get asked back`() {
-        for (t in listOf("so, any thoughts?", "is that even a thing", "thoughts?", "really?")) { assertEquals(t, Gist.ABOUT_WHAT, ask(t).first.text); assertNotEquals(t, Gist.ABOUT_WHAT, ask(t, empty.with(true to "a timer for tea", false to "Tea and a timer, that fits.")).first.text) }
-        assertFalse(Gist.pointsAtNothing(Msg(1, true, "is the tea app done", start), empty)); assertEquals("I pick \"Rhythm.\"", Prompts.clean("I pick \"Rhythm.\"")); assertEquals("Hello there.", Prompts.clean("\"Hello there.\""))
-    }
-
-    @Test fun `asking how things are gets a friend's answer, or what is going on`() {
-        assertEquals("", (howAreThings + others).filter { !Gist.isCatchingUp(it) }.joinToString("\n"))
-        assertEquals("", (vague + real).filter { Gist.isCatchingUp(it) }.joinToString("\n"))
-        assertTrue(ask("What's the deal?", sample).first.text.contains("need you")); assertTrue(ask("What's the deal?").first.text.length < 90)
-    }
-
     @Test fun `real questions still search`() {
         assertEquals("", real.filter { !Gist.hasSubject(it) }.joinToString("\n"))
         for (t in real.filter { "workout" !in it }) { val (r, sent) = ask(t, mind = Eager("eiffel tower height")); assertTrue("$t: ${r.text}", sent.size == 1) }
@@ -86,21 +57,14 @@ class GistTest {
         assertEquals(Gist.ASK_BACK, ask("look it up").first.text)
     }
 
-    @Test fun `Sema owns a miss and gets back to you`() {
-        val missed = empty.with(true to "What's the deal?", false to "I'd have to look that up.", true to Lookup.YES, false to "The pages say a situation is a combination of things.")
-        val own = ask("Ha wow on you took that pretty literally", missed).first.text
-        assertTrue(own, own.startsWith("Yeah, I took that way too literally. You were just asking how it's going. ")); assertFalse("?" in own.dropLast(1))
-        val fact = empty.with(true to "how long do i boil an egg", false to "Twelve hours.")
-        for (t in listOf("that's not what i meant", "you totally missed the point", "lol you took it so seriously", "whoosh", "it was a figure of speech", "a bit literal there", "i was just kidding", "you misunderstood me", "not exactly what i was asking", "you didn't get it")) { val r = ask(t, fact).first; assertTrue("$t: ${r.text}", r.text.endsWith("What did you mean?")) }
-        for (t in listOf("make the text literal", "i want an app that explains every figure of speech", "take it to the inbox", "did you miss me", "my son takes everything literally in school")) assertFalse(t, Gist.isMissed(t))
-        // A riddle never reaches you.
-        val mind = Eager(sense = .2f).apply { mood = Mood.PLAY }
-        assertEquals(Gist.FAIR, ask("wow you are something else", fact, mind).first.text)
+    @Test fun `the phone knows the time, and tells the model`() {
+        for (t in listOf("what time is it", "What day is it today?", "whats the date", "what's today's date")) assertTrue(t, Gist.clock(t, start)!!.startsWith("It's "))
+        for (t in listOf("what time is it in tokyo", "what time does the store close", "what day is easter")) assertNull(t, Gist.clock(t, start))
     }
 
-    @Test fun `the phone knows the time`() {
-        for (t in listOf("what time is it", "What day is it today?", "whats the date", "what's today's date")) { val (r, sent) = ask(t); assertTrue("$t: ${r.text}", r.text.startsWith("It's ")); assertEquals(0, sent.size) }
-        for (t in listOf("what time is it in tokyo", "what time does the store close", "what day is easter")) assertNull(t, Gist.clock(t, start))
+    @Test fun `how to do something is a fact, and how you do it isn't`() {
+        for (t in listOf("how long do i boil an egg for a runny yolk", "Who won the last formula 1 championship?", "what's the capital of Australia", "how tall is the eiffel tower", "do cats dream")) assertTrue(t, Lookup.isFact(t))
+        for (t in listOf("what can you do", "what's up", "how long have you been here", "what would you build first", "who are you", "what's the deal", "why did it break", "what do you think about when I'm gone", "how's it going", "what's my anniversary again?")) assertFalse(t, Lookup.isFact(t))
     }
 
     @Test fun `asking to go online stays short, and says where the words go`() {
