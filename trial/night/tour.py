@@ -131,6 +131,25 @@ def run(new, old, more=True):
             known.add(b)
             panel.append([{"do": "tap", "target": i}, {"do": "tap", "target": b}] + ([{"do": "tap", "target": other}] if other else []))
     done += t.go(panel[:24])
+    # Every box to write in: cleared, and filled in, and then confirmed.
+    typed, fields = [], set()
+    for steps, x, y in first + done:
+        for shots in (x, y):
+            for k in range(1, len(shots or [])):
+                now = shots[k]
+                if now.get("crash") or not now["ok"]:
+                    break
+                had = {_name(n) for n in shots[k - 1]["screen"] if n["kind"] == "input"}
+                for n in now["screen"]:
+                    key = (_name(n) or n["value"], n["over"])
+                    if n["kind"] != "input" or _name(n) in had or key in fields or n["value"].strip("%").isdigit():
+                        continue
+                    fields.add(key)
+                    # A window has a button to confirm: the last one that isn't for leaving it. Elsewhere a tap on the board does it.
+                    sure = [b for b in (_name(m) for m in now["screen"] if m["kind"] == "button" and m["over"]) if b and not re.search(r"cancel|close|dismiss|back", b, re.I)] if n["over"] else []
+                    end = {"do": "tap", "target": sure[-1]} if sure else {"do": "tap", "target": things[-1]} if things else {"do": "back"}
+                    typed += [steps[:k] + [{"do": "type", "target": key[0], "text": w}, end] for w in ("", "Quite another name")]
+    done += t.go(typed[:16])
     # Whatever is new gets a closer look: press it, what comes of it, go back, reopen, unfold.
     old_buttons = {b for _, _, y in first + done for s in y if not s.get("crash") for b in _buttons(s)}
     deeper, handled = [], set()
