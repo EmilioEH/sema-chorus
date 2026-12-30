@@ -133,7 +133,8 @@ class GemmaBrain(
      * model asked for, takes out what can't stay, and checks what was said about the work. Null when nothing usable came out.
      */
     private suspend fun converse(said: Msg, world: World, extra: String? = null, asIs: Boolean = false): Reply? {
-        var told = listOfNotNull(extra, if (asIs) null else Gist.clock(said.text, now())).joinToString(" ").ifEmpty { null }
+        val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.text
+        var told = listOfNotNull(extra, if (asIs) null else Gist.clock(said.text, now()), if (asIs) null else Limits.asked(said.text, before)).joinToString(" ").ifEmpty { null }
         val seen = Conversation.lines + world.chat.filter { !it.mine && it.id < said.id }.takeLast(8).map { it.text }
         val sad = Drafts.soundsHard(said.text)
         val about = aboutTheApp(said, world)
@@ -143,6 +144,9 @@ class GemmaBrain(
             // "[change Habit App]" doesn't say what to change, so there is nothing to start.
             val heard = Conversation.hear(raw).let { h -> val a = h.act; if (a is Conversation.Act.Build && world.projects.any { p -> a.what.trim().equals(p.name, ignoreCase = true) }) h.copy(act = null) else h }; if (raw.trimStart().startsWith("(")) note(raw.substringBefore(")") + ")")
             if (heard.act == null && !asIs && n < 2 && world.chat.lastOrNull { it.id < said.id && !it.mine }.let { it != null && Agreed.toThat(said.text, it.text) }) { note("[a yes without a line: ${heard.text}]"); saying(null); told = "They just said yes. Write the line in square brackets that starts it: [build: ...] or [change NAME: ...], with what you two settled on. If there is nothing to start, just answer."; continue }
+            // It promised something that no app here can do. Better one more try than a plan that can't work.
+            (if (asIs) null else Limits.offered(heard.text + " " + ((heard.act as? Conversation.Act.Build)?.what?.let { "The app: $it" } ?: ""), before))?.takeIf { n < 2 && !Limits.ordered(said.text) }?.let { cant ->
+                note("[can't be done: ${heard.text} ${heard.act ?: ""}]"); saying(null); told = listOfNotNull(extra, cant).joinToString(" "); return@let true }?.let { continue }
             if (!asIs) heard.act?.let { act -> note("[$act]"); if (n < 2) act(act, heard.text, said, world)?.let { return it } else null }
             if (heard.act != null && !asIs) { saying(null); told = listOfNotNull(extra, "That can't be done this time. Answer with words.").joinToString(" "); continue }
             val text = Conversation.tidy(heard.text, asked = world.chat.lastOrNull { !it.mine && it.id < said.id }?.text?.trim()?.endsWith("?") == true && !sad)

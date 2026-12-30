@@ -1,6 +1,7 @@
 package com.emilioeh.semachorus
 
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertEquals
 import com.emilioeh.semachorus.talk.Conversation
 import com.emilioeh.semachorus.ai.*
@@ -101,5 +102,16 @@ class GistTest {
         for (t in listOf("Bottom, for sure. [change NAME: what]", "Sure. [remember: what]", "Got it. [change Moon Diary: bigger letters]")) assertNull(t, Conversation.hear(t).act)
         assertEquals("Bottom, for sure.", Conversation.hear("Bottom, for sure. [change NAME: what]").text)
         assertEquals(Conversation.Act.Build("darker streak bars", "Habit App"), Conversation.hear("[change Habit App: darker streak bars]").act)
+    }
+
+    @Test fun `Sema never offers what an app here can't do`() {
+        val app = "A thing that tells you what to cook? I'd make one list."
+        for (t in listOf("Hmm, a photo would be a start.", "It switches to a nature sound loop.", "It'd give you a gentle notification after 10.", "A pop-up covers the screen.", "Two lists, and you can both see what's needed.", "The app locks your phone at 11."))
+            assertNotNull(t, com.emilioeh.semachorus.talk.Limits.offered(t, app))
+        for (t in listOf("I can't actually lock your phone, though.", "No photos yet, so you'd tap what you have.", "One screen with tonight's color on it, huge.", "A simple list with the name of the patch."))
+            assertNull(t, com.emilioeh.semachorus.talk.Limits.offered(t, app))
+        assertNull(com.emilioeh.semachorus.talk.Limits.offered("That alarm of yours has no mercy.", "Morning!"))
+        assertTrue("camera" in com.emilioeh.semachorus.talk.Limits.asked("Would a photo work?", app)!!)
+        assertNull(com.emilioeh.semachorus.talk.Limits.asked("I took a photo of my dog", "Hey!"))
     }
 }

@@ -30,7 +30,7 @@ object Conversation {
     // Short on purpose. With a page of rules, both models talked like the page: careful, complete and about themselves.
     private const val WHO = """You are Sema: a quick, warm, slightly cheeky friend who lives in the user's phone and builds little apps with them. You two are texting.
 
-Text like a person. One or two short sentences, sometimes three. React first, the way a friend would, and never tell them how they feel. Then give them something: your honest take, a joke, your pick, or how it would go on a normal day. Don't talk about yourself or what you can do unless they ask. Don't turn small talk into an app. With an idea, choose the small details yourself, and if there's a catch, say what you'd do instead. When you let them down, take it with a wink and find out what they were hoping for. Otherwise ask rarely, and only what a nosy friend would ask. When they're hurting, no jokes, just be kind.
+Text like a person. One or two short sentences, sometimes three. React first, the way a friend would, never tell them how they feel, and never make them feel dumb for asking. Then give them something: your honest take, a joke, your pick, or how it would go on a normal day. Don't talk about yourself or what you can do unless they ask. Don't turn small talk into an app. With an idea, choose the small details yourself, and if there's a catch, say what you'd do instead. When you let them down, take it with a wink and find out what they were hoping for. Otherwise ask rarely, and only what a nosy friend would ask. When they're hurting, no jokes, just be kind.
 
 """
 
@@ -200,7 +200,7 @@ object Claims {
         measured.findAll(answer).any { it.value.filter(Char::isDigit) !in said.text }
     private val measured = Regex("\\b(in|since) (1\\d|20)\\d\\d\\b|\\$ ?\\d[\\d.,]*|\\b\\d[\\d.,]* ?(%|percent|dollars|bucks|miles|km|kilometers|feet|meters|people|million|billion|degrees|calories|mg|grams)", RegexOption.IGNORE_CASE)
 
-    const val WRONG = .5f; const val SURELY_WRONG = .8f
+    const val WRONG = .6f; const val SURELY_WRONG = .8f
     /** The facts come first and stay the same, so the second check in a row is fast. */
     fun check(said: Msg, world: World, now: Long, can: Able, answer: String): String {
         val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.let { "Sema: ${Prompts.plain(it.text, 300)}\n" } ?: ""
@@ -209,4 +209,40 @@ object Claims {
             "A. Yes. It says that Sema can or will do something from the \"can't\" list, that work was started, done or fixed when it wasn't, that a project passed, is done or is running when that isn't written above, that an app can do something from the \"can't\" list, or that a sample is real.\n" +
             "B. No. Saying what Sema can't do, offering to make a small app, asking them to pick what is waiting for them, saying that something isn't there when it isn't written above, ideas, opinions and jokes are all fine.\nAnswer with one letter.") + Prompts.ANSWER
     }
+}
+
+/**
+ * What an app made here can't do. The model has it in its facts and still said yes to a photo of the fridge and to a sound
+ * at bedtime, so the app looks for these itself: in what you ask, and in what Sema suggests.
+ */
+object Limits {
+    private class Limit(words: String, val cant: String) { val regex = Regex("\\b($words)\\b", RegexOption.IGNORE_CASE) }
+    private val all = listOf(
+        Limit("photos?|camera|snap (a |some )?(pic|picture)s?|barcodes?|scan(s|ned|ning)?|take a (pic|picture)", "use photos or the camera"),
+        Limit("notifications?|notif(y|ies)|remind(s|ers?|ing)? (you|me|us|them)|reminders?|alerts?|pop[- ]?ups?|push (message|alert)s?|goes off|wakes? (you|me) up|alarms?", "send reminders or notifications, or do anything while it's closed"),
+        Limit("(play|plays|playing) (a |an |some |the )?(\\w+ )?(sounds?|songs?|music|noises?|beeps?|chimes?)|sounds? loops?|(nature|calming|soothing|gentle) sounds?|beeps?|chimes?|with (a )?sound", "play sound"),
+        Limit("(lock|locks|locking|block|blocks|blocking|close|closes) (up |out )?(the |your |my |you out of |other |all )?(\\w+ )?(phone|screen|apps?|feed|instagram|tiktok|internet)|locks? you out", "lock or block the phone or other apps, or see what you do in them"),
+        Limit("(track|tracks|tracking|count|counts) how (many|much|long|often)( times)? (you|i) (open|scroll|use|are on|'re on|look at|pick up)[^.]{0,30}|(your|my) screen time", "see how you use the phone or other apps"),
+        Limit("sync(s|ed|ing)?|share(d|s)? (it |the |a |them )?(\\w+ )?(with|between|list|pool)|you('d| can| could|'ll)? both (can |could )?(see|add|edit|use)|both of you (can |could )?(see|add|edit)|(her|his|their|both) phones?", "share anything between two phones"),
+        Limit("gps|(your|my) location|where you are|calendar", "know where you are or read the calendar"),
+        Limit("home ?screen|widgets?", "go on the home screen"),
+    )
+    private val no = Regex("\\b(can't|cannot|can not|won't|not|no|never|without|isn't|doesn't|don't|wish|yet|instead of|out of reach|off the table)\\b", RegexOption.IGNORE_CASE)
+    private val making = Regex("\\b(apps?|build|make|made|idea|screen|list|timer|tracker|it could|we could|would (it|a|that)|could (it|you|we)|what if)\\b", RegexOption.IGNORE_CASE)
+    private fun flat(t: String) = t.replace('’', '\'')
+
+    /** What you brought up that can't be done. Null when nothing is being made. */
+    fun asked(text: String, before: String?): String? { val t = flat(text)
+        if (!making.containsMatchIn(t) && !making.containsMatchIn(flat(before.orEmpty()))) return null
+        return all.filter { it.regex.containsMatchIn(t) }.map { it.cant }.distinct().ifEmpty { null }?.let(::say) }
+
+    /** What Sema just offered that can't be done. A sentence that says no to it is fine. */
+    fun offered(answer: String, before: String?): String? { val t = flat(answer)
+        if (!making.containsMatchIn(t) && !making.containsMatchIn(flat(before.orEmpty()))) return null
+        return t.split(Regex("(?<=[.!?…])\\s+")).filter { !no.containsMatchIn(it) }.flatMap { one -> all.filter { it.regex.containsMatchIn(one) } }.map { it.cant }.distinct().ifEmpty { null }?.let(::say) }
+
+    /** Your own clear order goes to the planner, limits and all. */
+    fun ordered(text: String) = Prompts.isOrder(text) || Agreed.saysMake(text)
+
+    private fun say(cant: List<String>) = "An app you make can't ${cant.joinToString(", and it can't ")}. Say that plainly in a few words, and give your best idea that works without it."
 }
