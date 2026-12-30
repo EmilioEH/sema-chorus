@@ -1,0 +1,50 @@
+[
+  {
+    "id": "fold-screen-layout",
+    "title": "Fold screen layout",
+    "summary": "Make Android and web screens readable folded and unfolded, with comfortable tap targets, responsive columns, and no clipping or horizontal overflow.",
+    "file": "skills/fold-screen-layout.md"
+  },
+  {
+    "id": "web-app-offline-preview",
+    "title": "Web app offline preview",
+    "summary": "Build and check self-contained offline HTML/CSS/JS mini-apps inside the locked phone WebView with browser localStorage, no external URLs, and working DOM buttons.",
+    "file": "skills/web-app-offline-preview.md"
+  },
+  {
+    "id": "android-build-check",
+    "title": "Android build check",
+    "summary": "Run repeatable Gradle compile and unit-test loops, clean duplicate Kotlin/Java imports, revert broken edits, cap JVM memory, and shorten compiler errors.",
+    "file": "skills/android-build-check.md"
+  },
+  {
+    "id": "github-branch-merge",
+    "title": "GitHub branch and merge",
+    "summary": "Work safely on feature or chorus/ branches, never force-push main, check CI and PR conflicts, and squash-merge only after checks pass.",
+    "file": "skills/github-branch-merge.md"
+  },
+  {
+    "id": "privacy-and-secrets",
+    "title": "Privacy and secrets",
+    "summary": "Block personal details, emails, phone numbers, addresses, plates, API keys, and signing keys from leaving the phone or entering git or logs, and drop auth headers on redirects.",
+    "file": "skills/privacy-and-secrets.md"
+  },
+  {
+    "id": "plain-ui-copy",
+    "title": "Plain UI copy",
+    "summary": "Write short, plain-language button labels, empty states, and error banners without developer jargon, emoji, or vague text.",
+    "file": "skills/plain-ui-copy.md"
+  },
+  {
+    "id": "local-data-backup",
+    "title": "Local data backup",
+    "summary": "Persist app data safely on device using atomic file writes, upgrade-safe JSON defaults, undo/reopen recovery, and safe confirmation before deleting.",
+    "file": "skills/local-data-backup.md"
+  },
+  {
+    "id": "small-app-scope-interview",
+    "title": "Small app scope interview",
+    "summary": "Clarify a vague new app idea with 1 to 3 brief questions, surface early catches like sign-up walls or ads, stop on 'Just build it' while passing exact user words to the planner, and pick a short name.",
+    "file": "skills/small-app-scope-interview.md"
+  }
+]

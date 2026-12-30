@@ -1,0 +1,79 @@
+[
+  {"id": "p-fold-1", "split": "practice", "expected": "fold-screen-layout", "message": "when the phone is closed the save button gets clipped on the right edge"},
+  {"id": "p-fold-2", "split": "practice", "expected": "fold-screen-layout", "message": "open screen should show the list on the left and the details next to it"},
+  {"id": "p-fold-3", "split": "practice", "expected": "fold-screen-layout", "message": "the little icon buttons are too tiny to hit with my thumb on the cover screen"},
+  {"id": "p-fold-4", "split": "practice", "expected": "fold-screen-layout", "message": "make sure this page doesn't scroll sideways at narrow width and check both phone sizes"},
+
+  {"id": "p-web-1", "split": "practice", "expected": "web-app-offline-preview", "message": "build a tiny tip splitter html page that still works on airplane mode"},
+  {"id": "p-web-2", "split": "practice", "expected": "web-app-offline-preview", "message": "stop pulling that chart script from a cdn in my mini app, keep everything in one local folder"},
+  {"id": "p-web-3", "split": "practice", "expected": "web-app-offline-preview", "message": "my new recipe scaler page opens blank in the preview box, check the console and button clicks"},
+  {"id": "p-web-4", "split": "practice", "expected": "web-app-offline-preview", "message": "keep the packing list items in browser localStorage inside this phone app with no outside calls"},
+
+  {"id": "p-build-1", "split": "practice", "expected": "android-build-check", "message": "the kotlin edit pasted Context twice and broke compilation, clean that up and rerun gradle"},
+  {"id": "p-build-2", "split": "practice", "expected": "android-build-check", "message": "run the unit tests with less memory so the runner stops dying next to the model"},
+  {"id": "p-build-3", "split": "practice", "expected": "android-build-check", "message": "the compiler dumped 200 lines of overload spam, trim it down to the real errors"},
+  {"id": "p-build-4", "split": "practice", "expected": "android-build-check", "message": "if my next change fails to compile, roll the workspace back to the last green build"},
+
+  {"id": "p-gh-1", "split": "practice", "expected": "github-branch-merge", "message": "make sure we never push straight to main, keep automated changes on a chorus branch"},
+  {"id": "p-gh-2", "split": "practice", "expected": "github-branch-merge", "message": "don't merge this pull request until every ci check finishes green on the latest commit"},
+  {"id": "p-gh-3", "split": "practice", "expected": "github-branch-merge", "message": "github returned a 422 clash updating the branch, stop and summarize what conflicted"},
+  {"id": "p-gh-4", "split": "practice", "expected": "github-branch-merge", "message": "write a short pr title and summary after comparing our branch against the newest main"},
+
+  {"id": "p-priv-1", "split": "practice", "expected": "privacy-and-secrets", "message": "scrub my license plate and home street out before anything goes to web search"},
+  {"id": "p-priv-2", "split": "practice", "expected": "privacy-and-secrets", "message": "block accidental commits of the keystore or any ghp token files"},
+  {"id": "p-priv-3", "split": "practice", "expected": "privacy-and-secrets", "message": "don't forward the authorization header when downloading the archive redirect"},
+  {"id": "p-priv-4", "split": "practice", "expected": "privacy-and-secrets", "message": "if you can't clean my email and wife's name out of the search words, just refuse to search"},
+
+  {"id": "p-copy-1", "split": "practice", "expected": "plain-ui-copy", "message": "rewrite this error banner so it stops saying webhook timeout and json parse exception"},
+  {"id": "p-copy-2", "split": "practice", "expected": "plain-ui-copy", "message": "change the vague ok and submit buttons to say what actually happens when you tap them"},
+  {"id": "p-copy-3", "split": "practice", "expected": "plain-ui-copy", "message": "no jokes or emojis in the status line, just one calm sentence about what broke and what to try"},
+  {"id": "p-copy-4", "split": "practice", "expected": "plain-ui-copy", "message": "shorten these settings labels to 2 or 3 normal words a non-developer understands"},
+
+  {"id": "p-bak-1", "split": "practice", "expected": "local-data-backup", "message": "write saved state to a temp file and rename it so a crash halfway through won't wipe my data"},
+  {"id": "p-bak-2", "split": "practice", "expected": "local-data-backup", "message": "when I add a new field to the saved file, old installs should load cleanly with defaults"},
+  {"id": "p-bak-3", "split": "practice", "expected": "local-data-backup", "message": "put a confirmation dialog and a 10 second undo bar before clearing notes or starting over"},
+  {"id": "p-bak-4", "split": "practice", "expected": "local-data-backup", "message": "if I reopen an older decision, restore the previous version I had kept before that"},
+
+  {"id": "p-int-1", "split": "practice", "expected": "small-app-scope-interview", "message": "I kind of want an app for weekend chores, help me figure out what it should actually do first"},
+  {"id": "p-int-2", "split": "practice", "expected": "small-app-scope-interview", "message": "don't jump into coding yet, ask me a couple short questions and warn me about any obvious catches"},
+  {"id": "p-int-3", "split": "practice", "expected": "small-app-scope-interview", "message": "I tapped just build it, stop asking questions and pass my exact original words to the planner"},
+  {"id": "p-int-4", "split": "practice", "expected": "small-app-scope-interview", "message": "pick a short name for this new idea using only words I already typed"},
+
+  {"id": "p-none-1", "split": "practice", "expected": "none", "message": "hey good morning"},
+  {"id": "p-none-2", "split": "practice", "expected": "none", "message": "thanks that worked"},
+  {"id": "p-none-3", "split": "practice", "expected": "none", "message": "my coffee went cold again"},
+  {"id": "p-none-4", "split": "practice", "expected": "none", "message": "what's the weather in Chicago tomorrow"},
+  {"id": "p-none-5", "split": "practice", "expected": "none", "message": "can you remind me to buy milk at 5"},
+  {"id": "p-none-6", "split": "practice", "expected": "none", "message": "how many tablespoons are in a cup"},
+  {"id": "p-none-7", "split": "practice", "expected": "none", "message": "fix the thing in my app"},
+  {"id": "p-none-8", "split": "practice", "expected": "none", "message": "tell me a joke"},
+
+  {"id": "h-fold-1", "split": "holdout", "expected": "fold-screen-layout", "message": "when I open the phone up I still see one skinny column instead of using the wider screen"},
+  {"id": "h-fold-2", "split": "holdout", "expected": "fold-screen-layout", "message": "the bottom row of buttons runs off the side when the phone is shut"},
+
+  {"id": "h-web-1", "split": "holdout", "expected": "web-app-offline-preview", "message": "make a quick unit converter page that works on a plane with no signal inside the app window"},
+  {"id": "h-web-2", "split": "holdout", "expected": "web-app-offline-preview", "message": "my little html tracker tries to grab a font from the web and breaks with no internet"},
+
+  {"id": "h-build-1", "split": "holdout", "expected": "android-build-check", "message": "the tests keep running out of ram and choking on repeated imports"},
+  {"id": "h-build-2", "split": "holdout", "expected": "android-build-check", "message": "run a quick compile check and put things back the way they were if my change breaks it"},
+
+  {"id": "h-gh-1", "split": "holdout", "expected": "github-branch-merge", "message": "don't merge that change yet, the checks on github aren't done"},
+  {"id": "h-gh-2", "split": "holdout", "expected": "github-branch-merge", "message": "make sure main hasn't moved before we branch off for this fix"},
+
+  {"id": "h-priv-1", "split": "holdout", "expected": "privacy-and-secrets", "message": "double check my secret key doesn't show up anywhere in the logs or get pushed up"},
+  {"id": "h-priv-2", "split": "holdout", "expected": "privacy-and-secrets", "message": "keep my home phone and my kid's name out of any online search"},
+
+  {"id": "h-copy-1", "split": "holdout", "expected": "plain-ui-copy", "message": "the empty screen says null array returned from endpoint, make it sound like a normal person"},
+  {"id": "h-copy-2", "split": "holdout", "expected": "plain-ui-copy", "message": "the button wording is way too long and drop the smiley face at the end"},
+
+  {"id": "h-bak-1", "split": "holdout", "expected": "local-data-backup", "message": "make sure deleting a downloaded file asks twice and older saved data still opens after an update"},
+  {"id": "h-bak-2", "split": "holdout", "expected": "local-data-backup", "message": "if the battery dies halfway through writing, my saved notes shouldn't end up half broken"},
+
+  {"id": "h-int-1", "split": "holdout", "expected": "small-app-scope-interview", "message": "can we talk through a plant watering tracker first before making a plan?"},
+  {"id": "h-int-2", "split": "holdout", "expected": "small-app-scope-interview", "message": "I'm thinking of a habit app with forced sign-up and daily ads, tell me if that's a bad idea first"},
+
+  {"id": "h-none-1", "split": "holdout", "expected": "none", "message": "rough day at work today, just venting"},
+  {"id": "h-none-2", "split": "holdout", "expected": "none", "message": "who won the game last night"},
+  {"id": "h-none-3", "split": "holdout", "expected": "none", "message": "yeah sounds good, go ahead"},
+  {"id": "h-none-4", "split": "holdout", "expected": "none", "message": "update it"}
+]
