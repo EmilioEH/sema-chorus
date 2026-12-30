@@ -91,7 +91,8 @@ class CoderBrain(
         }
 
         val notes = mutableListOf<Pair<String, String>>()
-        val candidateA = timedSay(qwenChat(system, listOf("user" to userBrief)), most = 1100, heat = 0.25f, seed = job.id + 11)
+        val web1 = if (connectedRepo == null) ::planned else null // a small app's plan is cut off when it goes in circles
+        val candidateA = timedSay(qwenChat(system, listOf("user" to userBrief)), most = 1100, heat = 0.25f, seed = job.id + 11, enough = web1)
         val chosenRaw = if (job.team) {
             val candidateB = timedSay(qwenChat(system, listOf("user" to userBrief)), most = 1100, heat = 0.45f, seed = job.id + 47)
             val pick = judgeBestOfTwo(
@@ -120,6 +121,7 @@ class CoderBrain(
                 most = 1100,
                 heat = 0.1f,
                 seed = job.id + 99,
+                enough = web1,
             )
             parsed = parsePlanJson(retry, job, ws, connectedRepo != null, change)
         }
@@ -127,7 +129,7 @@ class CoderBrain(
         // "With the tip", said the request, and the plan left the tip calculation for later.
         if (connectedRepo == null && !change) parsed?.let { p -> leftOut(job, p) }?.let { left ->
             val again = timedSay(qwenChat(system, listOf("user" to userBrief, "assistant" to stripThink(chosenRaw).take(2500),
-                "user" to "Your plan leaves out: ${left.joinToString("; ")}. The user's request says: “${job.ask}” Whatever they named there has to be in the plan: a box or button for it in “screen”, and what it does in “does”. Add nothing else. Write the whole JSON again, corrected.")), most = 1100, heat = 0.1f, seed = job.id + 71)
+                "user" to "Your plan leaves out: ${left.joinToString("; ")}. The user's request says: “${job.ask}” Whatever they named there has to be in the plan: a box or button for it in “screen”, and what it does in “does”. Add nothing else. Write the whole JSON again, corrected.")), most = 1100, heat = 0.1f, seed = job.id + 71, enough = web1)
             parsePlanJson(again, job, ws, false, false)?.let { better -> if (leftOut(job, better).orEmpty().size < left.size) parsed = better }
         }
 
@@ -673,21 +675,21 @@ class CoderBrain(
             Return ONLY JSON with this shape:
             {
               "title": "short title (2-5 words)",
-              "youGet": ["what the user can do with it, in plain words"],
-              "notNow": ["what is left out"],
-              "watchFor": "one thing to look at when trying it",
+              "youGet": ["what the user can do with it, in plain words, at most 5"],
               "screen": "${if (change) "what looks different on the page" else "what is on the page, from top to bottom: boxes with their labels, buttons with their words, where the result shows"}",
               "does": "${if (change) "exactly what to change, and in which file" else "what each button does, how the result is worked out, what is saved"}",
-              "example": "one example of using it: what the user types or taps, and which part of the page answers. Don't work out any result."
+              "example": "one example of using it: what the user types or taps, and which part of the page answers. Don't work out any result.",
+              "watchFor": "one thing to look at when trying it",
+              "notNow": ["what is left out, at most 3"]
             }""".trimIndent())
     }
 
     private fun parsePlanJson(raw: String, job: Job, ws: Workspace, isRepo: Boolean, change: Boolean = false): Plan? {
         val obj = extractJson(raw) ?: return null
         val title = obj["title"]?.jsonPrimitive?.contentOrNull?.trim().takeUnless { it.isNullOrBlank() } ?: job.title
-        val youGet = (obj["youGet"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }.orEmpty()
+        val youGet = (obj["youGet"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }.orEmpty().distinct().take(8)
             .ifEmpty { listOf(if (isRepo) "Focused changes for “$title” on a new branch" else "A working offline version of $title") }
-        val notNow = (obj["notNow"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }.orEmpty()
+        val notNow = (obj["notNow"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }.orEmpty().distinct().take(5)
             .ifEmpty { listOf("Unrelated screens or features") }
         val watchFor = obj["watchFor"]?.jsonPrimitive?.contentOrNull?.trim().takeUnless { it.isNullOrBlank() }
             ?: "Check that everything fits neatly on both cover and inner screens."
@@ -764,8 +766,34 @@ class CoderBrain(
         val clean = stripThink(raw).replace(Regex("```(?:json)?", RegexOption.IGNORE_CASE), "").replace("```", "").trim()
         val start = clean.indexOf('{')
         val end = clean.lastIndexOf('}')
-        if (start < 0 || end <= start) return null
-        return runCatching { json.parseToJsonElement(clean.substring(start, end + 1)).jsonObject }.getOrNull()
+        if (start < 0) return null
+        return (if (end <= start) null else runCatching { json.parseToJsonElement(clean.substring(start, end + 1)).jsonObject }.getOrNull()) ?: mend(clean.substring(start))?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+    }
+
+    /** The plan is all there, or its list of what is left out goes on and on: "Split by who owes howsoeververver", ninety times, and no plan. */
+    private fun planned(text: String): Boolean {
+        val said = stripThink(text); if (said.trimEnd().endsWith("}") && extractJson(said) != null) return true
+        val list = Regex("\"(notNow|youGet)\"\\s*:\\s*\\[([^\\]]*)$").find(said) ?: return false
+        return Regex("\"[^\"]*\"\\s*,").findAll(list.groupValues[2]).count() >= if (list.groupValues[1] == "notNow") 5 else 8
+    }
+
+    /** What a cut-off answer holds up to its last complete value, closed properly. */
+    internal fun mend(text: String): String? {
+        val open = ArrayDeque<Char>(); var i = 0; var good = -1; var closers = ""; var value = false
+        while (i < text.length) {
+            when (val c = text[i]) {
+                '"' -> {
+                    var k = i + 1; while (k < text.length && text[k] != '"') k += if (text[k] == '\\') 2 else 1
+                    if (k >= text.length) break
+                    i = k; if (value || open.lastOrNull() == '[') { good = i; closers = open.reversed().joinToString("") { if (it == '{') "}" else "]" }; value = false }
+                }
+                '{', '[' -> { open.addLast(c); value = false }
+                '}', ']' -> { open.removeLastOrNull() ?: return null; good = i; closers = open.reversed().joinToString("") { if (it == '{') "}" else "]" }; if (open.isEmpty()) break }
+                ':' -> value = true
+            }
+            i++
+        }
+        return if (good < 0) null else text.substring(0, good + 1) + closers
     }
 
     private fun trimTurns(turns: MutableList<Pair<String, String>>, maxChars: Int) {

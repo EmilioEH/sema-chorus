@@ -227,6 +227,17 @@ class WebCoderTest {
         assertTrue(Life.pushedOut(look(32, 96), look(64, 400)).single().startsWith("div#pays.big with “Each Person Pays \$1.12” doesn't fit")); assertEquals(emptyList<String>(), Life.pushedOut(look(32, 96), look(48, 200))); assertEquals(emptyList<String>(), Life.pushedOut(look(32, 500), look(64, 800)))
     }
 
+    @Test fun `a plan that goes in circles is cut off and still counts`() = runBlocking {
+        val start = "{\"title\":\"Bill Splitter\",\"youGet\":[\"See what each pays with the tip\"],\"screen\":\"a box: \\\"Bill\\\"\",\"does\":\"adds the tip and divides the bill\",\"example\":\"\",\"watchFor\":\"x\",\"notNow\":[\"History\", "
+        val coder = object : Talker { var turns = 0; var cut = 0
+            override suspend fun choose(prompt: String, letters: String) = letters.map { 1f / letters.length }
+            override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = error("not this way")
+            override suspend fun until(prompt: String, most: Int, heat: Float, seed: Int, enough: (String) -> Boolean): String { turns++; var said = start; for (n in 1..90) { said += "\"By who owes $n\", "; if (enough(said)) { cut = n; break } }; return said + "\"half a" } }
+        val job = Job(3, "p", "Bill", "I want an app that splits the dinner bill, with the tip")
+        val made = CoderBrain(coder, tmp.newFolder(), GitHubClient({ null }), { false }, ready = { true }).plan(job, World(projects = listOf(Project("p", "Bill", "")), jobs = listOf(job)))
+        assertEquals(1, coder.turns); assertTrue("${coder.cut}", coder.cut in 3..6); assertEquals("Bill Splitter", made.title); assertEquals(5, made.doc.notNow.size); assertTrue("adds the tip" in made.steps[1].instructions + made.steps[0].instructions)
+    }
+
     @Test fun `what you asked for can't be left out of the plan`() = runBlocking {
         fun plan(get: String, not: String, does: String) = "{\"title\":\"Bill Splitter\",\"youGet\":[\"$get\"],\"notNow\":[$not],\"watchFor\":\"x\",\"screen\":\"a box for the bill\",\"does\":\"$does\",\"example\":\"\"}"
         val coder = Coder(plan("See what each person pays", "\"Tip calculation\", \"History of past splits\"", "divides the bill"), plan("See what each pays with the tip", "\"History of past splits\"", "adds the tip and divides the bill"))
