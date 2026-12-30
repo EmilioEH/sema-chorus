@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 shots=build/update; . ./emulator.sh
+nudge() { for j in $(adb shell dumpsys jobscheduler < /dev/null | grep -oE "JOB #u0a?[0-9]+/[0-9-]+.*providers.downloads" | grep -oE "/[0-9-]+" | tr -d / | sort -u); do adb shell cmd jobscheduler run -f com.android.providers.downloads $j < /dev/null || true; done; }
 version() { adb shell dumpsys package $app | grep -m1 -o "versionCode=[0-9]*"; }
 adb shell settings put global hide_error_dialogs 1
 echo "this emulator runs: $(adb shell getprop ro.product.cpu.abilist)"
@@ -13,7 +14,7 @@ tap "Look around with sample projects"
 tap "Projects"; tap "Recipe Box"; tap "Notes"; tap "Add a note"; write "Metric only"; tap "Add"; sees "Metric only"; pages
 tap "Sema"; tap "Ask Sema or start something"; write "Creating packing lists"; tap "Send"; sleep 6; look; shot old-chat
 tap "Download"; sees "Downloading Gemma 4 E4B" 30
-for _ in $(seq 1 60); do look; has "Gemma 4 E4B, on this phone" && break; sleep 12; done
+for i in $(seq 1 90); do look; has "Gemma 4 E4B, on this phone" && break; [ $((i % 8)) = 0 ] && has "0%, 0.0 GB" && nudge; sleep 12; done
 sees "Gemma 4 E4B, on this phone"; shot first
 was=$(adb shell ls -la /sdcard/Android/data/$app/files/models); echo "$was"
 echo "=== a build with another key must be refused"
