@@ -110,16 +110,22 @@ class MapFoldTest {
         }
     }
 
-    private fun foldTheMap() = assertTrue(
-        "I tapped every button on and around the little map and it never folded away. Tapped: $tapped. " +
-            "It needs a button that folds the map into a small pill.",
-        tapAround { bigMap() == null },
-    )
+    private fun foldTheMap() {
+        val folded = tapAround { bigMap() == null }
+        assertTrue(
+            "I tapped every button on and around the little map and it never folded away. Tapped: $tapped. " +
+                "It needs a button that folds the map into a small pill.",
+            folded,
+        )
+    }
 
-    private fun openTheMap() = assertTrue(
-        "The map folded, but tapping what was left in its corner didn't bring the big map back. Tapped: $tapped.",
-        tapAround { bigMap() != null },
-    )
+    private fun openTheMap() {
+        val open = tapAround { bigMap() != null }
+        assertTrue(
+            "The map folded, but tapping what was left in its corner didn't bring the big map back. Tapped: $tapped.",
+            open,
+        )
+    }
 
     @Test fun theLittleMapFoldsIntoAPill() {
         openTheBoard()
@@ -168,23 +174,32 @@ class MapFoldTest {
         assertTrue("A button on the pill has no spoken name.", cornerButtons().all { words(it.value).isNotEmpty() })
     }
 
-    @Test fun theOpenMapStillWorksAsBefore() {
+    /** Where the board is being looked at: the place that was saved, and the zoom shown on screen. */
+    private fun view(): String {
+        compose.mainClock.advanceTimeBy(1500)
+        compose.waitForIdle()
+        val zoom = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().map { words(it) }.filter { "%" in it }
+        return "$savedCamera $zoom"
+    }
+
+    @Test fun tappingTheOpenMapStillMovesTheView() {
         openTheBoard(Camera(3000f, 3000f, 2f))
-        val before = savedCamera ?: Camera(3000f, 3000f, 2f)
+        val before = view()
         compose.onAllNodes(
             SemanticsMatcher("the drawing of the map") { words(it).contains("map", ignoreCase = true) && it.boundsInRoot.height >= px(64.dp) },
             useUnmergedTree = true,
         ).onFirst().performTouchInput { click(percentOffset(0.2f, 0.2f)) }
-        compose.mainClock.advanceTimeBy(1500)
         compose.waitForIdle()
-        val moved = savedCamera ?: before
-        assertNotEquals("Tapping the map should still move the view there.", before, moved)
         assertTrue("Tapping the drawing of the map should move the view, not fold the map.", bigMap() != null)
+        assertNotEquals("Tapping the drawing of the map should still move the view there.", before, view())
+    }
+
+    @Test fun theFitButtonOnTheOpenMapStillWorks() {
+        openTheBoard(Camera(3000f, 3000f, 2f))
+        val before = view()
         val fit = cornerButtons().firstOrNull { words(it.value).contains("Fit board") }
-        assertTrue("The Fit board button is gone from the map.", fit != null)
+        assertTrue("The Fit board button is gone from the open map.", fit != null)
         compose.onAllNodes(hasClickAction())[fit!!.index].performClick()
-        compose.mainClock.advanceTimeBy(1500)
-        compose.waitForIdle()
-        assertNotEquals("Fit board should still show the whole board.", moved, savedCamera)
+        assertNotEquals("The Fit board button should still show the whole board.", before, view())
     }
 }
