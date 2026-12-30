@@ -71,7 +71,7 @@ What the model reads, in this order, so that the start stays the same and is onl
 - Broken words, lines said before, and telling you how to feel. Those get another try.
 - When an answer says something about Sema or the work, the model is asked from outside, with the facts first, if that is untrue. In the same conversation it called everything fine. A false one is written again, and after three tries the app's own report answers.
 
-**Two ways to talk** (Settings): B alone, or A writes and B checks. With both loaded, the Fold had 0.5 GB of memory left and one answer took 150 seconds. So they take turns, and B is only loaded when the answer says something that could be untrue.
+**Two ways to talk** (Settings): B alone, or A writes and B checks. With both loaded, the Fold had 0.5 GB of memory left and one answer took 150 seconds. So they take turns, and B is only loaded when the answer says something that could be untrue. In the 18 whole conversations A was wordier than B, took several times as long, and was wrong more often ("Yes, a photo is perfect. But I can't actually see the photo").
 
 Under every answer stands who wrote it and the seconds, with the seconds to the first word.
 

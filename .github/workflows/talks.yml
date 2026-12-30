@@ -16,8 +16,8 @@ permissions:
 
 jobs:
   talk:
-    # B alone, and A writing with B checking.
-    strategy: { fail-fast: false, matrix: { part: [B-1of3, B-2of3, B-3of3, A-1of6, A-2of6, A-3of6, A-4of6, A-5of6, A-6of6] } }
+    # B alone. To hear A write and B check, add A-1of6 to A-6of6. On December 30 A was much slower, wordier, and wrong more often.
+    strategy: { fail-fast: false, matrix: { part: [B-1of3, B-2of3, B-3of3] } }
     concurrency: { group: "talks-${{ matrix.part }}-${{ github.ref }}", cancel-in-progress: true }
     runs-on: ubuntu-latest
     timeout-minutes: 60

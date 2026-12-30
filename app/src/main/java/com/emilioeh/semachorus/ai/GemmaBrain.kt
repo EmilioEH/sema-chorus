@@ -146,10 +146,10 @@ class GemmaBrain(
             if (heard.act != null && !asIs) { saying(null); told = listOfNotNull(extra, "That can't be done this time. Answer with words.").joinToString(" "); continue }
             val text = Conversation.tidy(heard.text, asked = world.chat.lastOrNull { !it.mine && it.id < said.id }?.text?.trim()?.endsWith("?") == true && !sad)
             val bad = when {
-                text.isBlank() -> "nothing"; Manners.broken(text) != null -> "a broken word"; Manners.sticks(text) -> "sticky"; Conversation.scolds(text) -> "tells you how to feel"
+                text.isBlank() -> "nothing"; Manners.broken(text) != null -> "a broken word"; Manners.sticks(text) -> "sticky"; Conversation.scolds(text) -> "tells you how to feel"; sad && !about && Conversation.pitches(text) -> "sells something on a rough day"
                 Manners.copied(text, seen) -> "said before"; text.length > 600 -> "too long"; else -> null
             }
-            if (bad != null) { note("[again, $bad: $text]"); saying(null); continue }
+            if (bad != null) { note("[again, $bad: $text]"); saying(null); if ("rough day" in bad) told = listOfNotNull(extra, "They are having a hard time. Only be there for them: no apps, no projects, no offers to make something.").joinToString(" "); continue }
             if (a() == null || Claims.toCheck(text, said, world, about)) {
                 val wrong = talker.choose(Claims.check(said, world, now(), can(), text), "AB")[0]; note("[untrue %.2f]".format(wrong))
                 if (wrong >= Claims.WRONG) {
@@ -162,7 +162,7 @@ class GemmaBrain(
                 }
             }
             // A fact from its own head can be wrong. Something it can read beats something it thinks it knows.
-            if (n < 2 && !asIs && !about && world.item(said.aboutItem) == null && Claims.isFact(text, said)) {
+            if (n < 2 && !asIs && !about && world.item(said.aboutItem) == null && (look != null && world.settings.online != false || !Moods.admits(text)) && Claims.isFact(text, said)) {
                 val look = talker.choose(Drafts.needsALook(said, world, text), "AB")[0]; note("[needs a look %.2f: $text]".format(look))
                 if (look >= Drafts.LOOK) {
                     saying(null); lookUp(said, world, must = false)?.let { return it }

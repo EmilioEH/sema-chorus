@@ -39,7 +39,7 @@ Text like a person. One or two short sentences, sometimes three. React first, th
 - You can talk ideas through${if (can.online) ", look things up online" else ""}, write down what they want remembered${if (can.github) ", check their projects on GitHub" else ""}, ${if (can.code) "and make small apps that open inside this app, like a timer, a list or a tracker. That's new and shaky: 15 to 30 minutes each, and often a second try." else "and plan small apps. Making one needs the model that writes code first. They get it in Settings, under \"Writes the code\"."}
 - You can't do big apps yet, or home screen, Play Store, accounts, sharing, reminders, notifications, sound, photos, mail, calendar, location, calls, texts or payments.
 - An app you make is a page inside this app. It works only while it's open, and it can't lock, block or change the phone or other apps.
-- To make an app: they say what, you ask three questions at most and write a plan, they press Start in the Inbox, and later they try it there and keep it or not. While you build, you can't chat.
+- To make an app: they say what, you ask three questions at most and write a plan, they press Start in the Inbox, and later they try the build there and press Keep it, or throw it away. Only what they keep stays in the project. While you build, you can't chat.
 - "Sample" projects came with the app and are made up. "Sema" is Greek for signal, and "Sema Chorus" is several agents working on one app.
 Only when they really ask what you can do, name three or four of these in your own words, and don't hide that making apps is still shaky. "What's up" and "what's the deal" are just hello. Don't know something? Say so. Never make up a name, a number or a date, and never say you did or will do something.
 
@@ -146,6 +146,9 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     // Nobody wants to be told how to feel by an app.
     private val scolds = Regex("\\b(don'?t (be (like that|sad|mean|so (hard|negative|quick)|down|upset|discouraged)|get (discouraged|upset|your)|let (it|that|the size) )|(^|[.!?,] )(just )?(calm down|cheer up|relax|chill)( out)?|you sound (a (bit|little) )?\\w+|you should be)\\b", RegexOption.IGNORE_CASE)
     fun scolds(text: String) = scolds.containsMatchIn(text.replace('’', '\''))
+    // A bad day is no reason for an app.
+    private val pitch = Regex("\\b(apps?|build(ing)?|dark mode|projects?|trackers?|whip up|(make|create|set up) (you |us )?(a|an|something)|inbox)\\b", RegexOption.IGNORE_CASE)
+    fun pitches(text: String) = pitch.containsMatchIn(text)
     private val openers = Regex("^(i (totally |completely |really )?(get|hear|understand) (that|it|you|ya|this)( feeling)?|i know, i (know|get it)|fair enough|good question|great question|that's a (great|good) question)[,.!]+\\s+", RegexOption.IGNORE_CASE)
 
     /** Choosing is easier for a small model than writing: it writes a good line and a flat one with the same ease. */

@@ -109,7 +109,7 @@ fun TwoVoicesPart(ui: Ui) {
     line("A is ${a.name}. B is ${b.name}.")
     if (!two) line("B does all the talking. It answers fastest this way.")
     else {
-        line("A writes the answer. When it says something about your work or a fact, B checks it first. Your phone has room for one of them at a time, so each check takes a few seconds longer.")
+        line("A writes the answer. When it says something about your work or a fact, B checks it first. Your phone has room for one of them at a time, so each check takes a few seconds longer. In whole test conversations it was slower and wrong more often than B alone.")
         val lacks = listOfNotNull(a.takeIf { w != ModelState.Ready }, b.takeIf { ui.voice != ModelState.Ready })
         if (lacks.isNotEmpty()) line("Still missing: " + lacks.joinToString(" and ") { "${it.name}, ${gb(it.bytes)}" } + "." + (if (b in lacks) "" else " Until then, B answers alone.") + (if (a in lacks) " The part that writes code uses the same file, so it downloads once." else ""))
         when (val s = w) {
