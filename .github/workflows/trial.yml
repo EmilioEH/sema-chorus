@@ -131,6 +131,8 @@ jobs:
           gh release download "$LLAMA" -R ggml-org/llama.cpp -p "llama-$LLAMA-bin-ubuntu-x64.tar.gz" -D llama
           tar xzf llama/*.tar.gz -C llama
           echo "SERVER=$(find "$PWD/llama" -name llama-server -type f | head -1)" >> "$GITHUB_ENV"
+      # Without --cache-ram 0 the server keeps up to 8 GB of old prompts in memory. In a long try that starved
+      # the computer until GitHub lost it (December 30, two team tries and one solo try).
       - name: Start the model
         env:
           ARM: ${{ matrix.job.arm }}
@@ -145,12 +147,12 @@ jobs:
           echo "CHECKER_URL=http://127.0.0.1:8080" >> "$GITHUB_ENV"
           if [ "$UNIQUE_COUNT" -le 1 ]; then
             nohup "$SERVER" -m "model/$MODEL_FILE" --host 127.0.0.1 --port 8080 -c 24576 -np 1 -t 4 \
-              --jinja --reasoning-format deepseek --no-mmproj > server.log 2>&1 &
+              --jinja --reasoning-format deepseek --no-mmproj --cache-ram 0 --ctx-checkpoints 4 > server.log 2>&1 &
             for i in $(seq 120); do curl -sf "http://127.0.0.1:8080/health" >/dev/null && exit 0; sleep 2; done
             tail -50 server.log; exit 1
           else
             nohup "$SERVER" --models-dir model --models-max 1 --host 127.0.0.1 --port 8080 -c 24576 -np 1 -t 4 \
-              --jinja --reasoning-format deepseek --no-mmproj > server.log 2>&1 &
+              --jinja --reasoning-format deepseek --no-mmproj --cache-ram 0 --ctx-checkpoints 4 > server.log 2>&1 &
             for i in $(seq 120); do curl -sf "http://127.0.0.1:8080/v1/models" >/dev/null && break; sleep 2; done
             curl -sf "http://127.0.0.1:8080/v1/models" || { tail -50 server.log; exit 1; }
             p_file="${PLANNER_FILE:-$MODEL_FILE}"
