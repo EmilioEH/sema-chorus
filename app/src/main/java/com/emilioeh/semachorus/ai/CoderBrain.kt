@@ -127,7 +127,7 @@ class CoderBrain(
         // "With the tip", said the request, and the plan left the tip calculation for later.
         if (connectedRepo == null && !change) parsed?.let { p -> leftOut(job, p) }?.let { left ->
             val again = timedSay(qwenChat(system, listOf("user" to userBrief, "assistant" to stripThink(chosenRaw).take(2500),
-                "user" to "Your plan leaves out: ${left.joinToString("; ")}. The user's request says: “${job.ask}” Whatever they named there has to be in the plan: a box or button for it in “screen”, and what it does in “does”. Write the whole JSON again, corrected.")), most = 1100, heat = 0.1f, seed = job.id + 71)
+                "user" to "Your plan leaves out: ${left.joinToString("; ")}. The user's request says: “${job.ask}” Whatever they named there has to be in the plan: a box or button for it in “screen”, and what it does in “does”. Add nothing else. Write the whole JSON again, corrected.")), most = 1100, heat = 0.1f, seed = job.id + 71)
             parsePlanJson(again, job, ws, false, false)?.let { better -> if (leftOut(job, better).orEmpty().size < left.size) parsed = better }
         }
 
@@ -648,10 +648,10 @@ class CoderBrain(
         )
     }
 
-    /** What the plan puts off although the request names it, and it stands nowhere else in the plan. */
+    /** What the plan puts off although the request names it, and it stands nowhere else in the plan. "History of past splits" is only about the splitting that the whole app is for. */
     private fun leftOut(job: Job, plan: Plan): List<String>? {
-        val asked = nouns(job.ask); val has = nouns(plan.doc.youGet.joinToString(" ") + " " + plan.steps.joinToString(" ") { it.instructions })
-        return plan.doc.notNow.filter { n -> nouns(n).any { it in asked && it !in has } }.ifEmpty { null }
+        val asked = nouns(job.ask); val has = nouns(plan.title + " " + job.title + " " + plan.doc.youGet.joinToString(" ") + " " + plan.steps.joinToString(" ") { it.instructions })
+        return plan.doc.notNow.filter { n -> nouns(n).any { w -> w in asked && has.none { it.startsWith(w) || w.startsWith(it) } } }.ifEmpty { null }
     }
     private fun nouns(t: String) = Regex("\\p{L}{3,}").findAll(t.lowercase()).map { it.value.removeSuffix("s") }.filter { it !in plain }.toSet()
     private val plain = "want app that the with and for make build something tell show how when what which need from this thing one some any more only simple small".split(" ").toSet()

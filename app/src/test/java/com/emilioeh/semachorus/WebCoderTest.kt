@@ -207,11 +207,11 @@ class WebCoderTest {
     }
 
     @Test fun `what you asked for can't be left out of the plan`() = runBlocking {
-        fun plan(get: String, not: String, does: String) = "{\"title\":\"Bill\",\"youGet\":[\"$get\"],\"notNow\":[$not],\"watchFor\":\"x\",\"screen\":\"a box for the bill\",\"does\":\"$does\",\"example\":\"\"}"
-        val coder = Coder(plan("See what each person pays", "\"Tip calculation\", \"History\"", "divides the bill"), plan("See what each pays with the tip", "\"History\"", "adds the tip and divides the bill"))
+        fun plan(get: String, not: String, does: String) = "{\"title\":\"Bill Splitter\",\"youGet\":[\"$get\"],\"notNow\":[$not],\"watchFor\":\"x\",\"screen\":\"a box for the bill\",\"does\":\"$does\",\"example\":\"\"}"
+        val coder = Coder(plan("See what each person pays", "\"Tip calculation\", \"History of past splits\"", "divides the bill"), plan("See what each pays with the tip", "\"History of past splits\"", "adds the tip and divides the bill"))
         val project = Project("p", "Bill", ""); val job = Job(3, "p", "Bill", "I want an app that splits the dinner bill, with the tip")
         val made = CoderBrain(coder, tmp.newFolder(), GitHubClient({ null }), { false }, ready = { true }).plan(job, World(projects = listOf(project), jobs = listOf(job)))
-        assertEquals(2, coder.prompts.size); assertTrue("Tip calculation" in coder.prompts[1] && "History" !in coder.prompts[1].substringAfter("leaves out").substringBefore("request says")); assertEquals(listOf("History"), made.doc.notNow)
+        assertEquals(2, coder.prompts.size); assertTrue("Tip calculation" in coder.prompts[1] && "History" !in coder.prompts[1].substringAfter("leaves out").substringBefore("request says")); assertEquals(listOf("History of past splits"), made.doc.notNow)
     }
 }
 
