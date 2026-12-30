@@ -17,6 +17,9 @@ class Server:
         self.binary, self.folder, self.models, self.proc, self.name, self.swaps = binary, folder, models, None, None, 0
 
     def use(self, name, ctx=32768):
+        ready = json.loads(os.environ.get("NIGHT_URLS") or "{}")
+        if name in ready:  # a bigger computer that holds all of them at once
+            return ready[name]
         if self.name == name and self.proc and self.proc.poll() is None:
             return URL
         self.stop()
@@ -100,8 +103,8 @@ def main():
             return eval_tester.main(job, server)
         if job["options"].get("series"):
             return series_job(job, server)
-        server.use(job["model"].split("+")[0])
-        sys.argv = ["run", "--task", job["task"], "--model", job["model"].split("+")[0], "--url", URL, "--minutes", str(job["minutes"]), "--tries", str(job["tries"]),
+        url = server.use(job["model"].split("+")[0])
+        sys.argv = ["run", "--task", job["task"], "--model", job["model"].split("+")[0], "--url", url, "--minutes", str(job["minutes"]), "--tries", str(job["tries"]),
                     "--first-seed", str(job["seed"]), "--options", json.dumps(job["options"]), "--out", "results"]
         return run.main()
     finally:

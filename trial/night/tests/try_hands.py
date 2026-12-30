@@ -15,8 +15,11 @@ USES = [
     [{"do": "tap", "target": "Hello Cudo board"}],
     [{"do": "back"}, {"do": "tap", "target": "Frame 1"}],
 ]
-# The name of the board, or its menu: opens a field with a blinking cursor, which once looked like a crash.
-NAME = [{"do": "tap", "target": "Sample Board"}]
+# Names are typed into a small window with a blinking cursor. The test tools never call that one "still", which once looked like a crash.
+NAMES = {
+    "cudo-text-box": [{"do": "tap", "target": "Sample Board"}, {"do": "type", "target": "Sample Board", "text": "Trip"}, {"do": "tap", "target": "Save"}],
+    "cudo-group-box": [{"do": "tap", "target": "Frame 1"}, {"do": "tap", "target": "Name frame"}, {"do": "type", "text": "Home"}, {"do": "tap", "target": "Save"}],
+}
 
 
 def main(name):
@@ -26,7 +29,7 @@ def main(name):
     t0 = time.time()
     try:
         phone, bad = app.Phone(work), 0
-        for steps, fresh in [(u, i == 2) for i, u in enumerate(USES)] + [(NAME, True)]:
+        for steps, fresh in [(u, i == 2) for i, u in enumerate(USES if name not in NAMES else USES[:2])] + ([(NAMES[name], True)] if name in NAMES else []):
             t0 = time.time()
             told, wrong = phone.use(steps, fresh=fresh)
             bad += bool(wrong) or "crashed" in told

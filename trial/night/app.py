@@ -48,6 +48,8 @@ def _line(n):
     if n["kind"] == "input":
         parts.append(f'holds "{n["value"]}"')
     parts += [w for w in ("selected", "disabled") if n.get(w)]
+    if n.get("over"):
+        return " ".join(parts) + " in a window on top, use its words"
     return " ".join(parts) + f" at {n['x'] + n['w'] // 2},{n['y'] + n['h'] // 2} ({n['w']}x{n['h']})"
 
 

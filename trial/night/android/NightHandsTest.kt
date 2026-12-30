@@ -1,11 +1,16 @@
 package com.emilioeh.cudo
 
 import android.content.Intent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inspector.WindowInspector
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getAllSemanticsNodes
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.click
@@ -14,7 +19,6 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -22,6 +26,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.AnnotatedString
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.emilioeh.cudo.data.BoardStore
@@ -88,7 +93,7 @@ class NightHandsTest {
         // Saving happens on other threads: give it a moment, then let the screen catch up.
         for (i in 0 until 40) {
             Thread.sleep(60)
-            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(32, java.util.concurrent.TimeUnit.MILLISECONDS)
             compose.mainClock.advanceTimeBy(64)
             if (i >= 2 && nodes().isNotEmpty()) break
         }
@@ -110,10 +115,27 @@ class NightHandsTest {
             )
     }
 
-    private fun nodes(): List<SemanticsNode> = compose.onAllNodes(shows).fetchSemanticsNodes()
+    /** Every open window of the app: the screen itself first, then menus and dialogs. Read directly, because asking the
+     *  test tools waits until the app stands still, and a dialog with a text field never does here. */
+    private fun roots(): List<RootForTest> {
+        val out = mutableListOf<RootForTest>()
+        fun walk(v: View) {
+            if (v is RootForTest) out += v
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        WindowInspector.getGlobalWindowViews().forEach { if (it.isAttachedToWindow) walk(it) }
+        return out
+    }
+
+    private fun nodes(root: RootForTest) = runCatching { root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = true).filter(shows::matches) }.getOrDefault(emptyList())
+
+    private fun nodes(): List<SemanticsNode> = roots().flatMap(::nodes)
+
+    private fun extra(): Set<Int> = roots().drop(1).flatMap(::nodes).map { it.id }.toSet()
 
     private fun screen(): JSONArray {
         val out = JSONArray()
+        val over = extra()
         nodes().sortedWith(compareBy({ it.boundsInRoot.top.toInt() / 8 }, { it.boundsInRoot.left.toInt() })).take(90).forEach { n ->
             val (text, desc, edit) = n.words()
             val b = n.boundsInRoot
@@ -127,6 +149,7 @@ class NightHandsTest {
                             else -> "text"
                         },
                     )
+                    .put("over", n.id in over)
                     .put("text", text).put("desc", desc).put("value", edit)
                     .put("selected", n.config.getOrNull(SemanticsProperties.Selected) == true)
                     .put("disabled", n.config.contains(SemanticsProperties.Disabled))
@@ -182,6 +205,23 @@ class NightHandsTest {
 
     private fun on(n: SemanticsNode) = compose.onNode(SemanticsMatcher("that one") { it.id == n.id })
 
+    /** A finger on a button. In a window that never stands still, the button's own action does the same. */
+    private fun press(n: SemanticsNode) {
+        val still = extra().isEmpty()
+        val action = n.config.getOrNull(SemanticsActions.OnClick)?.action
+        if (n.config.contains(SemanticsProperties.Disabled)) error("that button is disabled")
+        if (still || action == null) quietly { on(n).performClick() } else action.invoke()
+    }
+
+    /** The finger is down and up again before the waiting starts, so running out of patience there is not a failure. */
+    private fun quietly(what: () -> Unit) {
+        try {
+            what()
+        } catch (t: Throwable) {
+            if (!t.javaClass.simpleName.contains("NotIdle")) throw t
+        }
+    }
+
     private fun JSONObject.at(x: String, y: String) = Offset(getDouble(x).toFloat() * density, getDouble(y).toFloat() * density)
 
     private fun act(s: JSONObject) {
@@ -190,8 +230,8 @@ class NightHandsTest {
         when (val what = s.optString("do").lowercase()) {
             "look", "wait" -> compose.mainClock.advanceTimeBy(1000)
             "tap" -> when (val p = if (byPlace) s.at("x", "y") else place(target)) {
-                is Offset -> compose.onRoot().performTouchInput { click(p) }
-                else -> on(p as SemanticsNode).performClick()
+                is Offset -> quietly { compose.onRoot().performTouchInput { click(p) } }
+                else -> press(p as SemanticsNode)
             }
             "double_tap" -> when (val p = if (byPlace) s.at("x", "y") else place(target)) {
                 is Offset -> compose.onRoot().performTouchInput { doubleClick(p) }
@@ -202,8 +242,9 @@ class NightHandsTest {
                 else -> on(p as SemanticsNode).performTouchInput { longClick() }
             }
             "type" -> {
-                val n = on(find(target, true))
-                runCatching { n.performTextReplacement(s.optString("text")) }.getOrElse { n.performTextInput(s.optString("text")) }
+                val field = find(target, true)
+                val done = field.config.getOrNull(SemanticsActions.SetText)?.action?.invoke(AnnotatedString(s.optString("text"))) ?: false
+                if (!done) on(field).performTextReplacement(s.optString("text"))
             }
             "drag" -> {
                 val from = if (target.isBlank()) s.at("x", "y") else place(target).let { p -> if (p is Offset) p else (p as SemanticsNode).boundsInRoot.center }
@@ -257,6 +298,10 @@ class NightHandsTest {
 
     @Test fun play() {
         compose.mainClock.autoAdvance = false
+        runCatching {
+            Class.forName("androidx.test.espresso.IdlingPolicies").getMethod("setMasterPolicyTimeout", Long::class.javaPrimitiveType, java.util.concurrent.TimeUnit::class.java)
+                .invoke(null, 8L, java.util.concurrent.TimeUnit.SECONDS)
+        }
         val scripts = JSONArray(File(System.getProperty("night.in")!!).readText())
         val out = JSONArray()
         for (i in 0 until scripts.length()) {

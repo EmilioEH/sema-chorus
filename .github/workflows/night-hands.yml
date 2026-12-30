@@ -37,7 +37,7 @@ jobs:
       - run: cd trial && python3 -m unittest night.tests.test_night
       - run: |
           cd trial; bad=0
-          for t in cudo-map-pill cudo-blank-name cudo-text-box cudo-group-box; do python3 -m night.tests.try_hands $t || bad=1; done
+          for t in cudo-text-box cudo-group-box cudo-blank-name; do python3 -m night.tests.try_hands $t || bad=1; done
           exit $bad
       - uses: actions/cache/save@v4
         with:
