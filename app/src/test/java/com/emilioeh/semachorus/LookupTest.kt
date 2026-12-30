@@ -31,7 +31,6 @@ class LookupTest {
             prompts += prompt
             if ("Do the pages say this?" in prompt) return listOf(holds, 1 - holds)
             if ("well-known fact" in prompt) return listOf(.9f, .1f)
-            if ("What kind of message is it?" in prompt) return letters.indices.map { if (it == Mood.KNOW.ordinal) .9f else .02f }
             if ("Pick the one line that fits best." in prompt) { val line = prompt.substringAfter("Pick the one line that fits best.\n").lines().first { "just talks" in it }; return letters.map { if (it == line[0]) .9f else .01f } }
             return letters.indices.map { if (it == 0) .1f else .9f / (letters.length - 1) }
         }

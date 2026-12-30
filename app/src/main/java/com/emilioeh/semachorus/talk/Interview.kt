@@ -138,7 +138,7 @@ object Interview {
         val text = Prompts.clean(wrote)
         val ask = Manners.tidy(text.substringBefore(CHOICES).replace(Regex("\\s*\\n+\\s*"), " ").trim().trim('"'))
             .replace(Regex("^Yes to [^.?!]{1,60}\\. "), "")
-        if (ask.length !in 8..360 || !Manners.fits(ask, null) || Manners.copied(ask, lines)) return null
+        if (ask.length !in 8..360 || Manners.sticks(ask) || Manners.copied(ask, lines)) return null
         val asks = ask.contains('?') || Regex("\\btell me (about|what|how|when)\\b", RegexOption.IGNORE_CASE).containsMatchIn(ask)
         if (!asks) return null
         val choices = text.substringAfter(CHOICES, "").trim().lineSequence().firstOrNull().orEmpty().split("|").map { it.trim().trim('.', '-', '"', '*').replaceFirstChar { c -> c.uppercase() } }

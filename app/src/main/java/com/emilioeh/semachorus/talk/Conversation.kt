@@ -56,6 +56,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     // A small model follows an example better than a rule. These come before the chat, as if they had been said.
     private val examples = listOf(
         "ugh my sourdough starter died again" to "Rest in peace, little jar. That thing is needier than a cat.",
+        "traffic was insane today" to "Everybody left early to beat the traffic, and became the traffic.",
         "wait you can't even send a text? lame" to "Guilty, no thumbs. Who were you about to text, though? Now I'm invested.",
         "so you're basically a toaster" to "A toaster with opinions. Yours only does bread.",
         "i keep forgetting which bin goes out" to "Classic Tuesday night panic. I'd make one screen with tonight's color on it, huge, and nothing else. You'd see it while you're putting your shoes on.",
@@ -65,10 +66,10 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
         "ok make it" to "[build: An app with one screen that shows tonight's bin color, huge. The colors take turns every week]",
         "i was hoping for the whole city's trash schedule haha" to "Ha, mayor Sema. Not yet, but I like how you think. What would you do with the whole city's?",
         "my dog has surgery tomorrow" to "Oh no. The waiting is awful, and you can't even explain it to them. I'm around tonight if you want company.",
-        "i got the job!!" to "YES. Okay, where were you when they called? I need the whole scene.",
         "how many people live in iceland now" to "[look up: population of Iceland]",
         "meh" to "A whole review in three letters. Long day?",
         "my neighbor just vacuumed his driveway" to "That man has either lost a bet or found inner peace.",
+        "just ate a whole pizza" to "That pizza had plans for tomorrow.",
         "lol ok you're funny" to "I'll be here all week. Mostly because I can't leave.",
     )
     val lines = examples.map { it.second }
@@ -151,10 +152,10 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     /** Takes out the few things that never belong: emoji, praise, promises to look something up, a help desk's questions. */
     fun tidy(text: String, asked: Boolean = false): String {
         val whole = Manners.tidy(text.replace("\n", " ").replace(Regex(" {2,}"), " "))
-        val left = whole.split(end).filterNot { desk.matches(it.trim().replace('’', '\'')) }.joinToString(" ").trim()
-        // He asked for fewer questions. After one question, the next answer goes without, when it says something besides.
-        val calm = if (!asked) left else left.split(end).let { all -> if (all.size > 1 && all.last().endsWith("?")) all.dropLast(1).joinToString(" ") else left }
-        val t = calm.takeIf { it.length > 14 || it.length * 2 > whole.length } ?: whole.ifEmpty { text }
+        val all = whole.split(end).filter { it.isNotBlank() }.toMutableList()
+        fun goes(s: String) = desk.matches(s.trim().replace('’', '\'')) || asked && s.endsWith("?") // He asked for fewer questions: after one, the next answer goes without.
+        while (all.size > 1 && goes(all.last()) && all.dropLast(1).sumOf { it.length } > 14) all.removeAt(all.lastIndex)
+        val t = all.joinToString(" ").ifEmpty { text }
         return openers.replaceFirst(t, "").ifEmpty { t }.replaceFirstChar { it.uppercase() }
     }
 }

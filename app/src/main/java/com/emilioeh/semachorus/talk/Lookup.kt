@@ -111,7 +111,6 @@ object Lookup {
     private val coding = Regex("\\b(jetpack|compose|gradle|android (studio|sdk|api|manifest|app|code|permission\\w*|developer)|predictive back|composable|viewmodel|workmanager|foreground service|firebase|play console|material (3|components))\\b", RegexOption.IGNORE_CASE)
     fun isCoding(words: String) = coding.containsMatchIn(words)
     private val errand = Regex("\\b(remind\\w*|text|call|email|mail|message|send|play|order|book|alarm|set a|directions|calendar)\\b", RegexOption.IGNORE_CASE)
-    fun isErrand(text: String) = errand.containsMatchIn(text)
     private val agreeing = Regex("^(yes|yeah|yep|ok|okay|sure|fine|that's (ok|okay|fine)|go ahead|you (can|may)|look it up)\\b", RegexOption.IGNORE_CASE)
     fun agrees(text: String) = text.length < 40 && "?" !in text && agreeing.containsMatchIn(text.trim().replace('’', '\''))
     fun day(at: Long): String = java.text.SimpleDateFormat("EEEE, MMMM d, yyyy", java.util.Locale.US).format(java.util.Date(at))

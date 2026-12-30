@@ -225,9 +225,9 @@ class GemmaBrain(
             if (read.isEmpty()) return if (must) Reply(Lookup.NOTHING, searched = words) else null
             val pages = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) }
             repeat(2) { n ->
-                val text = Manners.tidy(Prompts.clean(talker.say(Lookup.answer(said, read, Lookup.day(now())), 160, .2f, said.id + n * 31)), Mood.KNOW)
+                val text = Manners.tidy(Prompts.clean(talker.say(Lookup.answer(said, read, Lookup.day(now())), 160, .2f, said.id + n * 31)))
                 val holds = when {
-                    text.isBlank() || Manners.broken(text) != null || !Manners.fits(text, Mood.KNOW) -> 0f
+                    text.isBlank() || Manners.broken(text) != null || text.length > 380 || Manners.sticks(text) -> 0f
                     Moods.admits(text) -> 1f
                     !Lookup.numbersHold(text, said, read) -> { note("[a number that isn't on the pages: $text]"); 0f }
                     else -> talker.choose(Lookup.holds(said, read, text), "AB")[0].also { note("[holds %.2f]".format(it)) }
