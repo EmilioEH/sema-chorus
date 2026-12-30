@@ -224,7 +224,7 @@ def drawn_changes(a, b, most=5):
             cols, rows = collections.Counter(p[0] for p in got), collections.Counter(p[1] for p in got)
             inside = _lines(cols, hh, "upright lines at x") + _lines(rows, ww, "flat lines at y")
         out.append((len(got), f"{what} from {l},{t} to {l + ww - 1},{t + hh - 1}, now {_color(col)}{inside}"))
-    told = [f"{'a box is drawn' if way == 'new' else 'no box any more'} {n}" for way in ("new", "gone") for n in dict.fromkeys(boxes[way])]
+    told = [f"{'a box is drawn' if way == 'new' else 'no box any more'} {n}" for way in ("new", "gone") for n in dict.fromkeys(boxes[way]) if way == "new" or n not in boxes["new"]]
     if told:
         return told
     if len(out) > 60:
@@ -256,7 +256,7 @@ def _step(prev, shot):
     """What one step changed, line by line."""
     out = []
     if not shot["ok"]:
-        out.append("FAILED: " + shot["note"])
+        out.append("FAILED: " + (shot["note"].strip().splitlines() or [""])[0])
     if shot.get("crash"):
         return out
     a, b = [_line(n) for n in prev["screen"]], [_line(n) for n in shot["screen"]]
@@ -310,7 +310,7 @@ def tell(steps, shots, limit=9000, start=True, skip=0, old=None):
             out += lines
             if was and prev_old:
                 then = _step(prev_old, was)
-                if _plain(then) != _plain(lines):
+                if not alike(then, lines):
                     same = False
                     out.append("BEFORE THE CHANGE this step did: " + ("; ".join(l for l in then if l not in lines) or "less: not " + "; ".join(l for l in lines if l not in then))[:900])
         elif before and not was:
@@ -329,7 +329,22 @@ def tell(steps, shots, limit=9000, start=True, skip=0, old=None):
 
 def _plain(lines):
     """Without made-up ids, so that two runs of the same steps can be compared."""
-    return [re.sub(r"\[[0-9a-f]{6}\]|\b[0-9a-f]{8}-[0-9a-f-]{20,}\b", "[id]", l) for l in lines]
+    return [re.sub(r"\[[0-9a-f]{6}\]|\b[0-9a-f]{8}-[0-9a-f-]{20,}\b|\b(?=[a-f]*[0-9])(?=[0-9]*[a-f])[0-9a-f]{6}\b(?=;|$| and| together)", "[id]", l) for l in lines]
+
+
+def alike(a, b):
+    """The same lines, when a hair's breadth in a drawing is left aside."""
+    a, b = _plain(a), _plain(b)
+    if len(a) != len(b):
+        return False
+    for x, y in zip(a, b):
+        if x == y:
+            continue
+        if not x.startswith("The drawing changed") or re.sub(r"\d+", "#", x) != re.sub(r"\d+", "#", y):
+            return False
+        if any(abs(int(m) - int(n)) > 3 for m, n in zip(re.findall(r"\d+", re.sub(r"#\w{6}", "", x)), re.findall(r"\d+", re.sub(r"#\w{6}", "", y)))):
+            return False
+    return True
 
 
 class Phone:

@@ -248,6 +248,11 @@ class NightHandsTest {
         }
     }
 
+    /** A touch somewhere on the screen. With a menu or window on top, a touch beside it only closes that. */
+    private fun touch(what: androidx.compose.ui.test.TouchInjectionScope.() -> Unit) {
+        if (extra().isNotEmpty()) scenario?.onActivity { it.onBackPressedDispatcher.onBackPressed() } else quietly { compose.onRoot().performTouchInput(what) }
+    }
+
     private fun JSONObject.at(x: String, y: String) = Offset(getDouble(x).toFloat() * density, getDouble(y).toFloat() * density)
 
     private fun act(s: JSONObject) {
@@ -255,15 +260,15 @@ class NightHandsTest {
         when (val what = s.optString("do").lowercase()) {
             "look", "wait" -> compose.mainClock.advanceTimeBy(1000)
             "tap" -> when (val p = place(s)) {
-                is Offset -> quietly { compose.onRoot().performTouchInput { click(p) } }
+                is Offset -> touch { click(p) }
                 else -> press(p as SemanticsNode)
             }
             "double_tap" -> when (val p = place(s)) {
-                is Offset -> compose.onRoot().performTouchInput { doubleClick(p) }
+                is Offset -> touch { doubleClick(p) }
                 else -> on(p as SemanticsNode).performTouchInput { doubleClick() }
             }
             "long_press" -> when (val p = place(s)) {
-                is Offset -> compose.onRoot().performTouchInput { longClick(p) }
+                is Offset -> touch { longClick(p) }
                 else -> on(p as SemanticsNode).performTouchInput { longClick() }
             }
             "type" -> {
@@ -275,7 +280,7 @@ class NightHandsTest {
                 if (s.optDouble("dx", 0.0) == 0.0 && s.optDouble("dy", 0.0) == 0.0) error("a drag needs dx or dy: how far to go")
                 val from = place(s).let { p -> if (p is Offset) p else (p as SemanticsNode).boundsInRoot.center }
                 val to = from + Offset(s.optDouble("dx", 0.0).toFloat() * density, s.optDouble("dy", 0.0).toFloat() * density)
-                compose.onRoot().performTouchInput { swipe(from, to, durationMillis = 400) }
+                touch { swipe(from, to, durationMillis = 400) }
             }
             "scroll" -> {
                 val lists = compose.onAllNodes(SemanticsMatcher("scrolls") { it.config.contains(SemanticsActions.ScrollBy) }).fetchSemanticsNodes()
@@ -339,6 +344,7 @@ class NightHandsTest {
             try {
                 seed()
                 launch()
+                for (n in 0 until 5) if (nodes().none { it.words().toList().any { w -> w == "Sample Board" } }) settle()
                 on(find("Sample Board", false)).performClick()
                 settle()
                 seen.put(shot("The app is open on Sample Board.", true))

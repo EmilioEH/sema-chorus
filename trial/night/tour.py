@@ -64,7 +64,7 @@ def differences(steps, new, old):
         if i >= len(old):
             break
         x, y = app._step(new[i - 1], new[i]), app._step(old[i - 1], old[i])
-        if app._plain(x) != app._plain(y):
+        if not app.alike(x, y):
             xs, ys = app._plain(x), app._plain(y)
             rows.append((steps[:i], [l for l, p in zip(x, xs) if p not in ys], [l for l, p in zip(y, ys) if p not in xs]))
         if not new[i]["ok"]:
