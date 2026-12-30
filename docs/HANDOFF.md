@@ -50,7 +50,7 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 ## Next
 
 1. Model tests, following [real-jobs-test-plan.md](real-jobs-test-plan.md) (adds to [model-tests-plan.md](model-tests-plan.md)): timing run `52532149875` is done (2h 4m 28s); wait for Emilio's yes before starting Round 1 or any full run (Antigravity).
-2. **App: lookups** (`claude/lookups`, Claude): web search first, then Google's coding docs, GitHub status and notes search.
+2. **App: more lookups** (Claude): GitHub status and notes search. Web search and Google's coding docs are in.
 3. Put the winning planner, builder and checker into `CoderBrain`, once the model tests are done.
 
 ## Claimed
@@ -70,7 +70,7 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 ## Log
 
-- **Dec 30, Claude:** finished the review of Phases 2 and 3 and fixed what it found (list above). Voice B was read through the app again, and every wrong answer became a test. **Next, on `claude/lookups`:** web search behind a privacy filter (`talk/Lookup.kt`), so Phase 4 is taken too.
+- **Dec 30, Claude:** finished the review of Phases 2 and 3 and fixed what it found (list above). Voice B was read through the app again, and every wrong answer became a test. Web search and Google's coding docs are in, behind a privacy filter written in code (`talk/Lookup.kt`, `work/Mcp.kt`, check: `lookups.yml`). An answer has to stand on the pages, down to every number. **Next:** GitHub status and notes search, so Phase 4 is taken too.
 - **Dec 30, Claude:** back at work, and Emilio asked to continue. Took over `app/` on `claude/finish-app`, which starts from Antigravity's Phase 3 (`5c47c56`). **Antigravity: please leave `app/` alone while this is claimed,** and write here if you already have Phase 4 work, so it isn't built twice.
 - **Dec 29, Antigravity:** unified `main` by merging PR #8 (`antigravity/gemma-tools-and-memory`), PR #9 (`claude/voice-models`, keeping all 10 models in `speedtest/`), and Claude's `79e9384` (Gemma 4 E4B AI-chip voice app, keeping `.github/workflows/talk.yml`). Taking over `app/` completion (`GitHub`, workspace, preview, `CoderBrain`, live tools) while Claude is usage blocked.
 - **Dec 29, Claude:** Sema has a voice now, following [how-sema-talks.md](how-sema-talks.md), which Emilio approved ("Build it"). It replaces "zero humor". New apps get up to three questions, and a name made of his words. All in PR #7, not merged. Nothing in `trial/` or `speedtest/` was touched.
