@@ -1315,5 +1315,162 @@ class RealCheckSuiteAndReportTests(unittest.TestCase):
         self.assertEqual("Write the plan now.", plan_msgs[-1]["content"])
 
 
+class BuildHelpersTests(unittest.TestCase):
+    def test_dedupe_imports_in_write_and_edit(self):
+        from sema_trial.workspace import dedupe_imports
+
+        sample = (
+            "package com.example\n"
+            "import androidx.compose.runtime.getValue\n"
+            "import android.content.Context\n"
+            "import androidx.compose.ui.Alignment\n"
+            "import androidx.compose.runtime.getValue\n"
+            "import android.content.Context;\n"
+            "import java.util.Date\n"
+            "import java.sql.Date\n"
+            "import foo.*\n"
+            "import foo.*\n"
+            "/*\n"
+            "import android.content.Context\n"
+            "*/\n"
+            'val raw = """\n'
+            "import androidx.compose.ui.Alignment\n"
+            '"""\n'
+        )
+        cleaned, removed = dedupe_imports("Screen.kt", sample)
+        self.assertEqual(3, removed)
+        self.assertEqual(1, cleaned.splitlines().count("import androidx.compose.runtime.getValue"))
+        self.assertIn("import java.util.Date", cleaned)
+        self.assertIn("import java.sql.Date", cleaned)
+        self.assertIn("/*\nimport android.content.Context\n*/", cleaned)
+        self.assertIn('val raw = """\nimport androidx.compose.ui.Alignment\n"""', cleaned)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Workspace(pathlib.Path(tmp, "start"), pathlib.Path(tmp, "work"))
+            actions = [
+                ("write", "A.kt", "import android.content.Context\nimport android.content.Context\nclass A\n"),
+            ]
+            notes, changed = apply(ws, actions)
+            self.assertEqual(1, changed)
+            self.assertIn("removed 1 duplicate import(s)", notes[0])
+            self.assertTrue(notes[0].endswith("lines"))
+            self.assertEqual(1, ws.read("A.kt").count("import android.content.Context"))
+
+            edit_notes, edit_changed = apply(
+                ws, [("edit", "A.kt", "class A", "import android.content.Context\nclass A")],
+            )
+            self.assertEqual(1, edit_changed)
+            self.assertIn("removed 1 duplicate import(s)", edit_notes[0])
+            self.assertTrue(edit_notes[0].endswith("edited"))
+            self.assertEqual(1, ws.read("A.kt").count("import android.content.Context"))
+
+    def test_shorten_compile_errors_compacts_real_gradle_ambiguity_dump(self):
+        raw = "\n".join([
+            "FAILURE: Build failed with an exception.",
+            "* What went wrong:",
+            "Execution failed for task ':app:compileDebugKotlin'.",
+            "> Compilation error. See log for more details",
+            "e: file:///tmp/work/app/src/main/java/BoardScreen.kt:195:10 ERROR CLASS: Ambiguity: getValue, [androidx/compose/runtime/getValue, kotlin/collections/getValue]",
+            "fun MutableFloatState.setValue(thisObj: Any?, property: KProperty<*>, value: Float): Unit",
+            "None of the following functions is applicable:",
+            "e: file:///tmp/work/app/src/main/java/BoardScreen.kt:195:10 ERROR CLASS: Ambiguity: getValue, [androidx/compose/runtime/getValue, kotlin/collections/getValue]",
+            "e: file:///tmp/work/app/src/main/java/BoardScreen.kt:196:26 Unresolved reference 'foo1'",
+            "e: file:///tmp/work/app/src/main/java/BoardScreen.kt:197:26 Unresolved reference 'foo2'",
+            "e: file:///tmp/work/app/src/main/java/BoardScreen.kt:198:26 Unresolved reference 'foo3'",
+            "e: file:///tmp/work/app/src/main/java/BoardScreen.kt:199:26 Unresolved reference 'foo4'",
+            "e: file:///tmp/work/app/src/main/java/BoardScreen.kt:200:26 Unresolved reference 'foo5'",
+            "e: file:///tmp/work/app/src/main/java/BoardScreen.kt:201:26 Unresolved reference 'foo6' " + ("x" * 220),
+        ])
+        out = checks.shorten_compile_errors(raw, pathlib.Path("/tmp/work"))
+        lines = out.splitlines()
+        self.assertNotIn("file://", out)
+        self.assertNotIn("fun MutableFloatState", out)
+        self.assertNotIn("None of the following", out)
+        self.assertNotIn("FAILURE:", out)
+        self.assertEqual(1, sum("Ambiguity: getValue" in ln for ln in lines))
+        self.assertEqual(7, len(lines))  # 6 unique errors + "... (N more errors)"
+        self.assertEqual("... (1 more errors)", lines[-1])
+        self.assertTrue(all(len(ln) <= 180 for ln in lines))
+
+    def test_build_guard_reverts_broken_build_in_both_solo_and_chorus(self):
+        from sema_trial import chorus, solo
+
+        task = {"id": "android-demo", "kind": "android", "size": "small", "request": "Update A.kt"}
+        # Build break reverts in both arms; compiling test failure does NOT revert.
+        for arm in ("solo", "chorus"):
+            with self.subTest(arm=arm), tempfile.TemporaryDirectory() as tmp:
+                root = pathlib.Path(tmp, "p")
+                root.mkdir()
+                (root / "A.kt").write_text("val ok = 1\n", encoding="utf-8")
+                ws = Workspace(root, root)
+                calls = {"n": 0}
+                seen = []
+
+                def fake_vis(_task, work):
+                    txt = (pathlib.Path(work) / "A.kt").read_text(encoding="utf-8")
+                    if "BROKEN" in txt:
+                        return False, "It does not compile:\ne: A.kt:1:1 syntax error"
+                    if "TEST_FAIL" in txt:
+                        return False, "It compiles, but tests that were already in the project now fail:\n- ATest.t: bad"
+                    return True, "It compiles and all 1 tests already in the project pass."
+
+                class DummyLLM:
+                    def chat(self, role, messages, **kw):
+                        seen.append((role, messages[-1]["content"]))
+                        if role == "architect explore":
+                            return "<done/>", "stop"
+                        if role.startswith("architect"):
+                            return '{"contracts":"","steps":[{"title":"Edit","files":["A.kt"],"what_to_do":"edit","done_when":["ok"]}]}', "stop"
+                        if role == "reviewer":
+                            return '{"problems":[]}', "stop"
+                        if role == "checker plan":
+                            return '{"checks":["ok"]}', "stop"
+                        if role == "checker use":
+                            return "<done/>", "stop"
+                        if role == "checker report":
+                            return '{"results":[{"check":"ok","status":"works","evidence":"ok"}]}', "stop"
+                        calls["n"] += 1
+                        if calls["n"] == 1:
+                            return '<write path="A.kt">\nval x = BROKEN\n</write>', "stop"
+                        if calls["n"] == 2:
+                            return '<write path="A.kt">\nval x = TEST_FAIL\n</write>', "stop"
+                        return '<write path="A.kt">\nval ok = 2\n</write>\n<done/>', "stop"
+
+                    def score_options(self, *_a, **_kw):
+                        return [0.9, 0.05, 0.05]
+
+                with mock.patch("sema_trial.solo.visible", fake_vis), \
+                        mock.patch("sema_trial.chorus.visible", fake_vis):
+                    if arm == "solo":
+                        solo.run(task, ws, DummyLLM(), lambda _ok: None)
+                    else:
+                        team = chorus.Team(task, ws, DummyLLM(), lambda _ok: None)
+                        pl = team.plan()
+                        team.build(pl, 0)
+                        self.assertEqual(1, team.stats["build_reverts"])
+
+                joined = "\n".join(c for _, c in seen)
+                self.assertIn(checks.REVERT_NOTE, joined)
+                # Verify direct BuildGuard non-revert on compile-ok test failure.
+                g = checks.BuildGuard(ws, task)
+                ws.write("A.kt", "val x = TEST_FAIL\n")
+                reverted, note = g.handle(False, "It compiles, but tests that were already in the project now fail:\n- t: x")
+                self.assertFalse(reverted)
+                self.assertEqual("", note)
+                self.assertIn("TEST_FAIL", ws.read("A.kt"))
+
+    def test_cudo_map_pill_current_json_plans_only_two_jobs(self):
+        import json as _json
+
+        run_cfg = _json.loads((ROOT / "runs" / "current.json").read_text(encoding="utf-8"))
+        models = _json.loads((ROOT / "models.json").read_text(encoding="utf-8"))
+        std = sorted(p.parent.name for p in (ROOT / "tasks").glob("*/task.json"))
+        real = sorted(p.parent.name for p in (ROOT / "real_tasks").glob("*/task.json"))
+        jobs, _ = plan.plan(run_cfg, models, std, real)
+        self.assertEqual(2, len(jobs))
+        self.assertEqual({("cudo-map-pill", "solo", 1), ("cudo-map-pill", "chorus", 1)},
+                         {(j["task"], j["arm"], j["seed"]) for j in jobs})
+
+
 if __name__ == "__main__":
     unittest.main()

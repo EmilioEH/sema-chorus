@@ -68,11 +68,84 @@ def kotlin(work, tests):
         return {"compiled": True, "error": error, "results": results}
 
 
-def _shorten(text, work, tests):
-    text = text.replace(str(pathlib.Path(work).resolve()) + "/", "").replace(str(work) + "/", "")
+REVERT_NOTE = "That edit broke the build, so the workspace went back to the last version that compiled. Fix the errors above and apply your change cleanly."
+
+
+def build_broke(task, passed, report):
+    """Returns True when a change broke compilation (or page loading for web apps)."""
+    if passed:
+        return False
+    if task["kind"] in ("android", "kotlin"):
+        return report.startswith("It does not compile:")
+    return True
+
+
+class BuildGuard:
+    """Restores the last snapshot that compiled whenever a change breaks the build."""
+
+    def __init__(self, ws, task):
+        self.ws = ws
+        self.task = task
+        self.last_compiled = ws.snapshot()
+        self.reverts = 0
+
+    def handle(self, passed, report):
+        if not build_broke(self.task, passed, report):
+            self.last_compiled = self.ws.snapshot()
+            return False, ""
+        self.ws.restore(self.last_compiled)
+        self.reverts += 1
+        return True, REVERT_NOTE
+
+
+def shorten_compile_errors(text, work, tests=(), max_errors=6, max_line_chars=180):
+    """Deduplicates and trims compiler error output while stripping paths and overload-candidate spam."""
+    cleaned = text.replace(str(pathlib.Path(work).resolve()) + "/", "").replace(str(pathlib.Path(work)) + "/", "")
     for t in tests:
-        text = text.replace(str(pathlib.Path(t).parent.resolve()) + "/", "").replace(str(pathlib.Path(t).parent) + "/", "")
-    return "\n".join(text.splitlines()[:12])
+        cleaned = cleaned.replace(str(pathlib.Path(t).parent.resolve()) + "/", "").replace(str(pathlib.Path(t).parent) + "/", "")
+    cleaned = re.sub(r"\be:\s*file://", "e: ", cleaned)
+    cleaned = cleaned.replace("file://", "")
+    error_tokens = ("e: ", "error:", "Unresolved reference", "Compilation error")
+    wrapper_noise = ("FAILURE:", "* What went wrong:", "Execution failed for task", "> Compilation error. See log")
+    picked = []
+    for raw in cleaned.splitlines():
+        ln = raw.strip()
+        if not ln:
+            continue
+        if ln.startswith("fun ") or ln.startswith("None of the following functions is applicable"):
+            continue
+        if any(w in ln for w in wrapper_noise):
+            continue
+        if any(tok in ln for tok in error_tokens):
+            ln = re.sub(r"ERROR CLASS: Ambiguity: ([^,\[]+), \[[^\]]*\]", r"Ambiguity: \1", ln)
+            ln = re.sub(r"\s+", " ", ln)
+            if len(ln) > max_line_chars:
+                ln = ln[:max_line_chars - 3].rstrip() + "..."
+            picked.append(ln)
+    if not picked:
+        fallback = []
+        for raw in cleaned.splitlines():
+            ln = raw.strip()
+            if not ln:
+                continue
+            if len(ln) > max_line_chars:
+                ln = ln[:max_line_chars - 3].rstrip() + "..."
+            fallback.append(ln)
+        return "\n".join(fallback[-10:])
+    unique = []
+    seen = set()
+    for ln in picked:
+        if ln not in seen:
+            seen.add(ln)
+            unique.append(ln)
+    shown = unique[:max_errors]
+    if len(unique) > max_errors:
+        shown.append(f"... ({len(unique) - max_errors} more errors)")
+    return "\n".join(shown)
+
+
+def _shorten(text, work, tests):
+    return shorten_compile_errors(text, work, tests)
 
 
 def main_class(path):
@@ -141,16 +214,24 @@ def _parse_junit_xml(results_dir, only_classes=None):
 
 
 def _shorten_gradle_error(text, work):
-    work_res = str(pathlib.Path(work).resolve()) + "/"
-    work_raw = str(pathlib.Path(work)) + "/"
-    cleaned = text.replace(work_res, "").replace(work_raw, "")
-    lines = [
-        ln.strip() for ln in cleaned.splitlines()
-        if any(tok in ln for tok in ("e: ", "error:", "FAILURE:", "What went wrong:", "Unresolved reference", "Compilation error"))
-    ]
-    if not lines:
-        lines = [ln.strip() for ln in cleaned.splitlines() if ln.strip()][-15:]
-    return "\n".join(lines[:15])
+    return shorten_compile_errors(text, work)
+
+
+def _format_failed_tests(bad, max_tests=5, max_msg=160):
+    unique = []
+    seen = set()
+    for item in bad:
+        if item["name"] in seen:
+            continue
+        seen.add(item["name"])
+        err = re.sub(r"\s+", " ", (item.get("error") or "").strip())
+        if len(err) > max_msg:
+            err = err[:max_msg - 3].rstrip() + "..."
+        unique.append(f"- {item['name']}: {err}")
+    shown = unique[:max_tests]
+    if len(unique) > max_tests:
+        shown.append(f"... ({len(unique) - max_tests} more failed tests)")
+    return shown
 
 
 def stop_gradle_daemon(work):
@@ -181,7 +262,7 @@ def android_visible(task, work, timeout=300):
     if code != 0 and not bad:
         return False, "It does not compile:\n" + _shorten_gradle_error(out + "\n" + err, work)
     if bad:
-        lines = [f"- {x['name']}: {x['error']}" for x in bad[:8]]
+        lines = _format_failed_tests(bad)
         return False, "It compiles, but tests that were already in the project now fail:\n" + "\n".join(lines)
     return True, f"It compiles and all {len(results)} tests already in the project pass."
 
@@ -257,7 +338,7 @@ def visible(task, work):
         return False, "It does not compile:\n" + r["error"]
     bad = [x for x in r["results"] if not x["ok"]]
     if bad or r["error"]:
-        lines = [f"- {x['name']}: {x['error']}" for x in bad[:8]] + ([r["error"]] if r["error"] else [])
+        lines = _format_failed_tests(bad) + ([r["error"][:160]] if r["error"] else [])
         return False, "It compiles, but tests that were already in the project now fail:\n" + "\n".join(lines)
     return True, f"It compiles and all {len(r['results'])} tests already in the project pass."
 
