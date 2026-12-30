@@ -311,10 +311,10 @@ class GemmaBrain(
                 note("[clear %.2f]".format(clear))
                 if (clear > Interview.CLEAR) return null
             }
-            val prompt = Interview.ask(job, world, aim)
+            var cant = emptyList<String>()
             for (n in 0..2) {
-                val wrote = talker.say(prompt, most = 130, heat = .3f, seed = job.id + n * 31)
-                Interview.question(wrote, aim)?.takeIf { Manners.broken(it.text) == null }?.let { q -> return q.copy(text = (if (aim == Interview.Aim.FIRST) Interview.warning(job)?.let { "$it " }.orEmpty() else "") + q.text, aim = aim.name) }
+                val wrote = talker.say(Interview.ask(job, world, aim, cant), most = 130, heat = .3f, seed = job.id + n * 31)
+                Limits.inQuestion(wrote.replace(" | ", ". ")).let { if (it.isNotEmpty()) { note("[can't be done: $wrote]"); cant = (cant + it).distinct(); null } else Interview.question(wrote, aim) }?.takeIf { Manners.broken(it.text) == null }?.let { q -> return q.copy(text = (if (aim == Interview.Aim.FIRST) Interview.warning(job)?.let { "$it " }.orEmpty() else "") + q.text, aim = aim.name) }
                 note("[again: $wrote]")
             }
             Interview.instead(aim)?.copy(aim = aim.name)

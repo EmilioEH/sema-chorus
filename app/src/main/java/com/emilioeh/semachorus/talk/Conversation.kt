@@ -251,7 +251,7 @@ object Claims {
 object Limits {
     private class Limit(words: String, val cant: String) { val regex = Regex("\\b($words)\\b", RegexOption.IGNORE_CASE) }
     private val all = listOf(
-        Limit("photos?|camera|snap (a |some )?(pic|picture)s?|barcodes?|scan(s|ned|ning)?|take a (pic|picture)", "use photos or the camera"),
+        Limit("photos?|camera|snap (a |some )?(pic|picture)s?|barcodes?|scan(s|ned|ning)?|(take|taking|takes|snap|snapping|with|from|by) (a |an |the )?(quick )?(pic|picture)s?", "use photos or the camera"),
         Limit("notifications?|notif(y|ies)|remind(s|ers?|ing)? (you|me|us|them)|reminders?|alerts?|pop[- ]?ups?|push (message|alert)s?|goes off|wakes? (you|me) up|alarms?", "send reminders or notifications, or do anything while it's closed"),
         Limit("(play|plays|playing) (a |an |some |the )?(\\w+ )?(sounds?|songs?|music|noises?|beeps?|chimes?)|sounds? loops?|(nature|calming|soothing|gentle) sounds?|beeps?|chimes?|with (a )?sound", "play sound"),
         Limit("(lock|locks|locking|block|blocks|blocking|close|closes) (up |out )?(the |your |my |you out of |other |all )?(\\w+ )?(phone|screen|apps?|feed|instagram|tiktok|internet)|locks? you out|(try to |trying to )?(open|opening|launch|use|using|pick up) (a |an |any |the |your |another |that )?((\\w+ )?(social|distracting|other|addictive|scrolling)( media)? (apps?|feeds?|site)|before you (hit )?send|your (keyboard|autocorrect|messages|texts)|social media|instagram|tiktok|reddit|youtube|phone)|(replaces?|changes?|hides?|swaps?) (the |your )?(app )?icons?|(turns?|makes?|making) (the|your) (whole )?(phone|screen)( \\w+){0,2} (gr[ae]y|boring|ugly|dim|less)|(takes?|taking) over (the|your) (whole )?(screen|phone)|covers? (the|your) (whole )?screen", "lock or block the phone or other apps, or see what you do in them"),
@@ -277,6 +277,9 @@ object Limits {
     fun offered(answer: String, before: String?): String? { val t = flat(answer)
         if (!making.containsMatchIn(t) && !making.containsMatchIn(flat(before.orEmpty()))) return null
         return t.split(Regex("(?<=[.!?…])\\s+")).filter { !no.containsMatchIn(it) }.flatMap { one -> all.filter { it.regex.containsMatchIn(one) } }.map { it.cant }.distinct().ifEmpty { null }?.let(::say) }
+
+    /** What a question before a plan offers and no app here can do. "By taking a picture, or just by typing?" */
+    fun inQuestion(text: String): List<String> = flat(text).split(Regex("(?<=[.!?…])\\s+")).filter { !no.containsMatchIn(it) }.flatMap { one -> all.filter { it.regex.containsMatchIn(one) } }.map { it.cant }.distinct()
 
     /** Your own clear order goes to the planner, limits and all. */
     fun ordered(text: String) = Prompts.isOrder(text) || Agreed.saysMake(text)

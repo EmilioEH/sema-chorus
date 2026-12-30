@@ -93,10 +93,10 @@ object Interview {
         listOf(request("a change to Tea Timer: Times how long tea steeps", "make it nicer to use", Aim.CHANGE) to "Which part bugs you most, starting a timer or noticing that it's done?\n$CHOICES Starting it | Noticing it"),
     )
 
-    fun ask(job: Job, world: World, aim: Aim): String {
+    fun ask(job: Job, world: World, aim: Aim, cant: List<String> = emptyList()): String {
         val p = world.project(job.projectId)
         val what = if (job.newProject || p == null) "a new app" else "a change to ${p.name}: ${Prompts.plain(p.about, 200)}" + p.notes.takeLast(4).joinToString("") { "\n- ${Prompts.plain(it.text, 140)}" }
-        val out = StringBuilder(Prompts.turn("system", rules))
+        val out = StringBuilder(Prompts.turn("system", rules + if (cant.isEmpty()) "" else "\nThe app can't ${cant.joinToString(", and it can't ")}. Don't offer that."))
         (if (job.newProject) plain else changes).forEach { talk -> talk.forEach { (u, m) -> out.append(Prompts.turn("user", u)).append(Prompts.turn("model", m)) } }
         val aims = job.aims.map { Aim.valueOf(it) } + aim
         out.append(Prompts.turn("user", request(what, Prompts.plain(job.ask, 3000), aims[0])))

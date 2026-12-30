@@ -55,6 +55,13 @@ class GemmaBrainTest {
         assertEquals(chips, d.world.value.chat.last().chips)
     }
 
+    @Test fun `the questions before a plan offer nothing an app can't do`() = play(World(welcomed = true)) { d, gemma ->
+        gemma.name = "Freezer Tracker"; gemma.says = "So a list. Should it let you add items by taking a picture, or just by typing?\nChoices: Take a picture | Type it in"
+        d.say("make me an app that remembers what i put in the freezer"); testScheduler.advanceTimeBy(100)
+        assertFalse("picture" in d.world.value.chat.last().text); assertTrue(d.world.value.chat.last().text.endsWith("?")); assertTrue(gemma.prompts.any { "The app can't use photos or the camera" in it })
+        assertTrue(Limits.inQuestion("Tell me about the last time you found something in the freezer. What was it?").isEmpty())
+    }
+
     @Test fun `asking back leaves the question open`() = play { d, gemma ->
         gemma.picks = "fixed in Recipe Box"; gemma.says = question; d.say("Add a shopping list to Recipe Box"); testScheduler.advanceTimeBy(100)
         gemma.picks = "know more about your question"; gemma.says = "It changes which day comes first."; d.say("why does that matter?"); testScheduler.advanceTimeBy(100)

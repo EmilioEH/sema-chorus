@@ -37,6 +37,8 @@ class CoderCheck {
         // Never used to change anything in how the coder works.
         "tea" to Case("a timer for my tea", listOf("I make green tea and black tea, and I always let it sit too long", "3 minutes for green, 5 for black"), "Add white tea, 2 minutes"),
         "pushups" to Case("I want to count my pushups every day", listOf("I do them in sets, and lose count over the day", "Seeing today's total big"), "Show yesterday's total too"),
+        // Came out of a whole conversation with Sema, in the words of that evening.
+        "freezer" to Case("make me an app that helps me remember what i put in the freezer, like what it is and when i put it in", listOf("I find a bag in there and have no idea how old it is", "The oldest things"), "Put the oldest ones at the top"),
         "gifts" to Case("somewhere to keep gift ideas for people", listOf("I hear something in a chat and forget it", "By person"), "Let me check off a gift I already bought"),
     )
     private val out = File("job-check").apply { deleteRecursively(); mkdirs() }
