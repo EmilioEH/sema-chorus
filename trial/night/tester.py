@@ -1,5 +1,7 @@
 """Someone who never saw the code: uses the app like Emilio would, with the app from before the change beside it.
 Then a fresh look at what was seen, and nothing else, decides whether it is what he asked for."""
+import re
+
 from . import app, model as M, tour
 from .coder import USE_APP, clean_steps
 
@@ -90,6 +92,48 @@ def judge(task, seen, llm):
         return {"works": None, "problems": [], "wanted": []}
     problems = [f"{w['thing']} It was tried and doesn't work: {w['proof']}" for w in d["wanted"] if w["shown"] == "no"] + [f"This worked before and doesn't now: {b['lost']} (way {b['way']})" for b in d.get("broken") or [] if isinstance(b, dict) and len(b.get("lost", "").strip()) >= 10]
     return {"works": not problems and all(w["shown"] == "yes" for w in d["wanted"]), "problems": problems, "wanted": d["wanted"]}
+
+
+PARTS = """Emilio asked for a change to his Android app. He wrote:
+{request}
+
+Take his words apart: what will he try, and what must he then see in the new app? One short sentence for each thing, 1 to 4 things. Only what his words ask for, in the simple and usual meaning. Add nothing."""
+
+PARTS_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["things"], "properties": {
+    "things": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "minLength": 8, "maxLength": 200}}}}
+
+ONE = """Emilio asked for a change to his app. He wrote:
+{request}
+
+A programmer made the change. The same steps were done in the old app and in the new app. In one way they went differently:
+{row}
+
+"-" in front of something means it is gone, "+" means it came. Everything that isn't named here is the same in both apps.
+What is this difference?
+- "asked": the new app does here what he asked for.
+- "wrong": he asked for this place, but the new app does it wrongly or only half.
+- "lost": he didn't ask for this, and something useful from the old app no longer works or is gone.
+- "harmless": anything else, like something that comes along with what he asked for.
+First "why" in one or two sentences: what the old app did, what the new app does, and how that fits his words. Then "kind"."""
+
+ONE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["why", "kind"], "properties": {
+    "why": {"type": "string", "minLength": 20, "maxLength": 500}, "kind": {"type": "string", "enum": ["asked", "wrong", "lost", "harmless"]}}}
+
+
+def rows_of(told):
+    """The numbered differences of a tour, one by one."""
+    return [r.strip() for r in re.split(r"^(?=\d+\. )", told, flags=re.M)[1:]]
+
+
+def judge_each(task, told, llm, most=10, think=0):
+    """The same verdict in small steps: every difference is looked at alone."""
+    said = []
+    for row in rows_of(told)[:most]:
+        r = llm.chat([{"role": "user", "content": ONE.format(request=task["request"], row=re.sub(r"^\d+\. ", "", row))}], think=think, max_tokens=400, schema=ONE_SCHEMA, role="judge", temperature=0.3, effort="low")
+        d = M.load(r["content"]) or {}
+        said.append((row, d.get("kind"), d.get("why", "")))
+    bad = [f"{why} (seen here: {row.splitlines()[0][3:]})" for row, kind, why in said if kind in ("wrong", "lost")]
+    return {"works": not bad and any(kind == "asked" for _, kind, _ in said), "problems": bad, "wanted": [{"thing": row.splitlines()[0], "shown": kind, "proof": why} for row, kind, why in said]}
 
 
 _found = {}  # what the last tour told, by the exact code it was about
