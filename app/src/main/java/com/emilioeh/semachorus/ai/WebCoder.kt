@@ -52,7 +52,7 @@ internal class WebCoder(
                 if (told.isNotEmpty()) appendLine("\nYour last try, and what came of it:\n$told")
                 append("Do it now, then write <done/>.")
             }
-            val reply = say(SYSTEM, ask, if (change) 3000 else 5000, if (same > 0) .6f else .15f, seed + turn * 17)
+            val reply = say(SYSTEM, ask, if (change) 3000 else if ("app.js" in step.ownedPaths) 5000 else 2000 /* style.css needs about 1000. Once it rambled on for eleven minutes. */, if (same > 0) .6f else .15f, seed + turn * 17)
             val parsed = ActionParser.parse(reply); val notes = mutableListOf<String>(); var wrote = false
             val earlier = mutableListOf<Action.Edit>()
             // A new file has no old text to find, and an edit without it means the whole file.
