@@ -26,7 +26,7 @@ class Server:
         m = self.models[name]
         log = open(f"server-{name}.log", "a")
         self.proc = subprocess.Popen([self.binary, "-m", os.path.join(self.folder, m["file"]), "--host", "127.0.0.1", "--port", str(PORT), "-c", str(ctx),
-                                      "-np", "1", "-t", os.environ.get("NIGHT_THREADS", "4"), "--jinja", "--reasoning-format", "deepseek", "--no-mmproj", "--cache-ram", "0", "--ctx-checkpoints", "4", *m.get("args", "").split()], stdout=log, stderr=log)
+                                      "-np", "1", "-t", os.environ.get("NIGHT_THREADS", "4"), "--jinja", "--reasoning-format", "deepseek", "--no-mmproj", "--cache-ram", "0", "--ctx-checkpoints", "4", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", *m.get("args", "").split()], stdout=log, stderr=log)
         for _ in range(300):
             try:
                 urllib.request.urlopen(URL + "/health", timeout=2)
