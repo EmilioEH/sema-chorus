@@ -100,29 +100,35 @@ internal class WebCoder(
 
     /** Opens the page and presses its buttons. What breaks goes back to the model. The best version stays. */
     suspend fun FlowCollector<Work>.openAndFix(ws: Workspace, job: Job, project: Project, keptRoot: File?): Outcome {
-        val opener = check ?: return Outcome(null, null)
+        val page = check ?: return Outcome(null, null)
+        // What the app was made for, and what you asked now.
+        val words = (project.notes.map { it.text } + project.name + job.ask + job.answers).joinToString("\n")
+        val opener = PageCheck { root -> page.check(root).let { r -> r.copy(unmet = listOfNotNull(Life.sameNextDay(words, r.moments))) } }
         val before = keptRoot?.let { opener.check(it) }
         val removing = Regex("\\b(remove|delete|drop|get rid|without|replace|hide|rename|call it|instead)\\b", RegexOption.IGNORE_CASE).containsMatchIn(job.ask)
         fun gone(r: PageReport) = if (before == null || removing) emptyList() else before.names.filter { it !in r.names }
         fun bad(r: PageReport) = weight(r) + 4 * gone(r).size
         emit(Work.Line("Opening it and pressing every button"))
         val seed = job.id + 500 + 1_000 * shake++
-        var best = opener.check(ws.webRoot()!!); var files = snapshot(ws); var now = best
+        if (keptRoot == null) fit(ws)
+        var best = opener.check(ws.webRoot()!!); if (best.wide > 8 && fit(ws)) best = opener.check(ws.webRoot()!!)
+        var files = snapshot(ws); var now = best
         for (round in 1..5) {
             val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now).map { "The button “$it” was there before this change, and now it's gone." }
             if (wrong.isEmpty()) break
             emit(Work.Line("${plain(wrong.first()).take(120)} Fixing that, try $round of 5"))
             val ask = buildString {
                 appendLine(request(job, project)); appendLine("The files right now:\n${files(ws)}")
-                appendLine("The page was opened in a browser at ${PageReport.NARROW} px wide. Every empty box was filled in (12 in number boxes, “Test” in text boxes), and ${now.pressed} buttons were pressed. This went wrong:")
+                appendLine("The page was opened in a browser at ${PageReport.NARROW} px wide. Every empty box was filled in (12 in number boxes, “Test” in text boxes), and ${now.pressed} buttons were pressed. Then it was closed and opened again, and opened once more the next day. This went wrong:")
                 wrong.take(5).forEach { appendLine("- $it"); excerpt(ws, it)?.let { e -> appendLine(e) } }
-                appendLine("Find the cause. Look at the ids, at what starts hidden, and at whether the result is written where it can be seen.")
+                appendLine("Find the cause. Look at the ids, at what starts hidden, and at whether the result is written where it can be seen. Fix all of these.")
                 append(if (round <= 2) "Fix it with <edit>, or write a file whole with <write>. Then write <done/>." else "Small fixes didn't work. Write app.js whole again with <write>, simple and short, for the page that is there. Then write <done/>.")
             }
             val parsed = ActionParser.parse(say(SYSTEM, ask, 4500, if (round <= 1) .15f else .5f, seed + round * 31))
             val did = parsed.actions.filter { it is Action.Write || it is Action.Edit || it is Action.Delete }.map { apply(ws, it, null) }
             if (did.none { !it.startsWith("ERROR:") }) continue
             if (problems(ws).any { "no page" in it } || ws.webRoot() == null) { restore(ws, files); continue }
+            if (keptRoot == null || best.wide > 8) fit(ws)
             now = opener.check(ws.webRoot()!!)
             // Worse than before: go back, and try from there.
             if (bad(now) <= bad(best)) { best = now; files = snapshot(ws) } else { restore(ws, files); now = best }
@@ -136,6 +142,7 @@ internal class WebCoder(
         appendLine("The user's request, word for word: ${job.ask}")
         job.asked.zip(job.answers).forEach { (q, a) -> appendLine("Asked: ${q.take(200)}\nAnswer: $a") }
         if (project.notes.size > 1) appendLine("Notes:\n" + project.notes.drop(1).takeLast(6).joinToString("\n") { "- ${it.text}" })
+        knowHow((job.answers + job.ask + job.title).joinToString("\n")).forEach { appendLine(it) }
     }
 
     companion object {
@@ -165,6 +172,17 @@ internal class WebCoder(
             val made = all.values.flatMap { t -> Regex("\\bid\\s*[=:]\\s*\\\\?['\"`]([\\w-]+)").findAll(t).map { it.groupValues[1] } + Regex("setAttribute\\(\\s*['\"]id['\"]\\s*,\\s*['\"]([\\w-]+)").findAll(t).map { it.groupValues[1] } }.toSet()
             return all.flatMap { (name, t) -> used.findAll(t).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }.filter { it !in made }.distinct().map { "$name uses the id “$it”, and no element has it." } }
         }
+        /** The usual reason a page is a bit too wide: the space inside a box is added to its width. One line ends that, so the app writes it. */
+        fun fit(ws: Workspace): Boolean {
+            val css = File(ws.workDir, "style.css"); val page = File(ws.workDir, "index.html")
+            val has = Regex("(^|[},\\s])\\*[^{}]*\\{[^}]*box-sizing")
+            if (!page.isFile || listOf(css, page).any { it.isFile && has.containsMatchIn(it.readText()) }) return false
+            val line = "*, *::before, *::after { box-sizing: border-box; }\n"
+            if (css.isFile && "style.css" in page.readText()) { ws.write("style.css", line + css.readText()); return true }
+            val html = page.readText(); val at = Regex("<style[^>]*>").find(html) ?: return false
+            ws.write("index.html", html.substring(0, at.range.last + 1) + "\n" + line + html.substring(at.range.last + 1)); return true
+        }
+
         fun problems(ws: Workspace) = ws.staticSyntaxCheck() + missing(ws)
 
         fun snapshot(ws: Workspace): Map<String, String> = ws.list(limit = 200).filter { it.substringAfterLast('.') in setOf("html", "js", "css", "json", "svg", "txt", "md") }.associateWith { File(ws.workDir, it).readText() }
@@ -181,14 +199,25 @@ internal class WebCoder(
             return (maxOf(1, n - 3)..minOf(lines.size, n + 3)).joinToString("\n") { "  ${if (it == n) ">>" else "  "} $it: ${lines[it - 1]}" }
         }
 
-        fun weight(r: PageReport) = if (r.froze) 100 else (if (r.shows == 0) 50 else 0) + r.errors.distinct().size.coerceAtMost(4) * 10 + r.odd.size * 5 + r.unseen.size * 4 + r.quiet.size * 4 + (if (r.wide > 8) 2 else 0)
+        fun weight(r: PageReport) = if (r.froze) 100 else (Life.faults(r.moments).size + r.unmet.size) * 6 + r.bare.size + (if (r.shows == 0) 50 else 0) + r.errors.distinct().size.coerceAtMost(4) * 10 + r.odd.size * 5 + r.unseen.size * 4 + r.quiet.size * 4 + (if (r.wide > 8) 2 else 0)
 
         /** The same fault in words for someone who doesn't code. */
         fun plain(wrong: String) = when {
             Regex("SyntaxError|unmatched|unclosed").containsMatchIn(wrong) -> "The code has a typing mistake, so the app can't start."
             Regex("null|undefined|not defined|not a function").containsMatchIn(wrong) && "Error" in wrong || "no element has it" in wrong -> "The code looks for something that isn't on the page."
             Regex("^[\\w./-]+, line \\d+").containsMatchIn(wrong) -> "Something breaks while the app runs."
-            else -> wrong
+            else -> wrong.substringBefore(" Fix: ")
         }
+
+        /** What small models get wrong again and again, told only when the request is about it. */
+        fun knowHow(words: String) = KNOW.filter { it.first.containsMatchIn(words) }.map { it.second }
+        private val KNOW = listOf(
+            Regex("\\b(timers?|count ?down|minutes?|hours?|how long|remind(er|s)?|clock|stopwatch)\\b", RegexOption.IGNORE_CASE) to
+                "Time: one minute has 60 seconds. When something starts, save when it ends in localStorage: endsAt = Date.now() + minutes * 60000. Use one setInterval for the whole page, every second, and show endsAt - Date.now() as minutes and seconds. When the app opens again, load endsAt and go on, because the phone closes apps in the background. When it is over, say so in big words and keep it there until the user taps it away.",
+            Regex("\\b(today|days?|daily|every ?day|yesterday|weekly|week|streaks?|habits?)\\b", RegexOption.IGNORE_CASE) to
+                "Days: save numbers under their day, like {\"2026-06-15\": 40}, with a name made from getFullYear(), getMonth() + 1 and getDate(). Work out which day it is each time the page draws itself, not once at the start. Today starts at 0 by itself, and the days before stay saved.",
+            Regex("\\b(count(er|ing)?|track(er|ing)?|sets?|log|tally|how many)\\b", RegexOption.IGNORE_CASE) to
+                "Counting: count what the user counts. When it comes in groups, like sets of pushups or glasses of water, the user types or taps how many, and that number is added to the total. Let the user take back the last one.",
+        )
     }
 }

@@ -98,6 +98,17 @@ class WebCoderTest {
         assertEquals(Work.Done, shop.run(shop.change).last()); assertTrue("Split" in shop.file("index.html"))
     }
 
+    @Test fun `the app itself fixes a page that is a bit too wide`() {
+        val check = PageCheck { root -> if (Regex("^\\*.*border-box").containsMatchIn(File(root, "style.css").readText())) PageReport(shows = 20) else PageReport(shows = 20, wide = 48, sticks = "main#app, 428 px wide") }
+        val shop = Shop(tmp.newFolder(), Coder("I can't."), check, kept); val turns = shop.coder.prompts.size
+        shop.ws.write("index.html", page.replace("<h1>", "<link rel=stylesheet href=style.css><h1>")); val built = shop.run(shop.build).last() as Work.Built
+        assertNull(built.fix); assertEquals("no model needed", turns, shop.coder.prompts.size); assertFalse(WebCoder.fit(shop.ws))
+    }
+
+    @Test fun `what is known about time and days comes only when it's about that`() {
+        assertEquals(0, WebCoder.knowHow("an app that splits the dinner bill").size); assertEquals(1, WebCoder.knowHow("a timer for my tea").size); assertEquals(2, WebCoder.knowHow("I want to count my pushups every day").size)
+    }
+
     @Test fun `a change that breaks the app is no build`() {
         val check = PageCheck { root -> if ("40px" in File(root, "style.css").readText()) PageReport(listOf("app.js, line 9: Uncaught SyntaxError: Identifier 'x' has already been declared"), shows = 20) else PageReport(shows = 20, buttons = 1, pressed = 1, names = listOf("Split")) }
         val shop = Shop(tmp.newFolder(), Coder(edit("16px", "40px"), "I can't."), check, kept)
@@ -115,5 +126,31 @@ class WebCoderTest {
         val never = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", quiet) + "<done/>", "no idea"), check)
         never.run(never.writes); val bad = never.run(never.build).last() as Work.Built
         assertEquals(listOf("Pressing “Split” does nothing that I can see"), bad.findings.map { it.text }); assertEquals("Fix it", bad.fix)
+    }
+}
+
+/** What only shows when time goes by. The first three are what real jobs made on December 30, 2026. */
+class LifeTest {
+    private fun ok(vararg m: String) = org.junit.Assert.assertEquals(emptyList<String>(), com.emilioeh.semachorus.work.Life.faults(m.toList()))
+    private fun bad(part: String, vararg m: String) { val f = com.emilioeh.semachorus.work.Life.faults(m.toList()); org.junit.Assert.assertTrue("$f", f.size == 1 && part in f[0]) }
+
+    @Test fun `minutes that go by in seconds are caught`() {
+        bad("too fast", "Total Time: 0 min", "Total Time: 42 min\nTest\n12:00\nRemove", "Total Time: 42 min\nTest\n08:00\nRemove", "Total Time: 34 min\nTest\n07:00", "")
+        ok("Total Time: 0 min", "Test\n12:00", "Test\n11:56", "Test\n09:55", "nothing")
+        ok("0 min left", "Test\n12 min", "Test\n11 min", "Test\n9 min", "Done"); ok("Now 10:59 am", "Now 10:59 am", "Now 11:00 am", "Now 11:02 am", "Now 11:02 am")
+    }
+    @Test fun `a countdown that waits while the app is closed is caught`() {
+        bad("while the app is closed", "03:00", "03:00", "02:56", "02:55", "02:55"); bad("while the app is closed", "03:00", "03:00", "02:56", "03:00", "03:00")
+        ok("03:00", "03:00", "02:56", "00:55", "Your tea is ready"); ok("03:00", "01:10", "01:06", "00:00", "00:00"); ok("Prep 10 min", "Prep 10 min", "Prep 10 min", "Prep 10 min", "Prep 10 min")
+    }
+    @Test fun `what is gone after closing is caught`() {
+        bad("is gone", "No ideas yet", "Test\nBought\n[ ]", "Test\nBought\n[ ]", "No ideas yet\n[box Test]", "No ideas yet"); bad("check mark", "", "Test\n[x]", "Test\n[x]", "Test\n[ ]", "Test\n[ ]")
+        ok("", "Test\n[x]", "Test\n[x]", "Test\n[x]", "Test\n[x]"); ok("[box ]", "[box Test]\n12.00", "[box Test]\n12.00", "[box ]", "[box ]")
+    }
+    @Test fun `a day that never ends is caught, only for what is counted per day`() {
+        val pushups = "I want to count my pushups every day"; val same = listOf("0\nAdd Set\n12/30/2026", "1\nAdd Set\n12/30/2026", "1\nAdd Set\n12/30/2026", "1\nAdd Set\n12/30/2026", "1\nAdd Set\n12/31/2026")
+        fun next(ask: String, m: List<String>) = com.emilioeh.semachorus.work.Life.sameNextDay(ask, m)
+        org.junit.Assert.assertNotNull(next(pushups, same)); org.junit.Assert.assertNull(next("Make me a plant watering list", same)); org.junit.Assert.assertNull(next(pushups, same.dropLast(1) + "0\nAdd Set\nYesterday: 1\n12/31/2026"))
+        org.junit.Assert.assertNull(next(pushups, List(5) { "Goal 40" }))
     }
 }
