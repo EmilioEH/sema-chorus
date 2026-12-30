@@ -69,7 +69,13 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 | Which model is Sema's voice (blind test + speedtest models) | Claude (PR #9 merged to `main`) | `claude/voice-models` | December 29 |
 | App: review fixes for Phases 2 and 3, voice B's scores, one real small job end to end, the signed test build, then lookups with a privacy filter (`app/`) | Claude (back since December 30, on Emilio's word to continue) | `claude/finish-app`, from `antigravity/real-coder-brain` | December 30 |
 | App: two ways to talk, one pearl, the check over time (`app/`) | Claude | `claude/finish-app`, `claude/voice-tune`, `claude/coder-lives` | December 30 |
+| Model test: can 30 fresh tries get one real change right (`cudo-map-pill`, Qwen3.5 9B, one agent, 15 as before and 15 with tests it can run) (`trial/`) | Claude, while Antigravity is out of usage. **Antigravity: if you were given the same note, it is taken** | `claude/many-tries`, from `antigravity/trial-build-helpers` | December 30 |
+| Night shift: a series of small models with code around them, until it gets real Cudo changes fully right (`trial/night/`, `.github/workflows/night*.yml`) | Claude, a second session beside `claude/many-tries` | `claude/night-shift` | December 30 |
 | Model tests (real jobs) | Antigravity (PR #6 merged) | `antigravity/real-jobs` | December 28 |
+
+## Set aside, not to be tuned on
+
+Night shift picked these by a hash of their names on December 30, before anyone looked at a model failing on them: `cudo-frame-fill`, `cudo-font-search`, `cudo-double-line`. **Please don't read runs of them or tune anything on them** until a version is ready to be scored. For tuning: `cudo-map-pill`, `cudo-text-box`, `cudo-group-box`, `cudo-blank-name`.
 
 ## Files that need a fix
 
