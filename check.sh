@@ -15,9 +15,9 @@ adb shell am start -W -n $screen > /dev/null; sees "Tell Sema what to build" 90;
 crashed() { adb logcat -d -b crash | grep -E "FATAL|Exception|Process:|at com.emilioeh|signal" | head -12; adb shell dumpsys activity exit-info $app 2>/dev/null | grep -E "reason=|description=|process=" | head -9; }
 pid() { adb shell pidof $app | tr -d '\r'; }
 echo "=== new work, with the battery at 6%"
-adb shell dumpsys battery set level 6; sleep 2; a=$(pid)
+adb shell dumpsys battery set level 6; adb shell dumpsys battery set status 3; sleep 3; a=$(pid)
 tap "Sema"; tap "Ask Sema or start something"; write "Make me an app for packing lists"; tap "Send"; sleep 12; look; shot asked
-tap "Just build it"; for i in 1 2 3 4 5 6 7 8; do sleep 2; echo "after $((i*2)) s: $(pid)"; done; look; shot low; python3 -c 'import re,html; print([html.unescape(t) for t in re.findall(r" text=\"([^\"]{12,})",open("ui.xml",errors="ignore").read())][-6:])'
+tap "Just build it"; for i in 1 2 3 4 5 6 7 8; do sleep 2; echo "after $((i*2)) s: $(pid)"; done; look; shot low; python3 -c 'import re,html; print([html.unescape(t) for t in re.findall(r" text=\"([^\"]{12,})",open("ui.xml",errors="ignore").read())][:9])'
 echo "main process before: $a, now: $(pid)"; crashed
 adb logcat -d | grep -A40 "FATAL EXCEPTION" | head -60
 echo "=== opened again"; adb shell am start -W -n $screen > /dev/null; sleep 5; look; shot again; echo "$(pid)"; exit 0
