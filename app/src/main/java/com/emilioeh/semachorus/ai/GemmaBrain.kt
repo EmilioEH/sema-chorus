@@ -96,19 +96,20 @@ class GemmaBrain(
         // A forecast comes from a weather service. A search only finds pages about the weather.
         if (question == null && screen == null) weather(said, world)?.let { return it }
         // Whoever wants something explained gets it explained. It isn't an order, and a page would say it in one line.
-        if (question == null && screen == null && Explain.asks(said.text) && !Lookup.wants(said.text) && (!Lookup.isFresh(said.text) || Explain.ofMaking(said.text)) && !world.names(said.text) && !Truth.asksForNews(said.text)) { explain(said, world)?.let { return it } }
+        val deep = Research.wants(said.text) || Research.goesOn(said, world) != null
+        if (question == null && screen == null && Explain.asks(said.text) && !Lookup.wants(said.text) && !deep && (!Lookup.isFresh(said.text) || Explain.ofMaking(said.text)) && !world.names(said.text) && !Truth.asksForNews(said.text)) { explain(said, world)?.let { return it } }
         // What you want written down gets written down, in your words. Sema only says so.
         if (question == null) Recall.toKeep(said.text)?.let { return Reply(converse(said, world, Recall.told(it), asIs = true)?.text?.takeIf { t -> Recall.says(t, it) } ?: Recall.kept(it), does = Does.Remember(it)) }
         if (githubStatus != null && question == null && GitHubAsk.wants(said.text)) return checkGitHub(said, world)
         // What you told Sema before is quoted when the model gets a number in it wrong.
         val hit = if (question == null && screen == null && (Prompts.isLongAgo(said.text) || asks && Recall.aboutYou(said.text))) { steps.begin(What.NOTES); Recall.find(said, world).also { steps.end(if (it != null) "Found: “${it.text.take(160)}”" else "Nothing there about this") } } else null
         if (hit != null || question == null && screen == null && Prompts.isLongAgo(said.text))
-            return converse(said, world, hit?.let { "You looked in your notes. " + Recall.answer(it) } ?: Recall.NONE)?.takeIf { hit != null && Recall.says(it.text, hit.text) } ?: Reply(hit?.let { Recall.answer(it) } ?: Recall.NOTHING)
+            return converse(said, world, hit?.let { "You looked in your notes. " + Recall.answer(it) } ?: Recall.NONE)?.takeIf { hit != null && Recall.says(it.text, hit.text) }?.copy(from = Lookup.YOUR_NOTES) ?: Reply(hit?.let { Recall.answer(it) } ?: Recall.NOTHING, from = Lookup.YOUR_NOTES.takeIf { hit != null })
         if (question == null && screen == null) {
             if (Lookup.saysNotWhat(said.text)) return Reply(Lookup.WHAT)
             if (world.chat.lastOrNull { it.id < said.id && !it.mine }?.text == Lookup.WHAT && Gist.hasSubject(said.text) && !Agreed.saysNew(said.text) && !Moods.isHard(said.text) && Fixed.drops(said.text).not()) lookUp(said.copy(text = if (Lookup.wants(said.text) || Prompts.isQuestion(said.text)) said.text else "Look up ${said.text}"), world, must = true)?.let { return it }
             Lookup.withPlace(said, world)?.let { asked -> lookUp(said.copy(text = asked), world, must = true)?.let { return it } }
-            val must = Lookup.wants(said.text) || asks && Lookup.isFresh(said.text)
+            val must = Lookup.wants(said.text) || deep || asks && Lookup.isFresh(said.text)
             if (!Explain.goesOn(said, world) && (if (fact) !world.names(said.text) && !inHere.containsMatchIn(said.text) && (Lookup.isHowTo(said.text) || !Truth.names(said, world)) else !aboutTheApp(said, world) && !Truth.asksForNews(said.text)) && !Moods.isOpinion(said.text) && !Moods.isIdea(said.text) && (must || asks && world.settings.online != false && fact))
                 lookUp(said, world, must)?.let { return it }
         }
@@ -200,9 +201,10 @@ class GemmaBrain(
                 news && world.waitingItems(said.projectId).isNotEmpty() && world.projects.none { text.contains(it.name, ignoreCase = true) } && !Regex("\\b(inbox|waiting|waits?|needs? you)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "leaves out what waits"
                 Truth.misplaces(text, said.text, before) -> "says that an app is in the chat"
                 Claims.claimsWork(text, world) -> "says it is working on something"
+                n < 2 && Pretend.toHaveRead(text) && Research.last(said, world) == null -> "says it read something"
                 Manners.copied(text, seen) -> "said before"; text.length > 600 -> "too long"; else -> null
             }
-            if (bad != null) { note("[again, $bad: $text]"); steps.end("Not sent: ${why(bad)}", text.ifBlank { null }); saying(null); if ("rough day" in bad) told = listOfNotNull(extra, KIND).joinToString(" "); continue }
+            if (bad != null) { note("[again, $bad: $text]"); steps.end("Not sent: ${why(bad)}", text.ifBlank { null }); saying(null); if ("rough day" in bad) told = listOfNotNull(extra, KIND).joinToString(" "); if ("read something" in bad) told = listOfNotNull(extra, Pretend.TOLD).joinToString(" "); continue }
             if ((about || !Limits.refuses(text)) && (a() == null || Claims.toCheck(text, said, world, about))) {
                 steps.begin(What.CHECK)
                 val wrong = talker.choose(Claims.check(said, world, now(), can(), text), "AB")[0]; note("[untrue %.2f]".format(wrong))
@@ -216,8 +218,11 @@ class GemmaBrain(
                     continue
                 }
             }
+            // What it wrote down when it looked into this is right there, so that comes first.
+            val study = if (about || asIs) null else Research.last(said, world); val isFact = Claims.isFact(text, said); var noted = false
+            if (study != null && isFact) { steps.begin(What.COMPARE); val b = talker.choose(Research.backed(study.points.takeLast(Research.POINTS), said.text, text), "AB")[0]; noted = b >= .6f; steps.end(if (noted) "My notes say so, ${sure(b)}" else "My notes don't say that"); note("[noted %.2f]".format(b)) }
             // A fact from its own head can be wrong. Something it can read beats something it thinks it knows.
-            if (n < 2 && !looked && !asIs && !about && !Explain.goesOn(said, world) && world.item(said.aboutItem) == null && (look != null && world.settings.online != false || !Moods.admits(text)) && Claims.isFact(text, said)) {
+            if (n < 2 && !looked && !noted && !asIs && !about && !Explain.goesOn(said, world) && world.item(said.aboutItem) == null && (look != null && world.settings.online != false || !Moods.admits(text)) && isFact) {
                 steps.begin(What.NEED)
                 val look = talker.choose(Drafts.needsALook(said, world, text), "AB")[0]; steps.end(if (look >= Drafts.LOOK) "Yes. I wasn't sure enough of this" else "No need, ${sure(1 - look)}", text.takeIf { look >= Drafts.LOOK }); note("[needs a look %.2f".format(look) + ": $text]")
                 if (look >= Drafts.LOOK) {
@@ -227,7 +232,7 @@ class GemmaBrain(
             }
             if (!about && !sad && !asIs && !asked && said.projectId == null && world.item(said.aboutItem) == null && Interview.hasSubject(said.text) && Agreed.offersToMake(text) && Limits.asked(said.text, null) == null)
                 return Reply(text, listOf(Fixed.BUILD_IT, Fixed.JUST_TALKING), Does.AskBuild)
-            return Reply(text, light = !about && world.item(said.aboutItem) == null, does = if (sad) Does.Listen else Does.Nothing)
+            return Reply(text, light = !about && world.item(said.aboutItem) == null, does = if (sad) Does.Listen else Does.Nothing, from = if (noted) Lookup.MY_NOTES else if (isFact && !about && !asIs && !sad && !Moods.admits(text)) Lookup.MEMORY else null)
         }
         return null
     }
@@ -244,21 +249,23 @@ class GemmaBrain(
     private fun sure(p: Float) = "${(p * 100).toInt().coerceIn(1, 99)}% sure"
     /** Why a draft didn't go out, in words for you. */
     private fun why(bad: String) = when (bad) { "nothing" -> "nothing usable came out"; "sticky" -> "it got stuck on the same words"; "said before" -> "I had said that before"; "too long" -> "it was too long"
-        "leaves out what waits" -> "it left out what waits for you"; "says that an app is in the chat" -> "it had the wrong place for your apps"; "tells you how to feel" -> "it told you how to feel"; "says it is working on something" -> "it said I'm working on something, and I'm not"; "sells something on a rough day" -> "not the moment to talk about apps"; else -> "it had $bad" }
+        "leaves out what waits" -> "it left out what waits for you"; "says that an app is in the chat" -> "it had the wrong place for your apps"; "tells you how to feel" -> "it told you how to feel"; "says it read something" -> "it said I had read about it, and I hadn't"; "says it is working on something" -> "it said I'm working on something, and I'm not"; "sells something on a rough day" -> "not the moment to talk about apps"; else -> "it had $bad" }
 
     /** The explanation itself, in a few lines. One more try when it only says how hard it is. Null when that fails too. */
     private suspend fun explain(said: Msg, world: World): Reply? {
-        var told = Explain.told(said.text); var spare: String? = null
+        // "How might we climb that mountain?" is about what came before it. The model once explained how it makes small apps instead.
+        val means = if (world.chat.none { it.id < said.id && it.mine }) null else { steps.begin(What.SORT); Research.read(talker.say(Research.meant(said, world), 90, .2f, said.id))?.question?.also { steps.end("“$it”"); note("[means: $it]") } }
+        var told = Explain.told(said.text, means); var spare: String? = null
         for (n in 0..1) {
             val raw = write(Conversation.prompt(said, world, now(), can(), told), .5f, said.id + n * 31, most = Explain.MOST)
             val text = Explain.tidy(Conversation.hear(raw).text)
-            val bad = when { text.isBlank() -> "nothing"; Manners.broken(text) != null -> "a broken word"; Manners.sticks(text) -> "sticky"; Claims.claimsWork(text, world) -> "says it is working on something"; text.length > 1600 -> "too long"; else -> null }
-            if (bad == null && !Explain.dodges(text)) return Reply(text)
+            val bad = when { text.isBlank() -> "nothing"; Manners.broken(text) != null -> "a broken word"; Manners.sticks(text) -> "sticky"; Claims.claimsWork(text, world) -> "says it is working on something"; Pretend.toHaveRead(text) -> "says it read something"; text.length > 1900 -> "too long"; else -> null }
+            if (bad == null && !Explain.dodges(text)) return Reply(text, from = Lookup.MEMORY)
             note("[explain again${bad?.let { ", $it" } ?: ""}: $text]"); steps.end("Not sent: ${bad?.let(::why) ?: "it said how big this is, and explained nothing"}", text.ifBlank { null }); saying(null)
             if (bad == null) spare = text
-            told = Explain.told(said.text) + " Your last try explained nothing. Start with how it works."
+            told = Explain.told(said.text, means) + (if (bad == "says it read something") " ${Pretend.TOLD}" else " Your last try explained nothing. Start with how it works.")
         }
-        return spare?.let { Reply(it) }
+        return spare?.let { Reply(it, from = Lookup.MEMORY) }
     }
 
     /** The forecast for your town. Null when this isn't about the weather. */
@@ -291,7 +298,7 @@ class GemmaBrain(
                 if (t.length in 12..420 && Manners.broken(t) == null && !Manners.sticks(t) && Weather.holds(t, f, days, text)) { out = t; break }
                 note("[weather again: $t]"); steps.end("Not sent: it didn't match the forecast", t); saying(null)
             }
-            return Reply(out ?: Weather.plainly(f, days, text), searched = place.full, pages = listOf(Weather.page), does = if (answered != null) Does.KnowTown(place.full) else Does.Nothing)
+            return Reply(out ?: Weather.plainly(f, days, text), searched = place.full, pages = listOf(Weather.page), from = "the forecast", does = if (answered != null) Does.KnowTown(place.full) else Does.Nothing)
         } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("I couldn't reach it"); return Reply(if (world.trouble.offline) Lookup.OFFLINE else Weather.GONE) } finally { looking(null) }
     }
 
@@ -321,9 +328,9 @@ class GemmaBrain(
      */
     private suspend fun lookUp(said: Msg, world: World, must: Boolean, chosen: String? = null): Reply? {
         if (chosen != null && Weather.asks(chosen)) weather(said, world, chosen)?.let { return it }
-        if (look == null || chosen == null && (Lookup.isYours(said.text) || !Lookup.wants(said.text) && (world.names(said.text) || inHere.containsMatchIn(said.text))) || Moods.isHard(said.text)) return null
+        if (look == null || chosen == null && (Lookup.isYours(said.text) && !Research.wants(said.text) || !Lookup.wants(said.text) && (world.names(said.text) || inHere.containsMatchIn(said.text))) || Moods.isHard(said.text)) return null
         // Nothing in the words that a page could answer. Then asking back beats searching for "the situation".
-        if (chosen == null && !Gist.hasSubject(said.text) && !Gist.followsUp(said, world)) {
+        if (chosen == null && !Research.wants(said.text) && !Gist.hasSubject(said.text) && !Gist.followsUp(said, world)) {
             val before = world.chat.lastOrNull { it.id < said.id && it.mine }
             if (!Lookup.wants(said.text) || before == null || !Gist.hasSubject(before.text)) return if (must) Reply(Gist.ASK_BACK) else null
         }
@@ -333,9 +340,18 @@ class GemmaBrain(
         if (world.settings.online == false) return if (must) Reply(Lookup.OFF) else null
         if (Private.safe(said.text, said, world) == null && !Private.canLeaveOut(said, world)) return if (must) Reply(Lookup.PRIVATE) else null
         if (world.settings.online == null) return Reply(Lookup.ASK, listOf(Lookup.YES, Lookup.NO), Does.AskOnline)
-        if (chosen == null) steps.begin(What.WORDS)
-        val raw = chosen ?: Prompts.clean(talker.say(Lookup.words(said, world), 40, .2f, said.id)).lines().first()
-        val words = Private.safe(raw, said, world) ?: run { note("[kept in: $raw]"); return if (must) Reply(Lookup.PRIVATE) else null }
+        val known = Research.goesOn(said, world)
+        if (known != null || Research.wants(said.text)) return research(said, world, look, known)
+        // The question is the one from the whole chat. "No not a small app. A big app." says nothing by itself.
+        steps.begin(What.WORDS)
+        val talked = world.chat.any { it.id < said.id && it.mine }
+        val raw = talker.say(Research.meant(said, world), 90, .2f, said.id)
+        val meant = Research.read(raw)
+        val question = meant?.question?.takeIf { talked } ?: said.text
+        val pick = meant?.parts?.first()?.words ?: chosen ?: Prompts.clean(talker.say(Lookup.words(said, world), 40, .2f, said.id)).lines().first()
+        note("[meant: ${Prompts.clean(raw).replace("\n", " / ")}]"); if (question != said.text) steps.end("“$question”")
+        if (meant != null && Research.isBig(question) && !Lookup.isFresh(question)) return research(said, world, look, null, question)
+        val words = Private.safe(pick, said, world) ?: chosen?.let { Private.safe(it, said, world) } ?: run { note("[kept in: $pick]"); return if (must) Reply(Lookup.PRIVATE) else null }
         // "Should I cover the grill", right after "is it gonna rain tomorrow", once got the weather in Amsterdam.
         if (Lookup.needsPlace(words)) return if (must) Reply(Lookup.WHERE) else null
         if (!Gist.hasSubject(words)) { note("[nothing to search for: $words]"); return if (must) Reply(Gist.ASK_BACK) else null }
@@ -343,37 +359,108 @@ class GemmaBrain(
         looking(words); steps.begin(What.SEARCH, words)
         try {
             val found = try { searched(look, words).filter { Lookup.site(it.address).isNotEmpty() } } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work"); return if (must) Reply(if ("too many" in e.message.orEmpty()) Lookup.BUSY else Lookup.OFFLINE) else null }
-            val read = Lookup.best(found, said, words)
-            steps.end(if (read.isEmpty()) "Nothing useful came back" else "Read ${if (read.size == 1) "one page" else "${read.size} pages"}", pages = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) })
-            if (read.isEmpty()) return if (must) Reply(Lookup.NOTHING, searched = words) else null
+            val asked = said.copy(text = question)
+            val read = Lookup.best(found, asked, words)
             val pages = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) }
+            steps.end(if (read.isEmpty()) "Nothing useful came back" else "Read ${if (read.size == 1) "one page" else "${read.size} pages"}", pages = pages)
+            if (read.isEmpty()) return if (must) byHeart(said, world, question) ?: Reply(Lookup.NOTHING, searched = words) else null
             repeat(2) { n ->
                 steps.begin(What.WRITE)
-                val text = Manners.tidy(Prompts.clean(talker.say(Lookup.answer(said, read, Lookup.day(now())), 160, .2f, said.id + n * 31)))
+                val text = Manners.tidy(Prompts.clean(talker.say(Lookup.answer(asked, read, Lookup.day(now()), said.text), 220, .2f, said.id + n * 31)))
+                val usable = text.isNotBlank() && Manners.broken(text) == null && text.length <= 700 && !Manners.sticks(text)
                 val holds = when {
-                    text.isBlank() || Manners.broken(text) != null || text.length > 380 || Manners.sticks(text) -> 0f
-                    Moods.admits(text) -> 1f
-                    !Lookup.numbersHold(text, said, read) -> { note("[a number that isn't on the pages: $text]"); 0f }
-                    else -> { steps.begin(What.COMPARE); talker.choose(Lookup.holds(said, read, text), "AB")[0].also { note("[holds %.2f]".format(it)) } }
+                    !usable -> 0f
+                    Moods.admits(text) && Lookup.alone(text).size < 2 -> 0f
+                    !Lookup.numbersHold(text, asked, read) -> { note("[a number that isn't on the pages: $text]"); 0f }
+                    else -> { steps.begin(What.COMPARE); talker.choose(Lookup.holds(asked, read, text), "AB")[0].also { note("[holds %.2f]".format(it)) } }
                 }
-                steps.end(when { holds >= Lookup.HOLDS && steps.last() != What.COMPARE -> null; holds >= Lookup.HOLDS -> "The pages say so, ${sure(holds)}"; else -> "Not sent: the pages don't say all of that" }, text.takeIf { holds < Lookup.HOLDS && it.isNotBlank() })
-                if (holds >= Lookup.HOLDS) return Reply(text, searched = words, pages = pages)
-                note("[again: $text]")
-                // One sentence that says too much threw out the right one next to it, like a price with a coupon that had ended.
-                if (n == 1 && holds > 0f) for (one in Lookup.alone(text)) {
-                    val sure = if (!Lookup.numbersHold(one, said, read)) 0f else talker.choose(Lookup.holds(said, read, one), "AB")[0]
-                    note("[alone %.2f".format(sure) + ": $one]")
-                    if (sure >= Lookup.ALONE) return Reply(one, searched = words, pages = pages)
+                if (holds >= Lookup.HOLDS) { if (steps.last() == What.COMPARE) steps.end("The pages say so, ${sure(holds)}"); return Reply(text, searched = words, pages = pages, from = Lookup.from(pages.size)) }
+                // One sentence that says too much once threw out the right one next to it. So each is asked about by itself, and what holds stays.
+                if (usable) {
+                    if (steps.last() != What.COMPARE) steps.begin(What.COMPARE)
+                    val kept = Lookup.held(text) { one -> (if (!Lookup.numbersHold(one, asked, read)) 0f else talker.choose(Lookup.holds(asked, read, one), "AB")[0]).also { note("[alone %.2f".format(it) + ": $one]") } >= Lookup.HOLDS }
+                    if (kept.isNotEmpty() && (kept.length > text.length * .6 || talker.choose(Lookup.helps(question, kept), "AB")[0] >= .5f)) { steps.end("I left out what the pages don't say", text); return Reply(kept, searched = words, pages = pages, from = Lookup.from(pages.size)) }
                 }
+                steps.end("Not sent: the pages don't say that", text.ifBlank { null }); note("[again: $text]")
             }
-            val quotes = Lookup.quotes(said, words, read)
-            if (quotes.isNotEmpty() && !Lookup.isFresh(said.text)) { steps.begin(What.QUOTE); talker.choose(Lookup.pickQuote(said, quotes), "ABCDEF".take(quotes.size + 1)).let { l ->
+            val quotes = Lookup.quotes(asked, words, read)
+            if (quotes.isNotEmpty() && !Lookup.isFresh(said.text)) { steps.begin(What.QUOTE); talker.choose(Lookup.pickQuote(asked, quotes), "ABCDEF".take(quotes.size + 1)).let { l ->
                 val best = l.indices.maxBy { l[it] }; note("[quote ${"ABCDEF"[best]} %.2f]".format(l[best]))
-                if (best < quotes.size && l[best] >= .8f && talker.choose(Lookup.settles(said, quotes[best].second), "AB")[0] >= Lookup.ALONE) { steps.end("Found one that answers it"); return Reply(Lookup.quoted(quotes[best]), searched = words, pages = pages.filter { it.address == quotes[best].first.address }) }
+                if (best < quotes.size && l[best] >= .8f && talker.choose(Lookup.settles(asked, quotes[best].second), "AB")[0] >= Lookup.ALONE) { steps.end("Found one that answers it"); return Reply(Lookup.quoted(quotes[best]), searched = words, pages = pages.filter { it.address == quotes[best].first.address }, from = Lookup.from(1)) }
                 steps.end("None of them answers it")
             } }
-            return Reply(Lookup.NOTHING, searched = words, pages = pages)
+            return byHeart(said, world, question)?.copy(searched = words, pages = pages) ?: Reply(Lookup.nothing(pages), searched = words, pages = pages)
         } finally { looking(null) }
+    }
+
+    /** The pages didn't settle it. What Sema knows without them is better than nothing, as long as it says so. Null when it doesn't know, or when only today's news would do. */
+    private suspend fun byHeart(said: Msg, world: World, question: String): Reply? {
+        if (Lookup.isFresh(question) || Lookup.isFresh(said.text) || Lookup.isPlaceOrPrice(question)) return null
+        steps.begin(What.WRITE)
+        val text = Manners.tidy(Prompts.clean(talker.say(Lookup.byHeart(question), 150, .2f, said.id)))
+        if (text.length !in 20..600 || Manners.broken(text) != null || Manners.sticks(text) || Moods.admits(text) || Pretend.toHaveRead(text)) { steps.end("I don't know it well enough", text.ifBlank { null }); return null }
+        steps.begin(What.CHECK)
+        val right = talker.choose(Lookup.right(question, text), "AB")[0]; note("[by heart %.2f: $text]".format(right))
+        if (right < Lookup.RIGHT) { steps.end("I wasn't sure enough of what I know", text); return null }
+        steps.end("I'm fairly sure of it, but no page said so"); return Reply("${Lookup.NOT_ON_PAGES} $text", from = Lookup.MEMORY)
+    }
+
+    /**
+     * Looks into something properly: the question in parts, a search for each, notes from every page, and an answer from
+     * the notes that held. See [Research]. The notes stay with the answer, so you can open them.
+     */
+    private suspend fun research(said: Msg, world: World, look: Looker, known: Study?, big: String? = null): Reply? {
+        steps.begin(What.SPLIT)
+        val raw = talker.say(Research.split(said, world, known), 190, .2f, said.id); note("[split: ${Prompts.clean(raw).replace("\n", " / ")}]")
+        val meant = Research.read(raw) ?: Research.read(talker.say(Research.meant(said, world), 90, .2f, said.id)) ?: return Reply(Gist.ASK_BACK)
+        val question = meant.question; steps.end("“$question”")
+        val parts = meant.parts.take(3).mapNotNull { p -> Private.safe(p.words, said, world)?.takeIf { Gist.hasSubject(it) && !Lookup.needsPlace(it) }?.let { p.copy(words = it) } ?: null.also { note("[kept in: ${p.words}]") } }
+        if (parts.isEmpty()) return Reply(Lookup.PRIVATE)
+        val points = known?.points.orEmpty().toMutableList(); val fresh = mutableListOf<Point>(); val missing = mutableListOf<String>()
+        val seen = points.map { it.page.address }.toMutableSet(); var gone: java.io.IOException? = null; var pages = 0
+        try {
+            for (p in parts) {
+                looking(p.words); steps.begin(What.SEARCH, p.words); note("[looked up: ${p.words}]")
+                val found = try { searched(look, p.words) } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work"); gone = e; continue }
+                val asked = said.copy(text = "$question ${p.what}")
+                val read = found.filter { Lookup.site(it.address).isNotEmpty() && it.address !in seen }.distinctBy { Lookup.site(it.address) }.take(4)
+                steps.end(if (read.isEmpty()) "Nothing new came back" else "Found ${read.size} to read", pages = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) })
+                var good = 0
+                for (f in Lookup.best(read, asked, p.words, Research.PER_PAGE)) {
+                    if (good == 2 || pages >= Research.PAGES + 2) break
+                    val page = WebPage(f.title.ifBlank { Lookup.site(f.address) }, f.address); seen += f.address; pages++
+                    steps.begin(What.PAGE, Lookup.site(f.address))
+                    val wrote = Research.points(talker.say(Research.notes(f, question, p.what), 220, .2f, said.id))
+                    val held = wrote.filter { one -> Lookup.numbersHold(one, said, listOf(f)) && talker.choose(Research.stands(f, one), "AB")[0].also { note("[note %.2f ${Lookup.site(f.address)}: $one]".format(it)) } >= Research.STANDS }
+                        .filter { one -> (points + fresh).none { Research.same(it.text, one) } }
+                    fresh += held.map { Point(it, page, p.what) }; if (held.isNotEmpty()) good++
+                    steps.end(when { held.isEmpty() -> "Nothing in it that helps"; held.size == 1 -> "Wrote down one thing"; else -> "Wrote down ${held.size} things" }, pages = listOf(page))
+                }
+                if (good == 0) missing += p.what
+            }
+        } finally { looking(null) }
+        points += fresh
+        if (fresh.isEmpty()) return when {
+            gone != null -> Reply(if ("too many" in gone.message.orEmpty()) Lookup.BUSY else Lookup.OFFLINE)
+            known != null -> Reply("I looked again, and found nothing new that I trust. What I told you is still all I have.", from = Lookup.from(pages), searched = parts.joinToString("”, “") { it.words })
+            else -> byHeart(said, world, question) ?: Reply(Lookup.NOTHING, searched = parts.joinToString("”, “") { it.words })
+        }
+        // What is new comes first, because that is what you asked for.
+        val use = (fresh + known?.points.orEmpty()).take(Research.POINTS); val pagesUsed = use.map { it.page }.distinctBy { it.address }
+        val sheet = use.map { Found(it.page.title, it.page.address, it.text) }
+        var out: String? = null; var spare: List<String> = emptyList()
+        for (n in 0..1) {
+            steps.begin(What.WRITE)
+            val lines = Research.lines(Prompts.clean(talker.say(Research.answer(question, use, Lookup.day(now()), said.text), Research.MOST, if (n == 0) .4f else .2f, said.id + n * 31))).filter { Manners.broken(it) == null }
+            steps.end(); steps.begin(What.COMPARE)
+            val kept = lines.filter { l -> val bare = if (Research.isPoint(l)) l.substringAfter(' ') else l
+                (Lookup.numbersHold(bare, said.copy(text = "$question ${said.text}"), sheet) && !Pretend.toHaveRead(bare) && talker.choose(Research.backed(use, question, bare), "AB")[0].also { note("[line %.2f: $l]".format(it)) } >= Research.BACKED).also { if (!it) note("[left out: $l]") } }
+            steps.end(when { kept.size == lines.size -> "My notes say all of it"; kept.isEmpty() -> "My notes don't say that, so I'm not sending it"; else -> "Left out ${lines.size - kept.size} of ${lines.size} lines that my notes don't back up" }, lines.filter { it !in kept }.joinToString("\n").ifBlank { null })
+            if (kept.size > spare.size) spare = kept
+            if (kept.count(Research::isPoint) >= 2 && kept.size * 3 >= lines.size * 2) { out = Research.put(kept, missing); break }
+        }
+        val text = out ?: if (spare.count(Research::isPoint) >= 3) Research.put(spare, missing) else Research.plainly(question, fresh)
+        return Reply(text, searched = parts.joinToString("”, “") { it.words }, pages = pagesUsed, from = Lookup.from(pagesUsed.size), study = Study(known?.id ?: 0, question, points, missing))
     }
 
     private suspend fun searched(look: Looker, words: String): List<Found> { val from = System.nanoTime(); try { return look.find(words) } finally { clock.search += System.nanoTime() - from } }
@@ -387,7 +474,7 @@ class GemmaBrain(
         val repo = GitHubAsk.repo(said, world) ?: return Reply(GitHubAsk.whichRepo(repos))
         looking("GitHub: $repo"); steps.begin(What.GITHUB, repo)
         return try {
-            Reply(githubStatus?.check(repo) ?: GitHubAsk.FAILED)
+            githubStatus?.check(repo)?.let { Reply(it, from = "GitHub, just now") } ?: Reply(GitHubAsk.FAILED)
         } finally {
             looking(null)
         }

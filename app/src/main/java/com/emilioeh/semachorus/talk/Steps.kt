@@ -45,6 +45,8 @@ fun Did.says(now: Boolean): String {
         What.SORT -> if (now) "Working out what you want" else "Worked out what you want"
         What.NOTES -> if (now) "Looking in my notes" else "Looked in my notes"
         What.WORDS -> if (now) "Picking the search words" else "Picked the search words"
+        What.SPLIT -> if (now) "Splitting your question up" else "Split your question up"
+        What.PAGE -> if (now) "Reading $about" else "Read $about"
         What.SEARCH -> if (now) "Searching$it" else "Searched$it"
         What.GITHUB -> if (now) "Checking GitHub" else "Checked GitHub"
         What.WEATHER -> if (now) "Getting the forecast" + (about?.let { a -> " for $a" } ?: "") else "Got the forecast" + (about?.let { a -> " for $a" } ?: "")
@@ -67,6 +69,8 @@ object Waits {
         What.READ to listOf("Hmm, let me think.", "OK, thinking.", "One sec.", "Give me a second with that."),
         What.SORT to listOf("Making sure I get you right.", "Let me see what you're after."),
         What.NOTES to listOf("That rings a bell. Checking my notes.", "Let me check my notes."),
+        What.SPLIT to listOf("That's a big one. Let me cut it into pieces.", "OK, this deserves a proper look."),
+        What.PAGE to listOf("Reading up on it. Taking notes."),
         What.WORDS to listOf("I'd rather look that up.", "Let me look that up."),
         What.SEARCH to listOf("Looking it up.", "Off to find out.", "Let's see what's out there."),
         What.GITHUB to listOf("Peeking at your GitHub.", "Let me check GitHub."),

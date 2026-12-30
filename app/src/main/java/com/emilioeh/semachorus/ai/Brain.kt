@@ -31,7 +31,7 @@ interface Brain {
 
 data class Question(val text: String, val chips: List<String> = emptyList(), val aim: String = "")
 
-data class Reply(val text: String, val chips: List<String> = emptyList(), val does: Does = Does.Nothing, /** Small talk or a joke. */ val light: Boolean = false, val searched: String? = null, val pages: List<WebPage> = emptyList(), /** How long it took and who did what, while two voices are being compared. */ val took: String? = null, /** What you two settled on, when your own words are only “make it”. */ val idea: String? = null, /** What Sema did to get here. */ val did: List<Did> = emptyList())
+data class Reply(val text: String, val chips: List<String> = emptyList(), val does: Does = Does.Nothing, /** Small talk or a joke. */ val light: Boolean = false, val searched: String? = null, val pages: List<WebPage> = emptyList(), /** How long it took and who did what, while two voices are being compared. */ val took: String? = null, /** What you two settled on, when your own words are only “make it”. */ val idea: String? = null, /** What Sema did to get here. */ val did: List<Did> = emptyList(), /** Where it came from, set by code. */ val from: String? = null, /** The notes it made on the way. */ val study: com.emilioeh.semachorus.talk.Study? = null)
 
 /** What should happen besides the words. The Director does it, so the AI can't do anything that is not listed here. */
 sealed interface Does {

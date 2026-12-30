@@ -1,0 +1,74 @@
+package com.emilioeh.semachorus
+
+import com.emilioeh.semachorus.ai.*
+import com.emilioeh.semachorus.talk.*
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Looking into something: when it happens, what gets searched, and what may stay in the answer. */
+class ResearchTest {
+    private val start = 1_800_000_000_000L
+    private fun chat(vararg lines: String) = World(welcomed = true, settings = Settings(online = true)).let { w -> lines.foldIndexed(w) { i, x, l -> x.copy(nextId = x.nextId + 1, chat = x.chat + Msg(x.nextId, i % 2 == 0, l, start)) } }
+
+    @Test fun `it knows when you want it done properly`() {
+        for (t in listOf("Take your time. Look at a few sources. Make some notes.", "No not a small app. A big app. Web search to figure it out.", "Try figuring out how to design an android app.", "do some research on why toddlers wake up early", "compare a heat pump and a gas furnace for me", "can you look into how to grow them", "dig into what makes that hard")) assertTrue(t, Research.wants(t))
+        for (t in listOf("take your time lol", "I need to figure out who ate my lunch", "compared to that, mine is boring", "what a day", "how tall is the eiffel tower", "make it blue", "yo", "I looked into the fridge and there was nothing", "what's for dinner")) assertFalse(t, Research.wants(t))
+        for (t in listOf("No not a small app. A big app. Web search to figure it out.", "Can you web search to see if there is any more info?", "ok look it up", "google why the tips turn brown", "can you check online if that's right")) assertTrue(t, Lookup.wants(t))
+        for (t in listOf("I want an app that lets me look up recipes", "my mom always googles everything", "it should have a search button", "things are looking up", "I searched the web for hours")) assertFalse(t, Lookup.wants(t))
+    }
+
+    @Test fun `the question comes from the whole chat`() {
+        val w = chat("how do we build a big android app", "That's a mountain.", "No not a small app. A big app. Web search to figure it out.")
+        val p = Research.meant(w.chat.last(), w); assertTrue("how do we build a big android app" in p); assertTrue("A big app. Web search to figure it out.   <- the last message" in p)
+        val m = Research.read("QUESTION: What are the steps to build a big Android app?\n1. planning it | how to plan a large android app\n2. what tools | android app development tools kotlin\n3. releasing it | publish android app google play steps")!!
+        assertEquals("What are the steps to build a big Android app?", m.question); assertEquals(3, m.parts.size); assertEquals("planning it", m.parts[0].what); assertEquals("publish android app google play steps", m.parts[2].words)
+        assertEquals("how to boil eggs", Research.read("QUESTION: How do you boil eggs?\nSEARCH: \"how to boil eggs\"")!!.parts.single().words); assertNull(Research.read("I don't know"))
+    }
+
+    private val pages = mapOf("plan" to Found("Planning", "https://plan.example.com/a", "First you write down who the app is for and what it has to do. Teams draw every screen on paper before they write code."), "ship" to Found("Shipping", "https://ship.example.com/b", "Google Play takes a one-time fee of $25. Every app needs a privacy policy before it can go live."))
+    private inner class Mind(val lines: String, val notes: (String) -> String = { if ("plan.example" in it) "- Write down who the app is for before any code.\n- Draw every screen on paper before writing code.\n- It takes 14 weeks to plan an app well." else "- Google Play takes a one-time fee of \$25.\n- Every app needs a privacy policy to go live." }) : Talker {
+        val prompts = mutableListOf<String>()
+        override suspend fun choose(prompt: String, letters: String): List<Float> { prompts += prompt; return if ("Does the page say that?" in prompt) listOf(.9f, .1f) else if ("Is that line right" in prompt) (if ("made up" in prompt.substringAfter("A line of the answer: ")) listOf(.1f, .9f) else listOf(.9f, .1f)) else letters.indices.map { if (it == 0) .1f else .9f / (letters.length - 1) } }
+        override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { prompts += prompt; return when { "Write exactly four lines" in prompt -> "QUESTION: How do you build a big Android app?\n1. planning it | plan big android app\n2. releasing it | ship android app google play"; "Write down what this page says" in prompt -> notes(prompt); "Your notes from the web" in prompt -> lines; else -> "Hm." } }
+    }
+    private fun go(mind: Mind, w: World, steps: MutableList<Did> = mutableListOf()) = runBlocking { GemmaBrain(mind, SampleBrain(), { true }, { start }, look = { words -> listOf(pages.getValue(if ("plan" in words) "plan" else "ship")) }, doing = { steps.clear(); steps += it }).reply(w.chat.last(), w) }
+
+    @Test fun `it writes notes from each page, and answers from those that hold`() {
+        val w = chat("how do we build a big android app", "That's a mountain.", "Take your time. Look at a few sources. Make some notes."); val steps = mutableListOf<Did>()
+        val r = go(Mind("You plan it first, then you build it.\n1. Plan: write down who it's for.\n2. Hire: made up, get twelve people.\n3. Release: pay Google Play \$25 once.\n4. Cost: about \$90,000.\nI'd start with the paper."), w, steps)
+        assertEquals("You plan it first, then you build it.\n\n1. Plan: write down who it's for.\n2. Release: pay Google Play \$25 once.\n\nI'd start with the paper.", r.text)
+        assertEquals("2 pages", r.from); assertEquals(listOf("https://plan.example.com/a", "https://ship.example.com/b"), r.pages.map { it.address })
+        val s = r.study!!; assertEquals("How do you build a big Android app?", s.question); assertEquals("14 isn't on the page", 4, s.points.size); assertTrue(s.points.none { "14" in it.text })
+        assertEquals(listOf(What.SPLIT, What.SEARCH, What.PAGE, What.SEARCH, What.PAGE, What.WRITE, What.COMPARE), steps.map { it.what }); assertEquals("Reading plan.example.com", steps[2].says(true))
+    }
+
+    @Test fun `when the answer doesn't hold, the notes are the answer`() {
+        val r = go(Mind("All made up.\n1. One: made up.\n2. Two: made up."), chat("how do we build a big android app", "That's a mountain.", "Look at a few sources."))
+        assertTrue(r.text, r.text.startsWith("I couldn't put it together nicely") && "• Google Play takes a one-time fee of \$25." in r.text)
+    }
+
+    @Test fun `more info goes on with the same notes, on new pages`() {
+        val old = Study(7, "How do you build a big Android app?", listOf(Point("Write down who the app is for before any code.", WebPage("Planning", "https://plan.example.com/a"), "planning it")))
+        val w = chat("how do we build a big android app", "Here is how.", "Can you web search to see if there is any more info?").let { x -> x.copy(studies = listOf(old), chat = x.chat.map { if (!it.mine) it.copy(study = 7) else it }) }
+        assertEquals(old, Research.goesOn(w.chat.last(), w)); val r = go(Mind("There is a bit more.\n1. Pay: \$25 once.\n2. Privacy: every app needs a policy."), w)
+        assertEquals(7, r.study!!.id); assertEquals(3, r.study!!.points.size); assertEquals("Write down who the app is for before any code.", r.study!!.points[0].text)
+    }
+
+    @Test fun `it never says that it read something it didn't`() {
+        assertTrue(Pretend.toHaveRead("I've seen a few guides, and it seems like you'd start with sketching out the user flow on paper.")); assertTrue(Pretend.toHaveRead("From what I've read online, kids need more sleep."))
+        for (t in listOf("You'd start with the page that people see first.", "I'd read the manual first.", "I found that funny.", "The guide dog did great.", "I looked, and found nothing.")) assertFalse(t, Pretend.toHaveRead(t))
+        assertEquals("You'd start with sketching out the user flow on paper. Then you build.", Pretend.without("I've seen a few guides, and it seems like you'd start with sketching out the user flow on paper. Then you build."))
+    }
+
+    @Test fun `what isn't there is said, and the steps are counted again`() {
+        assertEquals("Do this.\n\n1. A: b.\n2. C: d.\n\nI found nothing solid on the costs.", Research.put(listOf("Do this.", "1. A: b.", "4. C: d."), listOf("The costs")))
+        assertEquals(listOf("Hi there.", "1. Plan: do it.", "• Second: yes."), Research.lines("## Steps\nHi there.\n1) **Plan:** do it. [1, 2]\n- Second: yes (note 3).").map { it.replace("Second: yes.", "Second: yes.").replace("yes .", "yes.") })
+        assertTrue(Research.same("Google Play takes a one-time fee of \$25.", "There is a one-time fee of \$25 that Google Play takes.")); assertFalse(Research.same("Draw every screen on paper.", "Every app needs a privacy policy."))
+    }
+
+    @Test fun `sentences that hold stay`() = runBlocking {
+        assertEquals("It costs 5. It is blue.", Lookup.held("It costs 5. It is blue. Shops sell it for 3. They are cheap.") { "3" !in it })
+        assertEquals("", Lookup.held("One. It two.") { false })
+    }
+}

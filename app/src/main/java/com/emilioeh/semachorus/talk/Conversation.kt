@@ -88,7 +88,8 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     /** What is saved, without the clock. */
     fun rightNow(said: Msg, world: World, now: Long, zone: ZoneId) = "RIGHT NOW\n" + moment(now, zone) + "\n" +
         Prompts.plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now, zone).substringAfter('\n'), 4500) +
-        world.aboutYou.takeLast(12).let { n -> if (n.isEmpty()) "" else "\nWhat they asked you to remember: " + n.joinToString("; ") { Prompts.plain(it.text, 140).trimEnd('.') } + "." }
+        world.aboutYou.takeLast(12).let { n -> if (n.isEmpty()) "" else "\nWhat they asked you to remember: " + n.joinToString("; ") { Prompts.plain(it.text, 140).trimEnd('.') } + "." } +
+        (Research.last(said, world)?.let { "\n" + Research.recall(it) } ?: "")
 
     /** The same facts, for the check afterwards. There "you" would be the one who checks. */
     fun truth(said: Msg, world: World, now: Long, can: Able, zone: ZoneId = ZoneId.systemDefault()) = able(can).substringAfter("\n").substringBefore("Only when they really ask").trim()
@@ -102,7 +103,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
         while (i < all.size && !all[i].mine) i++ // it starts with the user
         while (i < all.size) {
             val run = all.drop(i).takeWhile { it.mine == all[i].mine }
-            out.append(Prompts.turn(if (all[i].mine) "user" else "model", run.joinToString("\n") { Prompts.plain(it.text, 600) })); i += run.size
+            out.append(Prompts.turn(if (all[i].mine) "user" else "model", run.joinToString("\n") { Prompts.plain(it.text, if (it.study != null) 1500 else 700) })); i += run.size
         }
         return out.toString()
     }

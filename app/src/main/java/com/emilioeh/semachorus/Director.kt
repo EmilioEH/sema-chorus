@@ -162,10 +162,10 @@ class Director(
         val wants = reply.idea?.let { (listOf(it) + (if (said.projectId == null) Agreed.yourWords(w, said.id) else emptyList()) + said.text).joinToString("\n") } ?: said.text
         when (val does = reply.does) {
             // Words that don't answer the open question leave it open, right under what Sema says back.
-            Does.Nothing, Does.Listen -> if (question?.await == null) sema(reply.text, said.projectId, reply.chips, light = reply.light, searched = reply.searched, pages = reply.pages, took = reply.took, did = reply.did) else {
+            Does.Nothing, Does.Listen -> if (question?.await == null) sema(reply.text, said.projectId, reply.chips, light = reply.light, searched = reply.searched, pages = reply.pages, took = reply.took, did = reply.did, from = reply.from, study = reply.study?.let { keep(it, said) }) else {
                 settled(question)
                 val chips = if (reply.does == Does.Listen) emptyList() else question.chips.ifEmpty { chipsOf(question) }
-                sema(reply.text, question.projectId, chips, question.await, question.awaitJob, question.awaitItem, question.said, question.replyTo, asks = question.asks ?: question.text, aim = question.aim, took = reply.took, did = reply.did)
+                sema(reply.text, question.projectId, chips, question.await, question.awaitJob, question.awaitItem, question.said, question.replyTo, asks = question.asks ?: question.text, aim = question.aim, took = reply.took, did = reply.did, from = reply.from)
             }
             is Does.Rename -> {
                 set { called(does.projectId, does.name) }
@@ -177,8 +177,8 @@ class Director(
             Does.Drop -> { val before = w; (question ?: w.waitingQuestion(said))?.let { dropped(it) }; sema(reply.text, null); droppedNow.tryEmit(before) }
             Does.AskWhere -> sema(reply.text, null, reply.chips, Await.WHERE, said = wants, replyTo = said.id)
             Does.AskBuild -> sema(reply.text, said.projectId, reply.chips, Await.BUILD, said = reply.idea ?: said.text, replyTo = said.id)
-            is Does.Remember -> { val p = w.project(said.projectId); if (p != null) note(p.id, does.what) else noteAboutYou(does.what); sema(reply.text, said.projectId, light = reply.light, took = reply.took, did = reply.did) }
-            is Does.KnowTown -> { set { copy(nextId = nextId + 1, aboutYou = aboutYou.filterNot { Weather.isTown(it.text) } + Note(nextId, "Sema", Weather.note(does.town))) }; sema(reply.text, said.projectId, searched = reply.searched, pages = reply.pages, took = reply.took, did = reply.did) }
+            is Does.Remember -> { val p = w.project(said.projectId); if (p != null) note(p.id, does.what) else noteAboutYou(does.what); sema(reply.text, said.projectId, light = reply.light, took = reply.took, did = reply.did, from = reply.from) }
+            is Does.KnowTown -> { set { copy(nextId = nextId + 1, aboutYou = aboutYou.filterNot { Weather.isTown(it.text) } + Note(nextId, "Sema", Weather.note(does.town))) }; sema(reply.text, said.projectId, searched = reply.searched, pages = reply.pages, took = reply.took, did = reply.did, from = reply.from) }
             Does.AskOnline -> sema(reply.text, said.projectId, reply.chips, Await.LOOKUP, said = said.text, replyTo = said.id)
             is Does.Start -> begin(does.projectId, wants, listOf(said.id), agreed = reply.idea != null)
             is Does.StartIdea -> begin(makeProject(null, does.idea), "${does.idea}\n${said.text}", listOf(said.id))
@@ -288,10 +288,17 @@ class Director(
         sema((if (job.newProject && project?.unnamed == false && project.name == w.job(job.id)?.title) "$start I'm calling it ${project.name}, and the plan" else "$start The plan") + " goes to your Inbox. You can change anything in it.", job.projectId)
     }
 
-    private fun sema(text: String, projectId: String?, chips: List<String> = emptyList(), await: Await? = null, job: Int? = null, item: Int? = null, said: String? = null, replyTo: Int? = null, opens: Int? = null, asks: String? = null, aim: String? = null, light: Boolean = false, searched: String? = null, pages: List<WebPage> = emptyList(), took: String? = null, did: List<Did> = emptyList()) =
-        set { copy(nextId = nextId + 1, chat = chat + Msg(nextId, false, text, now(), projectId, chips = chips, await = await, awaitJob = job, awaitItem = item, said = said, replyTo = replyTo, opens = opens, asks = asks, aim = aim, light = light, searched = searched, pages = pages, took = took, did = did)).light() }
+    private fun sema(text: String, projectId: String?, chips: List<String> = emptyList(), await: Await? = null, job: Int? = null, item: Int? = null, said: String? = null, replyTo: Int? = null, opens: Int? = null, asks: String? = null, aim: String? = null, light: Boolean = false, searched: String? = null, pages: List<WebPage> = emptyList(), took: String? = null, did: List<Did> = emptyList(), from: String? = null, study: Int? = null) =
+        set { copy(nextId = nextId + 1, chat = chat + Msg(nextId, false, text, now(), projectId, chips = chips, await = await, awaitJob = job, awaitItem = item, said = said, replyTo = replyTo, opens = opens, asks = asks, aim = aim, light = light, searched = searched, pages = pages, took = took, did = did, from = from, study = study)).light() }
     /** The steps of old answers go, so that the file stays small. */
     private fun World.light() = if (chat.count { it.did.isNotEmpty() } <= 60) this else copy(chat = chat.dropLast(80).map { if (it.did.isEmpty()) it else it.copy(did = emptyList()) } + chat.takeLast(80))
+
+    /** Puts what was looked into with the rest, or adds to it when it went further with the same thing. */
+    private fun keep(study: com.emilioeh.semachorus.talk.Study, said: Msg): Int {
+        val id = if (study.id != 0) study.id else w.nextId
+        set { copy(nextId = nextId + 1, studies = (studies.filter { it.id != id } + study.copy(id = id, at = now(), projectId = said.projectId)).takeLast(80)) }
+        return id
+    }
 
     /** Marks what is on the screen as read. */
     fun seen(projectId: String?) {

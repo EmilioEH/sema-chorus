@@ -15,7 +15,17 @@ data class World(
     val welcomed: Boolean = false,
     /** What you asked Sema to remember about you. You can read and remove every line in Settings. */
     val aboutYou: List<Note> = emptyList(),
+    /** What Sema looked into for you, with its notes. */
+    val studies: List<com.emilioeh.semachorus.talk.Study> = emptyList(),
+    /** Other conversations. The one you are in is always [chat]. */
+    val shelf: List<Talk> = emptyList(),
+    /** What the conversation you are in is called, once there is more than one. */
+    val called: String? = null,
 )
+
+/** A conversation that you aren't in right now. */
+@Serializable
+data class Talk(val id: Int, val name: String, val chat: List<Msg>, val at: Long = 0)
 
 @Serializable
 data class Project(
@@ -188,11 +198,21 @@ data class Msg(
     /** What Sema did for this answer, in the order it happened. Only what really happened, see talk/Steps.kt. */
     val did: List<Did> = emptyList(),
     val seen: Boolean = false,
+    /** Where the answer came from. Code sets it from what really happened, never the model. */
+    val from: String? = null,
+    /** The notes behind this answer, see [World.studies]. */
+    val study: Int? = null,
+    /** Your thumb: up, down, or none. It stays on this phone. */
+    val good: Boolean? = null,
+    /** What was off, when your thumb was down. */
+    val off: String? = null,
+    /** Mine, and an answer to this one message of Sema's, which I picked. */
+    val quotes: Int? = null,
 )
 
 /** The kinds of things Sema does for an answer. */
 @Serializable
-enum class What { WAKE, READ, SORT, NOTES, WORDS, SEARCH, GITHUB, WEATHER, WRITE, CHECK, NEED, COMPARE, QUOTE, ASK }
+enum class What { WAKE, READ, SORT, NOTES, WORDS, SPLIT, SEARCH, PAGE, GITHUB, WEATHER, WRITE, CHECK, NEED, COMPARE, QUOTE, ASK }
 
 /** One of them. */
 @Serializable

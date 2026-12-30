@@ -6,6 +6,8 @@ on:
   push:
     paths:
       - app/src/main/java/com/emilioeh/semachorus/talk/Conversation.kt
+      - app/src/main/java/com/emilioeh/semachorus/talk/Research.kt
+      - app/src/main/java/com/emilioeh/semachorus/talk/Lookup.kt
       - app/src/test/java/com/emilioeh/semachorus/TalksCheck.kt
       - app/src/test/resources/talks.json
       - app/src/test/resources/interviews.json
@@ -17,11 +19,11 @@ permissions:
 
 jobs:
   talk:
-    # B alone. To hear A write and B check, add A-1of6 to A-6of6. On December 30 A was much slower, wordier, and wrong more often.
-    strategy: { fail-fast: false, matrix: { part: [B-1of3, B-2of3, B-3of3] } }
+    # B alone. To hear A write and B check, add A-1of8 to A-8of8. On December 30 A was much slower, wordier, and wrong more often.
+    strategy: { fail-fast: false, matrix: { part: [B-1of8, B-2of8, B-3of8, B-4of8, B-5of8, B-6of8, B-7of8, B-8of8] } }
     concurrency: { group: "talks-${{ matrix.part }}-${{ github.ref }}", cancel-in-progress: true }
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     env: { PART: "${{ matrix.part }}" }
     steps:
       - uses: actions/checkout@v4
