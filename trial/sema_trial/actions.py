@@ -17,7 +17,9 @@ To change one part of a file (the text to find must appear exactly once):
 To remove a file:
 <delete path="old.js"/>
 
-When the work is finished, write <done/>."""
+When the work is finished, write <done/>.
+
+Duplicate imports in .kt/.java files are cleaned up automatically. If a change breaks the build, the files revert to the last version that compiled."""
 
 LOOKUP_HELP = """To explore the project before editing (read-only, does not change files):
 <list/>

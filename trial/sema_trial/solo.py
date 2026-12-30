@@ -1,13 +1,14 @@
 """Arm A: one agent does everything, with the same budget, checks and rules as the team."""
 from . import app_driver, prompts as P
 from .actions import apply, has_app_actions, has_lookups, parse
-from .checks import visible
+from .checks import BuildGuard, visible
 
 CONTEXT_CHARS = 38_000  # about 12,000 tokens, which leaves room for a reply in 16,000
 
 
 def run(task, ws, llm, keep_good):
     system = {"role": "system", "content": P.system(P.SOLO, task)}
+    guard = BuildGuard(ws, task)
 
     def fresh(note=""):
         body = P.SOLO_FIRST.format(request=task["request"], files=P.show_files(ws))
@@ -53,10 +54,13 @@ def run(task, ws, llm, keep_good):
                 app_notes.append("Files were edited; send <app .../> on the next reply to open the updated app.")
             if finish == "length":
                 problems.append(P.CUT)
+            revert_note = ""
             should_check = changed or (passed is None and not is_android and not looked_up and not used_app) or (done and passed is None)
             if should_check:
                 passed, report = visible(task, ws.work)
                 keep_good(passed)
+                if changed:
+                    _, revert_note = guard.handle(passed, report)
                 fails = 0 if passed else fails + 1
                 if fails and fails % 2 == 0:
                     think = 1500  # stuck twice: allow it to think again
@@ -72,7 +76,7 @@ def run(task, ws, llm, keep_good):
             if idle >= 4:
                 return "stopped: no changes four times in a row"
 
-            extra = [report] if (changed or done) else ([] if (looked_up or used_app) else [P.NOTHING])
+            extra = ([report] + ([revert_note] if revert_note else [])) if (changed or done) else ([] if (looked_up or used_app) else [P.NOTHING])
             said = "\n".join(notes + app_notes + problems + extra)
             messages += [{"role": "assistant", "content": text}, {"role": "user", "content": said}]
             if sum(len(m["content"]) for m in messages) > CONTEXT_CHARS:

@@ -10,7 +10,7 @@ import re
 
 from . import app_driver, prompts as P
 from .actions import apply, has_app_actions, has_lookups, parse
-from .checks import signature, visible
+from .checks import BuildGuard, signature, visible
 
 MAX_CALLS = 15
 MAX_CALLS_ANDROID = 18
@@ -68,7 +68,7 @@ class Team:
         self.checker_llm = checker_llm or llm
         self.board = Board()
         self.stats = {"steps": 0, "plans": 0, "fix_votes": 0, "scope_requests": 0, "scope_refused": 0,
-                      "referee": [], "review_problems": 0, "steps_failed": 0}
+                      "referee": [], "review_problems": 0, "steps_failed": 0, "build_reverts": 0}
 
     # ---- architect ----
 
@@ -160,6 +160,7 @@ class Team:
             return False
 
         before = self.ws.snapshot()
+        guard = BuildGuard(self.ws, self.task)
         step_good = None
         done_when = "\n".join("- " + d for d in step["done_when"])
         system = {"role": "system", "content": P.system(P.BUILDER, self.task)}
@@ -184,6 +185,7 @@ class Team:
             if finish == "length":
                 problems.append(P.CUT)
             idle = 0 if (changed or looked_up) else idle + 1
+            revert_note = ""
             should_check = changed or (passed is None and not is_android and not looked_up) or (done and passed is None)
             if should_check:
                 passed, raw_report = visible(self.task, self.ws.work)
@@ -191,6 +193,10 @@ class Team:
                 fine, report = _step_check(passed, raw_report, later_files, has_later, self.ws.clean)
                 if fine and changed:
                     step_good = self.ws.snapshot()
+                if changed:
+                    reverted, revert_note = guard.handle(fine, report)
+                    if reverted:
+                        self.stats["build_reverts"] += 1
                 fails = 0 if fine else fails + 1
                 if fails and fails % 2 == 0:
                     think = 1500
@@ -218,13 +224,14 @@ class Team:
                 if rounds > MAX_FIX_ROUNDS:
                     break
                 if sig == last_sig:
-                    messages.append({"role": "user", "content": "\n".join(notes + [report, self._fix_vote(messages, report)])})
+                    vote_msg = [report] + ([revert_note] if revert_note else []) + [self._fix_vote(messages, report)]
+                    messages.append({"role": "user", "content": "\n".join(notes + vote_msg)})
                     last_sig = None
                     continue
                 last_sig = sig
             if idle >= 3:
                 break
-            extra_msg = [report] if (changed or done) else ([] if looked_up else [P.NOTHING])
+            extra_msg = ([report] + ([revert_note] if revert_note else [])) if (changed or done) else ([] if looked_up else [P.NOTHING])
             messages.append({"role": "user", "content": "\n".join(notes + problems + extra_msg)})
             if sum(len(m["content"]) for m in messages) > CONTEXT_CHARS:
                 messages = fresh(f"\n\nYou already started. The files above are the work so far.\n"
@@ -280,21 +287,27 @@ class Team:
                         request=self.task["request"], files=P.show_files(self.ws), problems=listed)}]
         think = 1500
         fails = 0
+        guard = BuildGuard(self.ws, self.task)
         for _ in range(6):
             text, finish = self.builder_llm.chat("final fix", messages, think=think)
             think = 0
             actions, done, notes_p = parse(text)
             notes, changed = apply(self.ws, actions)
+            revert_note = ""
             if changed:
                 passed, report = visible(self.task, self.ws.work)
                 self.keep_good(passed)
+                reverted, revert_note = guard.handle(passed, report)
+                if reverted:
+                    self.stats["build_reverts"] += 1
                 fails = 0 if passed else fails + 1
                 if fails and fails % 2 == 0:
                     think = 1500
             if (done and passed and finish != "length") or not changed:
                 break
+            extra = [report] + ([revert_note] if revert_note else [])
             messages += [{"role": "assistant", "content": text},
-                         {"role": "user", "content": "\n".join(notes + notes_p + [report])}]
+                         {"role": "user", "content": "\n".join(notes + notes_p + extra)}]
         if not passed and before_review is not None:
             self.ws.restore(before_review)
             self.keep_good(True)
@@ -421,18 +434,23 @@ class Team:
                     request=self.task["request"], files=P.show_files(self.ws), problems=listed)},
             ]
             think = 1500
+            guard = BuildGuard(self.ws, self.task)
             for _ in range(6):
                 text, finish = self.builder_llm.chat(f"app fix {rounds}", messages, think=think)
                 think = 0
                 actions, done, notes_p = parse(text)
                 notes, changed = apply(self.ws, actions)
                 looked_up = has_lookups(actions)
+                revert_note = ""
                 if changed:
                     passed, test_report = visible(self.task, self.ws.work)
                     self.keep_good(passed)
+                    reverted, revert_note = guard.handle(passed, test_report)
+                    if reverted:
+                        self.stats["build_reverts"] += 1
                 if (done and passed and finish != "length") or (not changed and not looked_up):
                     break
-                extra = [test_report] if changed else ([] if looked_up else [P.NOTHING])
+                extra = ([test_report] + ([revert_note] if revert_note else [])) if changed else ([] if looked_up else [P.NOTHING])
                 messages += [
                     {"role": "assistant", "content": text},
                     {"role": "user", "content": "\n".join(notes + notes_p + extra)},

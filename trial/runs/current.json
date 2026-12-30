@@ -1,10 +1,10 @@
 {
-  "name": "2026-12-29-real-job-timing-check",
+  "name": "2026-12-30-cudo-map-pill-build-helpers",
   "llama_cpp": "b13729",
   "parts": [
     {
       "model": "qwen3.5-9b-q4_0",
-      "arms": ["chorus"],
+      "arms": ["solo", "chorus"],
       "tasks": ["cudo-map-pill"],
       "repeats": 1
     }
