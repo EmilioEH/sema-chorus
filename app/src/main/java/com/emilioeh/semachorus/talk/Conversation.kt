@@ -262,7 +262,7 @@ object Limits {
         Limit("gps|(your|my) location|where you are|calendar", "know where you are or read the calendar"),
         Limit("(on|to|onto|from) (the |my |your )?home ?screen|widgets?", "go on the home screen"),
     )
-    private val no = Regex("\\b(can't|cannot|can not|won't|not|no|never|without|isn't|doesn't|don't|wish|yet|instead of|out of reach|off the table)\\b", RegexOption.IGNORE_CASE)
+    private val no = Regex("\\b(if (only )?i could|can't|cannot|can not|won't|not|no|never|without|isn't|doesn't|don't|wish|yet|instead of|out of reach|off the table)\\b", RegexOption.IGNORE_CASE)
     private val making = Regex("\\b(apps?|build|make|made|idea|screen|list|timer|tracker|it could|we could|would (it|a|that)|could (it|you|we)|what if)\\b", RegexOption.IGNORE_CASE)
     private fun flat(t: String) = t.replace('’', '\'')
 

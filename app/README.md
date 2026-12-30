@@ -73,7 +73,15 @@ What the model reads, in this order, so that the start stays the same and is onl
 
 **Two ways to talk** (Settings): B alone, or A writes and B checks. With both loaded, the Fold had 0.5 GB of memory left and one answer took 150 seconds. So they take turns, and B is only loaded when the answer says something that could be untrue. In the 18 whole conversations A was wordier than B, took several times as long, and was wrong more often ("Yes, a photo is perfect. But I can't actually see the photo").
 
-Under every answer stands who wrote it and the seconds, with the seconds to the first word.
+**What you see meanwhile** (`talk/Steps.kt`, `ui/Doing.kt`). Emilio asked for this on December 30, 2026:
+
+- Until the first word, a bubble with moving beads says something in Sema's voice. The app picks the line from the step that really runs (`Waits`). Then the words of the answer grow in the same place.
+- Under the pearl stands the exact step: "Searching “newest Galaxy Z Fold”".
+- A tap on the pearl, or on the seconds under an answer, opens every step with its time, its pages, and what the model wrote and Sema didn't send, with the reason. Nothing in there is made up afterwards. `Did` is saved with the message, for the last sixty or so.
+
+**The weather** (`talk/Weather.kt`) comes from [Open-Meteo](https://open-meteo.com), without an account or key. Only the town's name leaves the phone, and then its place on the map. Sema asks for the town once and keeps it with what it knows about you. The model only gets the days you asked for. An answer with a number that isn't in the forecast is thrown away, and so is a temperature in any other answer that nobody looked up.
+
+**Explaining** (`talk/Explain.kt`): "walk me through" and "what would it take" get the big picture and three to five parts in plain words, right away. They never start work.
 
 `TalksCheck` holds 18 whole conversations with the real models (the "Whole conversations" workflow) and prints them, to be read by a person. `TalkCheck` and `VoiceCheck` ask single messages (the Talk workflow), `NinetyCheck` the 90 messages that chose the model.
 
@@ -157,7 +165,7 @@ The app installs as `com.emilioeh.semachorus.preview`. The font is Inter, under 
 Sema searches the web when a question needs it (`talk/Lookup.kt`). It asks you once before the first search, and there is a switch in Settings. Words that name nothing, like "What's the deal?", never lead to a search (`talk/Gist.kt`): Sema says what is going on, or asks back.
 
 - **What leaves the phone:** only the search words. The app checks them first, in code, and holds back mail addresses, phone and card numbers, plates, street addresses, names of people you mentioned, and the names of your projects. When in doubt it doesn't search. You see the words under the answer.
-- **Where they go:** to [Parallel](https://parallel.ai), a free search service without an account, which may keep them. Questions about Android code go to Google's own docs.
+- **Where they go:** to [Parallel](https://parallel.ai), a free search service without an account, which may keep them. Questions about Android code go to Google's own docs, and the town for the weather goes to Open-Meteo.
 - **What comes back** is text from strangers. The model on the phone reads it and writes the answer. Every number in the answer has to stand on a page, and the model checks its answer against the pages. If that fails, Sema says that it found nothing clear.
 - **GitHub status** (`talk/GitHubLookup.kt`): when you ask about pull requests, GitHub Actions, CI, workflows, or GitHub checks, Sema reads open pull requests and the latest check run from your connected repo directly using your GitHub token. It is strictly read-only and never sends those questions to web search.
 

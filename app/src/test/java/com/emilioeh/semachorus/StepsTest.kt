@@ -145,6 +145,7 @@ class StepsTest {
         assertTrue(Explain.dodges(brush)); assertFalse(Explain.dodges(good))
         // With other projects around, "build" is still only a word in a question.
         val patches = Voice(good); ask("walk me through how you'd build an app that tracks my synth patches", patches, SampleWorld.make(start).let { it.copy(settings = it.settings.copy(online = true)) }); assertTrue(patches.prompts.any { "They want this explained" in it })
+        val after = world.with(true to clothes, false to "Parts:\n• The weather: numbers.\n• The closet: a list."); assertTrue(Explain.goesOn(Msg(9, true, "what's the hardest part of that?", start), after)); assertFalse(Explain.goesOn(Msg(9, true, "who won the lakers game", start), after)); assertFalse(Explain.goesOn(Msg(1, true, "what's the hardest part of that?", start), world))
         // A plan that the model starts by itself doesn't start.
         assertEquals(Does.Nothing, ask(clothes, Voice("$good [build: a clothes app]")).does)
     }

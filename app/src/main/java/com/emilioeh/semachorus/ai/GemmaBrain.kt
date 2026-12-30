@@ -174,6 +174,7 @@ class GemmaBrain(
         // Words of the work that have no business in an answer to a lost job, like "recipe" and "icons".
         val work = if (!sad || about) emptySet() else (world.projects.map { it.name } + world.items.filter { it.open }.map { it.title }).flatMap { it.lowercase().split(Regex("\\W+")) }.filter { it.length > 4 && it !in said.text.lowercase() }.toSet()
         var least = 1f to ""
+        var looked = false // once is enough: the second search has the same words
         for (n in 0..2) {
             val raw = write(Conversation.prompt(said, world, now(), can(), told), if (about) .4f else .8f, said.id + n * 31, talking)
             // "[change Habit App]" doesn't say what to change, so there is nothing to start.
@@ -188,7 +189,7 @@ class GemmaBrain(
                 told = listOfNotNull(extra, "You haven't looked at the weather for this, so don't say any temperature or forecast.").joinToString(" "); if (n < 2) continue else return null }
             // It promised something that no app here can do. Better one more try than a plan that can't work.
             (if (asIs) null else Limits.offered(heard.text + " " + ((heard.act as? Conversation.Act.Build)?.what?.let { "The app: $it" } ?: ""), before))?.takeIf { n < 2 && !Limits.ordered(said.text) }?.let { cant ->
-                note("[can't be done: ${heard.text} ${heard.act ?: ""}]"); steps.end("Not sent: it promised something I can't do", heard.text); saying(null); told = listOfNotNull(extra, if (Limits.isMaking(said.text) || !talking && !about) cant else cant.substringBefore(" Say that plainly") + " Leave that out, and only answer what they said, in a sentence or two.").joinToString(" "); return@let true }?.let { continue }
+                note("[can't be done: ${heard.text} ${heard.act ?: ""}]"); steps.end("Not sent: it promised something I can't do", heard.text); saying(null); told = listOfNotNull(extra, if (Limits.isMaking(said.text) || !talking && !about && (Limits.isMaking(before.orEmpty()) || Moods.isIdea(said.text))) cant else cant.substringBefore(" Say that plainly") + " Leave that out, and only answer what they said, in a sentence or two.").joinToString(" "); return@let true }?.let { continue }
             if (!asIs) heard.act?.let { act -> note("[$act]"); if (n < 2) act(act, heard.text, said, world)?.let { return it } else null }
             if (heard.act != null && !asIs) { saying(null); told = listOfNotNull(extra, "That can't be done this time. Answer with words.").joinToString(" "); continue }
             val text = Conversation.tidy(if (talking) Conversation.withoutPitch(heard.text) else heard.text, asked = world.chat.lastOrNull { !it.mine && it.id < said.id }?.text?.trim()?.endsWith("?") == true && !sad)
@@ -214,11 +215,11 @@ class GemmaBrain(
                 }
             }
             // A fact from its own head can be wrong. Something it can read beats something it thinks it knows.
-            if (n < 2 && !asIs && !about && world.item(said.aboutItem) == null && (look != null && world.settings.online != false || !Moods.admits(text)) && Claims.isFact(text, said)) {
+            if (n < 2 && !looked && !asIs && !about && !Explain.goesOn(said, world) && world.item(said.aboutItem) == null && (look != null && world.settings.online != false || !Moods.admits(text)) && Claims.isFact(text, said)) {
                 steps.begin(What.NEED)
                 val look = talker.choose(Drafts.needsALook(said, world, text), "AB")[0]; steps.end(if (look >= Drafts.LOOK) "Yes. I wasn't sure enough of this" else "No need, ${sure(1 - look)}", text.takeIf { look >= Drafts.LOOK }); note("[needs a look %.2f".format(look) + ": $text]")
                 if (look >= Drafts.LOOK) {
-                    saying(null); lookUp(said, world, must = false)?.let { return it }
+                    saying(null); looked = true; lookUp(said, world, must = false)?.let { return it }
                     told = listOfNotNull(extra, "You aren't sure of the facts for this, and you couldn't look them up. Say that you don't know them for sure, or answer without them.").joinToString(" "); continue
                 }
             }

@@ -1,5 +1,7 @@
 package com.emilioeh.semachorus.talk
 
+import com.emilioeh.semachorus.*
+
 /**
  * "Walk me through the technical needs of building an app that picks my clothes." On December 30, 2026, Sema said that
  * this was a huge ask, and explained nothing. Somebody who asks for an explanation gets one, right away. It is no order
@@ -12,6 +14,10 @@ object Explain {
     // "Explain what you did" is about Sema's own work, and "can you make it explain itself" is a change.
     private val own = Regex("\\b(what (you|sema) (did|made|changed|built)|your (plan|work|build|answer)|the (plan|build|error|check)|step \\d|(make|have|let) (it|the app|them) explain|explain(s|ed) (it|the)|explain (it )?to (him|her|them|my|people))\\b", RegexOption.IGNORE_CASE)
     fun asks(text: String) = text.trim().replace('’', '\'').let { asked.containsMatchIn(it) && !own.containsMatchIn(it) }
+
+    private val back = Regex("\\b(that|it|this|those|these|them|one|first|last|second|third|part|step|hardest|easiest|trickiest)\\b", RegexOption.IGNORE_CASE)
+    /** "What's the hardest part of that?", right after an explanation. It asks about what stands there, and no page knows that. */
+    fun goesOn(said: Msg, world: World) = back.containsMatchIn(said.text) && !Lookup.wants(said.text) && world.chat.lastOrNull { it.id < said.id && !it.mine }?.text?.contains("\n• ") == true
 
     private val making = Regex("\\b(apps?|build(ing)?|code|coding|program(ming)?|develop\\w*|website|software)\\b", RegexOption.IGNORE_CASE)
     /** How something gets made. No page of today's news answers that, even when it's about the weather. */
