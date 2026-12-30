@@ -102,7 +102,7 @@ class Try:
         self.good = None         # the last files that compiled and passed
         self.used_app = None     # (text of the change, what was seen)
         self.refused = self.same_said = 0
-        self.reads, self.toured, self.idle, self.trouble, self.effort, self.built, self.extra, self._facts = [], None, 0, False, None, None, "", None
+        self.reads, self.toured, self.idle, self.trouble, self.effort, self.built, self.extra, self._facts, self.loose = [], None, 0, False, None, None, "", None, None
         self.phone = app.Phone(ws.work, old)
         self.stats = {"edits": 0, "refused_edits": 0, "checks": 0, "broken_builds": 0, "app": 0, "restarts": 0, "reviews": []}
 
@@ -440,6 +440,9 @@ class Try:
         loose = self.repo.loose_ends(self.change()) if passed else []
         if loose:
             report += "\n\nNot finished: " + "; ".join(loose[:5]) + "."
+            if loose != self.loose:  # trying the app takes minutes, so the first time this is enough
+                self.loose = loose
+                return report
         if passed and self.phone.old and self.change():
             told, n = self.tour()
             report += "\n\nWhat he would notice:\n" + told
