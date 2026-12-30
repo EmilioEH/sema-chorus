@@ -62,9 +62,9 @@ back; tap "Projects"; tap "New project"; tap "A pantry tracker that warns me bef
 back; sees "New project"; back; tap "Projects"; tap "Recipe Box"; tap "Notes"; sees "Metric only"
 echo "=== the chat: pull it up for the history, down to close"
 tap "Open the chat, new message"; sees "Reply to Sema"; shot chat-half
-adb shell input swipe 624 920 624 200 400; sleep 1; shot chat-tall
+pull "Chat" 200; shot chat-tall
 unfold; sees "Reply to Sema"; cover; sees "Reply to Sema"
-adb shell input swipe 624 170 624 1800 300; sleep 1; sees "Direct Recipe Box"; not "Reply to Sema"
+pull "Chat" 1800 300; sees "Direct Recipe Box"; not "Reply to Sema"
 echo "=== closing the app keeps everything"
 sleep 1; adb shell am force-stop $app; adb shell am start -W -n $screen > /dev/null; sees "Metric only"; shot back-again; pages
 echo "=== starting with nothing"

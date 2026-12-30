@@ -51,7 +51,7 @@ ask "What did you find in the dark mode build"
 [ "$(talker)" != "$first" ] || fail "the model was not closed"
 echo "=== asking for work"
 ask "Add a shopping list to the recipe box"; not "Where should this go?"
-tap "Projects"; tap "Recipe Box"; tap "Direct Recipe Box"; adb shell input keyevent BACK; sleep 1; tap "Open the chat"; sees "The plan has"; adb shell input swipe 624 920 624 200 400; sees "Add a shopping list to the recipe box" 10; shot recipe-box; back
+tap "Projects"; tap "Recipe Box"; tap "Direct Recipe Box"; adb shell input keyevent BACK; sleep 1; tap "Open the chat"; sees "The plan has"; pull "Chat" 200; sees "Add a shopping list to the recipe box" 10; shot recipe-box; back
 back; tap "Sema"
 echo "=== a new app: questions one at a time, and a name made of what it is for"
 ask "Make me an app for packing lists"; sees "Packing"; sees "Just build it"

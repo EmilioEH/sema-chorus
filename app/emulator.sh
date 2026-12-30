@@ -41,3 +41,14 @@ unfold() { adb shell wm density 445; adb shell wm size 2448x1848; sleep 3; echo 
 pages() { for _ in 1 2 3 4 5; do look; has 'text="Inbox"' && { echo "ok, back at the three pages"; return; }; back; done; fail "no way back to the three pages"; }
 back() { adb shell input keyevent BACK; sleep 1; }
 scroll() { local n=0; while ! { look; has "$1"; }; do adb shell input swipe 600 1400 600 800 400; sleep 1; n=$((n+1)); [ $n -gt 14 ] && fail "can't find: $1"; done; echo "ok, sees: $1"; } # down until it shows
+pull() { # drags the thing with this name to a height, wherever it is: a line at the top of the app moves everything down
+  look; xy=$(python3 - "$1" <<'P'
+import sys,re,xml.etree.ElementTree as E
+s=open('ui.xml',encoding='utf-8',errors='ignore').read(); s=s[s.index('<?xml'):s.rindex('</hierarchy>')+12]
+hit=[x for x in E.fromstring(s).iter('node') if sys.argv[1] in (x.get('text'),x.get('content-desc'))]
+if hit: a,b,c,d=map(int,re.findall(r'\d+',hit[-1].get('bounds'))); print((a+c)//2,(b+d)//2)
+P
+)
+  [ -n "$xy" ] || fail "nothing to pull: $1"
+  adb shell input swipe $xy ${xy% *} "$2" "${3:-400}"; sleep 1; echo "pulled: $1"
+}
