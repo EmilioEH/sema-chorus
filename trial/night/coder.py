@@ -46,6 +46,14 @@ NOTE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["pl
         "edit": {"type": "string", "minLength": 15, "maxLength": 350}, "done": {"type": "boolean"}}}}}}
 
 
+ACT = """You have looked enough. Don't use a tool now. Answer with your next edit: the one that brings the change forward most, small enough to be sure of.
+goal = what this edit changes for him, one sentence. file_path = the file. old_string = the exact lines to replace, as they are in the file, without line numbers. new_string = the new lines, whole.
+Only if every part of the change is already in the code, answer next = "check" and leave the strings empty."""
+ACT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["next", "goal", "file_path", "old_string", "new_string"], "properties": {
+    "next": {"type": "string", "enum": ["edit", "check"]}, "goal": {"type": "string", "maxLength": 300}, "file_path": {"type": "string", "maxLength": 120},
+    "old_string": {"type": "string", "maxLength": 3000}, "new_string": {"type": "string", "maxLength": 5000}}}
+
+
 def note_text(d, changed=True):
     if not isinstance(d, dict) or not d.get("plan"):
         return ""
@@ -126,7 +134,8 @@ class Try:
             try:
                 # Once the plan is written down, following it needs little thought. A failed check needs more again.
                 calm = self.stats["restarts"] > 0 and not self.trouble
-                r = self.llm.chat(messages, tools=ts, think=900 if calm else 1500, effort=self.effort)
+                r = self.act(messages, ts) if self.brooding() else None
+                r = r or self.llm.chat(messages, tools=ts, think=900 if calm else 1500, effort=self.effort)
             except M.TooLong:
                 messages, base = self.restart(messages), 0
                 continue
@@ -171,6 +180,25 @@ class Try:
                 base = 0
                 messages = self.restart(messages)
         return "used all its turns"
+
+    def brooding(self):
+        """It has a plan or a change to repair, and has only been looking for a while."""
+        enough = 3 if self.change() else 4
+        return (self.change() or self.stats["restarts"]) and self.idle >= enough and (self.idle - enough) % 3 == 0
+
+    def act(self, messages, ts):
+        """A small model would rather read once more than decide. So now and then the only thing it can answer with is an edit."""
+        self.stats["acts"] = self.stats.get("acts", 0) + 1
+        try:
+            r = self.llm.chat(messages + [{"role": "user", "content": ACT}], tools=ts, choice="none", schema=ACT_SCHEMA, max_tokens=2500, think=500, role="act", effort=self.effort)
+        except RuntimeError:
+            return None
+        d = M.load(r["content"])
+        if not isinstance(d, dict) or (d.get("next") != "check" and not (d.get("file_path") and d.get("old_string"))):
+            self.idle += 1  # nothing to use, go on the normal way
+            return None
+        name, args = ("Check", {}) if d.get("next") == "check" else ("Edit", {k: d[k] for k in ("file_path", "old_string", "new_string")})
+        return {**r, "content": d.get("goal") or "", "tool_calls": [{"id": f"act{self.stats['acts']}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
 
     def nudge(self, name):
         """Small models like to keep reading. After a while without an edit, code says so."""

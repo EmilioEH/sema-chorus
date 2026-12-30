@@ -195,6 +195,19 @@ class Trying(unittest.TestCase):
         t.do("Read", {"file_path": "Item.kt", "name": "wider"})
         self.assertIn("fun wider", t.shown("no places here"))
 
+    def test_after_enough_looking_it_can_only_answer_with_an_edit(self):
+        t = coder.Try({"request": "x"}, project(), None, [])
+        t.stats["restarts"] = 1
+        self.assertFalse(t.brooding())
+        t.idle = 4
+        self.assertTrue(t.brooding())
+        edit = {"next": "edit", "goal": "g", "file_path": "MiniMap.kt", "old_string": "        Text(label)", "new_string": "        Text(label + 1)"}
+        t.llm = mock.Mock(chat=lambda *a, **k: {"content": json.dumps(edit), "thoughts": "", "tool_calls": [], "finish": "stop", "used": 1})
+        call = t.act([], [])["tool_calls"][0]["function"]
+        self.assertEqual(call["name"], "Edit")
+        t.do("Edit", json.loads(call["arguments"]))
+        self.assertIn("label + 1", t.change())
+
     def test_calls_written_as_text(self):
         got = model.stray_calls('<tool_call>\n<function=Grep>\n<parameter=pattern>\nMini\n</parameter>\n</function>\n</tool_call>', ["Grep"])
         self.assertEqual(json.loads(got[0]["function"]["arguments"]), {"pattern": "Mini"})
