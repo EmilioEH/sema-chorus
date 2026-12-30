@@ -84,7 +84,7 @@ object Private {
 
 /** When Sema looks something up, and what it does with what it finds. */
 object Lookup {
-    private val asked = Regex("^((hey|ok|please|can you|could you|sema)[, ]+)*(look (it |this |that )?up|search( for| the web( for)?| online( for)?)?|google|find out)\\b", RegexOption.IGNORE_CASE)
+    private val asked = Regex("^((hey|ok|please|can you|could you|sema)[, ]+)*(look (it |this |that )?up|search (for|the web|online|up)|google (it|this|that|how|what|who|when|where|why|if|for|the)|find out (who|when|where|how|what|if))\\b", RegexOption.IGNORE_CASE)
     private val fresh = Regex("\\b(latest|newest|recent(ly)?|today|tonight|yesterday|right now|this (week|month|year)|last (night|week|month)|202[6-9]|news|weather|forecast|price|cost of|how much (is|are|does)|score|who won|released?|announced?|come out|coming out|open (now|today|until)|close[sd]? (today|at)|hours|version of)\\b", RegexOption.IGNORE_CASE)
     // "Did I tell you my wife's birthday?" No page knows that, and nobody else should be asked.
     private val yours = Regex("\\b(did|do|have|had) (i|we|you)\\b|\\b(i|we) (told|said|mentioned|saved|wrote|asked)\\b|\\b(my|our)\\b(?! (area|city|town|phone))|\\bremember\\b|\\b(you|your|sema)\\b(?! (know|think|look|tell))", RegexOption.IGNORE_CASE)
