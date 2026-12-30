@@ -56,6 +56,7 @@ class GistTest {
     @Test fun `questions about your own work never go online`() {
         val wrong = mutableListOf<String>()
         for (t in aboutWork) for (online in listOf(true, null)) { val (r, sent) = ask(t, sample, online = online); if (sent.isNotEmpty() || r.does == Does.AskOnline) wrong += "“$t” searched for ${sent.ifEmpty { listOf("(asked)") }}" }
+        for (t in listOf("Ha. Ok make me laugh", "tell me something dumb", "tell me a joke", "im bored")) ask(t, sample, online = null).let { (r, sent) -> if (sent.isNotEmpty() || r.does == Does.AskOnline) wrong += t }
         assertEquals("", wrong.distinct().joinToString("\n"))
     }
 
@@ -95,6 +96,11 @@ class GistTest {
         for (t in listOf("whats the weather in chicago tomorrow", "who won last night", "whats the latest android version")) assertTrue(t, Lookup.isFresh(t))
         assertEquals("Worked out for you: 18 percent of 64 is 11.52. Together that's 75.52.", Gist.sum("what's 18 percent tip on 64 bucks"))
         assertEquals("Worked out for you: 20 percent of 1500 is 300. That leaves 1200.", Gist.sum("20% off \$1,500?")); assertNull(Gist.sum("I'm 90 percent sure"))
+    }
+
+    @Test fun `privacy gets the whole truth`() {
+        for (t in listOf("Does what I tell you leave my phone?", "So nobody reads this", "is this private", "who can see what i type here, can anyone read this", "where does my data go")) assertTrue(t, "search words" in Truth.askedAboutPrivacy(t, Able(true, true, true)).orEmpty())
+        for (t in listOf("I read this book", "my phone died", "did you read it", "is it safe to eat raw eggs")) assertNull(t, Truth.askedAboutPrivacy(t, Able(true, true, true)))
     }
 
     @Test fun `it has not seen or eaten anything`() {

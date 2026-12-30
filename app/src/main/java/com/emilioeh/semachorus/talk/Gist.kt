@@ -31,6 +31,10 @@ object Gist {
     /** "What is waiting on me", "what's still running": only the app knows that, and no page does. */
     fun isWork(text: String) = tokens(text).let { t -> t.any { it in chores } && t.all { it in chores || it in plain || it in vague } }
 
+    private val funny = Regex("\\bmake me (laugh|smile)|\\b(joke|jokes|riddle|pun)\\b|\\bsomething (dumb|funny|silly|weird|nice|random|stupid|interesting)\\b|\\bcheer me up|\\bentertain me|\\bsurprise me|\\broast me|\\bi'?m (so )?bored|\\btell me a story", RegexOption.IGNORE_CASE)
+    /** "Make me laugh" is for a friend. Once the model wanted to search for funny animal videos. */
+    fun isFun(text: String) = !Lookup.wants(text) && funny.containsMatchIn(text.replace('’', '\''))
+
     /** "When was that?" right after a search is about what was found. "What's the deal?" never is. */
     fun followsUp(said: Msg, world: World) = !isCatchingUp(said.text) && world.chat.lastOrNull { it.id < said.id && !it.mine }?.searched != null
 
