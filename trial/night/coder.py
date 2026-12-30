@@ -35,8 +35,10 @@ NOTE = """PLACES
 <file>: <function names, or line numbers like 120-180>     (every piece of code you need for this change, at most 8 rows, the most important first)
 LEARNED
 <how it works now, in a few short rows>
+DECIDED
+<what he will see and tap when it is done: one simple choice that fits this app, no "or", no "maybe">
 PLAN
-<what to change in which function, step by step, and what is already done>"""
+<the edits, one row each: file, function, and what exactly gets added or changed there. Say which are done>"""
 
 TOOLS = [
     ("Grep", "Search all source files. Shows each line that matches, with its file, line number and the function it is in.",
