@@ -22,10 +22,14 @@ def _things(shot):
     return re.findall(r"^\s*\w+ ([\w-]+)", "\n".join(app._board(shot)), re.M)
 
 
+_before = {}  # what each way did in the old app, by its exact code
+
+
 class Tour:
     """Runs the same steps in both versions and keeps where they part."""
 
     def __init__(self, new, old):
+        self.was = app.source(old)
         self.new, self.old, self.seen, self.rows, self.count, self.raw = new, old, set(), [], 0, []
 
     def go(self, scripts):
@@ -37,9 +41,14 @@ class Tour:
         a, wrong = app.play(self.new, scripts, timeout=900)
         if wrong:
             raise ValueError(wrong)
-        b, wrong = app.play(self.old, scripts, timeout=900)
+        # The old app never changes during a job, so each way is tried in it only once.
+        todo = [s for s in scripts if (self.was, repr(s)) not in _before]
+        if todo:
+            b, wrong = app.play(self.old, todo, timeout=900)
+            if not wrong:
+                _before.update({(self.was, repr(s)): y for s, y in zip(todo, b)})
         self.count += len(scripts)
-        out = list(zip(scripts, a, b if not wrong else [[]] * len(a)))
+        out = [(s, x, _before.get((self.was, repr(s)), [])) for s, x in zip(scripts, a)]
         self.raw += out
         for steps, x, y in out:
             self.rows += differences(steps, x, y)

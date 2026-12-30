@@ -1,8 +1,5 @@
 """Someone who never saw the code: uses the app like Emilio would, with the app from before the change beside it.
 Then a fresh look at what was seen, and nothing else, decides whether it is what he asked for."""
-import hashlib
-import pathlib
-
 from . import app, model as M, tour
 from .coder import USE_APP, clean_steps
 
@@ -98,19 +95,11 @@ def judge(task, seen, llm):
 _found = {}  # what the last tour told, by the exact code it was about
 
 
-def _source(work):
-    h = hashlib.sha256()
-    for f in sorted(pathlib.Path(work).glob("app/src/main/**/*")):
-        if f.is_file():
-            h.update(str(f).encode() + f.read_bytes())
-    return h.hexdigest()
-
-
 def look_around(work, old, log=None):
     """What plain code finds by trying everything in both versions, as text. Empty when it can't be done."""
     if not old:
         return "", 0
-    key = (str(work), _source(work))
+    key = (str(work), app.source(work))
     if key in _found:
         return _found[key]
     try:

@@ -1,6 +1,7 @@
 """Opens the app and uses it: a list of steps in, plain words about what showed out. Every run starts fresh."""
 import base64
 import collections
+import hashlib
 import json
 import pathlib
 import re
@@ -330,6 +331,15 @@ def tell(steps, shots, limit=9000, start=True, skip=0, old=None):
 def _plain(lines):
     """Without made-up ids, so that two runs of the same steps can be compared."""
     return [re.sub(r"\[[0-9a-f]{6}\]|\b[0-9a-f]{8}-[0-9a-f-]{20,}\b|\b(?=[a-f]*[0-9])(?=[0-9]*[a-f])[0-9a-f]{6}\b(?=;|$| and| together)", "[id]", l) for l in lines]
+
+
+def source(work):
+    """A mark for the exact code of the app in a folder."""
+    h, top = hashlib.sha256(), pathlib.Path(work)
+    for f in sorted(top.glob("app/src/main/**/*")):
+        if f.is_file():
+            h.update(str(f.relative_to(top)).encode() + f.read_bytes())
+    return h.hexdigest()
 
 
 def alike(a, b):
