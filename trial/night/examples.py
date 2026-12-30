@@ -35,6 +35,49 @@ def _hunks(diff):
             yield name.group(1), h.rstrip()
 
 
+class Past:
+    """The app's own history as a tool: first the list of changes that fit some words, then one of them in full. Nothing after the start."""
+
+    def __init__(self, repo, start):
+        self.all = [p for p in past_changes(repo, start) if p["diff"]]
+        self.names = {p["sha"][:6]: p for p in self.all}
+
+    def find(self, words):
+        want = list(dict.fromkeys(_words(words)))
+        rows = []
+        texts = [(p, collections.Counter(_words(p["message"])), collections.Counter(_words("\n".join(l for l in p["diff"].split("\n") if l.startswith("+"))))) for p in self.all]
+        rare = {w: math.log(1 + len(texts) / (1 + sum(1 for _, a, b in texts if a[w] or b[w]))) for w in want}
+        for p, said, coded in texts:
+            size = 1 + sum(coded.values()) / 1500
+            score = sum(rare[w] * (1.5 * bool(said[w]) + min(coded[w], 6) * 0.2) for w in want) / size ** 0.5
+            if score > 0:
+                rows.append((score, p))
+        rows.sort(key=lambda r: -r[0])
+        if not rows:
+            return "No past change has these words. Try others."
+        out = []
+        for _, p in rows[:8]:
+            files = sorted({n.split("/")[-1] for n, _ in _hunks(p["diff"])})
+            out.append(f"{p['sha'][:6]}: {p['message'].splitlines()[0][:150]}   ({', '.join(files[:6])})")
+        return "Past changes, the best fit first. Use Past with an id to see how it was done:\n" + "\n".join(out)
+
+    def show(self, sha, words="", size=7000):
+        p = self.names.get(str(sha).strip()[:6])
+        if not p:
+            return "There is no past change with that id. Search with words first."
+        want = set(_words(words + " " + p["message"].splitlines()[0]))
+        hunks = [(n, h) for n, h in _hunks(p["diff"]) if re.sub(r"^[+-]import .*$|^@@.*$|^ .*$", "", h, flags=re.M).strip()]
+        ranked = sorted(range(len(hunks)), key=lambda i: -sum(w in want for w in _words(hunks[i][1])))
+        keep, room = set(), size
+        for i in ranked:
+            if len(hunks[i][1]) <= room:
+                keep.add(i)
+                room -= len(hunks[i][1])
+        text = "\n".join(f"{hunks[i][0].split('/')[-1]}\n{hunks[i][1]}" for i in sorted(keep))
+        left = len(hunks) - len(keep)
+        return f"{p['message'][:600]}\n\n{text}" + (f"\n\n({left} smaller or longer parts are left out)" if left else "") + "\n\nThe app may have changed since. Read the code as it is now before you copy a way of doing it."
+
+
 def similar(repo, start, request, count=2, size=3200):
     """The most similar past changes, each cut down to the parts that carry it."""
     past = past_changes(repo, start)

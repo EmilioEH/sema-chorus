@@ -64,17 +64,24 @@ USE_APP = {"type": "function", "function": {
         "text": {"type": "string", "description": "type: the text"}, "direction": {"type": "string", "enum": ["up", "down", "left", "right"]}}}}}}}}
 
 
-def tools(with_app=True):
+PAST = {"type": "function", "function": {
+    "name": "Past",
+    "description": "How this app was changed before, from its own history. Give words to search, like 'remember setting' or 'hide button', then an id from the list to see that change. "
+                   "Good for finding how this app saves, draws or names things.",
+    "parameters": {"type": "object", "properties": {"words": {"type": "string"}, "id": {"type": "string"}}}}}
+
+
+def tools(with_app=True, past=False):
     out = [{"type": "function", "function": {"name": n, "description": d, "parameters": {
         "type": "object", "required": req, "properties": {k: {"type": t, "description": w} for k, (t, w) in props.items()}}}} for n, d, props, req in TOOLS]
-    return out[:-1] + ([USE_APP] if with_app else []) + out[-1:]
+    return out[:-1] + ([PAST] if past else []) + ([USE_APP] if with_app else []) + out[-1:]
 
 
 class Try:
-    def __init__(self, task, ws, llm, log, spec="", notes="", limit=26_000, max_turns=90, tests=None, reviewer=None):
+    def __init__(self, task, ws, llm, log, spec="", notes="", limit=26_000, max_turns=90, tests=None, reviewer=None, past=None):
         self.task, self.ws, self.llm, self.log, self.spec, self.notes = task, ws, llm, log, spec, notes
         self.limit, self.max_turns, self.tests, self.reviewer = limit, max_turns, tests, reviewer
-        self.repo = Project(ws)
+        self.repo, self.past = Project(ws), past
         self.checked = None      # (text of the change, passed, report)
         self.good = None         # the last files that compiled and passed
         self.used_app = None     # (text of the change, what was seen)
@@ -92,7 +99,7 @@ class Try:
     def run(self):
         """Works until the model finishes, gives up or runs out of time. Returns why it ended."""
         messages, quiet, last = self.start(), 0, []
-        ts = tools()
+        ts = tools(past=bool(self.past))
         for turn in range(self.max_turns):
             try:
                 r = self.llm.chat(messages, tools=ts, think=3000 if turn < 4 else 1800)
@@ -143,7 +150,7 @@ class Try:
         note = ""
         ask = "Pause. Your memory is nearly full, so everything above will be cleared. Don't use a tool now. Write a note to yourself in this form:\n" + NOTE
         try:
-            r = self.llm.chat(messages + [{"role": "user", "content": ask}], tools=tools(), max_tokens=900, think=800, temperature=0.4, role="note")
+            r = self.llm.chat(messages + [{"role": "user", "content": ask}], tools=tools(past=bool(self.past)), max_tokens=900, think=800, temperature=0.4, role="note")
             note = r["content"].strip()
         except (M.TooLong, RuntimeError):
             pass
@@ -248,6 +255,11 @@ class Try:
         if not hits:
             return f"Nothing matches {pattern}." + (" Try it without a path." if where else " Try a shorter or different word.")
         return "\n".join(hits) + (f"\n... and {total - 40} more" if total > 40 else "")
+
+    def t_past(self, words="", id="", **_):
+        if not self.past:
+            return "There is no tool called Past."
+        return self.past.show(id, words) if id else self.past.find(words)
 
     def t_outline(self, file_path="", path="", **_):
         p, wrong = self._path(file_path or path)
