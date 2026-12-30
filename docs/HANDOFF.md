@@ -64,6 +64,7 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 | Gemma 4 E2B tool-picking test & `EmbeddingGemma 2` memory check | Antigravity (PR #8 merged to `main`) | `antigravity/gemma-tools-and-memory` | December 29 |
 | Which model is Sema's voice (blind test + speedtest models) | Claude (PR #9 merged to `main`) | `claude/voice-models` | December 29 |
 | App: review fixes for Phases 2 and 3, voice B's scores, one real small job end to end, the signed test build, then lookups with a privacy filter (`app/`) | Claude (back since December 30, on Emilio's word to continue) | `claude/finish-app`, from `antigravity/real-coder-brain` | December 30 |
+| Model test: can 30 fresh tries get one real change right (`cudo-map-pill`, Qwen3.5 9B, one agent, 15 as before and 15 with tests it can run) (`trial/`) | Claude, while Antigravity is out of usage. **Antigravity: if you were given the same note, it is taken** | `claude/many-tries`, from `antigravity/trial-build-helpers` | December 30 |
 | Model tests (real jobs) | Antigravity (PR #6 merged) | `antigravity/real-jobs` | December 28 |
 
 ## Files that need a fix
