@@ -284,7 +284,21 @@ def _pair(now, before):
             m = re.match(r"saved (.+?): (.+) -> ", l)
             if m and not any(k.startswith(f"saved {m.group(1)}") for k in y):
                 y.append(f"{m.group(1)} stays {m.group(2)}")
-    return a, b, [l for l in both if l.startswith(("saved ", "Drawn in both"))]
+    return _lines(a), _lines(b), [l for l in both if l.startswith(("saved ", "Drawn in both"))]
+
+
+def _lines(side):
+    """A text that wraps gets the height its lines need. Said out loud, or that height looks like a mistake."""
+    fonts = {m.group(1): float(m.group(2)) for l in side for m in [re.match(r"(?:saved )?items\[([^\]]+)\]\.fontSize(?:: [\d.]+ ->| stays) ([\d.]+)$", l)] if m}
+    out = []
+    for l in side:
+        m = re.match(r"saved size of ([^:]+): .*\bt(?:aller|all) \([\d.]+ -> (\d+)\)", l)
+        if m and fonts.get(m.group(1)):
+            n = int(m.group(2)) / (1.18 * fonts[m.group(1)])
+            if round(n) and abs(n - round(n)) < 0.08:
+                l += f", the height of {'one line' if round(n) == 1 else f'{round(n)} lines'} of its words"
+        out.append(l)
+    return out
 
 
 PLACE = re.compile(r" at -?\d+,-?\d+ \(\d+x\d+\)")

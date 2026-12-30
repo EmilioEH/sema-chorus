@@ -175,6 +175,8 @@ class Try:
             return ""
         self.idle += 1
         enough = 14 if not self.stats["restarts"] else 6
+        if self.change() and self.idle >= 5 and self.idle % 3 == 2:
+            return "\n\n(You don't have to read your own change again. If a part is missing, make that edit now. If it's all there, use Check: it builds the app, tries it and tells you what is wrong.)"
         if self.idle >= enough and (self.idle - enough) % 4 == 0:
             return f"\n\n(That was look number {self.idle} without an edit. If you know enough for one part of the change, make that edit now. You can look at more later.)"
         return ""
@@ -202,7 +204,7 @@ class Try:
         self.effort = None if self.trouble else "low"
         diff = self.change()
         extra = "\n\nYou already worked on this.\nYour note:\n" + (note or "(none)")
-        extra += f"\n\nYour change so far:\n{diff[:9000]}" if diff else "\n\nNothing is changed yet. You have read enough to begin: start with the first edit of your plan."
+        extra += f"\n\nYour change so far:\n{diff[:9000]}\n\nThese edits are saved, don't read them again. Make the next one of your plan. If nothing is left, use Check." if diff else "\n\nNothing is changed yet. You have read enough to begin: start with the first edit of your plan."
         code = self.shown(note)
         if code:
             extra += "\n\nThe code you need, as it is now. Don't read it again:\n" + code
