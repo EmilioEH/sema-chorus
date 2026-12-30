@@ -227,8 +227,18 @@ class Touring(unittest.TestCase):
             same = tour.words(tour.run("old", "old"))
         self.assertIn('[button] "Fold map"', told)
         self.assertRegex(told, r'tap \(target="Fold map"\): .*\n.*then closing the app and opening this board again: it looks the same as before closing\n.*then tap \(target="Show map"\)')
-        self.assertNotIn('- tap (target="Map")', told)
+        self.assertNotIn('. tap (target="Map")', told)
         self.assertIn("exactly the same", same)
+
+
+    def test_the_two_sides_tell_only_what_parts_them(self):
+        from types import SimpleNamespace
+        from .. import tour
+        told = tour.words(SimpleNamespace(count=1, rows=[([{"do": "tap", "target": "t1"}], ["Saved on the phone: b.json: t1.w: 1 -> 2; b.json: t1.h: 3 -> 4"],
+                                                         ["Saved on the phone: b.json: t1.w: 1 -> 2; b.json: t1.font: 22 -> 28", "The drawing changed: a dot"])]))
+        self.assertIn("OLD app: saved t1.font: 22 -> 28; t1.h stays 3", told)
+        self.assertIn("NEW app: saved t1.h: 3 -> 4; t1.font stays 22", told)
+        self.assertIn("in both: saved t1.w: 1 -> 2", told)
 
 
 class Series(unittest.TestCase):

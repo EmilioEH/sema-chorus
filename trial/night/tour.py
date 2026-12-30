@@ -95,7 +95,7 @@ def run(new, old, more=True):
     """The whole tour. Returns the Tour, with .rows and .count."""
     t = Tour(new, old)
     first = t.go([[], [{"do": "unfold"}]])
-    shots = [x[0] for _, x, _ in first if x and not x[0].get("crash")] + [y[0] for _, _, y in first if y and not y[0].get("crash")]
+    shots = [x[-1] for _, x, _ in first if x and not x[-1].get("crash")] + [y[-1] for _, _, y in first if y and not y[-1].get("crash")]
     if not shots:
         return t
     things = list(dict.fromkeys(i for s in shots for i in _things(s)))[:8]
@@ -109,6 +109,18 @@ def run(new, old, more=True):
     done = t.go(scripts)
     if not more:
         return t
+    # What can be done with a picked thing: every button that comes up for it, and then a tap on another thing.
+    known, panel = {b for s in shots for b in _buttons(s)}, []
+    kinds = {}
+    for i in things:
+        kinds.setdefault(re.sub(r"\d+", "", i), i)
+    for i in kinds.values():
+        x = next((x for steps, x, _ in done if x and len(steps) == 2 and steps[0] == {"do": "tap", "target": i} and steps[1].get("dy") == 0), None)
+        other = next((k for k in reversed(things) if k != i), None)
+        for b in [b for b in (_buttons(x[1]) if x and len(x) > 1 else []) if b not in known][:12]:
+            known.add(b)
+            panel.append([{"do": "tap", "target": i}, {"do": "tap", "target": b}] + ([{"do": "tap", "target": other}] if other else []))
+    done += t.go(panel[:24])
     # Whatever is new gets a closer look: press it, what comes of it, go back, reopen, unfold.
     old_buttons = {b for _, _, y in first + done for s in y if not s.get("crash") for b in _buttons(s)}
     deeper, handled = [], set()
@@ -131,24 +143,52 @@ def run(new, old, more=True):
     return t
 
 
+def _items(lines):
+    """Saved values one by one, everything else as it is."""
+    out = []
+    for l in lines:
+        if l.startswith("Saved on the phone: "):
+            out += ["saved " + re.sub(r"^[\w.-]+: ", "", i) for i in l[20:].split("; ")]
+        elif not l.startswith("On the board now: "):
+            out.append(l)
+    return out
+
+
+def _pair(now, before):
+    """The two sides with only what tells them apart, in the same order of facts."""
+    a, b = _items(now), _items(before)
+    both = [l for l in a if l in b]
+    a, b = [l for l in a if l not in both], [l for l in b if l not in both]
+    if any(l.startswith("saved ") for l in a + b):  # numbers say more than a rough report of the drawing
+        a, b = [l for l in a if not l.startswith("The drawing")], [l for l in b if not l.startswith("The drawing")]
+    for x, y in ((a, b), (b, a)):
+        for l in x:
+            m = re.match(r"saved (.+?): (.+) -> ", l)
+            if m and not any(k.startswith(f"saved {m.group(1)}") for k in y):
+                y.append(f"{m.group(1)} stays {m.group(2)}")
+    return a, b, [l for l in both if l.startswith("saved ")]
+
+
 def words(t, limit=6500):
     """The differences as short text, each kind of difference once."""
     if not t.rows:
         return f"Code tried {t.count} ways to use the app, pressing every button and dragging every thing. In all of them the app did exactly the same as before the change."
-    out, said = [f"Code tried {t.count} ways to use the app, in the version from before the change and in the new one. Only this went differently:"], {}
+    out, said = [f"Code tried {t.count} ways to use the app, each one in the OLD app (before the change) and in the NEW app (after the change). Everything went the same except this:"], {}
     ways_new = [now for _, now, before in t.rows if before == [CANT]]
     for steps, now, before in t.rows:
         if before == [CANT]:
             if any(len(w) > len(now) and w[:len(now)] == now for w in ways_new):
                 continue  # a longer way tells this too
             cut = [l if len(l) <= 420 else l[:420] + "..." for l in now]
-            what = ("\n   now: " + "\n     then ".join(cut), "\n   before: " + CANT)
+            what = "\n   OLD app: " + CANT + "\n   NEW app: " + "\n     then ".join(cut)
         else:
-            what = ("\n   now: " + ("; ".join(now)[:700] or "nothing of that"), "\n   before: " + ("; ".join(before)[:700] or "nothing of that"))
-        way = " > ".join(app.step_words(s) for s in steps) or "opening the board"
-        said.setdefault(what, []).append(way)
-    for (now, before), ways in said.items():
+            a, b, both = _pair(now, before)
+            what = "\n   OLD app: " + ("; ".join(b)[:600] or "nothing of what the new app did") + "\n   NEW app: " + ("; ".join(a)[:600] or "nothing of what the old app did")
+            if both:
+                what += "\n   in both: " + "; ".join(both)[:300]
+        said.setdefault(what, []).append(" > ".join(app.step_words(s) for s in steps) or "opening the board")
+    for n, (what, ways) in enumerate(said.items()):
         ways = list(dict.fromkeys(ways))
-        out.append(f"- {ways[0]}" + (f" (and {len(ways) - 1} other ways)" if len(ways) > 1 else "") + now + before)
+        out.append(f"{n + 1}. {ways[0]}" + (f" (and {len(ways) - 1} other ways)" if len(ways) > 1 else "") + what)
     text = "\n".join(out)
     return text if len(text) <= limit else text[:limit - 100] + "\n... (more differences of this kind)"
