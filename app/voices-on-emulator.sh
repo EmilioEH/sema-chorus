@@ -28,14 +28,14 @@ ask "just watched a squirrel steal an entire bagel"; sees "loading"; memory
 echo "processes: talker $(of talker), writer $(of writer)"
 ask "What is waiting on me"
 ask "Do we need a save button in the recipe box or should it just save by itself"; memory
-tap "Settings"; scroll "Free memory now"; look; said; shot settings; back
+tap "Settings"; scroll "Free memory now"; grep -oE "text=\"[^\"]*(loaded|Free memory)[^\"]*\"" ui.xml || true; shot settings; back
 echo "=== Android closes one of them while they answer"
 tap "Ask Sema or start something"; write "my coffee went cold again"; tap "Send"
 hit=""; for _ in $(seq 1 60); do for p in writer talker; do id=$(of $p); if [ -n "$id" ]; then timeout 20 adb shell su 0 kill -9 $id && hit=$p; break 2; fi; done; sleep .5; done
 echo "closed: ${hit:-nothing}"; [ -n "$hit" ] || fail "nothing to close"
 quiet; said; not "didn't work this time"; shot closed
 ask "tell me something nice about squirrels"
-tap "Settings"; scroll "Free memory now"; look; said; shot settings-after
+tap "Settings"; scroll "Free memory now"; grep -oE "text=\"[^\"]*(loaded|Free memory)[^\"]*\"" ui.xml || true; shot settings-after
 echo "=== back to B alone"
 adb shell input swipe 600 900 600 1300 400; sleep 1; scroll "B alone"; tap "B alone"; back
 ask "Thanks, that helped a lot today"; ask "my plants look sad"; not "A wrote it, and B let it through. my"; shot alone
