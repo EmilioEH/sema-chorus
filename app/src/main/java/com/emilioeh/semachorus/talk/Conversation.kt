@@ -144,7 +144,8 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
         if (!talking) return t
         // What may turn into an offer waits until its sentence is complete, so that nothing on the screen disappears again.
         val all = t.split(end); val open = all.last().takeIf { !Regex("[.!?…]$").containsMatchIn(it) }
-        val done = all.dropLast(if (open == null) 0 else 1).filter { !(lead.containsMatchIn(it.trim().replace('’', '\'')) && sells.containsMatchIn(it)) }
+        val whole = all.dropLast(if (open == null) 0 else 1); val done = whole.takeWhile { !(lead.containsMatchIn(it.trim().replace('’', '\'')) && sells.containsMatchIn(it)) }
+        if (done.size < whole.size) return done.joinToString(" ") // the rest of the offer goes too
         return (done + listOfNotNull(open?.takeIf { it.length > 14 && !lead.containsMatchIn(it.trim().replace('’', '\'')) })).joinToString(" ") }
 
     private val end = Regex("(?<=[.!?…])\\s+")
@@ -162,8 +163,8 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     fun justTalk(said: String, before: String?) = !Limits.isMaking(said) && !Limits.isMaking(before.orEmpty()) && !wish.containsMatchIn(said.replace('’', '\'')) && !Prompts.saysBuild(said)
     private val lead = Regex("^((and|but|so|or|honestly|also|well|just a thought|anyway|you know)[,.]? )*(if you|maybe|we could|we can|i could|i can|i'd|i'll|want( me)?|how about|next time|since you)\\b", RegexOption.IGNORE_CASE)
     private val sells = Regex("\\b(apps?|build|trackers?|counter|log|whip up|sketch( out)?|make (a|an|you|something|one)|tiny tool|track (that|those|it|how)|bounce ideas)\\b", RegexOption.IGNORE_CASE)
-    /** B can't let a squirrel go by without offering an app for it. That sentence goes, when there is something left without it. */
-    fun withoutPitch(text: String): String { val kept = text.split(end).filter { !(lead.containsMatchIn(it.trim().replace('’', '\'')) && sells.containsMatchIn(it)) }.joinToString(" ").trim(); return if (kept.length < 12) text else kept }
+    /** B can't let a squirrel go by without offering an app for it. That sentence and what follows it go, when there is something left without it. */
+    fun withoutPitch(text: String): String { val kept = text.split(end).takeWhile { !(lead.containsMatchIn(it.trim().replace('’', '\'')) && sells.containsMatchIn(it)) }.joinToString(" ").trim(); return if (kept.length < 12) text else kept }
     private val openers = Regex("^(i (totally |completely |really )?(get|hear|understand) (that|it|you|ya|this)( feeling)?|i know, i (know|get it)|fair enough|good question|great question|that's a (great|good) question)[,.!]+\\s+", RegexOption.IGNORE_CASE)
 
     /** Choosing is easier for a small model than writing: it writes a good line and a flat one with the same ease. */

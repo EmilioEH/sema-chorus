@@ -139,7 +139,8 @@ class GemmaBrain(
         var told = listOfNotNull(extra, if (asIs) null else Gist.clock(said.text, now()), if (asIs) null else Limits.asked(said.text, before), if (news) "Saved about the work right now: ${world.report(said.projectId)} Tell them that, in your own words." else null).joinToString(" ").ifEmpty { null }
         val seen = Conversation.lines + world.chat.filter { !it.mine && it.id < said.id }.takeLast(8).map { it.text }
         val sad = Drafts.soundsHard(said.text)
-        val about = aboutTheApp(said, world)
+        // "Didn't get the job" isn't about a job of Sema's.
+        val about = aboutTheApp(said, world) && (!sad || world.names(said.text) || own.containsMatchIn(said.text))
         val talking = !about && !asIs && !sad && world.item(said.aboutItem) == null && Conversation.justTalk(said.text, before)
         if (sad && !about) told = listOfNotNull(told, KIND).joinToString(" ")
         // Words of the work that have no business in an answer to a lost job, like "recipe" and "icons".
@@ -148,7 +149,8 @@ class GemmaBrain(
         for (n in 0..2) {
             val raw = write(Conversation.prompt(said, world, now(), can(), told), if (about) .4f else .8f, said.id + n * 31, talking)
             // "[change Habit App]" doesn't say what to change, so there is nothing to start.
-            val heard = Conversation.hear(raw).let { h -> val a = h.act; if (a is Conversation.Act.Build && world.projects.any { p -> a.what.trim().equals(p.name, ignoreCase = true) }) h.copy(act = null) else h }; if (raw.trimStart().startsWith("(")) note(raw.substringBefore(")") + ")")
+            val heard = Conversation.hear(raw).let { h -> val a = h.act; if (a is Conversation.Act.Build && about && Prompts.isQuestion(said.text) && !Moods.isIdea(said.text) && h.text.isNotBlank()) h.copy(act = null) // "Is it finished?" asks for no new work
+                else if (a is Conversation.Act.Build && world.projects.any { p -> a.what.trim().equals(p.name, ignoreCase = true) }) h.copy(act = null) else h }; if (raw.trimStart().startsWith("(")) note(raw.substringBefore(")") + ")")
             if (heard.act == null && !asIs && n < 2 && world.chat.lastOrNull { it.id < said.id && !it.mine }.let { it != null && Agreed.toThat(said.text, it.text) }) { note("[a yes without a line: ${heard.text}]"); saying(null); told = "They just said yes. Write the line in square brackets that starts it: [build: ...] or [change NAME: ...], with what you two settled on. If there is nothing to start, just answer."; continue }
             // It promised something that no app here can do. Better one more try than a plan that can't work.
             (if (asIs) null else Limits.offered(heard.text + " " + ((heard.act as? Conversation.Act.Build)?.what?.let { "The app: $it" } ?: ""), before))?.takeIf { n < 2 && !Limits.ordered(said.text) }?.let { cant ->

@@ -130,6 +130,7 @@ class GistTest {
         assertTrue(Conversation.justTalk(vac, "Hey!")); assertFalse(Conversation.justTalk("I scroll too much at night", null)); assertFalse(Conversation.justTalk("Would a photo work?", "We could build a list."))
         val squirrel = "That squirrel has better life choices than most people. If you were trying to keep track of that, I'd make a tiny log."
         assertEquals("That squirrel has better life choices than most people.", Conversation.withoutPitch(squirrel))
+        assertEquals("Sometimes they get confused by the rug.", Conversation.withoutPitch("Sometimes they get confused by the rug. We could make a tracker. It would just be a simple log."))
         assertEquals("Maybe a list app?", Conversation.withoutPitch("Maybe a list app?"))
         assertEquals("That squirrel has better life choices than most people.", Conversation.soFar("That squirrel has better life choices than most people. If you were try", true))
         assertEquals("That squirrel has better", Conversation.soFar("That squirrel has better", true))
