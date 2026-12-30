@@ -300,7 +300,7 @@ def _pair(now, before):
         for l in x:
             m = re.match(r"saved (.+?): (.+) -> ", l)
             if m and not any(k.startswith(f"saved {m.group(1)}") for k in y):
-                y.append(f"{m.group(1)} stays {m.group(2)}")
+                y.append(f"{m.group(1)} stays " + ("the same" if m.group(2).startswith("it gets") else m.group(2)))
     return _lines(a), _lines(b), [l for l in both if l.startswith(("saved ", "Drawn in both"))]
 
 

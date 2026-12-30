@@ -197,7 +197,7 @@ class Try:
         note = ""
         ask = "Pause. Everything above will be cleared to make room. Don't use a tool now. Write a note to yourself. " + NOTE
         try:
-            r = self.llm.chat(messages + [{"role": "user", "content": ask}], tools=tools(past=bool(self.past)), choice="none", schema=NOTE_SCHEMA, max_tokens=1300, think=1500, temperature=0.4, role="note", effort=self.effort)
+            r = self.llm.chat(messages + [{"role": "user", "content": ask}], tools=tools(past=bool(self.past)), choice="none", schema=NOTE_SCHEMA, max_tokens=1300, think=600 if self.change() else 1500, temperature=0.4, role="note", effort=self.effort)
             note = note_text(M.load(r["content"]), bool(self.change()))
         except (M.TooLong, RuntimeError):
             pass
