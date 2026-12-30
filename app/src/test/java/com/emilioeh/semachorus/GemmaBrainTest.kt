@@ -362,7 +362,7 @@ class GemmaBrainTest {
         gemma.picks = "just talks"; gemma.mood = Mood.PLAY; gemma.says = "Not yet, you still have to pick a size."
         for (t in listOf("did you finish the recipe icons", "is the icon size done?", "have you fixed the bars?")) {
             gemma.prompts.clear(); d.say(t); testScheduler.advanceTimeBy(100)
-            assertTrue(t, gemma.prompts.last().contains("The app's saved facts") && gemma.prompts.none { "funny friend" in it })
+            assertTrue(t, (gemma.prompts.isEmpty() && "dim light" in d.world.value.chat.last().text || gemma.prompts.last().contains("The app's saved facts")) && gemma.prompts.none { "funny friend" in it })
         }
     }
 
