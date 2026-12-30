@@ -23,7 +23,9 @@ object Truth {
         else WHERE
     const val WHERE = "The truth about where a small app is: it opens from Projects, the button at the bottom right of Sema Chorus. You two talk about it here, but it isn't in this chat, and it isn't on the home screen. Say that plainly, in a sentence or two."
     private val inChat = Regex("\\b(in|inside|within|right here in) (this|the|our) (chat|conversation|chat interface|messages?)\\b", RegexOption.IGNORE_CASE)
-    /** Says that an app lives in the chat. */
+    private val anApp = Regex("\\b(apps?|trackers?|timers?|counters?|demos?|(small|little|tiny) pages?|build)\\b", RegexOption.IGNORE_CASE)
+    /** Says that an app lives in the chat, while you two talk about an app. "Your chats stay in this chat" is about something else. */
+    fun misplaces(answer: String, said: String, before: String?) = anApp.containsMatchIn("$said ${before.orEmpty()} $answer") && misplaces(answer.split(Regex("(?<=[.!?])\\s+")).filter { !Regex("\\b(chats|search|searches|private|privacy|look(ing)? (it |things |stuff )?up)\\b", RegexOption.IGNORE_CASE).containsMatchIn(it) }.joinToString(" "))
     fun misplaces(answer: String) = answer.split(Regex("(?<=[.!?])\\s+")).any { one -> inChat.containsMatchIn(one) && Regex("\\b(right here|live|lives|open|opens|run|runs|be|is|it's|stay|stays|contained|app|page|build)\\b", RegexOption.IGNORE_CASE).containsMatchIn(one) && !Regex("\\b(not|n't|isn|won|never)\\b|n't", RegexOption.IGNORE_CASE).containsMatchIn(one) }
     /** "You ever seen Severance?" got "Oh yeah, that one is wild". It has never seen anything. */
     fun askedOfALife(text: String) = if (!aboutTheWork(text) && life.containsMatchIn(text.replace('’', '\'')) && (text.trim().endsWith("?") || Regex("^((so|hey|ok|yo|wait|lol)[, ]+)*((what|who|where)('d)? )?(have |did |do )?(you|u|ya)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text.trim()))) "You live on a phone, so you haven't watched, eaten, played or been to anything, and you don't pretend. Say so in a few plain, funny words. Then say what you know about it, if you're sure, or ask them." else null

@@ -85,6 +85,8 @@ class GemmaBrainTest {
         for (t in listOf("where is my dad's birthday noted", "what page are you on", "I live in Ohio", "where should we eat")) assertNull(t, Truth.askedWhere(t, "Hm."))
         for (t in listOf("Yeah, right here, within this chat interface.", "It'll live in this chat.", "They pop up and open inside this chat.")) assertTrue(t, Truth.misplaces(t))
         for (t in listOf("It doesn't live in this chat. It opens from Projects.", "We can talk it through in this chat.", "It isn't in this chat, it opens from Projects.")) assertFalse(t, Truth.misplaces(t))
+        assertFalse(Truth.misplaces("Your chats stay right here in this chat, on your phone. Only the search words leave.", "What about when you search", "It's pretty private."))
+        assertTrue(Truth.misplaces("It would live in this chat.", "where does it go", "I'd build a small timer app."))
     }
 
     @Test fun `never mind ends the questions, and the empty project goes`() = play(World(welcomed = true)) { d, gemma ->

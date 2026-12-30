@@ -167,7 +167,7 @@ class GemmaBrain(
                 else if (a is Conversation.Act.Build && world.items.any { i -> i.open && a.what.contains(i.title.trimEnd('?', '.'), ignoreCase = true) } && !Agreed.toThat(said.text, before)) h.copy(act = null) // what already waits in the Inbox
                 else if (a is Conversation.Act.Build && world.projects.any { p -> a.what.trim().equals(p.name, ignoreCase = true) }) h.copy(act = null) else h }; if (raw.trimStart().startsWith("(")) note(raw.substringBefore(")") + ")")
             if (heard.act == null && !asIs && n < 2 && world.chat.lastOrNull { it.id < said.id && !it.mine }.let { it != null && Agreed.toThat(said.text, it.text) }) { note("[a yes without a line: ${heard.text}]"); saying(null); told = "They just said yes. Write the line in square brackets that starts it: [build: ...] or [change NAME: ...], with what you two settled on. If there is nothing to start, just answer."; continue }
-            if (!asIs && n < 2 && Truth.misplaces(heard.text)) { note("[not in the chat: ${heard.text}]"); saying(null); told = listOfNotNull(extra, Truth.WHERE).joinToString(" "); continue }
+            if (!asIs && n < 2 && Truth.misplaces(heard.text, said.text, before)) { note("[not in the chat: ${heard.text}]"); saying(null); told = listOfNotNull(extra, Truth.WHERE).joinToString(" "); continue }
             // It promised something that no app here can do. Better one more try than a plan that can't work.
             (if (asIs) null else Limits.offered(heard.text + " " + ((heard.act as? Conversation.Act.Build)?.what?.let { "The app: $it" } ?: ""), before))?.takeIf { n < 2 && !Limits.ordered(said.text) }?.let { cant ->
                 note("[can't be done: ${heard.text} ${heard.act ?: ""}]"); saying(null); told = listOfNotNull(extra, if (Limits.isMaking(said.text) || !talking && !about) cant else cant.substringBefore(" Say that plainly") + " Leave that out, and only answer what they said, in a sentence or two.").joinToString(" "); return@let true }?.let { continue }
@@ -177,7 +177,7 @@ class GemmaBrain(
             val bad = when {
                 text.isBlank() -> "nothing"; Manners.broken(text) != null -> "a broken word"; Manners.sticks(text) -> "sticky"; Conversation.scolds(text) -> "tells you how to feel"; sad && !about && (Conversation.pitches(text) || text.lowercase().split(Regex("\\W+")).any { it in work || it.trimEnd('s') in work }) -> "sells something on a rough day"
                 news && world.waitingItems(said.projectId).isNotEmpty() && world.projects.none { text.contains(it.name, ignoreCase = true) } && !Regex("\\b(inbox|waiting|waits?|needs? you)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "leaves out what waits"
-                Truth.misplaces(text) -> "says that an app is in the chat"
+                Truth.misplaces(text, said.text, before) -> "says that an app is in the chat"
                 Claims.claimsWork(text, world) -> "says it is working on something"
                 Manners.copied(text, seen) -> "said before"; text.length > 600 -> "too long"; else -> null
             }
@@ -217,7 +217,7 @@ class GemmaBrain(
 
     /** Does what the model asked for, when you asked for it too. Null when it can't, and then Sema answers with words. */
     private suspend fun act(act: Conversation.Act, words: String, said: Msg, world: World): Reply? = when (act) {
-        is Conversation.Act.LookUp -> { saying(null); if (Gist.hasSubject(act.words) && !aboutWork(said, world) && !Gist.isFun(said.text)) lookUp(said, world, must = true, chosen = act.words) else null }
+        is Conversation.Act.LookUp -> { saying(null); if (Gist.hasSubject(act.words) && !aboutWork(said, world) && !Gist.isFun(said.text) && Gist.sum(said.text) == null) lookUp(said, world, must = true, chosen = act.words) else null }
         Conversation.Act.GitHub -> if (githubStatus == null) null else { saying(null); checkGitHub(said, world) }
         is Conversation.Act.Remember -> if (!Agreed.writeDown(said.text)) null else Recall.toKeep(said.text).let { yours -> val what = yours ?: act.what; Reply(if (Regex("\\bremind\\w*\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text)) "I wrote it down: “$what”. I can't remind you, though, so that part is still yours." else Recall.kept(what), does = Does.Remember(what)) }
         is Conversation.Act.Build -> {
