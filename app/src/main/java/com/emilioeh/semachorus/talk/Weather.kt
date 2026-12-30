@@ -80,7 +80,7 @@ object Weather {
     // "What should I wear today?" is a question about the weather too.
     private val wear = Regex("\\b(what (should|do|can|could|to) (i )?(wear|put on)|what to wear|(do|will|should|would) i (need|want|bring|take|wear|grab|pack)\\b.{0,14}\\b(jacket|coat|umbrella|sweater|hoodie|shorts|sunscreen|layers|gloves|boots|scarf)|(outfit|clothes|what to wear|something to wear)\\b.{0,30}\\b(today|tonight|tomorrow|outside|weekend|weather)|(today|tonight|tomorrow|weather)\\b.{0,40}\\b(outfit|wear|clothes))\\b", RegexOption.IGNORE_CASE)
     // Not the forecast: how weather works, how it was, a place you only talk about, and an app that shows it.
-    private val other = Regex("\\b(apps?|build|widget|tracker|screen|yesterday|last (night|week|month|year|summer|winter)|was it|did it|average|usually|normally|typical(ly)?|climate|record|ever|history|january|february|march|april|may be|june|july|august|september|october|november|december|(in|during) (spring|summer|fall|autumn|winter)|why|what causes|how (does|do|is) (the )?(weather|rain|snow|wind) (work|form|made)|under the weather|news|hurricane|mars|moon|movie|song|book|weather the)\\b", RegexOption.IGNORE_CASE)
+    private val other = Regex("\\b(hate|love|sick of|tired of|done with|can't stand|enjoying|apps?|build|widget|tracker|screen|yesterday|last (night|week|month|year|summer|winter)|was it|did it|average|usually|normally|typical(ly)?|climate|record|ever|history|january|february|march|april|may be|june|july|august|september|october|november|december|(in|during|for) (the )?(spring|summer|fall|autumn|winter)|why|what causes|how (does|do|is) (the )?(weather|rain|snow|wind) (work|form|made)|under the weather|news|hurricane|mars|moon|movie|song|book|weather the)\\b", RegexOption.IGNORE_CASE)
     private val telling = Regex("^(i|we|my|it|it's|this|that|the weather|today|yesterday)\\b", RegexOption.IGNORE_CASE)
 
     /** "Oh can you look up the weather today and recommend an outfit for me?" */
@@ -134,11 +134,19 @@ object Weather {
 
     private val source = "https://open-meteo.com/"
     val page = WebPage("Open-Meteo", source)
-    /** The last thing Sema said was a forecast. */
-    fun before(said: Msg, world: World) = world.chat.lastOrNull { it.id < said.id && !it.mine }?.takeIf { m -> m.pages.any { it.address == source } }
+    /** The forecast that Sema gave a moment ago. A few other words may have come in between. */
+    fun before(said: Msg, world: World) = world.chat.filter { it.id < said.id && !it.mine }.takeLast(4).lastOrNull { m -> m.pages.any { it.address == source } }
     private val more = Regex("^((and|so|ok|okay|what about|how about|what if|now)[, ]+)*(on |for |the |this |next )*(tonight|tomorrow|today|(day after )?tomorrow|weekend|week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)( (night|morning|evening|afternoon|then))?[?.! ]*$|^((and|so|ok|okay)[, ]+)*(and|what about|how about) in [\\p{L} .,'-]{3,40}\\??$", RegexOption.IGNORE_CASE)
     /** "And tomorrow?", "what about in Dallas?" */
     fun goesOn(said: Msg, world: World) = more.matches(flat(said.text)) && before(said, world) != null
+
+    private val degrees = Regex("(-?\\d+) ?(°|degrees?\\b)|\\b(high|low|temperature) (of|around|near) (about |around )?(-?\\d+)|\\b(low|mid|high|upper)?[- ]?\\d0s\\b(?= (today|tomorrow|tonight|outside))", RegexOption.IGNORE_CASE)
+    /** A temperature that nobody looked up. Asked "and tomorrow?", the model once said 65° as if it knew. */
+    fun madeUp(answer: String, said: Msg, world: World): Boolean {
+        val heard = (world.chat.filter { it.id < said.id }.takeLast(12).map { it.text } + said.text).flatMap { t -> number.findAll(t).map { it.value } }.toSet()
+        val about = sky.containsMatchIn(answer) || Regex("\\b(today|tomorrow|tonight|outside|weather|sunny|rain\\w*|cloudy)\\b", RegexOption.IGNORE_CASE).containsMatchIn(answer)
+        return about && degrees.findAll(answer).any { m -> number.findAll(m.value).any { it.value !in heard } }
+    }
 
     /** The days the message is about, as places in the forecast. Null for a day that is too far away. */
     fun days(text: String, today: LocalDate): List<Int>? {
@@ -168,17 +176,17 @@ object Weather {
 
     private fun warm(f: Forecast, n: Int) = if (f.fahrenheit) n else (n * 9 / 5 + 32)
     /** What to put on. A rule, because it always has the same answer. */
-    fun wear(f: Forecast, i: Int): String { val s = f.days[i]; val h = warm(f, s.high); val l = warm(f, s.low)
+    fun wear(f: Forecast, i: Int, text: String = ""): String { val s = f.days[i]; val h = warm(f, if (Regex("\\b(tonight|this evening)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) (s.high + s.low) / 2 else s.high); val l = warm(f, s.low)
         val base = when { h >= 82 -> "shorts and a light T-shirt"; h >= 70 -> "a T-shirt and light pants"; h >= 58 -> "jeans and a long-sleeve shirt"; h >= 45 -> "jeans, a sweater and a jacket"; h >= 32 -> "a warm coat over a sweater"; else -> "your warmest coat, a hat and gloves" }
         return base + (if (h >= 58 && l < 55) ", with a jacket for later" else "") + if ((s.rain ?: 0) >= 40) if (s.code in 71..77 || s.code in 85..86) ". Boots too, for the snow" else ". Take an umbrella" else "" }
 
     /** The forecast in the app's own words. Dry, and always right. */
     fun plainly(f: Forecast, days: List<Int>, text: String): String {
         val lines = days.take(7).mapNotNull { i -> f.days.getOrNull(i)?.let { s -> "${day(i, s.day)}${if (i == days.first()) " in ${f.town.full}" else ""}: ${kind(s.code)}, ${f.t(s.high)} at most and ${f.t(s.low)} at the lowest" + (s.rain?.takeIf { it >= 20 }?.let { ", $it% chance of rain" } ?: "") + "." } }
-        return lines.joinToString(if (lines.size > 2) "\n" else " ") + (if (days == listOf(0) && f.now != null) " Right now it's ${f.t(f.now)}." else "") + if (wantsAdvice(text)) " I'd wear ${wear(f, days.first().coerceAtMost(f.days.lastIndex))}." else ""
+        return lines.joinToString(if (lines.size > 2) "\n" else " ") + (if (days == listOf(0) && f.now != null) " Right now it's ${f.t(f.now)}." else "") + if (wantsAdvice(text)) " I'd wear ${wear(f, days.first().coerceAtMost(f.days.lastIndex), text)}." else ""
     }
     fun answer(f: Forecast, days: List<Int>, said: Msg): String = Prompts.turn("system", "You are Sema, texting with a friend. You just checked the weather for them. Write one to three short sentences, warm and plain, no lists. Say the temperature and the sky first, in your own words. Use only the numbers from the forecast and never mention rain, snow or wind that isn't in it." +
-        if (wantsAdvice(said.text)) " Then give them one clear outfit, piece by piece, that fits those numbers. A good pick here: ${wear(f, days.first().coerceAtMost(f.days.lastIndex))}. Don't ask what they own." else "") +
+        if (wantsAdvice(said.text)) " Then give them one clear outfit, piece by piece, that fits those numbers. A good pick here: ${wear(f, days.first().coerceAtMost(f.days.lastIndex), said.text)}. Don't ask what they own." else "") +
         Prompts.turn("user", "${facts(f, days, said.text)}\n\nMy question: ${Prompts.plain(said.text, 400)}") + Prompts.ANSWER
 
     private val wet = Regex("\\b(rain\\w*|umbrella|showers?|wet|drizzl\\w*|storm\\w*|snow\\w*)\\b", RegexOption.IGNORE_CASE)

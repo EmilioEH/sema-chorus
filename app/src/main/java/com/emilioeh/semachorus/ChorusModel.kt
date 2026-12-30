@@ -13,6 +13,7 @@ import com.emilioeh.semachorus.ai.GemmaBrain
 import com.emilioeh.semachorus.ai.SampleBrain
 import com.emilioeh.semachorus.ai.SampleWorld
 import com.emilioeh.semachorus.talk.EngineSlot
+import com.emilioeh.semachorus.talk.OpenMeteo
 import com.emilioeh.semachorus.talk.LiveGitHubStatus
 import com.emilioeh.semachorus.talk.Looks
 import com.emilioeh.semachorus.talk.ModelState

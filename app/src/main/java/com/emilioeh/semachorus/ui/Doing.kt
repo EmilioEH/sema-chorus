@@ -72,7 +72,7 @@ fun Wait(line: String, back: Color) {
     val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier.padding(end = 30.dp, top = 5.dp, bottom = 5.dp).clip(shape).background(if (back == paint.card) paint.back else paint.card).border(1.dp, paint.line, shape).padding(horizontal = 14.dp, vertical = 11.dp)
-            .clearAndSetSemantics { contentDescription = "Sema: $line"; liveRegion = LiveRegionMode.Polite },
+            .clearAndSetSemantics { contentDescription = "Sema is busy: $line"; liveRegion = LiveRegionMode.Polite },
         verticalAlignment = Alignment.CenterVertically,
     ) { Beads(); Spacer(Modifier.width(11.dp)); Say(line, color = paint.muted, modifier = Modifier.weight(1f, fill = false)) }
 }

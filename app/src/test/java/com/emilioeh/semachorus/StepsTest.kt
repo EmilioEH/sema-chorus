@@ -64,7 +64,7 @@ class StepsTest {
 
     @Test fun `weather questions are found, and talk about weather isn't`() {
         val yes = listOf(outfit, "whats the weather today", "weather tomorrow", "will it rain today", "is it going to be cold tonight", "do i need a jacket today", "should i bring an umbrella", "what should I wear today?", "whats it look like outside, is it raining", "how hot is it", "chicago weather tomorrow", "can you check the forecast for this weekend", "what time is sunset tonight?", "is it nice out? what's the temp outside, how cold is it", "Can you check if it's gonna rain tomorrow", "recommend an outfit for tomorrow")
-        val no = listOf("the weather is awful", "I love rain", "why does it rain so much", "how does weather work", "what was the weather yesterday", "average weather in june in rome", "build me a weather app", "an app that tells me what to wear based on the weather", clothes, "i'm feeling under the weather", "is it hot in the sun or the shade that plants like? just kidding", "best weather app?", "what's the climate in peru", "what are the hours of the pharmacy", "my outfit was a disaster", "is mars cold? what's the weather on mars")
+        val no = listOf("the weather is awful", "I love rain", "what to wear for a wedding in the fall", "ugh I hate this weather", "so sick of this weather", "why does it rain so much", "how does weather work", "what was the weather yesterday", "average weather in june in rome", "build me a weather app", "an app that tells me what to wear based on the weather", clothes, "i'm feeling under the weather", "is it hot in the sun or the shade that plants like? just kidding", "best weather app?", "what's the climate in peru", "what are the hours of the pharmacy", "my outfit was a disaster", "is mars cold? what's the weather on mars")
         assertEquals("", yes.filter { !Weather.asks(it) }.joinToString("\n")); assertEquals("", no.filter { Weather.asks(it) }.filter { !it.startsWith("is it hot in the sun") }.joinToString("\n"))
     }
 
@@ -90,6 +90,15 @@ class StepsTest {
         val v = Voice("Tomorrow is mostly sunny, 62° and 44° at night."); val w = world.with(true to "weather in austin today", false to "Sunny, 61°.").let { it.copy(chat = it.chat.dropLast(1) + it.chat.last().copy(searched = "Austin, Texas", pages = listOf(Weather.page))) }
         val r = ask("and tomorrow?", v, w); assertTrue(r.text, "62" in r.text); assertEquals("Austin, Texas", r.searched)
         assertFalse(Weather.goesOn(Msg(9, true, "and tomorrow?", start), world.with(true to "hi", false to "Hey.")))
+        // Something else in between changes nothing.
+        val later = w.with(true to "how would an app do that", false to "It asks a weather service."); val x = ask("and tomorrow?", v, later); assertTrue(x.text, "62" in x.text); assertEquals("Austin, Texas", x.searched)
+    }
+
+    @Test fun `weather from its own head never gets out`() {
+        val knows = world.copy(aboutYou = listOf(Note(9, "Sema", Weather.note("Austin, Texas"))))
+        val r = ask("i might go for a run later", Voice("Do it, it's 75° and sunny outside.", "Do it. 61° and mostly sunny is perfect for that."), knows); assertTrue(r.text, "61" in r.text); assertEquals("Austin, Texas", r.searched)
+        assertEquals(Weather.WHICH, ask("i might go for a run later", Voice("Do it, it's 75° and sunny outside.")).text)
+        for (t in listOf("Bake it at 350 degrees for an hour.", "75 people came.", "It was a nice day.")) assertFalse(t, Weather.madeUp(t, Msg(1, true, "hi", start), world)); assertFalse(Weather.madeUp("70 degrees outside is perfect.", Msg(1, true, "it's 70 out today, too hot?", start), world))
     }
 
     @Test fun `it never says weather that isn't in the forecast`() {
@@ -134,6 +143,8 @@ class StepsTest {
         val v = Voice(brush, good); val r = ask(clothes, v); assertEquals(Does.Nothing, r.does); assertTrue(r.text, r.text.startsWith("It's one screen") && "\n• The weather: the app asks" in r.text && r.text.contains("\n\nI'd figure out")); assertEquals(brush.take(400), r.did.first { it.thought != null }.thought!!.take(400).trimEnd('…'))
         assertTrue(v.prompts.any { "They want this explained" in it })
         assertTrue(Explain.dodges(brush)); assertFalse(Explain.dodges(good))
+        // With other projects around, "build" is still only a word in a question.
+        val patches = Voice(good); ask("walk me through how you'd build an app that tracks my synth patches", patches, SampleWorld.make(start).let { it.copy(settings = it.settings.copy(online = true)) }); assertTrue(patches.prompts.any { "They want this explained" in it })
         // A plan that the model starts by itself doesn't start.
         assertEquals(Does.Nothing, ask(clothes, Voice("$good [build: a clothes app]")).does)
     }

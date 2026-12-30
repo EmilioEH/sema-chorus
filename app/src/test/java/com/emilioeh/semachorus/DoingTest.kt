@@ -51,7 +51,7 @@ class DoingTest {
     @Test fun `the words grow while they are written, and the answer takes their place`() {
         val brain = Slow(); val model = open(brain)
         model.director.say("Can squirrels swim?"); rule.waitForIdle()
-        sees("Sema: " + Waits.line(emptyList(), model.world.value.chat.last())); not("Sema is answering"); picture("cover-70-waiting")
+        sees("Sema is busy: " + Waits.line(emptyList(), model.world.value.chat.last())); not("Sema is answering"); picture("cover-70-waiting")
         model.doing.value = listOf(Did(What.READ, ms = 200), Did(What.WRITE)); model.saying.value = "They can, and"; rule.waitForIdle()
         rule.onNodeWithTag("saying").assertTextEquals("They can, and"); picture("cover-71-words-grow")
         model.saying.value = "They can, and they look very smug about it."; rule.waitForIdle()

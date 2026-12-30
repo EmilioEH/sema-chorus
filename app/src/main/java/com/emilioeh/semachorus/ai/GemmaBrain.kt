@@ -49,7 +49,7 @@ class GemmaBrain(
     override suspend fun reply(said: Msg, world: World): Reply {
         clock = Clock(); steps = Steps(show = doing); clock.woke = { steps.woke(it) }; saying(null)
         val r = try { answer(said, world) } catch (e: TalkFailed) { Reply(e.message!!) }
-        return if (!clocks || r.text.isBlank()) r else r.copy(took = clock.says(r.searched != null), did = steps.done())
+        return if (!clocks || r.text.isBlank()) r else r.copy(took = clock.says(r.searched != null).let { if (steps.done().any { d -> d.what == What.WEATHER }) it.replace("what the pages say", "the forecast") else it }, did = steps.done())
     }
 
     // Only when that is all you say. "Wait, what does step 2 do?" is a question.
@@ -96,7 +96,7 @@ class GemmaBrain(
         // A forecast comes from a weather service. A search only finds pages about the weather.
         if (question == null && screen == null) weather(said, world)?.let { return it }
         // Whoever wants something explained gets it explained. It isn't an order, and a page would say it in one line.
-        if (question == null && screen == null && Explain.asks(said.text) && !Lookup.wants(said.text) && (!Lookup.isFresh(said.text) || Explain.ofMaking(said.text)) && !aboutTheApp(said, world)) { explain(said, world)?.let { return it } }
+        if (question == null && screen == null && Explain.asks(said.text) && !Lookup.wants(said.text) && (!Lookup.isFresh(said.text) || Explain.ofMaking(said.text)) && !world.names(said.text) && !Truth.asksForNews(said.text)) { explain(said, world)?.let { return it } }
         // What you want written down gets written down, in your words. Sema only says so.
         if (question == null) Recall.toKeep(said.text)?.let { return Reply(converse(said, world, Recall.told(it), asIs = true)?.text?.takeIf { t -> Recall.says(t, it) } ?: Recall.kept(it), does = Does.Remember(it)) }
         if (githubStatus != null && question == null && GitHubAsk.wants(said.text)) return checkGitHub(said, world)
@@ -182,6 +182,10 @@ class GemmaBrain(
                 else if (a is Conversation.Act.Build && world.projects.any { p -> a.what.trim().equals(p.name, ignoreCase = true) }) h.copy(act = null) else h }; if (raw.trimStart().startsWith("(")) note(raw.substringBefore(")") + ")")
             if (heard.act == null && !asIs && n < 2 && world.chat.lastOrNull { it.id < said.id && !it.mine }.let { it != null && Agreed.toThat(said.text, it.text) }) { note("[a yes without a line: ${heard.text}]"); steps.end("I left out the part that starts the work, so I did it again", heard.text); saying(null); told = "They just said yes. Write the line in square brackets that starts it: [build: ...] or [change NAME: ...], with what you two settled on. If there is nothing to start, just answer."; continue }
             if (!asIs && n < 2 && Truth.misplaces(heard.text, said.text, before)) { note("[not in the chat: ${heard.text}]"); steps.end("Not sent: it had the wrong place for your apps", heard.text); saying(null); told = listOfNotNull(extra, Truth.WHERE).joinToString(" "); continue }
+            // Weather from its own head. The real one is one question away.
+            if (!asIs && Weather.madeUp(heard.text, said, world)) { note("[made up the weather: ${heard.text}]"); steps.end("Not sent: nobody had looked up that weather", heard.text); saying(null)
+                if (world.item(said.aboutItem) == null) weather(said, world, "weather ${said.text}")?.let { return it }
+                told = listOfNotNull(extra, "You haven't looked at the weather for this, so don't say any temperature or forecast.").joinToString(" "); if (n < 2) continue else return null }
             // It promised something that no app here can do. Better one more try than a plan that can't work.
             (if (asIs) null else Limits.offered(heard.text + " " + ((heard.act as? Conversation.Act.Build)?.what?.let { "The app: $it" } ?: ""), before))?.takeIf { n < 2 && !Limits.ordered(said.text) }?.let { cant ->
                 note("[can't be done: ${heard.text} ${heard.act ?: ""}]"); steps.end("Not sent: it promised something I can't do", heard.text); saying(null); told = listOfNotNull(extra, if (Limits.isMaking(said.text) || !talking && !about) cant else cant.substringBefore(" Say that plainly") + " Leave that out, and only answer what they said, in a sentence or two.").joinToString(" "); return@let true }?.let { continue }
@@ -258,6 +262,7 @@ class GemmaBrain(
         val before = world.chat.lastOrNull { it.id < said.id && !it.mine }
         // "Austin", right after Sema asked for the town.
         val answered = if (words == null && Weather.asksTown(before?.text)) Weather.answered(said.text) else null
+        val last = Weather.before(said, world)
         val goesOn = answered == null && Weather.goesOn(said, world)
         if (answered == null && !goesOn && words == null && !Weather.asks(said.text)) return null
         val first = if (answered != null || goesOn) world.chat.lastOrNull { it.id < said.id && it.mine && Weather.asks(it.text) } ?: return null else null
@@ -266,7 +271,7 @@ class GemmaBrain(
         if (world.settings.online == false) return Reply(Lookup.OFF)
         if (world.settings.online == null) return Reply(Lookup.ASK, listOf(Lookup.YES, Lookup.NO), Does.AskOnline)
         val named = answered ?: (if (Weather.mayName(if (goesOn) said.text else text)) { steps.begin(What.SORT); Weather.named(Prompts.clean(talker.say(Weather.whichTown(if (goesOn) said.text else text), 14, .1f, said.id)), if (goesOn) said.text else text).also { steps.end(it?.let { t -> "The weather in $t" } ?: "The weather where you are") } } else null)
-        val town = named ?: (if (goesOn) before?.searched else null) ?: Weather.known(world) ?: return Reply(Weather.WHICH)
+        val town = named ?: (if (goesOn || words != null) last?.searched else null) ?: Weather.known(world) ?: return Reply(Weather.WHICH)
         looking(town); steps.begin(What.WEATHER, town); note("[weather: $town]"); val from = System.nanoTime()
         try {
             val (name, area) = Weather.split(town)
