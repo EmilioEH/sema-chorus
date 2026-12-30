@@ -75,8 +75,8 @@ fun Bar(ui: Ui, modifier: Modifier = Modifier) {
     // Sending puts the keyboard away, so your work shows again above the chat.
     val act = { focus.clearFocus(); ui.settleOnItem(); if (empty) ui.model.showChat(true) else ui.model.send(key) }
     var pulled by remember { mutableFloatStateOf(0f) }
-    Row(
-        modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
+    Column(modifier) { Quoting(ui); Row(
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp)
             .draggable(rememberDraggableState { pulled += it }, Orientation.Vertical, enabled = !page, onDragStopped = { if (pulled < -40) { ui.settleOnItem(); ui.model.showChat(true) }; pulled = 0f })
             .clip(RoundedCornerShape(25.dp)).background(paint.card).border(1.dp, if (open) paint.edge.copy(alpha = .6f) else paint.line, RoundedCornerShape(25.dp)),
         verticalAlignment = Alignment.Bottom,
@@ -91,6 +91,7 @@ fun Bar(ui: Ui, modifier: Modifier = Modifier) {
             if (unread) Box(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 7.dp)) { Box(Modifier.size(10.dp).clip(CircleShape).background(paint.card), contentAlignment = Alignment.Center) { Box(Modifier.size(7.dp).clip(CircleShape).background(paint.text)) } }
         }
     }
+}
 }
 
 /** Slides up from the bar and leaves your work showing above. Pull it up for the whole history, down to close. */
@@ -169,19 +170,17 @@ private val Inset = 14.dp
  * Smaller in [tight] places: the chat that slides up, the chat beside your work, and while you type.
  */
 @Composable
-private fun PearlSpot(pearl: PearlState, tight: Boolean, back: Color, about: String?, doing: String, step: String?, open: () -> Unit) {
+private fun PearlSpot(pearl: PearlState, tight: Boolean, back: Color, about: String?, doing: String, open: () -> Unit) {
     val size by androidx.compose.animation.core.animateDpAsState(if (tight) 46.dp else 62.dp, if (LocalMotion.current) androidx.compose.animation.core.tween(220) else androidx.compose.animation.core.snap(), label = "pearl")
     val fill = if (back == paint.card) paint.back else paint.card
     Column(
         Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.Button, onClickLabel = "See what Sema does", onClick = open)
-            .clearAndSetSemantics { contentDescription = if (about == null) "Sema's pearl" else "Sema's pearl, about $about"; stateDescription = step ?: doing; heading(); role = Role.Button; onClick("See what Sema does") { open(); true } },
+            .clearAndSetSemantics { contentDescription = if (about == null) "Sema's pearl" else "Sema's pearl, about $about"; stateDescription = doing; heading(); role = Role.Button; onClick("See what Sema does") { open(); true } },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Not clipped: in a big move the lines reach a little over the edge.
         Box(Modifier.size(size).background(fill, CircleShape).border(1.dp, paint.line, CircleShape), contentAlignment = Alignment.Center) { Pearl(size * .46f, fill, pearl) }
         if (about != null) Say(about, Type.small, paint.muted, Modifier.padding(top = 3.dp).widthIn(max = 190.dp), lines = 1)
-        // The exact step, while there is one.
-        if (step != null) Row(Modifier.padding(top = 5.dp).widthIn(max = 280.dp).clip(CircleShape).background(fill).border(1.dp, paint.line, CircleShape).padding(horizontal = 12.dp, vertical = 4.dp)) { Say(step, Type.small, paint.text, lines = 1) }
     }
 }
 
@@ -192,7 +191,7 @@ private fun PearlSpot(pearl: PearlState, tight: Boolean, back: Color, about: Str
 @Composable
 fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp, tight: Boolean = false, corner: @Composable () -> Unit = {}, side: @Composable () -> Unit = {}, card: (@Composable () -> Unit)? = null) {
     val project = ui.project
-    val all = ui.world.chat.filter { project == null || it.projectId == project }
+    val all = ui.world.chatOf(project)
     LaunchedEffect(all.size, project) { ui.director.seen(project) }
     val move = when {
         ui.world.trouble.hot -> Move.REST
@@ -207,9 +206,7 @@ fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp, tigh
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     val about = ui.world.project(project)?.takeIf { tight && !it.unnamed }?.name
     // Solid behind the pearl, its name and a card, and a fade under them, so words never show around them.
-    val step = steady(if (all.isEmpty()) null else doingNow(ui))
-    // The step has to stay readable, so there it is solid down to the last pixels.
-    val solid = if (card != null) 1f else if (step != null && high > 0) ((above - 16.dp) / above).coerceIn(.62f, .92f) else if (about != null) .86f else .62f
+    val solid = if (card != null) 1f else if (about != null) .86f else .62f
     // The message whose steps are open. Below zero is what runs right now.
     var behind by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<Int?>(null) }
     Box(modifier.fillMaxWidth()) {
@@ -225,7 +222,7 @@ fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp, tigh
             Box(Modifier.fillMaxWidth().then(if (all.isEmpty()) Modifier else Modifier.background(Brush.verticalGradient(0f to back, solid to back, 1f to back.copy(alpha = if (card != null) 1f else 0f)))).padding(top = 6.dp, bottom = 14.dp)) {
                 Box(Modifier.align(Alignment.CenterStart)) { side() }
                 if (all.isNotEmpty()) Box(Modifier.align(Alignment.TopCenter)) {
-                    PearlSpot(pearl, tight || typing, back, about, when (move) { Move.REST -> "Resting"; Move.SPLIT -> "Looking something up"; Move.WORK -> "Working"; Move.LEAP -> "Answering" }, step) { behind = -1 }
+                    PearlSpot(pearl, tight || typing, back, about, when (move) { Move.REST -> "Resting"; Move.SPLIT -> "Looking something up"; Move.WORK -> "Working"; Move.LEAP -> "Answering" }.let { (if (all.isEmpty()) null else doingNow(ui)) ?: it }) { behind = -1 }
                 }
                 Box(Modifier.align(if (all.isEmpty()) Alignment.CenterEnd else Alignment.TopEnd).then(if (about == null && all.isNotEmpty()) Modifier.heightIn(min = if (tight || typing) 46.dp else 62.dp) else Modifier), contentAlignment = Alignment.Center) { corner() }
             }
@@ -234,7 +231,7 @@ fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp, tigh
                 Box(Modifier.fillMaxWidth().height(20.dp).background(Brush.verticalGradient(listOf(back, back.copy(alpha = 0f)))))
             }
         }
-        behind?.let { id -> Behind(ui, all, all.firstOrNull { it.id == id }) { behind = null } }
+        if (ui.model.chats) ChatsPanel(ui) { ui.model.chats = false } else behind?.let { id -> HowPanel(ui, all, id) { behind = null } }
     }
 }
 
@@ -249,7 +246,12 @@ private fun Messages(ui: Ui, all: List<Msg>, project: String?, back: Color, abov
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(start = 14.dp, end = 14.dp, top = above, bottom = 10.dp + below), reverseLayout = true) {
         // The answer grows in its own bubble. When it is done, the real message takes its place.
         val saying = ui.saying?.takeIf { answering && ui.looking == null }
-        item(key = "waiting") { if (saying != null) Saying(saying, back) else if (thinking) Wait(Waits.line(ui.doing, all.lastOrNull { it.waiting } ?: last.takeIf { it.mine }, ui.waking && answering), back) else Waiting(ui, all) }
+        item(key = "waiting") { 
+            val line = Waits.line(ui.doing, all.lastOrNull { it.waiting } ?: last.takeIf { it.mine }, ui.waking && answering)
+            // While the words come, the dots stand under them, and they stay until the last check is done.
+            if (saying != null) Saying(saying, line.takeIf { ui.doing.lastOrNull()?.what.let { it != null && it != What.WRITE && it != What.READ } }, back) else if (thinking) Wait(line, back) else if (all.any { it.waiting }) Waiting(ui, all)
+            else ui.running()?.takeIf { project == null || it.projectId == project }?.let { j -> Box(Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.Button, onClickLabel = "See what Sema does") { behind(-1) }) { Wait("Working on “${j.title}”. " + (doingNow(ui)?.takeIf { it != "Planning “${j.title}”" } ?: "Writing the plan") + ".", back) } }
+        }
         itemsIndexed(all.asReversed(), key = { _, m -> m.id }) { i, msg ->
             val before = all.getOrNull(all.size - 2 - i)
             Column(Modifier.fillMaxWidth()) {
@@ -270,6 +272,7 @@ private fun Line(ui: Ui, msg: Msg, back: Color, behind: (Int) -> Unit) {
     // The side says who wrote it. A screen reader can't see that, so it hears the name.
     val who = Modifier.semantics { contentDescription = (if (msg.mine) "You: " else "Sema: ") + msg.text }
     if (msg.mine) {
+        ui.world.chat.firstOrNull { it.id == msg.quotes }?.let { q -> Say("About “${q.text.replace("\n", " ")}”", Type.small, paint.faint, Modifier.fillMaxWidth().padding(start = 60.dp, end = Inset, top = 6.dp), lines = 1, align = TextAlign.End) }
         Box(Modifier.fillMaxWidth().padding(start = 44.dp, top = 5.dp, bottom = 5.dp), contentAlignment = Alignment.CenterEnd) {
             Box(Modifier.clip(shape).background(paint.raised).padding(horizontal = Inset, vertical = 9.dp)) { Say(msg.text, modifier = who) }
         }
@@ -284,21 +287,19 @@ private fun Line(ui: Ui, msg: Msg, back: Color, behind: (Int) -> Unit) {
         val item = ui.world.item(msg.opens)
         if (item != null && item.id != ui.item) ItemCard(ui, item)
         if (msg.chips.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { msg.chips.forEach { c -> Pill(c, { focus.clearFocus(); ui.model.chip(msg, c) }, fill = Fill.OUTLINE) } }
-        msg.took?.let { t ->
-            // The seconds, and who wrote it when that could be two. The rest is one tap away.
-            if (msg.did.isEmpty()) Say(t, Type.small, paint.faint, Modifier.padding(start = Inset, end = 30.dp, top = 4.dp))
-            else Box(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "See how Sema got there") { behind(msg.id) }.heightIn(min = 40.dp).padding(horizontal = Inset), contentAlignment = Alignment.CenterStart) {
-                Say(t.substringBefore(": ").substringBefore(". ") + (Regex("A wrote it(, B checked it)?").find(t)?.let { ". " + it.value } ?: "") + ". See how", Type.small, paint.faint)
-            }
-        }
+        ui.world.studies.firstOrNull { it.id == msg.study }?.let { StudyCard(ui, it) }
+        if (msg.took != null || msg.from != null) UnderAnswer(ui, msg, behind)
     }
 }
 
-/** What Sema is saying right now. A screen reader waits for the whole message. */
+/** What Sema is saying right now, with the dots under it until everything is done. A screen reader waits for the whole message. */
 @Composable
-private fun Saying(text: String, back: Color) {
+private fun Saying(text: String, line: String?, back: Color) {
     val shape = RoundedCornerShape(18.dp)
-    Box(Modifier.padding(end = 30.dp, top = 5.dp, bottom = 5.dp).clearAndSetSemantics { contentDescription = "Sema is answering"; this.text = androidx.compose.ui.text.AnnotatedString(text); testTag = "saying" }.clip(shape).background(if (back == paint.card) paint.back else paint.card).border(1.dp, paint.line, shape).padding(horizontal = Inset, vertical = 9.dp)) { Say(text) }
+    Column(Modifier.padding(end = 30.dp, top = 5.dp, bottom = 5.dp).clip(shape).background(if (back == paint.card) paint.back else paint.card).border(1.dp, paint.line, shape).padding(horizontal = Inset, vertical = 9.dp)) {
+        Say(text, modifier = Modifier.clearAndSetSemantics { contentDescription = "Sema is answering"; this.text = androidx.compose.ui.text.AnnotatedString(text); testTag = "saying" })
+        Row(Modifier.padding(top = 9.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) { Beads(); if (line != null) Say(line, Type.small, paint.muted, Modifier.padding(start = 10.dp)) }
+    }
 }
 
 /** Where the answer comes from. */

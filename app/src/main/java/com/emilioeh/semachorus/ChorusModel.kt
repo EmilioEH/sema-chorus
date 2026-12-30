@@ -72,6 +72,8 @@ sealed interface Place {
     @Serializable data class TryBuild(val itemId: Int) : Place
     @Serializable data object NewProject : Place
     @Serializable data object Options : Place
+    /** What Sema looked into for you, or an answer you saved. */
+    @Serializable data class Notes(val id: Int) : Place
 }
 
 /** Your place and anything half typed. It lives outside the screens, so folding the phone can't lose it. */
@@ -237,6 +239,7 @@ class ChorusModel(
         here = when (place) {
             Place.Sema, Place.Inbox, Place.Projects -> here.copy(places = listOf(place), chat = false, chatTall = false)
             is Place.InProject -> here.copy(places = listOf(Place.Projects, place))
+            is Place.Notes -> here.copy(places = here.places.filter { it !is Place.Notes } + place, chat = false, chatTall = false)
             else -> here.copy(places = here.places.filter { it::class != place::class } + place)
         }
     }
@@ -271,9 +274,14 @@ class ChorusModel(
         if (text.isBlank()) return
         type(key, "")
         settle()
-        director.say(text, chatProject, openItem)
+        director.say(text, chatProject, openItem, quotes = quoting); quoting = null
         if (here.hasChat) showChat(true, here.chatTall)
     }
+
+    /** The message of Sema's that your next words are about. */
+    var quoting by mutableStateOf<Int?>(null)
+    /** The list of your conversations is open. */
+    var chats by mutableStateOf(false)
 
     fun chip(msg: Msg, text: String) { settle(); director.say(text, msg.projectId, openItem, msg.id) }
 

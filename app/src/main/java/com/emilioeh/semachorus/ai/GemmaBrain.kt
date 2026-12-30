@@ -38,6 +38,8 @@ class GemmaBrain(
 ) : Brain by work {
     private var steps = Steps(show = doing)
     private var clock = Clock()
+    /** Another try has to come out differently. */
+    private val Msg.seed get() = id + tries * 977
     private fun a() = duo?.takeIf { it.on }?.writer
 
     /** B, with a stopwatch. */
@@ -166,9 +168,9 @@ class GemmaBrain(
         val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.text
         // "What's going on with my stuff?" once got "Not much", with four things waiting in the Inbox.
         val news = !asIs && world.jobs.isNotEmpty() && Truth.asksForNews(said.text)
-        var told = listOfNotNull(extra, if (asIs) null else Gist.clock(said.text, now()) ?: Gist.sum(said.text) ?: Truth.askedAboutPrivacy(said.text, can()) ?: Truth.askedOfALife(said.text) ?: Truth.askedWhere(said.text, before), if (asIs) null else Limits.asked(said.text, before), if (news) "Saved about the work right now: ${world.report(said.projectId)} Tell them that, in your own words." else null,
+        var told = listOfNotNull(extra, said.again?.takeIf { !asIs }?.let { "They asked for another try. Last time you said: “${Prompts.plain(it, 500)}” Answer the same message again, better and in other words." }, if (asIs) null else Gist.clock(said.text, now()) ?: Gist.sum(said.text) ?: Truth.askedAboutPrivacy(said.text, can()) ?: Truth.askedOfALife(said.text) ?: Truth.askedWhere(said.text, before), if (asIs) null else Limits.asked(said.text, before), if (news) "Saved about the work right now: ${world.report(said.projectId)} Tell them that, in your own words." else null,
             if (!asIs && Truth.asksWhatWasDone(said.text)) Truth.here(said, world).ifEmpty { world.jobs.filter { j -> j.live && j.steps.any { it.state == StepState.DONE } } }.ifEmpty { null }?.let(Truth::done) else null).joinToString(" ").ifEmpty { null }
-        val seen = Conversation.lines + world.chat.filter { !it.mine && it.id < said.id }.takeLast(8).map { it.text }
+        val seen = Conversation.lines + world.chat.filter { !it.mine && it.id < said.id }.takeLast(8).map { it.text } + listOfNotNull(said.again)
         val sad = Drafts.soundsHard(said.text) && !Moods.isIdea(said.text) && !Moods.isOpinion(said.text) // "I'm worried I'd swipe it by accident" is about a button
         // "Didn't get the job" isn't about a job of Sema's.
         val about = aboutTheApp(said, world) && (!sad || world.names(said.text) || own.containsMatchIn(said.text))
@@ -179,7 +181,7 @@ class GemmaBrain(
         var least = 1f to ""; val asked = Prompts.isQuestion(said.text) || said.text.trim().endsWith("?")
         var looked = false // once is enough: the second search has the same words
         for (n in 0..2) {
-            val raw = write(Conversation.prompt(said, world, now(), can(), told), if (about) .4f else .8f, said.id + n * 31, talking)
+            val raw = write(Conversation.prompt(said, world, now(), can(), told), if (about) .4f else .8f, said.seed + n * 31, talking)
             // "[change Habit App]" doesn't say what to change, so there is nothing to start.
             val heard = Conversation.hear(raw).let { h -> val a = h.act; if (a is Conversation.Act.Build && about && Prompts.isQuestion(said.text) && !Moods.isIdea(said.text) && h.text.isNotBlank()) h.copy(act = null) // "Is it finished?" asks for no new work
                 else if (a is Conversation.Act.Build && world.items.any { i -> i.open && a.what.contains(i.title.trimEnd('?', '.'), ignoreCase = true) } && !Agreed.toThat(said.text, before)) h.copy(act = null) // what already waits in the Inbox
@@ -254,10 +256,10 @@ class GemmaBrain(
     /** The explanation itself, in a few lines. One more try when it only says how hard it is. Null when that fails too. */
     private suspend fun explain(said: Msg, world: World): Reply? {
         // "How might we climb that mountain?" is about what came before it. The model once explained how it makes small apps instead.
-        val means = if (world.chat.none { it.id < said.id && it.mine }) null else { steps.begin(What.SORT); Research.read(talker.say(Research.meant(said, world), 90, .2f, said.id))?.question?.also { steps.end("“$it”"); note("[means: $it]") } }
+        val means = if (world.chat.none { it.id < said.id && it.mine }) null else { steps.begin(What.SORT); Research.read(talker.say(Research.meant(said, world), 90, .2f, said.seed))?.question?.also { steps.end("“$it”"); note("[means: $it]") } }
         var told = Explain.told(said.text, means); var spare: String? = null
         for (n in 0..1) {
-            val raw = write(Conversation.prompt(said, world, now(), can(), told), .5f, said.id + n * 31, most = Explain.MOST)
+            val raw = write(Conversation.prompt(said, world, now(), can(), told), .5f, said.seed + n * 31, most = Explain.MOST)
             val text = Explain.tidy(Conversation.hear(raw).text)
             val bad = when { text.isBlank() -> "nothing"; Manners.broken(text) != null -> "a broken word"; Manners.sticks(text) -> "sticky"; Claims.claimsWork(text, world) -> "says it is working on something"; Pretend.toHaveRead(text) -> "says it read something"; text.length > 1900 -> "too long"; else -> null }
             if (bad == null && !Explain.dodges(text)) return Reply(text, from = Lookup.MEMORY)
@@ -282,7 +284,7 @@ class GemmaBrain(
         val text = when { answered != null -> first!!.text; goesOn -> said.text.trimEnd('?', ' ') + if (Weather.wantsAdvice(first!!.text)) ", what should I wear?" else "?"; words != null && !Weather.asks(said.text) -> words; else -> said.text }
         if (world.settings.online == false) return Reply(Lookup.OFF)
         if (world.settings.online == null) return Reply(Lookup.ASK, listOf(Lookup.YES, Lookup.NO), Does.AskOnline)
-        val named = answered ?: (if (Weather.mayName(if (goesOn) said.text else text)) { steps.begin(What.SORT); Weather.named(Prompts.clean(talker.say(Weather.whichTown(if (goesOn) said.text else text), 14, .1f, said.id)), if (goesOn) said.text else text).also { steps.end(it?.let { t -> "The weather in $t" } ?: "The weather where you are") } } else null)
+        val named = answered ?: (if (Weather.mayName(if (goesOn) said.text else text)) { steps.begin(What.SORT); Weather.named(Prompts.clean(talker.say(Weather.whichTown(if (goesOn) said.text else text), 14, .1f, said.seed)), if (goesOn) said.text else text).also { steps.end(it?.let { t -> "The weather in $t" } ?: "The weather where you are") } } else null)
         val town = named ?: (if (goesOn || words != null) last?.searched else null) ?: Weather.known(world) ?: return Reply(Weather.WHICH)
         looking(town); steps.begin(What.WEATHER, town); note("[weather: $town]"); val from = System.nanoTime()
         try {
@@ -294,7 +296,7 @@ class GemmaBrain(
             steps.end(Weather.facts(f, days, text).substringAfter('\n'), pages = listOf(Weather.page)); looking(null)
             val asked = said.copy(text = text); var out: String? = null
             for (n in 0..1) {
-                val t = Manners.tidy(Prompts.clean(write(Weather.answer(f, days, asked), if (n == 0) .6f else .3f, said.id + n * 31)))
+                val t = Manners.tidy(Prompts.clean(write(Weather.answer(f, days, asked), if (n == 0) .6f else .3f, said.seed + n * 31)))
                 if (t.length in 12..420 && Manners.broken(t) == null && !Manners.sticks(t) && Weather.holds(t, f, days, text)) { out = t; break }
                 note("[weather again: $t]"); steps.end("Not sent: it didn't match the forecast", t); saying(null)
             }
@@ -345,10 +347,10 @@ class GemmaBrain(
         // The question is the one from the whole chat. "No not a small app. A big app." says nothing by itself.
         steps.begin(What.WORDS)
         val talked = world.chat.any { it.id < said.id && it.mine }
-        val raw = talker.say(Research.meant(said, world), 90, .2f, said.id)
+        val raw = talker.say(Research.meant(said, world), 90, .2f, said.seed)
         val meant = Research.read(raw)
         val question = meant?.question?.takeIf { talked } ?: said.text
-        val pick = meant?.parts?.first()?.words ?: chosen ?: Prompts.clean(talker.say(Lookup.words(said, world), 40, .2f, said.id)).lines().first()
+        val pick = meant?.parts?.first()?.words ?: chosen ?: Prompts.clean(talker.say(Lookup.words(said, world), 40, .2f, said.seed)).lines().first()
         note("[meant: ${Prompts.clean(raw).replace("\n", " / ")}]"); if (question != said.text) steps.end("“$question”")
         if (meant != null && Research.isBig(question) && !Lookup.isFresh(question)) return research(said, world, look, null, question)
         val words = Private.safe(pick, said, world) ?: chosen?.let { Private.safe(it, said, world) } ?: run { note("[kept in: $pick]"); return if (must) Reply(Lookup.PRIVATE) else null }
@@ -366,7 +368,7 @@ class GemmaBrain(
             if (read.isEmpty()) return if (must) byHeart(said, world, question) ?: Reply(Lookup.NOTHING, searched = words) else null
             repeat(2) { n ->
                 steps.begin(What.WRITE)
-                val text = Manners.tidy(Prompts.clean(talker.say(Lookup.answer(asked, read, Lookup.day(now()), said.text), 220, .2f, said.id + n * 31)))
+                val text = Manners.tidy(Prompts.clean(talker.say(Lookup.answer(asked, read, Lookup.day(now()), said.text + (said.again?.let { a -> " (They asked for another try. Last time you said: ${Prompts.plain(a, 300)})" } ?: "")), 220, .2f, said.seed + n * 31)))
                 val usable = text.isNotBlank() && Manners.broken(text) == null && text.length <= 700 && !Manners.sticks(text)
                 val holds = when {
                     !usable -> 0f
@@ -397,7 +399,7 @@ class GemmaBrain(
     private suspend fun byHeart(said: Msg, world: World, question: String): Reply? {
         if (Lookup.isFresh(question) || Lookup.isFresh(said.text) || Lookup.isPlaceOrPrice(question)) return null
         steps.begin(What.WRITE)
-        val text = Manners.tidy(Prompts.clean(talker.say(Lookup.byHeart(question), 150, .2f, said.id)))
+        val text = Manners.tidy(Prompts.clean(talker.say(Lookup.byHeart(question), 150, .2f, said.seed)))
         if (text.length !in 20..600 || Manners.broken(text) != null || Manners.sticks(text) || Moods.admits(text) || Pretend.toHaveRead(text)) { steps.end("I don't know it well enough", text.ifBlank { null }); return null }
         steps.begin(What.CHECK)
         val right = talker.choose(Lookup.right(question, text), "AB")[0]; note("[by heart %.2f: $text]".format(right))
@@ -411,8 +413,8 @@ class GemmaBrain(
      */
     private suspend fun research(said: Msg, world: World, look: Looker, known: Study?, big: String? = null): Reply? {
         steps.begin(What.SPLIT)
-        val raw = talker.say(Research.split(said, world, known), 190, .2f, said.id); note("[split: ${Prompts.clean(raw).replace("\n", " / ")}]")
-        val meant = Research.read(raw) ?: Research.read(talker.say(Research.meant(said, world), 90, .2f, said.id)) ?: return Reply(Gist.ASK_BACK)
+        val raw = talker.say(Research.split(said, world, known), 190, .2f, said.seed); note("[split: ${Prompts.clean(raw).replace("\n", " / ")}]")
+        val meant = Research.read(raw) ?: Research.read(talker.say(Research.meant(said, world), 90, .2f, said.seed)) ?: return Reply(Gist.ASK_BACK)
         val question = meant.question; steps.end("“$question”")
         val parts = meant.parts.take(3).mapNotNull { p -> Private.safe(p.words, said, world)?.takeIf { Gist.hasSubject(it) && !Lookup.needsPlace(it) }?.let { p.copy(words = it) } ?: null.also { note("[kept in: ${p.words}]") } }
         if (parts.isEmpty()) return Reply(Lookup.PRIVATE)
@@ -430,7 +432,7 @@ class GemmaBrain(
                     if (good == 2 || pages >= Research.PAGES + 2) break
                     val page = WebPage(f.title.ifBlank { Lookup.site(f.address) }, f.address); seen += f.address; pages++
                     steps.begin(What.PAGE, Lookup.site(f.address))
-                    val wrote = Research.points(talker.say(Research.notes(f, question, p.what), 220, .2f, said.id))
+                    val wrote = Research.points(talker.say(Research.notes(f, question, p.what), 220, .2f, said.seed))
                     val held = wrote.filter { one -> Lookup.numbersHold(one, said, listOf(f)) && talker.choose(Research.stands(f, one), "AB")[0].also { note("[note %.2f ${Lookup.site(f.address)}: $one]".format(it)) } >= Research.STANDS }
                         .filter { one -> (points + fresh).none { Research.same(it.text, one) } }
                     fresh += held.map { Point(it, page, p.what) }; if (held.isNotEmpty()) good++
@@ -451,7 +453,7 @@ class GemmaBrain(
         var out: String? = null; var spare: List<String> = emptyList()
         for (n in 0..1) {
             steps.begin(What.WRITE)
-            val lines = Research.lines(Prompts.clean(talker.say(Research.answer(question, use, Lookup.day(now()), said.text), Research.MOST, if (n == 0) .4f else .2f, said.id + n * 31))).filter { Manners.broken(it) == null }
+            val lines = Research.lines(Prompts.clean(talker.say(Research.answer(question, use, Lookup.day(now()), said.text + (said.again?.let { a -> " (They asked for another try. Last time you said: ${Prompts.plain(a, 300)})" } ?: "")), Research.MOST, if (n == 0) .4f else .2f, said.seed + n * 31))).filter { Manners.broken(it) == null }
             steps.end(); steps.begin(What.COMPARE)
             val kept = lines.filter { l -> val bare = if (Research.isPoint(l)) l.substringAfter(' ') else l
                 (Lookup.numbersHold(bare, said.copy(text = "$question ${said.text}"), sheet) && !Pretend.toHaveRead(bare) && talker.choose(Research.backed(use, question, bare), "AB")[0].also { note("[line %.2f: $l]".format(it)) } >= Research.BACKED).also { if (!it) note("[left out: $l]") } }

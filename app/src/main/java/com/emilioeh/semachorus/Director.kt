@@ -125,16 +125,55 @@ class Director(
 
     // ---- talking ----
 
-    fun say(text: String, projectId: String? = null, aboutItem: Int? = null, replyTo: Int? = null) {
+    fun say(text: String, projectId: String? = null, aboutItem: Int? = null, replyTo: Int? = null, quotes: Int? = null) {
         if (text.isBlank()) return
         // Typed words answer a question only if it is the last thing Sema said here.
         val open = w.chat.lastOrNull { !it.mine && (projectId == null || it.projectId == projectId) }?.takeIf { it.await != null }
         val answers = replyTo ?: open?.id
-        val msg = Msg(w.nextId, true, text.trim(), now(), w.chat.firstOrNull { it.id == answers }?.projectId ?: projectId, waiting = true, aboutItem = aboutItem, replyTo = answers)
+        val msg = Msg(w.nextId, true, text.trim(), now(), w.chat.firstOrNull { it.id == answers }?.projectId ?: projectId, waiting = true, aboutItem = aboutItem, replyTo = answers, quotes = quotes)
         set { copy(nextId = nextId + 1, chat = chat.map { if (it.id == answers && replyTo != null) it.copy(chips = emptyList()) else it } + msg) }
         // "Stop" can't wait for the step it is about.
         if (Regex("^(please )?(stop|pause|hold on)\\b", RegexOption.IGNORE_CASE).containsMatchIn(msg.text)) interrupt() else go()
     }
+
+    // ---- one answer ----
+
+    private fun change(id: Int, how: Msg.() -> Msg) = set { copy(chat = chat.map { if (it.id == id) it.how() else it }, shelf = shelf.map { t -> if (t.chat.none { it.id == id }) t else t.copy(chat = t.chat.map { if (it.id == id) it.how() else it }) }) }
+    /** Up, down, or taken back. [off] is what was wrong with it. */
+    fun thumb(id: Int, good: Boolean?, off: String? = null) = change(id) { copy(good = good, off = off.takeIf { good == false }) }
+    private fun askedBefore(id: Int) = w.chat.lastOrNull { it.mine && it.id < id }
+
+    /** Another try. The last answer makes room for the new one; an older one stays, and the question is asked once more. */
+    fun again(id: Int) {
+        val answer = w.chat.firstOrNull { it.id == id && !it.mine } ?: return; val asked = askedBefore(id) ?: return
+        if (w.chat.any { it.waiting }) return
+        if (w.chat.last().id == id) set { copy(chat = chat.filter { it.id != id }.map { if (it.id == asked.id) it.copy(waiting = true, tries = it.tries + 1, again = answer.text) else it }) }
+        else set { copy(nextId = nextId + 1, chat = chat + Msg(nextId, true, asked.text, now(), asked.projectId, waiting = true, aboutItem = asked.aboutItem, quotes = asked.quotes, tries = 1, again = answer.text)) }
+        go()
+    }
+
+    /** Puts an answer with your notes, word for word. What was looked into is there already. */
+    fun save(id: Int) {
+        val answer = w.chatOf(null).firstOrNull { it.id == id } ?: w.shelf.flatMap { it.chat }.firstOrNull { it.id == id } ?: return
+        if (answer.study != null || w.studies.any { it.text == answer.text }) return
+        set { copy(nextId = nextId + 1, studies = studies + com.emilioeh.semachorus.talk.Study(nextId, askedBefore(id)?.text ?: "Something Sema said", answer.pages.map { com.emilioeh.semachorus.talk.Point("", it) }, at = now(), projectId = answer.projectId, text = answer.text)) }
+    }
+    fun forgetStudy(id: Int) = set { copy(studies = studies.filter { it.id != id }) }
+
+    // ---- more than one conversation ----
+
+    /** The one you are in goes on the shelf. Nothing in it waits for a tap any more; an open question about an app comes along by itself. */
+    private fun World.shelved(): World = if (chat.none { it.mine }) this else copy(nextId = nextId + 1, shelf = listOf(Talk(nextId, called ?: nameOf(chat), chat.map { it.copy(await = null, chips = emptyList(), waiting = false) }, chat.last().at)) + shelf)
+    private fun nameOf(chat: List<Msg>) = chat.firstOrNull { it.mine }?.text?.replace(Regex("\\s+"), " ")?.let { if (it.length <= 44) it else it.take(42).substringBeforeLast(' ') + "…" } ?: "A chat"
+    private val still get() = w.chat.none { it.waiting }
+    fun newChat() { if (still) set { shelved().copy(chat = emptyList(), called = null) } }
+    /** A new conversation that begins with everything up to this message. */
+    fun fork(id: Int) {
+        val upTo = w.chat.filter { it.id <= id }.ifEmpty { return }
+        if (still) set { shelved().copy(chat = upTo.map { it.copy(waiting = false) }, called = "Fork: " + (called ?: nameOf(upTo)).removePrefix("Fork: ")) }
+    }
+    fun openChat(id: Int) { val to = w.shelf.firstOrNull { it.id == id } ?: return; if (still) set { shelved().let { x -> x.copy(shelf = x.shelf.filter { it.id != id }, chat = to.chat, called = to.name) } } }
+    fun dropChat(id: Int) = set { copy(shelf = shelf.filter { it.id != id }) }
 
     /** Lets Sema answer now. The running step stops and starts over after the answer. */
     fun answerNow() = interrupt()
@@ -291,7 +330,7 @@ class Director(
     private fun sema(text: String, projectId: String?, chips: List<String> = emptyList(), await: Await? = null, job: Int? = null, item: Int? = null, said: String? = null, replyTo: Int? = null, opens: Int? = null, asks: String? = null, aim: String? = null, light: Boolean = false, searched: String? = null, pages: List<WebPage> = emptyList(), took: String? = null, did: List<Did> = emptyList(), from: String? = null, study: Int? = null) =
         set { copy(nextId = nextId + 1, chat = chat + Msg(nextId, false, text, now(), projectId, chips = chips, await = await, awaitJob = job, awaitItem = item, said = said, replyTo = replyTo, opens = opens, asks = asks, aim = aim, light = light, searched = searched, pages = pages, took = took, did = did, from = from, study = study)).light() }
     /** The steps of old answers go, so that the file stays small. */
-    private fun World.light() = if (chat.count { it.did.isNotEmpty() } <= 60) this else copy(chat = chat.dropLast(80).map { if (it.did.isEmpty()) it else it.copy(did = emptyList()) } + chat.takeLast(80))
+    private fun World.light() = if (chat.count { it.did.isNotEmpty() } <= 200) this else copy(chat = chat.dropLast(220).map { if (it.did.isEmpty()) it else it.copy(did = emptyList()) } + chat.takeLast(220))
 
     /** Puts what was looked into with the rest, or adds to it when it went further with the same thing. */
     private fun keep(study: com.emilioeh.semachorus.talk.Study, said: Msg): Int {

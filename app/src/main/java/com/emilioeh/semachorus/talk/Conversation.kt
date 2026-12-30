@@ -89,6 +89,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     fun rightNow(said: Msg, world: World, now: Long, zone: ZoneId) = "RIGHT NOW\n" + moment(now, zone) + "\n" +
         Prompts.plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now, zone).substringAfter('\n'), 4500) +
         world.aboutYou.takeLast(12).let { n -> if (n.isEmpty()) "" else "\nWhat they asked you to remember: " + n.joinToString("; ") { Prompts.plain(it.text, 140).trimEnd('.') } + "." } +
+        world.chat.filter { it.id < said.id && it.good == false }.takeLast(3).let { n -> if (n.isEmpty()) "" else "\nAnswers of yours that they gave a thumbs down: " + n.joinToString("; ") { "“${Prompts.plain(it.text, 90)}”" + (it.off?.let { o -> " (${Prompts.plain(o, 60)})" } ?: "") } + "." } +
         (Research.last(said, world)?.let { "\n" + Research.recall(it) } ?: "")
 
     /** The same facts, for the check afterwards. There "you" would be the one who checks. */
@@ -114,7 +115,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     /** Everything up to where Sema starts to speak. [note] is something the app found for this one message. */
     fun prompt(said: Msg, world: World, now: Long, can: Able, note: String? = null, zone: ZoneId = ZoneId.systemDefault()): String =
         Prompts.turn("system", fixed(can) + rightNow(said, world, now, zone) + "\n\n" + shown(can)) + chat(said, world) +
-            Prompts.turn("user", Prompts.plain(said.text, 2500) + (note?.let { "\n\n$NOTE, not from them: $it)" } ?: "")) + Prompts.ANSWER
+            Prompts.turn("user", (said.quotes?.let { q -> world.chat.firstOrNull { it.id == q } }?.let { "(They picked this message of yours to answer: “${Prompts.plain(it.text, 400)}”)\n" } ?: "") + Prompts.plain(said.text, 2500) + (note?.let { "\n\n$NOTE, not from them: $it)" } ?: "")) + Prompts.ANSWER
 
     /**
      * The same conversation, marked the way Qwen wants it. Its own earlier answers carry the empty thinking part too. Then

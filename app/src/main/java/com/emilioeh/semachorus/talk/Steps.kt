@@ -89,6 +89,12 @@ object Waits {
         val step = if (waking) What.WAKE else did.lastOrNull()?.what ?: What.READ
         if (said != null && (Drafts.soundsHard(said.text) || Moods.isHard(said.text))) return plain[step] ?: "I'm here. One moment."
         val seed = said?.id ?: 0
+        // The bubble is the only place with moving words, so it says exactly what is going on.
+        val about = did.lastOrNull()?.about
+        if (!waking && about != null) when (step) { What.SEARCH -> return "Looking up “$about”."; What.PAGE -> return listOf("Reading $about.", "Taking notes from $about.", "Let's see what $about says.")[Math.floorMod(seed + did.count { it.what == What.PAGE }, 3)]; What.WEATHER -> return "Checking the sky over $about."; else -> {} }
+        if (step == What.WRITE && did.any { it.what == What.PAGE }) return if (did.count { it.what == What.WRITE } > 1) again[Math.floorMod(seed, again.size)] else "Putting my notes together."
+        if (step == What.WRITE && did.any { it.what == What.SEARCH }) return "Got something. Putting it into words."
+        if (step == What.COMPARE && did.any { it.what == What.PAGE }) return "Checking every line against my notes."
         val redo = !waking && step in setOf(What.READ, What.WRITE) && did.any { it.thought != null }
         val from = if (redo) again else lines[step] ?: lines.getValue(What.READ)
         return from[Math.floorMod(seed, from.size)]

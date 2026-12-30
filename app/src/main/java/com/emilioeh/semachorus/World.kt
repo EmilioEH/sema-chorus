@@ -208,6 +208,9 @@ data class Msg(
     val off: String? = null,
     /** Mine, and an answer to this one message of Sema's, which I picked. */
     val quotes: Int? = null,
+    /** Mine: how often you asked for another try, and what Sema had said the last time. */
+    val tries: Int = 0,
+    val again: String? = null,
 )
 
 /** The kinds of things Sema does for an answer. */
@@ -227,6 +230,9 @@ data class Did(
     val pages: List<WebPage> = emptyList(),
     val ms: Long = 0,
 )
+
+/** What a project shows of the talking: its part of this conversation, and of the ones you left. */
+fun World.chatOf(projectId: String?) = if (projectId == null) chat else if (shelf.isEmpty()) chat.filter { it.projectId == projectId } else (shelf.flatMap { it.chat } + chat).filter { it.projectId == projectId }.distinctBy { it.id }.sortedBy { it.id }
 
 /** A page that Sema read for an answer. */
 @Serializable

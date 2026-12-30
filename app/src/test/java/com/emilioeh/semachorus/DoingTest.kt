@@ -56,22 +56,24 @@ class DoingTest {
         rule.onNodeWithTag("saying").assertTextEquals("They can, and"); picture("cover-71-words-grow")
         model.saying.value = "They can, and they look very smug about it."; rule.waitForIdle()
         rule.onNodeWithTag("saying").assertTextEquals("They can, and they look very smug about it.")
+        // The words are there, and the check still runs: the dots stay, with what goes on, and nothing moves anywhere else.
+        model.doing.value = listOf(Did(What.READ, ms = 200), Did(What.WRITE, ms = 1500), Did(What.CHECK)); rule.waitForIdle(); sees(Waits.line(model.doing.value, model.world.value.chat.last())); picture("cover-72-checking"); not("Checking if it's true")
         brain.answer.complete(Reply("They can, and they look very smug about it.", took = "2.0 seconds: 1.8 writing, 0.2 checking. B wrote it.", did = listOf(Did(What.READ, ms = 200), Did(What.WRITE, ms = 1800)))); rule.waitForIdle()
-        rule.onNodeWithTag("saying").assertDoesNotExist(); sees("Sema: They can, and they look very smug about it."); sees("2.0 seconds. See how")
+        rule.onNodeWithTag("saying").assertDoesNotExist(); sees("Sema: They can, and they look very smug about it."); sees("2.0 seconds. See how"); picture("cover-73-under-an-answer")
     }
 
-    @Test fun `the exact step stands under the pearl, and a tap shows all of them`() {
+    @Test fun `the words move in one place only, and a tap on the pearl shows every step`() {
         val model = open(Slow())
         model.director.say("what is the newest fold?"); model.doing.value = listOf(Did(What.READ, ms = 200), Did(What.SEARCH, "newest Galaxy Z Fold")); model.lookingUp.value = "newest Galaxy Z Fold"; rule.waitForIdle()
-        rule.onNodeWithContentDescription("Sema's pearl").assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Searching “newest Galaxy Z Fold”")); picture("cover-72-step-under-the-pearl")
-        rule.onNodeWithContentDescription("Sema's pearl").performClick(); sees("What I'm doing"); sees("Read your message"); sees("0.2 s")
-        rule.onNodeWithText("Close").performClick(); rule.waitForIdle(); not("What I'm doing")
+        rule.onNodeWithContentDescription("Sema's pearl").assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Searching “newest Galaxy Z Fold”")); sees("Looking up “newest Galaxy Z Fold”.")
+        rule.onNodeWithContentDescription("Sema's pearl").performClick(); sees("What I'm doing"); sees("Read your message"); sees("0.2 s"); sees("just watched a squirrel"); picture("cover-74-panel-while-it-works")
+        rule.onNodeWithContentDescription("Close the panel").performClick(); rule.waitForIdle(); not("What I'm doing")
     }
 
     @Test fun `an old answer keeps its steps, with what Sema almost said`() {
         open(Slow()); rule.onNodeWithText("2.2 seconds. See how").performClick()
         for (t in listOf("How I got there", "just watched a squirrel", "Not sent: I had said that before", "What I almost said", "Squirrels, huh?", "97% sure")) sees(t)
-        rule.onNode(isDialog()).captureRoboImage("build/pictures/cover-73-steps-of-an-answer.png")
+        picture("cover-75-panel-of-an-answer")
     }
 
     @Test fun `at rest, the pearl opens the last answer`() {
@@ -84,6 +86,39 @@ class DoingTest {
         rule.waitUntil(5000) { model.world.value.jobs.last().steps[0].log.isNotEmpty() }; rule.waitForIdle()
         rule.onNodeWithContentDescription("Sema's pearl").assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Changed 2 files")).performClick()
         for (t in listOf("What I'm working on", "Bigger bars", "Make the bars bigger", "Changed 2 files", "Comes next")) sees(t)
-        rule.onNode(isDialog()).captureRoboImage("build/pictures/cover-74-steps-of-a-job.png")
+        picture("cover-76-panel-of-a-job")
+    }
+
+    private val now = System.currentTimeMillis()
+    private val page = WebPage("Planning an app", "https://plan.example.com/a")
+    private val looked = World(welcomed = true, nextId = 9, settings = Settings(online = true), chat = listOf(old, before.chat[1], Msg(3, true, "how do people build big android apps? look at a few sources", now),
+        Msg(4, false, "They plan it first, and then they build it in small pieces.\n\n1. Plan: write down who it's for.\n2. Draw: put every screen on paper.\n3. Build: one screen at a time.\n\nI'd start with the paper.", now, took = "41.3 seconds: 30.0 writing, 6.0 checking. Written from what the pages say.", from = "2 pages", searched = "plan a big android app”, “release android app", pages = listOf(page, page.copy(address = "https://ship.example.com/b")), study = 5, did = listOf(Did(What.SPLIT, end = "“How do you build a big Android app?”", ms = 900), Did(What.SEARCH, "plan a big android app", "Found 4 to read", ms = 800), Did(What.PAGE, "plan.example.com", "Wrote down 2 things", pages = listOf(page), ms = 5000)))),
+        studies = listOf(Study(5, "How do you build a big Android app?", listOf(Point("Write down who the app is for before any code.", page, "planning it"), Point("Google Play takes a one-time fee of \$25.", page.copy(address = "https://ship.example.com/b"), "releasing it")), listOf("What it costs"), now)))
+
+    @Test fun `an answer says where it came from, and its notes open`() {
+        val model = open(Slow(), world = looked); sees("41.3 seconds · 2 pages. See how"); sees("2 notes from 2 pages"); picture("cover-77-researched")
+        rule.onAllNodesWithText("Open").onFirst().performClick(); rule.waitForIdle(); sees("How do you build a big Android app?"); sees("Write down who the app is for before any code."); sees("ship.example.com"); sees("Nothing solid found on: what it costs."); picture("cover-78-notes")
+        model.open(Place.Projects); rule.waitForIdle(); sees("2 notes from 2 pages")
+    }
+
+    @Test fun `the buttons under an answer do what they say`() {
+        val brain = Slow(); val model = open(brain, world = looked)
+        fun last(what: String) = rule.onAllNodes(hasClickAction() and hasAnyDescendant(hasContentDescription(what))).onLast()
+        last("Bad answer").performClick(); rule.waitForIdle(); sees("What was off?"); picture("cover-79-what-was-off"); rule.onNodeWithText("Too long").performClick(); rule.waitForIdle()
+        org.junit.Assert.assertEquals("Too long", model.world.value.chat.last().off); sees("Noted: too long.")
+        last("Good answer").performClick(); rule.waitForIdle(); org.junit.Assert.assertEquals(true, model.world.value.chat.last().good); not("Noted: too long.")
+        last("Copy").performClick(); rule.waitForIdle(); sees("Copied")
+        org.junit.Assert.assertTrue((ApplicationProvider.getApplicationContext<Application>().getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager).primaryClip!!.getItemAt(0).text.startsWith("They plan it first"))
+        last("More").performClick(); rule.waitForIdle(); for (t in listOf("Reply", "Fork", "Check this online")) sees(t); picture("cover-80-more")
+        rule.onNodeWithText("Reply").performClick(); rule.waitForIdle(); org.junit.Assert.assertEquals(4, model.quoting); sees("About “They plan it first"); model.quoting = null
+        last("Try again").performClick(); rule.waitForIdle()
+        model.world.value.chat.last().let { org.junit.Assert.assertTrue(it.mine && it.waiting && it.tries == 1 && it.again!!.startsWith("They plan it first")) }
+    }
+
+    @Test fun `a fork is a new chat, and the old one is still there`() {
+        val model = open(Slow(), world = looked)
+        model.director.fork(2); rule.waitForIdle(); org.junit.Assert.assertEquals(listOf(1, 2), model.world.value.chat.map { it.id }); org.junit.Assert.assertEquals(listOf(1, 2, 3, 4), model.world.value.shelf.single().chat.map { it.id })
+        rule.onNodeWithContentDescription("Chats").performClick(); rule.waitForIdle(); sees("New chat"); sees("4 messages"); picture("cover-81-chats")
+        rule.onNodeWithText("4 messages", substring = true).performClick(); rule.waitForIdle(); org.junit.Assert.assertEquals(4, model.world.value.chat.size); org.junit.Assert.assertEquals("Fork: just watched a squirrel steal an entire", model.world.value.shelf.single().name.trimEnd('…'))
     }
 }

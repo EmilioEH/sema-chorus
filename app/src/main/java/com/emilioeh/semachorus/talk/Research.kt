@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 
 /** Something Sema looked into for you, with every point it wrote down and the page that says so. It stays on the phone. */
 @Serializable
-data class Study(val id: Int = 0, val question: String, val points: List<Point>, val missing: List<String> = emptyList(), val at: Long = 0, val projectId: String? = null) {
+data class Study(val id: Int = 0, val question: String, val points: List<Point>, val missing: List<String> = emptyList(), val at: Long = 0, val projectId: String? = null, /** An answer you saved, word for word. */ val text: String? = null) {
     val pages get() = points.map { it.page }.distinctBy { it.address }
 }
 
@@ -47,7 +47,7 @@ object Research {
 
     private fun heard(said: Msg, world: World): String {
         val before = world.chat.filter { it.id < said.id && it.text.isNotBlank() && (said.projectId == null || it.projectId == said.projectId) }.takeLast(9)
-        return before.joinToString("") { (if (it.mine) "They: " else "Sema: ") + Prompts.plain(it.text, if (it.mine) 400 else 260).replace("\n", " ") + "\n" } + "They: " + Prompts.plain(said.text, 700).replace("\n", " ") + "   <- the last message"
+        return before.joinToString("") { (if (it.mine) "They: " else "Sema: ") + Prompts.plain(it.text, if (it.mine) 400 else 260).replace("\n", " ") + "\n" } + (said.quotes?.let { q -> world.chat.firstOrNull { it.id == q } }?.let { "The last message is about this one from Sema: “${Prompts.plain(it.text, 400).replace("\n", " ")}”\n" } ?: "") + "They: " + Prompts.plain(said.text, 700).replace("\n", " ") + "   <- the last message"
     }
     private const val KEEP_OUT = "In the search words, leave out everything about the user and the people in their life: no names, places they live, numbers or codes."
     private const val MEANT = "You read a chat and work out what the user wants to find out right now. The last message counts most. When it corrects something, narrows it down or goes on with it, put it together with what was said before, so that somebody who never saw the chat understands the question. Words about how to search, like \"look at a few sources\", are not the question."
