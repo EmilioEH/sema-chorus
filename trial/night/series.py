@@ -78,10 +78,17 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
         t = coder.Try(task, ws, me, log, spec=spec, notes=said, limit=options.get("limit", 26_000), past=past, old=options.get("old"))
         try:
             if options.get("resume") and n == 0:  # go on from the edits of an earlier log, to test what comes after them
+                note = ""
                 for l in json.loads(pathlib.Path(options["resume"]).read_text()):
                     if l.get("tool") in ("Edit", "Write"):
                         t.do(l["tool"], l["args"])
+                    if l.get("role") == "note":
+                        note = coder.note_text(M.load(l["said"]))
                 rec["end"] = "went on from " + options["resume"]
+                if options.get("go_on"):
+                    t.extra = "\n\nYou already worked on this.\nYour note:\n" + note + "\n\nYour change so far:\n" + t.change() + "\n\n" + t.builds() + t.changed_code()
+                    t.stats["restarts"] += 1
+                    rec["end"] = t.run()
             else:
                 rec["end"] = t.run()
         except M.OutOfTime:
