@@ -106,7 +106,7 @@ class WebCoderTest {
     }
 
     @Test fun `what is known about time and days comes only when it's about that`() {
-        assertEquals(0, WebCoder.knowHow("an app that splits the dinner bill").size); assertEquals(1, WebCoder.knowHow("a timer for my tea").size); assertEquals(2, WebCoder.knowHow("I want to count my pushups every day").size)
+        assertEquals(0, WebCoder.knowHow("an app that splits the dinner bill").size); assertEquals(1, WebCoder.knowHow("a timer for my tea").size); assertEquals(2, WebCoder.knowHow("I want to count my pushups every day").size); assertEquals(1, WebCoder.knowHow("Let me check off a gift I already bought").size)
     }
 
     @Test fun `a change that breaks the app is no build`() {
@@ -129,6 +129,19 @@ class WebCoderTest {
         val ask = "Keep gift ideas for people\nLet me check off a gift I already bought"
         assertTrue(Life.unmet(ask, lists, listOf("Save")).single().startsWith("There is nothing to check off")); assertEquals(emptyList<String>(), Life.unmet(ask, right, listOf("Save"))); assertEquals(emptyList<String>(), Life.unmet(ask, lists, listOf("Save", "Mark bought")))
         assertEquals(1, Life.unmet("Keep gift ideas for people", listOf("a", "[box Test]\nSave", "[box Test]\nSave", "", "")).size); assertEquals(emptyList<String>(), Life.unmet("split the bill", listOf("a", "[box Test]\nSave", "[box Test]\nSave", "", "")))
+    }
+
+    /** Really happened: the second edit looked for a line that the first one had just changed, and the step was done four times over. */
+    @Test fun `edits written for the files as they were still fit after each other`() {
+        val js = "const items = [];\nfunction add(name) {\n  items.push({ name: name });\n  draw();\n}\n" + (1..20).joinToString("\n") { "// line $it" }
+        fun e(f: String, find: String, new: String) = "<edit path=\"$f\">\n<find>\n$find\n</find>\n<replace>\n$new\n</replace>\n</edit>\n"
+        val rows = e("index.html", "<li>\${item.name}</li>", "<li>\${item.name} \${item.done}</li>")
+        val reply = rows + e("app.js", "  items.push({ name: name });", "  items.push({ name: name, done: false });") + e("app.js", "function add(name) {\n  items.push({ name: name });\n  draw();\n}", "function add(name) {\n  items.push({ name: name, done: false });\n  draw();\n}\nfunction check(i) { items[i].done = true; }") + e("index.html", "// line 7", "// line 7, changed here now") + "<done/>"
+        val shop = Shop(tmp.newFolder(), Coder(reply), null, kept + ("app.js" to js)); val said = shop.run(shop.change)
+        assertEquals("$said", Work.Done, said.last()); assertEquals("done in one go", 1, shop.coder.prompts.size)
+        shop.file("app.js").let { assertTrue(it, "function check" in it && it.split("done: false").size == 2 && "changed here now" in it) }
+        val twice = Shop(tmp.newFolder(), Coder(e("app.js", "// line 3", "// line 3, and it stays") + e("app.js", "// line 3 was here", "// line 3, and it stays") + "<done/>"), null, kept + ("app.js" to js)); assertEquals(Work.Done, twice.run(twice.change).last())
+        val nowhere = Shop(tmp.newFolder(), Coder(e("app.js", "no such line at all", "x")), null, kept + ("app.js" to js)); assertTrue(nowhere.run(nowhere.change).last() is Work.Stuck)
     }
 
     @Test fun `a button that does nothing goes back to be fixed, and a worse fix is thrown away`() {
