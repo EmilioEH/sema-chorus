@@ -76,6 +76,7 @@ class NightHandsTest {
                     b2,
                     Item("s1", ItemKind.Sticky, -80f, 90f, 120f, 100f, color = Palette.YELLOW, text = "Sample note"),
                     Item("t1", ItemKind.Text, 90f, 90f, 150f, 36f, fontSize = 22f, text = "Hello Cudo board"),
+                    Item("p1", ItemKind.Photo, 30f, 180f, 90f, 60f, src = "sample.jpg"),
                 ),
             ),
         )

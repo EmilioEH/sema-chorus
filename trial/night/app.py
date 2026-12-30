@@ -74,6 +74,35 @@ def _board(shot):
     return []
 
 
+def _rects(shot):
+    """The same as numbers: (id, left, top, right, bottom)."""
+    out = []
+    for row in _board(shot):
+        m = re.match(r"\s*\w+ ([\w-]+).* at (-?\d+),(-?\d+) \((\d+)x(\d+)\)$", row)
+        if m:
+            x, y, w, h = map(int, m.groups()[1:])
+            out.append((m.group(1)[:6], x - w / 2, y - h / 2, x + w / 2, y + h / 2))
+    return out
+
+
+def _boxes(ups, flats, area, things, near=3.5):
+    """Which lines are boxes around things on the board: ["around b1", "around b1 and b2 together"]."""
+    hit = lambda at, where: any(abs(k - at) <= near for k in where)
+    l0, t0, r0, b0 = area
+    inside = [t for t in things if t[1] >= l0 - near and t[2] >= t0 - near and t[3] <= r0 + near and t[4] <= b0 + near]
+    out = [t[0] for t in inside if hit(t[1], ups) and hit(t[3], ups) and hit(t[2], flats) and hit(t[4], flats)]
+    if not out and len(inside) == 1 and (hit(inside[0][2], flats) and hit(inside[0][4], flats) or hit(inside[0][1], ups) and hit(inside[0][3], ups)):
+        out = [inside[0][0]]
+    if len(ups) >= 2 and len(flats) >= 2:
+        l, r, t, b = min(ups), max(ups), min(flats), max(flats)
+        held = [x for x in inside if x[1] > l + near and x[3] < r - near and x[2] > t + near and x[4] < b - near]
+        if len(held) > 1:
+            out.append(" and ".join(x[0] for x in held) + " together")
+        elif held and held[0][0] not in out:
+            out.append(held[0][0])
+    return ["around " + o for o in out]
+
+
 def _flat(value, at=""):
     if isinstance(value, dict):
         out = {}
@@ -166,7 +195,8 @@ def drawn_changes(a, b, most=5):
                 diff.add((px, py))
     if len(diff) > w * h * 0.6:
         return ["almost the whole picture is different"]
-    out = []
+    ground = collections.Counter(y[i:i + 3] for i in range(0, len(y), 3 * 7)).most_common(1)[0][0]
+    out, boxes = [], {"new": [], "gone": []}
     while diff:
         todo, got = [diff.pop()], []
         while todo:
@@ -187,13 +217,25 @@ def drawn_changes(a, b, most=5):
         inside = ""
         if what == "an outline":
             # Which lines it is made of: tells one box around two things from a box around each.
+            for way, side, shot in (("new", y, b), ("gone", x, a)):
+                on = [p for p in got if side[(p[1] * w + p[0]) * 3:(p[1] * w + p[0]) * 3 + 3] != ground]
+                ups, flats = _firsts(collections.Counter(p[0] for p in on), hh), _firsts(collections.Counter(p[1] for p in on), ww)
+                boxes[way] += _boxes(ups, flats, (l, t, l + ww, t + hh), _rects(shot))
             cols, rows = collections.Counter(p[0] for p in got), collections.Counter(p[1] for p in got)
             inside = _lines(cols, hh, "upright lines at x") + _lines(rows, ww, "flat lines at y")
         out.append((len(got), f"{what} from {l},{t} to {l + ww - 1},{t + hh - 1}, now {_color(col)}{inside}"))
+    told = [f"{'a box is drawn' if way == 'new' else 'no box any more'} {n}" for way in ("new", "gone") for n in dict.fromkeys(boxes[way])]
+    if told:
+        return told
     if len(out) > 60:
         return ["many things moved or were redrawn"]
     out.sort(key=lambda o: -o[0])
     return [o[1] for o in out[:most] if o[0] >= 25 or o is out[0]]
+
+
+def _firsts(count, length):
+    at = sorted(k for k, n in count.items() if n >= length * 0.4)
+    return [k for i, k in enumerate(at) if i == 0 or k - at[i - 1] > 3]
 
 
 def _lines(count, length, words):

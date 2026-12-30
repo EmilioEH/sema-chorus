@@ -32,13 +32,14 @@ The changed app was tried out, next to the app as it was before. This is what wa
 Decide if this is what he asked for.
 1. "wanted": take his words apart. Each thing he wants to see or do, in one short sentence. Only what his words ask for, in the simple and usual meaning.
 2. For each: "shown": "yes" if a step above shows it working, "no" if a step shows it doesn't, "not tried" if no step shows it. "proof": which step and what it showed, copied from above.
-3. "broken": things that worked before the change and don't any more, seen in a step above. Not things that he asked to be different.
+3. "broken": only if something else, that he did not ask about, worked in the old app and doesn't work in the new app: the number of the way that shows it, and what is lost. Usually this is empty. A difference that comes with what he asked for is not broken.
 Reports of the drawing are rough: small differences in dots and areas mean nothing."""
 
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["wanted", "broken"], "properties": {
     "wanted": {"type": "array", "minItems": 1, "maxItems": 5, "items": {"type": "object", "additionalProperties": False, "required": ["thing", "proof", "shown"], "properties": {
         "thing": {"type": "string", "maxLength": 200}, "proof": {"type": "string", "maxLength": 400}, "shown": {"type": "string", "enum": ["yes", "no", "not tried"]}}}},
-    "broken": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 300}}}}
+    "broken": {"type": "array", "maxItems": 3, "items": {"type": "object", "additionalProperties": False, "required": ["way", "lost"], "properties": {
+        "way": {"type": "integer"}, "lost": {"type": "string", "minLength": 10, "maxLength": 300}}}}}}
 
 
 def use(task, work, llm, log, rounds=6, old=None, hint=""):
@@ -86,11 +87,11 @@ def use(task, work, llm, log, rounds=6, old=None, hint=""):
 def judge(task, seen, llm):
     """A fresh look at what was seen. Returns {works, problems, wanted}."""
     text = "\n\n".join(f"USE {i} of the app\n{s['told']}" if s["steps"] else s["told"] for i, s in enumerate(seen))
-    r = llm.chat([{"role": "user", "content": JUDGE.format(request=task["request"], seen=text[-15000:])}], think=2500, max_tokens=1500, schema=SCHEMA, role="judge", temperature=0.5)
+    r = llm.chat([{"role": "user", "content": JUDGE.format(request=task["request"], seen=text[-15000:])}], think=1500, max_tokens=1200, schema=SCHEMA, role="judge", temperature=0.5, effort="low")
     d = M.load(r["content"])
     if not isinstance(d, dict) or not d.get("wanted"):
         return {"works": None, "problems": [], "wanted": []}
-    problems = [f"{w['thing']} It was tried and doesn't work: {w['proof']}" for w in d["wanted"] if w["shown"] == "no"] + [f"This worked before and doesn't now: {b}" for b in d.get("broken") or []]
+    problems = [f"{w['thing']} It was tried and doesn't work: {w['proof']}" for w in d["wanted"] if w["shown"] == "no"] + [f"This worked before and doesn't now: {b['lost']} (way {b['way']})" for b in d.get("broken") or [] if isinstance(b, dict) and len(b.get("lost", "").strip()) >= 10]
     return {"works": not problems and all(w["shown"] == "yes" for w in d["wanted"]), "problems": problems, "wanted": d["wanted"]}
 
 

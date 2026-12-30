@@ -26,7 +26,7 @@ class Tour:
     """Runs the same steps in both versions and keeps where they part."""
 
     def __init__(self, new, old):
-        self.new, self.old, self.seen, self.rows, self.count = new, old, set(), [], 0
+        self.new, self.old, self.seen, self.rows, self.count, self.raw = new, old, set(), [], 0, []
 
     def go(self, scripts):
         """Returns [(steps, new shots, old shots)] and notes every difference. Raises ValueError when the new app does not build."""
@@ -40,6 +40,7 @@ class Tour:
         b, wrong = app.play(self.old, scripts, timeout=900)
         self.count += len(scripts)
         out = list(zip(scripts, a, b if not wrong else [[]] * len(a)))
+        self.raw += out
         for steps, x, y in out:
             self.rows += differences(steps, x, y)
         return out
