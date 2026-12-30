@@ -249,7 +249,8 @@ private fun Trouble(world: World) {
     val t = world.trouble
     val says = when {
         t.hot -> "Your phone is too hot. Work is paused and starts again by itself when it cools down."
-        t.lowBattery -> "Battery is under 20%. Work is paused until you plug in."
+        // Talking goes on, so this only matters when something is being made.
+        t.lowBattery && world.jobs.any { it.working && !it.paused } -> "Battery is under 20%. Building waits until you plug in."
         t.offline -> "No internet. Sema keeps working on the phone. Saving to GitHub waits."
         else -> return
     }

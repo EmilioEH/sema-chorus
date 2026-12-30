@@ -137,7 +137,7 @@ fun SemaPage(ui: Ui) = Column(Modifier.fillMaxSize()) {
                 corner = { if (!ui.rail) Box(Modifier.padding(end = 10.dp).size(48.dp).clip(CircleShape).background(paint.card).border(1.dp, paint.line, CircleShape), contentAlignment = Alignment.Center) { IconButton(Mark.GEAR, "Settings", { ui.model.open(Place.Options) }, color = paint.muted) } },
                 side = { if (ui.talks == null) Box(Modifier.padding(start = 10.dp)) { SampleTag(ui.explain) } },
                 // The keyboard takes half of the small screen. What you type comes first, so the card steps aside.
-                card = if (WindowInsets.ime.getBottom(LocalDensity.current) == 0 && voiceCardShows(ui)) { { VoiceCard(ui) } } else null)
+                card = if (WindowInsets.ime.getBottom(LocalDensity.current) != 0) null else if (ui.model.ended != null) { { EndedCard(ui) } } else if (voiceCardShows(ui)) { { VoiceCard(ui) } } else null)
         }
     }
 }

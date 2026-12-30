@@ -81,6 +81,8 @@ data class Job(
     val plan: PlanDoc? = null,
     val team: Boolean = false,
     val paused: Boolean = false,
+    /** Sema told you that this one waits for the phone, so it isn't said again. */
+    val held: Boolean = false,
     val look: Look = Look.LIST,
     /** Set once you asked for a fix. The next build has it. */
     val fixing: Boolean = false,
@@ -204,6 +206,7 @@ data class Trouble(
     val offline: Boolean = false,
     val stickNext: Boolean = false,
 ) {
+    /** Nothing runs in a phone that is too hot. A low battery only stops the long work: talking costs little. */
     val stops get() = hot || lowBattery
 }
 
@@ -214,6 +217,9 @@ fun World.madeUp(job: Job) = isSample(job.projectId) || job.workspaceId == null 
 fun World.madeUp(item: Item) = isSample(item.projectId) || item.kind == Kind.BUILD && !item.realBuild
 /** Two jobs can't change the same app on this phone at once, so the second starts from what you decide about the first. */
 fun World.waitsBehind(job: Job): Job? = jobs.firstOrNull { it.id < job.id && it.projectId == job.projectId && it.live && it.workspaceId != null && it.branch == null }.takeIf { job.workspaceId == null }
+/** The question about an app that still waits, while you talk about something else. After [WAITS] messages it is over. */
+fun World.waitingQuestion(said: Msg? = null): Msg? = chat.lastOrNull { it.await == Await.CLARIFY && job(it.awaitJob)?.phase == Phase.ASKING }?.takeIf { q -> chat.count { it.mine && it.id > q.id && it.id != said?.id } <= WAITS }
+const val WAITS = 8
 /** The build that you can open as this project's app. */
 fun World.keptBuild(project: Project): Item? = project.kept?.let { kept -> items.lastOrNull { i -> i.kind == Kind.BUILD && i.webPreviewPath != null && job(i.jobId)?.workspaceId == kept } }
 /** Goes in front of what a sample project is doing. */

@@ -17,7 +17,7 @@ private class Script(var picks: String = "", var says: String = "Fine.", var unt
         if (broken) throw TalkFailed("It broke.")
         if ("Look only at Sema's last message." in prompt) return listOf(untrue, 1 - untrue)
         if ("What should happen?\nA. LOOK UP" in prompt) return listOf(look, 1 - look)
-        if ("The user talks about something else." in prompt) return listOf(1 - aside, aside, 0f)
+        if ("The user talks about something else" in prompt) return listOf(1 - aside, aside, 0f)
         if ("Which of these is the question about?" in prompt) return letters.indices.map { if (it == letters.lastIndex) .9f else .01f }
         if ("Is every sentence true" in prompt) return listOf(holds, 1 - holds)
         if ("What is best for most people" in prompt) return letters.indices.map { if (it == verdict) .9f else .05f }
@@ -55,13 +55,71 @@ class GemmaBrainTest {
         assertEquals(chips, d.world.value.chat.last().chips)
     }
 
+    @Test fun `the questions before a plan offer nothing an app can't do`() = play(World(welcomed = true)) { d, gemma ->
+        gemma.name = "Freezer Tracker"; gemma.says = "So a list. Should it let you add items by taking a picture, or just by typing?\nChoices: Take a picture | Type it in"
+        d.say("make me an app that remembers what i put in the freezer"); testScheduler.advanceTimeBy(100)
+        assertFalse("picture" in d.world.value.chat.last().text); assertTrue(d.world.value.chat.last().text.endsWith("?")); assertTrue(gemma.prompts.any { "The app can't use photos or the camera" in it })
+        assertTrue(Limits.inQuestion("Tell me about the last time you found something in the freezer. What was it?").isEmpty())
+    }
+
+    @Test fun `you can change the subject in the middle of the questions`() = play(World(welcomed = true)) { d, gemma ->
+        gemma.name = "Demo Builder"; gemma.says = "Tell me about the last time you wanted to build something. What was it?"
+        d.say("Build me an app for my team talks"); testScheduler.advanceTimeBy(100); assertEquals(Await.CLARIFY, d.w.chat.last().await)
+        gemma.says = "Sure, what should I look up?"
+        d.say("Can you look up something on the Internet for me"); testScheduler.advanceTimeBy(100)
+        assertEquals("Sure, what should I look up?", d.w.chat.last().text); assertTrue(d.w.jobs.single().answers.isEmpty())
+        assertNull("it doesn't belong to the app", d.w.chat.last { it.mine }.projectId); assertNull(d.w.chat.last().projectId)
+        gemma.aside = .8f; gemma.says = "Long day?"; d.say("im so tired of this week"); testScheduler.advanceTimeBy(100)
+        assertEquals("Long day?", d.w.chat.last().text); assertTrue(d.w.jobs.single().answers.isEmpty())
+        gemma.aside = 0f; gemma.says = "Yes, it works offline."; d.say("can it work without internet", replyTo = d.w.chat.last { it.await != null }.id); testScheduler.advanceTimeBy(100)
+        assertEquals("Yes, it works offline.", d.w.chat.last().text); assertTrue(d.w.jobs.single().ask, "can it work without internet" in d.w.jobs.single().ask)
+        // And back to it, without a tap.
+        gemma.aside = 0f; gemma.says = "What do you want to see first?"; d.say("it was a slide show for my team, i lost it halfway"); testScheduler.advanceTimeBy(100)
+        assertEquals(listOf("it was a slide show for my team, i lost it halfway"), d.w.jobs.single().answers)
+    }
+
+    @Test fun `words that ask for a look-up say what, or get asked`() {
+        for (t in listOf("Can you look up something on the Internet for me", "can you search the web", "look something up for me please", "Google something", "could you look stuff up online?", "find something online for me", "I need to look something up")) assertTrue(t, Lookup.saysNotWhat(t))
+        for (t in listOf("look up moka pots", "search the web for moka pots", "find me a good podcast", "look at this", "check my inbox", "can you find my notes", "find something to eat nearby", "look")) assertFalse(t, Lookup.saysNotWhat(t))
+        assertNotNull(Truth.askedWhere("And it would live in this chat? I'm just confused", null)); assertNotNull(Truth.askedWhere("What do you mean by little pages", null)); assertNotNull(Truth.askedWhere("where do I find it", "I'd build a small timer app."))
+        for (t in listOf("where is my dad's birthday noted", "what page are you on", "I live in Ohio", "where should we eat")) assertNull(t, Truth.askedWhere(t, "Hm."))
+        for (t in listOf("Yeah, right here, within this chat interface.", "It'll live in this chat.", "They pop up and open inside this chat.")) assertTrue(t, Truth.misplaces(t))
+        for (t in listOf("It doesn't live in this chat. It opens from Projects.", "We can talk it through in this chat.", "It isn't in this chat, it opens from Projects.")) assertFalse(t, Truth.misplaces(t))
+        assertFalse(Truth.misplaces("Your chats stay right here in this chat, on your phone. Only the search words leave.", "What about when you search", "It's pretty private."))
+        assertTrue(Truth.misplaces("It would live in this chat.", "where does it go", "I'd build a small timer app."))
+    }
+
+    @Test fun `what the app tells the model stays between them`() {
+        val raw = "How about this: my own bug report. (From the app, not from them: That can't be done this time. Answer with words.)"
+        assertEquals("How about this: my own bug report.", Conversation.hear(raw).text); assertEquals("How about this: my own bug report.", Conversation.soFar(raw))
+        assertEquals("Hm.", Conversation.soFar("Hm. (From the app"))
+        assertFalse(Interview.hasSubject("Uh give me an example")); assertFalse(Interview.hasSubject("Oh ok. Build a demo")); assertTrue(Interview.hasSubject("show my chores"))
+    }
+
+    @Test fun `never mind ends the questions, and the empty project goes`() = play(World(welcomed = true)) { d, gemma ->
+        for (t in listOf("never mind", "nvm", "Forget it.", "actually, stop", "ok cancel that", "i don't want an app", "drop it please", "I changed my mind", "stop asking me questions")) assertTrue(t, Fixed.drops(t))
+        for (t in listOf("stop the timer at zero", "i forget it every time", "never mind the color, make it big", "don't stop")) assertFalse(t, Fixed.drops(t))
+        gemma.name = "Tea Timer"; gemma.says = "Tell me about the last cup. What happened?"
+        d.say("Build me an app for my tea"); testScheduler.advanceTimeBy(100); assertEquals(1, d.w.projects.size)
+        d.say("never mind"); testScheduler.advanceTimeBy(100)
+        assertEquals("OK, I dropped it.", d.w.chat.last().text); assertTrue(d.w.projects.isEmpty() && d.w.jobs.isEmpty() && d.w.chat.none { it.await != null || it.projectId != null })
+    }
+
+    @Test fun `a question nobody comes back to is over after a while`() = play(World(welcomed = true)) { d, gemma ->
+        gemma.name = "Tea Timer"; gemma.says = "Tell me about the last cup. What happened?"
+        d.say("Build me an app for my tea"); testScheduler.advanceTimeBy(100)
+        gemma.aside = 1f; repeat(9) { gemma.says = "Ha, number $it."; d.say("lol the cat did it again, round $it"); testScheduler.advanceTimeBy(100) }
+        assertTrue(d.w.projects.isEmpty() && d.w.jobs.isEmpty()); assertEquals("Ha, number 8.", d.w.chat.last().text)
+    }
+
     @Test fun `asking back leaves the question open`() = play { d, gemma ->
         gemma.picks = "fixed in Recipe Box"; gemma.says = question; d.say("Add a shopping list to Recipe Box"); testScheduler.advanceTimeBy(100)
         gemma.picks = "know more about your question"; gemma.says = "It changes which day comes first."; d.say("why does that matter?"); testScheduler.advanceTimeBy(100)
         val last = d.world.value.chat.last()
         assertEquals("It changes which day comes first.", last.text)
-        assertEquals(Await.CLARIFY, last.await); assertEquals(chips, last.chips)
-        assertEquals(1, d.world.value.chat.count { it.await != null })
+        // The question waits where it was asked, and doesn't come back under everything Sema says.
+        assertNull(last.await); assertTrue(last.chips.isEmpty())
+        assertEquals(chips, d.world.value.chat.single { it.await != null }.chips)
         gemma.picks = "answers your question"; d.say("sunday i guess"); testScheduler.advanceTimeBy(100)
         assertEquals(listOf("sunday i guess"), d.world.value.jobs.last().answers)
         // The planner gets the question itself, not what Sema said about it.
@@ -159,6 +217,9 @@ class GemmaBrainTest {
         assertEquals("Ok help me build an app then", job.ask)
         assertEquals(listOf("Creating packing lists", "forgot my charger at home again", "Full"), job.answers)
         assertEquals(3, job.asked.size); assertEquals("Packing Lists", job.title)
+        // The questions ran out, and that alone starts nothing.
+        assertEquals("That's enough to go on. Should I write the plan for Packing Lists?", d.w.chat.last().text); assertEquals(Phase.ASKING, d.w.jobs.single().phase)
+        d.say("yes"); testScheduler.advanceTimeBy(100)
         assertTrue(d.w.chat.last().text, "I'm calling it Packing Lists" in d.w.chat.last().text)
         testScheduler.advanceTimeBy(6000)
         assertEquals("Plan ready: Packing Lists", d.w.items.last().title)
@@ -233,11 +294,10 @@ class GemmaBrainTest {
         assertNull(Interview.catches("Add a weekly summary")); assertNull(Interview.catches("remind me every morning")); assertNotNull(Interview.catches("a notification every hour"))
     }
 
-    @Test fun `wandering off keeps the question, once`() = play { d, gemma ->
+    @Test fun `wandering off keeps the question, and it doesn't nag`() = play { d, gemma ->
         gemma.picks = "fixed in Recipe Box"; gemma.says = question; d.say("Add a shopping list to Recipe Box"); testScheduler.advanceTimeBy(100)
         gemma.aside = .9f; gemma.says = "The cat has notes."; d.say("lol my cat hit the keyboard"); testScheduler.advanceTimeBy(100)
-        assertEquals("The cat has notes.\n\nBack to Recipe Box: Which day should the week start on?", d.w.chat.last().text)
-        assertEquals(chips, d.w.chat.last().chips)
+        assertEquals("The cat has notes.", d.w.chat.last().text); assertTrue(d.w.chat.last().chips.isEmpty())
         gemma.says = "It wants a raise."; d.say("she did it again haha"); testScheduler.advanceTimeBy(100)
         assertEquals("It wants a raise.", d.w.chat.last().text)
         gemma.aside = .1f; d.say("sunday please"); testScheduler.advanceTimeBy(100)

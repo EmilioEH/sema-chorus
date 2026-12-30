@@ -168,6 +168,12 @@ class ChorusModel(
         combine(world, MutableStateFlow(Trouble())) { w, _ -> w.trouble }
             .stateIn(viewModelScope, SharingStarted.Eagerly, world.value.trouble)
     }
+    /** Set when the app closed by itself last time. Reading that takes a moment, so not while the first screen is drawn. */
+    var ended by mutableStateOf<com.emilioeh.semachorus.work.Ended?>(null)
+    init { if (phoneHealth != null) viewModelScope.launch { ended = withContext(Dispatchers.IO) { com.emilioeh.semachorus.work.Endings.last(app) } } }
+    init { if (phoneCoder != null) director.canBuild = { phoneCoder.ready } }
+    init { director.onBroken = { ended = com.emilioeh.semachorus.work.Endings.caught(getApplication(), it) } }
+    fun knowsWhy() { ended?.let { com.emilioeh.semachorus.work.Endings.known(getApplication(), it) }; ended = null }
     var here by mutableStateOf(saved?.here ?: Here())
 
     /** The last thing you did, for a few seconds. */
@@ -191,8 +197,11 @@ class ChorusModel(
             WorkService.onTimeoutCallback = {
                 director.world.value.jobs.filter { it.working && !it.paused }.forEach { director.pause(it.id, true) }
             }
+            viewModelScope.launch { phoneHealth.trouble.collect { director.phone(it) } }
             viewModelScope.launch {
                 director.busy.collectLatest { busy ->
+                    // Between two steps nothing runs for a moment. That isn't the end of the work.
+                    if (busy != Busy.WORKING) delay(4_000)
                     val active = director.world.value.jobs.firstOrNull { it.working && !it.paused }
                     WorkService.sync(
                         app,
@@ -274,6 +283,7 @@ class ChorusModel(
         forget?.cancel()
         forget = viewModelScope.launch { delay(10_000); undo = null }
     }
+    init { viewModelScope.launch { director.drops.collect { before -> undo = "Dropped it" to before; forget?.cancel(); forget = viewModelScope.launch { delay(10_000); undo = null } } } }
     fun takeBack() { undo?.let { director.replace(it.second) }; settle() }
     private fun settle() { forget?.cancel(); undo = null }
 

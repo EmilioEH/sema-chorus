@@ -37,6 +37,14 @@ class Director(
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var running: Running? = null
 
+    // The work can start inside init, so everything it uses stands above it.
+    /** What the phone itself says. Until December 30, 2026, only the screen knew, and said that work was paused while it wasn't. */
+    private var phone = Trouble()
+    /** Gets every error that nobody expected, so that it can be read later. */
+    var onBroken: (Throwable) -> Unit = {}
+    /** Whether building can start at all. If not, the reason for that comes first, and not the battery. */
+    var canBuild: () -> Boolean = { true }
+    private val droppedNow = kotlinx.coroutines.flow.MutableSharedFlow<World>(extraBufferCapacity = 1)
     init {
         scope.launch { while (true) if (!turn()) wake.receive() }
     }
@@ -52,17 +60,19 @@ class Director(
     // ---- one thing at a time ----
 
     private suspend fun turn(): Boolean {
-        if (w.trouble.stops) return false
+        if (trouble.hot) return false
         val said = w.chat.firstOrNull { it.waiting }
         val job = w.jobs.filter { it.working && !it.paused && w.waitsBehind(it) == null }.sortedBy { if (it.phase == Phase.PLANNING) 0 else 1 }.firstOrNull { it.phase == Phase.PLANNING || nextSteps(it).isNotEmpty() || allDone(it) }
         // The app was closed before Sema could ask its first question about a job.
         val unasked = w.jobs.firstOrNull { j -> j.phase == Phase.ASKING && w.chat.none { it.awaitJob == j.id && it.await != null } }
-        busyNow.value = when { said != null || unasked != null -> Busy.TALKING; job != null -> Busy.WORKING; else -> Busy.NOTHING }
+        val held = said == null && unasked == null && job != null && holds(job)
+        busyNow.value = when { said != null || unasked != null -> Busy.TALKING; job != null && !held -> Busy.WORKING; else -> Busy.NOTHING }
         val unit = when {
-            said != null -> scope.launch { answer(said) }
-            unasked != null -> scope.launch { ask(unasked) }
-            job != null && job.phase == Phase.PLANNING -> scope.launch { plan(job) }
-            job != null -> scope.launch { doSteps(job, nextSteps(job)) }
+            said != null -> safely({ lost(said) }) { answer(said) }
+            unasked != null -> safely({ job(unasked.id) { copy(phase = Phase.PLANNING, paused = true) }; stuck(unasked) }) { ask(unasked) }
+            held -> return false
+            job != null && job.phase == Phase.PLANNING -> safely({ stuck(job) }) { plan(job) }
+            job != null -> safely({ stuck(job) }) { doSteps(job, nextSteps(job)) }
             else -> return false
         }
         running = unit
@@ -70,6 +80,33 @@ class Director(
         if (unit.isCancelled) set { copy(jobs = jobs.map { it.requeue() }) }
         running = null
         busyNow.value = Busy.NOTHING
+        return true
+    }
+
+    /** Whatever goes wrong in here, the app stays open. [then] makes sure that the same thing isn't tried again right away. */
+    private fun safely(then: () -> Unit, work: suspend () -> Unit) = scope.launch {
+        try { work() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { onBroken(e); then() }
+    }
+    private fun lost(said: Msg) {
+        set { copy(chat = chat.map { if (it.id == said.id) it.copy(waiting = false) else it }) }
+        if (w.chat.none { !it.mine && it.id > said.id }) sema("Something broke while I was on that. Say it once more, maybe in other words.", said.projectId)
+    }
+    private fun stuck(job: Job) {
+        val now = w.job(job.id) ?: return
+        job(job.id) { copy(paused = true) }
+        sema("Something broke while I was working on “${now.title}”. Nothing you had is lost. Tap Continue and I'll try again.", now.projectId)
+    }
+
+    private val trouble get() = w.trouble.copy(hot = w.trouble.hot || phone.hot, lowBattery = w.trouble.lowBattery || phone.lowBattery)
+    fun phone(now: Trouble) {
+        val was = trouble; phone = now
+        if (trouble.stops && trouble != was) interrupt(onlyWork = !trouble.hot) else go()
+    }
+
+    /** A low battery stops the long work. Sema says so where you asked for it, once. */
+    private fun holds(job: Job): Boolean {
+        if (!trouble.lowBattery || !canBuild()) { if (job.held) job(job.id) { copy(held = false) }; return false }
+        if (!job.held) { job(job.id) { copy(held = true) }; sema("Your battery is under 20%, so “${job.title}” waits until you plug in. Then I go on by myself. We can keep talking.", job.projectId) }
         return true
     }
 
@@ -108,7 +145,19 @@ class Director(
         set { copy(chat = chat.map { if (it.id == said.id) it.copy(waiting = false) else it }) }
         val open = w.chat.firstOrNull { it.id == said.replyTo }
         // "Build it, or just talking?" is over as soon as you say anything.
-        val question = if ((open?.await == Await.BUILD || open?.await == Await.LOOKUP) && reply.does != Does.TakeAsAnswer) { settled(open); null } else open
+        // A question about an app stays where it is and waits, whatever else you talk about.
+        val away = open?.await == Await.CLARIFY && reply.does !in listOf(Does.TakeAsAnswer, Does.JustBuild, Does.Drop) && reply.does !is Does.Rename
+        val question = if ((open?.await == Await.BUILD || open?.await == Await.LOOKUP) && reply.does != Does.TakeAsAnswer) { settled(open); null } else if (away) null else open
+        if (away && Interview.asksAboutIt(said.text)) open?.awaitJob?.let { id -> job(id) { copy(ask = ask + "\n" + said.text) } }
+        val asked = if (away && open?.awaitJob?.let { w.job(it) }?.let { it.newProject && w.jobsOf(it.projectId).size == 1 } == true) {
+            set { copy(chat = chat.map { if (it.id == said.id) it.copy(projectId = null) else it }) }; said.copy(projectId = null)
+        } else said
+        act(reply, asked, question)
+        // It waited long enough. A project that never was more than a question doesn't stay behind.
+        w.chat.lastOrNull { it.await == Await.CLARIFY && it.aim != Interview.Aim.GO.name }?.takeIf { w.waitingQuestion() == null }?.let { dropped(it) }
+    }
+
+    private suspend fun act(reply: Reply, said: Msg, question: Msg?) {
         val wants = reply.idea?.let { (listOf(it) + (if (said.projectId == null) Agreed.yourWords(w, said.id) else emptyList()) + said.text).joinToString("\n") } ?: said.text
         when (val does = reply.does) {
             // Words that don't answer the open question leave it open, right under what Sema says back.
@@ -122,14 +171,16 @@ class Director(
                 if (question?.await == null) sema(reply.text, does.projectId)
                 else { settled(question); sema("${reply.text} ${question.asks ?: question.text}", question.projectId, question.chips, question.await, question.awaitJob, question.awaitItem, question.said, question.replyTo, asks = question.asks ?: question.text, aim = question.aim) }
             }
-            Does.JustBuild -> if (question != null) { settled(question); question.awaitJob?.let { w.job(it) }?.let { enough(it) } }
+            Does.JustBuild -> (question ?: w.waitingQuestion(said))?.let { q -> settled(q); q.awaitJob?.let { w.job(it) }?.let { enough(it) } }
+            is Does.Answers -> w.chat.firstOrNull { it.id == does.question && it.await != null }?.let { q -> set { copy(chat = chat.map { if (it.id == said.id) it.copy(projectId = q.projectId) else it }) }; take(q, said) }
+            Does.Drop -> { val before = w; (question ?: w.waitingQuestion(said))?.let { dropped(it) }; sema(reply.text, null); droppedNow.tryEmit(before) }
             Does.AskWhere -> sema(reply.text, null, reply.chips, Await.WHERE, said = wants, replyTo = said.id)
             Does.AskBuild -> sema(reply.text, said.projectId, reply.chips, Await.BUILD, said = reply.idea ?: said.text, replyTo = said.id)
             is Does.Remember -> { val p = w.project(said.projectId); if (p != null) note(p.id, does.what) else noteAboutYou(does.what); sema(reply.text, said.projectId, light = reply.light, took = reply.took) }
             Does.AskOnline -> sema(reply.text, said.projectId, reply.chips, Await.LOOKUP, said = said.text, replyTo = said.id)
-            is Does.Start -> begin(does.projectId, wants, listOf(said.id))
+            is Does.Start -> begin(does.projectId, wants, listOf(said.id), agreed = reply.idea != null)
             is Does.StartIdea -> begin(makeProject(null, does.idea), "${does.idea}\n${said.text}", listOf(said.id))
-            Does.StartNewProject -> begin(makeProject(null, reply.idea ?: said.text), wants, listOf(said.id))
+            Does.StartNewProject -> { w.waitingQuestion(said)?.let { dropped(it) }; begin(makeProject(null, reply.idea ?: said.text), wants, listOf(said.id), agreed = reply.idea != null) }
             is Does.Pause -> {
                 val jobs = w.jobs.filter { it.live && (said.projectId == null || it.projectId == said.projectId) && it.phase in listOf(Phase.PLANNING, Phase.WORKING) }
                 if (jobs.isEmpty()) sema("Nothing is running, so there's nothing to ${if (does.on) "pause" else "continue"}.", said.projectId)
@@ -140,6 +191,17 @@ class Director(
             is Does.Choose -> said.aboutItem?.let { decide(it, does.label) }
             Does.TakeAsAnswer -> if (question?.await != null) take(question, said) else said.aboutItem?.let { decide(it, said.text) }
         }
+    }
+
+    /** The world before you dropped an idea, so that you can have it back. */
+    val drops: kotlinx.coroutines.flow.SharedFlow<World> = droppedNow
+
+    /** Ends the questions about a job. What you said stays in the chat. */
+    private fun dropped(question: Msg) {
+        settled(question)
+        val job = question.awaitJob?.let { w.job(it) } ?: return
+        val empty = job.newProject && w.jobsOf(job.projectId).size == 1 && w.project(job.projectId)?.repo == null
+        set { copy(jobs = jobs - job, chat = if (empty) chat.map { if (it.projectId == job.projectId) it.copy(projectId = null) else it } else chat, projects = if (empty) projects.filter { it.id != job.projectId } else projects) }
     }
 
     private fun settled(question: Msg) = set { copy(chat = chat.map { if (it.id == question.id) it.copy(await = null, chips = emptyList()) else it }) }
@@ -186,21 +248,23 @@ class Director(
         }
     }
 
-    private suspend fun begin(projectId: String, ask: String, messages: List<Int>, about: String? = null) {
+    private suspend fun begin(projectId: String, ask: String, messages: List<Int>, about: String? = null, /** You two talked it through already, and you said yes. */ agreed: Boolean = false) {
         val project = w.project(projectId) ?: return
         val id = w.nextId
         val team = w.settings.team
         val job = Job(id, projectId, shortTitle(ask, project.name), ask, team = team, newProject = w.jobsOf(projectId).isEmpty() && project.repo == null,
             asked = listOfNotNull(about), answers = listOfNotNull(about?.let { Fixed.BUILD_IT }), aims = listOfNotNull(about?.let { Interview.Aim.CHANGE.name }))
         set { copy(nextId = nextId + 1, jobs = jobs + job, chat = chat.map { if (it.id in messages) it.copy(projectId = projectId) else it }) }
-        ask(job)
+        if ((agreed || about != null) && Interview.hasSubject(ask)) { call(job); enough(w.job(id) ?: job) } else ask(job)
     }
 
     /** The next question before the plan. Never more than three for a new app, or one for a change. */
     private suspend fun ask(job: Job) {
         call(job)
         val question = if (job.asked.size >= if (job.newProject) 3 else 1) null else brain.nextQuestion(job, w)
-        if (question == null) enough(job)
+        // Nothing starts only because the questions ran out.
+        if (question == null && job.newProject && job.answers.isNotEmpty()) sema("${if (job.aims.lastOrNull() == Interview.Aim.GO.name) "Got it, that's in." else "That's enough to go on."} Should I write the plan for ${w.project(job.projectId)?.name ?: "it"}?", job.projectId, listOf(Fixed.JUST_BUILD, Fixed.NOT_YET), Await.CLARIFY, job = job.id, aim = Interview.Aim.GO.name)
+        else if (question == null) enough(job)
         else sema(question.text, job.projectId, question.chips + Fixed.JUST_BUILD, Await.CLARIFY, job = job.id, aim = question.aim)
     }
 
@@ -217,7 +281,9 @@ class Director(
     private fun enough(job: Job) {
         val project = w.project(job.projectId)
         job(job.id) { copy(phase = Phase.PLANNING) }
-        sema((if (job.newProject && project?.unnamed == false && project.name == w.job(job.id)?.title) "That's enough to start. I'm calling it ${project.name}, and the plan" else (if (job.asked.isEmpty()) "That's clear enough to start." else "That's enough to start.") + " The plan") + " goes to your Inbox. You can change anything in it.", job.projectId)
+        // After "Should I write the plan?" the same words again would sound like a machine.
+        val start = if (w.chat.lastOrNull { !it.mine }?.let { it.awaitJob == job.id && it.aim == Interview.Aim.GO.name } == true) "On it." else if (job.asked.isEmpty()) "That's clear enough to start." else "That's enough to start."
+        sema((if (job.newProject && project?.unnamed == false && project.name == w.job(job.id)?.title) "$start I'm calling it ${project.name}, and the plan" else "$start The plan") + " goes to your Inbox. You can change anything in it.", job.projectId)
     }
 
     private fun sema(text: String, projectId: String?, chips: List<String> = emptyList(), await: Await? = null, job: Int? = null, item: Int? = null, said: String? = null, replyTo: Int? = null, opens: Int? = null, asks: String? = null, aim: String? = null, light: Boolean = false, searched: String? = null, pages: List<WebPage> = emptyList(), took: String? = null) =
@@ -528,7 +594,7 @@ class Director(
 
     fun trouble(change: Trouble.() -> Trouble) {
         set { copy(trouble = trouble.change()) }
-        if (w.trouble.stops) interrupt(onlyWork = false) else go()
+        if (trouble.stops) interrupt(onlyWork = !trouble.hot) else go()
     }
 
     /** Puts a whole world in place: the samples, an empty start, or the moment before your last tap. */

@@ -48,6 +48,24 @@ fun voiceCardShows(ui: Ui): Boolean {
     return ui.voice != ModelState.Ready || offer && old != null
 }
 
+/** After the app closed by itself. It says so, and lets you pass on why. */
+@Composable
+fun EndedCard(ui: Ui, modifier: Modifier = Modifier) {
+    val ended = ui.model.ended ?: return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Card(modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)) {
+        Say("${if (ended.closed) "I closed by myself" else "Something broke in me"} at ${java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(java.util.Date(ended.at))}. That's a fault of mine, not yours. Your chats and projects are still here.", Type.small)
+        Say("The details say which part broke. They hold nothing you wrote, and they only leave the phone if you share them.", Type.small, paint.muted, Modifier.padding(top = 6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill("Share the details", {
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, ended.details)
+                runCatching { context.startActivity(android.content.Intent.createChooser(send, "What went wrong in Sema Chorus")) }
+            }, fill = Fill.OUTLINE)
+            Pill("OK", { ui.model.knowsWhy() }, fill = Fill.PLAIN)
+        }
+    }
+}
+
 /** On the Sema page, until the model is there. After its first answer, the one before it can go. */
 @Composable
 fun VoiceCard(ui: Ui, modifier: Modifier = Modifier) {

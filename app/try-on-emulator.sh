@@ -83,6 +83,18 @@ for l in open('frames.txt'):
 ms=sorted((r['SyncQueued']-r['DrawStart'])/1e6 for r in rows)
 if ms: print(f"The app's own drawing work per frame, on this slow computer: middle {st.median(ms):.2f} ms, slowest {ms[-1]:.2f} ms, {len(ms)} frames")
 P
+echo "=== a low battery: Sema says so in the chat, waits, and goes on with the charger"
+# On December 30, 2026, build 107 closed on the real Fold right after this tap, with the battery at 6%.
+moving 0; pid() { adb shell pidof $app | tr -d '\r'; }
+adb shell dumpsys battery unplug; adb shell dumpsys battery set level 6; sleep 2; was=$(pid)
+LOW=1 tap "Just build it"; sees "I can't build yet" 20; not "waits until you plug in"; [ "$(pid)" = "$was" ] || fail "the app closed and opened again"; shot no-coder
+echo "=== the same with a model that writes code, so that a real plan starts. This one is a stand-in that can't be loaded"
+models=/sdcard/Android/data/$app/files/models; adb shell mkdir -p $models; adb shell "echo no > $models/Qwen3.5-9B-Q4_0.gguf"
+sleep 1; adb shell am force-stop $app; adb shell am start -W -n $screen > /dev/null; tap "Sema"
+tap "Ask Sema or start something"; write "Make me an app for packing lists"; tap "Send"; sleep 8; sees "What should you see first" 20; was=$(pid)
+LOW=1 tap "Just build it"; sees "waits until you plug in" 20; shot low-battery; adb shell dumpsys battery set ac 1
+sees "I ran into a problem while writing the plan" 60; [ "$(pid)" = "$was" ] || fail "the app closed and opened again"; shot real-plan
+adb shell rm $models/Qwen3.5-9B-Q4_0.gguf; adb shell dumpsys battery reset
 adb logcat -d | grep -q "FATAL EXCEPTION.*" && { adb logcat -d | grep -A30 "FATAL EXCEPTION"; fail "the app crashed"; }
 adb shell wm size reset; adb shell wm density reset
 echo "All good."

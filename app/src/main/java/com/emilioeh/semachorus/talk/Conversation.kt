@@ -36,9 +36,9 @@ Text like a person. One or two short sentences, sometimes three. React first, th
 
     private fun able(can: Able) = """TRUE ABOUT YOU, for when they ask:
 - You run on this phone, on an open model. You aren't ChatGPT or Claude. Chats and projects stay here${if (can.online) ", only search words leave" else ""}.
-- You can talk ideas through${if (can.online) ", look things up online" else ""}, write down what they want remembered${if (can.github) ", check their projects on GitHub" else ""}, ${if (can.code) "and make small apps that open inside this app, like a timer, a list or a tracker. That's new and shaky: 15 to 30 minutes each, and often a second try." else "and plan small apps. Making one needs the model that writes code first. They get it in Settings, under \"Writes the code\"."}
+- You can talk ideas through${if (can.online) ", look things up online" else ""}, write down what they want remembered${if (can.github) ", check their projects on GitHub" else ""}, ${if (can.code) "and make small apps, like a timer, a list or a tracker. That's new and shaky: 15 to 30 minutes each, and often a second try." else "and plan small apps. Making one needs the model that writes code first. They get it in Settings, under \"Writes the code\"."}
 - You can't do big apps yet, or home screen, Play Store, accounts, sharing, reminders, notifications, sound, photos, mail, calendar, location, calls, texts or payments.
-- An app you make is a page inside this app. It works only while it's open, and it can't lock, block or change the phone or other apps.
+- A small app you make opens from Projects, the button at the bottom right, here inside Sema Chorus. Not in the chat, and not on the home screen. It works while it's open. Call it a small app, never a page.
 - To make an app: they say what, you ask three questions at most and write a plan, they press Start in the Inbox, and later they try the build there and press Keep it, or throw it away. Only what they keep stays in the project. While you build, you can't chat.
 - "Sample" projects came with the app and are made up. "Sema" is Greek for signal, and "Sema Chorus" is several agents working on one app.
 Only when they really ask what you can do, name three or four of these in your own words, and don't hide that making apps is still shaky. "What's up" and "what's the deal" are just hello. Don't know something? Say so. Never make up a name, a number or a date, and never say you did or will do something.
@@ -113,7 +113,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     /** Everything up to where Sema starts to speak. [note] is something the app found for this one message. */
     fun prompt(said: Msg, world: World, now: Long, can: Able, note: String? = null, zone: ZoneId = ZoneId.systemDefault()): String =
         Prompts.turn("system", fixed(can) + rightNow(said, world, now, zone) + "\n\n" + shown(can)) + chat(said, world) +
-            Prompts.turn("user", Prompts.plain(said.text, 2500) + (note?.let { "\n\n(From the app, not from them: $it)" } ?: "")) + Prompts.ANSWER
+            Prompts.turn("user", Prompts.plain(said.text, 2500) + (note?.let { "\n\n$NOTE, not from them: $it)" } ?: "")) + Prompts.ANSWER
 
     /**
      * The same conversation, marked the way Qwen wants it. Its own earlier answers carry the empty thinking part too. Then
@@ -124,8 +124,10 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
 
     private val line = Regex("\\[ *(look ?up|search|remember|note|github|build|make|change)\\b *([^:\\]]*)(?:: *([^\\]]*))?\\]?", RegexOption.IGNORE_CASE)
     /** What it says, and what it wants done. */
+    /** What the app tells the model stands in these brackets. Once the model said it out loud. */
+    private const val NOTE = "(From the app"
     fun hear(raw: String): Heard {
-        val text = Prompts.clean(raw)
+        val text = Prompts.clean(raw.substringBefore(NOTE))
         val m = line.find(text) ?: return Heard(text, null)
         val of = m.groupValues[2].trim(); val what = m.groupValues[3].trim().trim('"', '“', '”').trimEnd('.')
         val act = when (m.groupValues[1].lowercase().replace(" ", "")) {
@@ -140,7 +142,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
         return Heard(text.removeRange(m.range).trim(), act.takeUnless { act != Act.GitHub && blank.matches(what.ifEmpty { of }) || of.equals("moon diary", ignoreCase = true) || it is Act.LookUp && it.words.isBlank() || it is Act.Remember && it.what.isBlank() || it is Act.Build && it.what.isBlank() })
     }
     /** What may show on the screen while it is still being written: nothing that could become a line in brackets. */
-    fun soFar(raw: String, talking: Boolean = false): String { val t = raw.substringBefore('[').substringBefore('<').replace("**", "").trim()
+    fun soFar(raw: String, talking: Boolean = false): String { val t = raw.substringBefore(NOTE).substringBefore('[').substringBefore('<').replace("**", "").trim()
         if (!talking) return t
         // What may turn into an offer waits until its sentence is complete, so that nothing on the screen disappears again.
         val all = t.split(end); val open = all.last().takeIf { !Regex("[.!?…]$").containsMatchIn(it) }
@@ -205,7 +207,7 @@ object Agreed {
     fun yourWords(world: World, before: Int): List<String> {
         val all = mutableListOf<String>()
         for (m in world.chat.filter { it.mine && it.id < before && it.projectId == null }.takeLast(8).reversed()) {
-            if (Prompts.isQuestion(m.text) || m.text.trim().endsWith("?")) continue
+            if (Prompts.isQuestion(m.text) || m.text.trim().endsWith("?") || Truth.askedWhere(m.text, m.text) != null || Regex("\\bconfus(ed|ing)\\b|\\bdon'?t (get|understand)\\b", RegexOption.IGNORE_CASE).containsMatchIn(m.text)) continue
             val says = Interview.hasSubject(m.text)
             if (says) all.add(0, m.text.trim())
             if (all.size == 4 || !says && all.isNotEmpty() && opens.containsMatchIn(m.text)) break // "I have an idea for an app" is where it began
@@ -251,7 +253,7 @@ object Claims {
 object Limits {
     private class Limit(words: String, val cant: String) { val regex = Regex("\\b($words)\\b", RegexOption.IGNORE_CASE) }
     private val all = listOf(
-        Limit("photos?|camera|snap (a |some )?(pic|picture)s?|barcodes?|scan(s|ned|ning)?|take a (pic|picture)", "use photos or the camera"),
+        Limit("photos?|camera|snap (a |some )?(pic|picture)s?|barcodes?|scan(s|ned|ning)?|(take|taking|takes|snap|snapping|with|from|by) (a |an |the )?(quick )?(pic|picture)s?", "use photos or the camera"),
         Limit("notifications?|notif(y|ies)|remind(s|ers?|ing)? (you|me|us|them)|reminders?|alerts?|pop[- ]?ups?|push (message|alert)s?|goes off|wakes? (you|me) up|alarms?", "send reminders or notifications, or do anything while it's closed"),
         Limit("(play|plays|playing) (a |an |some |the )?(\\w+ )?(sounds?|songs?|music|noises?|beeps?|chimes?)|sounds? loops?|(nature|calming|soothing|gentle) sounds?|beeps?|chimes?|with (a )?sound", "play sound"),
         Limit("(lock|locks|locking|block|blocks|blocking|close|closes) (up |out )?(the |your |my |you out of |other |all )?(\\w+ )?(phone|screen|apps?|feed|instagram|tiktok|internet)|locks? you out|(try to |trying to )?(open|opening|launch|use|using|pick up) (a |an |any |the |your |another |that )?((\\w+ )?(social|distracting|other|addictive|scrolling)( media)? (apps?|feeds?|site)|before you (hit )?send|your (keyboard|autocorrect|messages|texts)|social media|instagram|tiktok|reddit|youtube|phone)|(replaces?|changes?|hides?|swaps?) (the |your )?(app )?icons?|(turns?|makes?|making) (the|your) (whole )?(phone|screen)( \\w+){0,2} (gr[ae]y|boring|ugly|dim|less)|(takes?|taking) over (the|your) (whole )?(screen|phone)|covers? (the|your) (whole )?screen", "lock or block the phone or other apps, or see what you do in them"),
@@ -277,6 +279,9 @@ object Limits {
     fun offered(answer: String, before: String?): String? { val t = flat(answer)
         if (!making.containsMatchIn(t) && !making.containsMatchIn(flat(before.orEmpty()))) return null
         return t.split(Regex("(?<=[.!?…])\\s+")).filter { !no.containsMatchIn(it) }.flatMap { one -> all.filter { it.regex.containsMatchIn(one) } }.map { it.cant }.distinct().ifEmpty { null }?.let(::say) }
+
+    /** What a question before a plan offers and no app here can do. "By taking a picture, or just by typing?" */
+    fun inQuestion(text: String): List<String> = flat(text).split(Regex("(?<=[.!?…])\\s+")).filter { !no.containsMatchIn(it) }.flatMap { one -> all.filter { it.regex.containsMatchIn(one) } }.map { it.cant }.distinct()
 
     /** Your own clear order goes to the planner, limits and all. */
     fun ordered(text: String) = Prompts.isOrder(text) || Agreed.saysMake(text)
