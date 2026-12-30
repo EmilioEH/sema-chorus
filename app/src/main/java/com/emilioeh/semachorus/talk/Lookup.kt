@@ -165,6 +165,14 @@ object Lookup {
 
     const val MEMORY = "from memory, not checked"; const val MY_NOTES = "the notes I made"; const val YOUR_NOTES = "your notes"
     fun from(pages: Int) = if (pages == 1) "1 page" else "$pages pages"
+    private val sure = Regex("\\b(how sure|(are|r) (you|u) (sure|certain|positive)|you sure|is that (true|right|correct|real|legit)|where (did|do) (you|u) (get|read|find|see) (that|this|it)|says who|what('s| is) your source|how do (you|u) know)\\b", RegexOption.IGNORE_CASE)
+    /** "How sure are you?" The truth is what the last answer stood on, and the app knows that. */
+    fun stands(text: String, last: Msg?): String? = if (last?.from == null || !sure.containsMatchIn(text.replace('’', '\''))) null else when {
+        last.pages.isNotEmpty() -> "The truth about your last answer: it came from ${last.pages.map { site(it.address) }.distinct().take(4).joinToString(", ")}, you checked it against what they say, and it's as right as they are. Say that in your own words, and don't add anything to the answer."
+        last.from == MEMORY -> "The truth about your last answer: it came from your own memory, and nobody checked it, so it can be wrong. Say that plainly, and offer to look it up."
+        else -> null
+    }
+
     const val NOT_ON_PAGES = "The pages I found don't settle this, so this is only from memory:"
     fun byHeart(question: String) = Prompts.turn("system", "You are Sema, talking with a friend. Answer from general knowledge in one to three short, plain sentences. Say only what you are quite sure of, and leave out names, dates and numbers that you could have wrong. When you don't know, say only: I don't know.") + Prompts.turn("user", Prompts.plain(question, 500)) + Prompts.ANSWER
     fun right(question: String, answer: String) = Prompts.turn("user", "Question: ${Prompts.plain(question, 400)}\nAnswer: ${Prompts.plain(answer, 600)}\n\nIs everything in that answer right?\nA. Yes, that is well known.\nB. No, or you can't be sure.\nAnswer with one letter.") + Prompts.ANSWER

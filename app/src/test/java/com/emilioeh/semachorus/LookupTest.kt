@@ -311,4 +311,10 @@ class LookupTest {
             worker.join(1000)
         }
     }
+
+    @Test fun `how sure it is depends on where the answer came from`() {
+        val pages = Msg(1, false, "Kimi won it.", start, from = "1 page", pages = listOf(WebPage("F1", "https://www.f1.example/x"))); val head = Msg(1, false, "Old beans.", start, from = Lookup.MEMORY)
+        assertTrue("f1.example" in Lookup.stands("How sure are you?", pages)!!); assertTrue("your own memory" in Lookup.stands("is that true", head)!!); assertNull(Lookup.stands("how do you know her", null)); assertNull(Lookup.stands("ok cool", pages)); assertNull(Lookup.stands("you sure?", Msg(1, false, "Ha.", start)))
+        assertEquals("You write down what it is and the date.", Prompts.clean("You write down what it is and the date.")); assertEquals("It's blue.", Prompts.clean("It is blue."))
+    }
 }

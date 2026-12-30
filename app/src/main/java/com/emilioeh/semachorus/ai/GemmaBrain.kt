@@ -168,7 +168,7 @@ class GemmaBrain(
         val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.text
         // "What's going on with my stuff?" once got "Not much", with four things waiting in the Inbox.
         val news = !asIs && world.jobs.isNotEmpty() && Truth.asksForNews(said.text)
-        var told = listOfNotNull(extra, said.again?.takeIf { !asIs }?.let { "They asked for another try. Last time you said: “${Prompts.plain(it, 500)}” Answer the same message again, better and in other words." }, if (asIs) null else Gist.clock(said.text, now()) ?: Gist.sum(said.text) ?: Truth.askedAboutPrivacy(said.text, can()) ?: Truth.askedOfALife(said.text) ?: Truth.askedWhere(said.text, before), if (asIs) null else Limits.asked(said.text, before), if (news) "Saved about the work right now: ${world.report(said.projectId)} Tell them that, in your own words." else null,
+        var told = listOfNotNull(extra, said.again?.takeIf { !asIs }?.let { "They asked for another try. Last time you said: “${Prompts.plain(it, 500)}” Answer the same message again, better and in other words." }, if (asIs) null else Gist.clock(said.text, now()) ?: Gist.sum(said.text) ?: Truth.askedAboutPrivacy(said.text, can()) ?: Truth.askedOfALife(said.text) ?: Truth.askedWhere(said.text, before), if (asIs) null else Lookup.stands(said.text, world.chat.lastOrNull { it.id < said.id && !it.mine }), if (asIs) null else Limits.asked(said.text, before), if (news) "Saved about the work right now: ${world.report(said.projectId)} Tell them that, in your own words." else null,
             if (!asIs && Truth.asksWhatWasDone(said.text)) Truth.here(said, world).ifEmpty { world.jobs.filter { j -> j.live && j.steps.any { it.state == StepState.DONE } } }.ifEmpty { null }?.let(Truth::done) else null).joinToString(" ").ifEmpty { null }
         val seen = Conversation.lines + world.chat.filter { !it.mine && it.id < said.id }.takeLast(8).map { it.text } + listOfNotNull(said.again)
         val sad = Drafts.soundsHard(said.text) && !Moods.isIdea(said.text) && !Moods.isOpinion(said.text) // "I'm worried I'd swipe it by accident" is about a button
@@ -239,7 +239,8 @@ class GemmaBrain(
         return null
     }
 
-    private companion object { const val KIND = "They are having a hard time. Only be there for them, in one or two short sentences. Nothing about apps, projects, the Inbox or the work." }
+    private companion object { /** The free search says when it has had enough. A moment later it often answers again. */ const val BREATH = 4_000L
+        const val KIND = "They are having a hard time. Only be there for them, in one or two short sentences. Nothing about apps, projects, the Inbox or the work." }
 
     private suspend fun write(prompt: String, heat: Float, seed: Int, talking: Boolean = false, most: Int = 180): String {
         steps.begin(What.READ); val mine = steps
@@ -301,7 +302,7 @@ class GemmaBrain(
                 note("[weather again: $t]"); steps.end("Not sent: it didn't match the forecast", t); saying(null)
             }
             return Reply(out ?: Weather.plainly(f, days, text), searched = place.full, pages = listOf(Weather.page), from = "the forecast", does = if (answered != null) Does.KnowTown(place.full) else Does.Nothing)
-        } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("I couldn't reach it"); return Reply(if (world.trouble.offline) Lookup.OFFLINE else Weather.GONE) } finally { looking(null) }
+        } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("I couldn't reach it"); return Reply(if (world.trouble.offline) Lookup.OFFLINE else Weather.GONE, does = if (answered != null) Does.KnowTown(answered) else Does.Nothing) } // it said the town once, and that is enough finally { looking(null) }
     }
 
     /** Does what the model asked for, when you asked for it too. Null when it can't, and then Sema answers with words. */
@@ -468,7 +469,7 @@ class GemmaBrain(
         return Reply(text, searched = parts.joinToString("”, “") { it.words }, pages = pagesUsed, from = Lookup.from(pagesUsed.size), study = Study(known?.id ?: 0, question, points, missing))
     }
 
-    private suspend fun searched(look: Looker, words: String): List<Found> { val from = System.nanoTime(); try { return look.find(words) } finally { clock.search += System.nanoTime() - from } }
+    private suspend fun searched(look: Looker, words: String): List<Found> { val from = System.nanoTime(); try { return try { look.find(words) } catch (e: java.io.IOException) { if ("too many" !in e.message.orEmpty()) throw e; kotlinx.coroutines.delay(BREATH); look.find(words) } } finally { clock.search += System.nanoTime() - from } }
 
     /** Checks open pull requests and the latest GitHub check run, strictly read-only. */
     private suspend fun checkGitHub(said: Msg, world: World): Reply {
