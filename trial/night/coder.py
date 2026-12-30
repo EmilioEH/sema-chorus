@@ -446,6 +446,9 @@ class Try:
         if passed and self.phone.old and self.change():
             told, n = self.tour()
             report += "\n\nWhat he would notice:\n" + told
+            big = sorted(set(re.findall(r"^\+.*\b(fillMax\w+)", self.change(), re.M)))
+            if re.search(r"[Ss]omething new.* lies over", told) and big:
+                report += f"\nYou added {' and '.join(big)}. That stretches a part as far as it can, often over the whole screen. Give it a size of its own instead, or leave it out."
             if not n:
                 report += "\nSo nothing on the screen leads to what you made. If it needs a button or a tap to start, that is missing: it has to be there on the screen as he sees it when he opens the app."
         return report

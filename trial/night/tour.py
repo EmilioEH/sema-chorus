@@ -1,7 +1,10 @@
 """Plain code that tries the whole app, as it was and as it is now, and tells only what went differently.
 No model needed: it presses every button, picks and drags every thing, folds, unfolds and reopens, in both versions."""
+import base64
+import collections
 import pathlib
 import re
+import zlib
 
 from . import app
 
@@ -165,6 +168,10 @@ def _way(steps, new, i):
         else:
             got = app._step(was, now)
             got = " | ".join([l for l in got if not l.startswith("moved: ")] or got)
+            hid = _hidden_by(was, now)[1] if s["do"] == "tap" and not any(n.get("over") for n in now["screen"]) else []
+            if hid:
+                size = max((k for _, k in hid), key=lambda k: k[4])
+                got += f" | Something new, {size[2] - size[0]} by {size[3] - size[1]} big, about {size[4]}% of the screen, lies over {', '.join(n for n, _ in hid)} now. He can't see or tap that any more"
         if not (way and (way[-1].endswith(back) or "as the way back" in way[-1]) and got in (STAYS, "it stays like that")):  # nothing new after all is back
             way.append(f"{said}: {got}")
         j += 1
@@ -367,13 +374,137 @@ def _board_line(t):
     return next((l for l in (app.about(k[0]) for _, x, y in getattr(t, "raw", []) for k in (y, x) if k and not k[0].get("crash")) if l), "")
 
 
+def _apart(a, b):
+    """Where the picture of the same moment differs in two shots: a list of areas (left, top, right, bottom), and how much of each spot."""
+    if not a.get("picture") or not b.get("picture") or a["width"] != b["width"]:
+        return [], set()
+    w, h = b["width"], b["height"]
+    x, y = zlib.decompress(base64.b64decode(a["picture"])), zlib.decompress(base64.b64decode(b["picture"]))
+    cells = {}
+    for py in range(0, h, 2):
+        row = py * w * 3
+        if x[row:row + w * 3] == y[row:row + w * 3]:
+            continue
+        for px in range(0, w, 2):
+            j = row + px * 3
+            if abs(x[j] - y[j]) + abs(x[j + 1] - y[j + 1]) + abs(x[j + 2] - y[j + 2]) > 40:
+                cells[(px // 8, py // 8)] = cells.get((px // 8, py // 8), 0) + 1
+    left, areas = {c for c, n in cells.items() if n >= 2}, []
+    while left:
+        todo, got = [left.pop()], []
+        while todo:
+            cx, cy = todo.pop()
+            got.append((cx, cy))
+            for near in [(cx + dx, cy + dy) for dx in (-2, -1, 0, 1, 2) for dy in (-2, -1, 0, 1, 2)]:
+                if near in left:
+                    left.remove(near)
+                    todo.append(near)
+        if len(got) >= 6:
+            areas.append((min(c[0] for c in got) * 8, min(c[1] for c in got) * 8, max(c[0] for c in got) * 8 + 8, max(c[1] for c in got) * 8 + 8))
+    return areas, {c for c, n in cells.items() if n >= 6}
+
+
+def _pixels(shot):
+    data, w, h = zlib.decompress(base64.b64decode(shot["picture"])), shot["width"], shot["height"]
+    return lambda x, y: data[(y * w + x) * 3:(y * w + x) * 3 + 3]
+
+
+def _under(shot, get, rect):
+    """The color of the surface that lies over this spot, when the spot and what is around it are one plain color."""
+    w, h, (_, l, u, r, d) = shot["width"], shot["height"], rect
+    l, u, r, d = int(l), int(u), int(r), int(d)
+    seen = collections.Counter(get(x, y) for y in range(max(0, u + 2), min(h, d - 1), 4) for x in range(max(0, l + 2), min(w, r - 1), 4))
+    ring = collections.Counter(get(x, y) for y in range(max(0, u - 9), min(h, d + 10), 3) for x in range(max(0, l - 9), min(w, r + 10), 3) if not (l - 6 < x < r + 6 and u - 6 < y < d + 6))
+    if sum(seen.values()) < 12 or sum(ring.values()) < 12:
+        return None
+    (c, n), (k, m) = seen.most_common(1)[0], ring.most_common(1)[0]
+    return c if c == k and n > 0.8 * sum(seen.values()) and m > 0.6 * sum(ring.values()) else None
+
+
+def _hidden_by(before, after):
+    """The things on the board that something new lies on: [(id, area of the new thing)], and all areas that look different."""
+    if not before.get("picture") or not after.get("picture") or before["width"] != after["width"]:
+        return [], []
+    areas, hid, a, b = _apart(before, after)[0], [], _pixels(before), _pixels(after)
+    was, w, h = {r[0]: r for r in app._rects(before)}, after["width"], after["height"]
+    for r in app._rects(after):
+        color = _under(after, b, r) if was.get(r[0]) == r and not _under(before, a, r) else None
+        if color:
+            # How far that surface goes, from the middle of the thing.
+            todo, got = [(int((r[1] + r[3]) / 2) // 6, int((r[2] + r[4]) / 2) // 6)], set()
+            while todo:
+                x, y = todo.pop()
+                if (x, y) in got or not (0 <= x * 6 < w and 0 <= y * 6 < h) or b(x * 6, y * 6) != color:
+                    continue
+                got.add((x, y))
+                todo += [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+            if got:
+                hid.append((r[0], (min(g[0] for g in got) * 6, min(g[1] for g in got) * 6, max(g[0] for g in got) * 6 + 6, max(g[1] for g in got) * 6 + 6, round(100 * len(got) * 36 / (w * h)))))
+    return areas, hid
+
+
+def _covered(t):
+    """For the board as it opens, on the small and on the big screen: the areas that look different, and the things that something new lies on."""
+    out = {}
+    for steps, new, old in getattr(t, "raw", []):
+        if steps and steps != [{"do": "unfold"}] or not new or not old or new[-1].get("crash") or old[-1].get("crash") or len(new) != len(old):
+            continue
+        out["big" if steps else "small"] = _hidden_by(old[-1], new[-1])
+    return out
+
+
+def _only_new(t):
+    """The rows without what only follows from something that is there from the start: it is told once, at the top."""
+    look = _covered(t)
+    if not any(areas for areas, _ in look.values()):
+        return t.rows, []
+    rows, top = [], []
+    for steps, now, before in t.rows:
+        areas, hid = look.get("big" if any(s["do"] == "unfold" for s in steps) else "small", ([], []))
+        names = {n for n, _ in hid}
+        touched = [s.get("target") for s in steps if str(s.get("target"))[:6] in names]
+        if touched and before != [CANT]:
+            continue
+
+        def keep(lines):
+            out = []
+            for l in lines:
+                if l.startswith("The drawing: "):
+                    bits = [b for b in l.removeprefix("The drawing: ").split("; ") if not hid and not _within(b, areas)]
+                    if not bits:
+                        continue
+                    l = "The drawing: " + "; ".join(bits)
+                out.append(l)
+            return out if any(not l.startswith("Drawn in both") for l in out) else []
+
+        a, b = (now, before) if before == [CANT] else (keep(now), keep(before))
+        if a or b:
+            rows.append((steps, a, b))
+    for size, (areas, hid) in look.items():
+        for name, (l, u, r, d, much) in hid:
+            top.append(f"opening the board{' on the big screen' if size == 'big' else ''}\n   OLD app: {name} is in plain view\n   NEW app: something new lies over {name}. It takes up {r - l} by {d - u}, about {much}% of the screen. "
+                       f"He can't see {name} there any more, and he can't tap or drag it")
+    return rows, top
+
+
+def _within(bit, areas):
+    if areas and bit.startswith("many things moved"):
+        return True
+    m = re.search(r" from (\d+),(\d+) to (\d+),(\d+)", bit)
+    if not m:
+        return False
+    l, u, r, d = map(int, m.groups())
+    return any(a[0] - 12 <= l and a[1] - 12 <= u and r <= a[2] + 12 and d <= a[3] + 12 for a in areas)
+
+
 def words(t, limit=6500):
     """The differences as short text, each kind of difference once."""
-    if not t.rows:
+    t_rows, top = _only_new(t)
+    if not t_rows and not top:
         return f"Code tried {t.count} ways to use the app, pressing every button and dragging every thing. In all of them the app did exactly the same as before the change."
     out, said = [f"Code tried {t.count} ways to use the app, each one in the OLD app (before the change) and in the NEW app (after the change). Everything went the same except the differences below." + "\n" * bool(_board_line(t)) + _board_line(t) + "\n" * bool(getattr(t, "limits", "")) + getattr(t, "limits", "")], {}
     known, ways_new = set(), {}
-    for steps, now, before in t.rows:
+    for steps, now, before in t_rows:
         if before == [CANT]:
             now = [PLACE.sub("", l) for l in now]
             tails = ways_new.setdefault((repr(steps), now[0]), [])
@@ -381,7 +512,7 @@ def words(t, limit=6500):
             if tail and tail not in tails:
                 tails.append(tail)
     pressed = {re.sub(r'^\w+ \(target="(.*?)"\): .*', r"\1", first, flags=re.S) for _, first in ways_new}
-    for steps, now, before in t.rows:
+    for steps, now, before in t_rows:
         if before == [CANT]:
             first = PLACE.sub("", now[0])
             tails = ways_new.pop((repr(steps), first), None)
@@ -419,7 +550,8 @@ def words(t, limit=6500):
             if both:
                 what += "\n   in both: " + "; ".join(l.removeprefix("Drawn in both: ") for l in both)[:300]
         said.setdefault(what, []).append(" > ".join(app.step_words(s) for s in steps) or "opening the board")
-    for n, (what, ways) in enumerate(said.items()):
+    out += [f"{n}. {l}" for n, l in enumerate(top, 1)]
+    for n, (what, ways) in enumerate(said.items(), len(top)):
         ways = list(dict.fromkeys(ways))
         out.append(f"{n + 1}. {ways[0]}" + (f" (and {len(ways) - 1} other ways)" if len(ways) > 1 else "") + what)
     text = "\n".join(out)
