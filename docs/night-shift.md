@@ -33,7 +33,7 @@ The checker never sees the code or the hidden tests, and the coder never sees th
 
 ## Scores
 
-The checker on versions we know (tuning jobs, last wording, Dec 30): group box 9 of 9, map pill 8 of 8, text box 8 of 8, blank name 0 of 3 (no helper on the test phone).
+The checker on versions we know (tuning jobs, Dec 30, so not a fair score): text box 8 of 8 and the real map pill 4 of 4 with the last wording, group box 9 of 9 and broken map pills 7 of 7 one wording earlier, blank name 0 of 3 (no helper on the test phone).
 
 Hidden tests that no model sees. Tuning jobs are the ones we improve on, so only the unseen jobs are a fair score.
 Kept unseen until the end: `cudo-frame-fill`, `cudo-font-search`, `cudo-double-line`.
