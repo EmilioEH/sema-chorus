@@ -228,17 +228,17 @@ class PicturesTest {
     }
     private fun moving(m: Move, t: Float) = PearlState().apply { quick = m; quickAt = t }
     private val pairs = Meter(2_310_000_000, 640_000_000, 11_600_000_000, 1)
-    @Test fun d01() = shoot("cover-60-one-pearl", cover, chat)
-    @Test fun d02() = shoot("cover-61-one-pearl-leap", cover, chat, pearl = moving(Move.LEAP, .45f)) { it.director.say("How is it going?") }
-    @Test fun d03() = shoot("cover-62-one-pearl-split", cover, chat, pearl = moving(Move.SPLIT, .6f))
-    @Test fun d04() = shoot("cover-63-one-pearl-work", cover, chat, pearl = thinking(1.2f))
-    @Test fun d05() = shoot("cover-64-one-pearl-light", cover, chat.copy(settings = chat.settings.copy(theme = Shade.LIGHT)))
-    @Test fun d06() = shoot("cover-65-one-pearl-big-text", cover, chat, font = 1.5f)
-    @Test fun d07() = shoot("open-60-one-pearl", open, chat)
-    @Test fun d08() = shoot("tall-60-one-pearl", tall, chat, pearl = moving(Move.LEAP, .45f))
+    @Test fun p01() = shoot("cover-60-one-pearl", cover, chat)
+    @Test fun p02() = shoot("cover-61-one-pearl-leap", cover, chat, pearl = moving(Move.LEAP, .45f)) { it.director.say("How is it going?") }
+    @Test fun p03() = shoot("cover-62-one-pearl-split", cover, chat, pearl = moving(Move.SPLIT, .6f))
+    @Test fun p04() = shoot("cover-63-one-pearl-work", cover, chat, pearl = thinking(1.2f))
+    @Test fun p05() = shoot("cover-64-one-pearl-light", cover, chat.copy(settings = chat.settings.copy(theme = Shade.LIGHT)))
+    @Test fun p06() = shoot("cover-65-one-pearl-big-text", cover, chat, font = 1.5f)
+    @Test fun p07() = shoot("open-60-one-pearl", open, chat)
+    @Test fun p08() = shoot("tall-60-one-pearl", tall, chat, pearl = moving(Move.LEAP, .45f))
     private fun settings(name: String, voice: Voice) = shoot(name, "w416dp-h2600dp-port-xhdpi", here = at(Place.Inbox, Place.Options), voice = voice)
-    @Test fun d10() = settings("settings-60-b-alone", StillVoice(ModelState.Ready, meter = pairs))
-    @Test fun d11() = settings("settings-61-a-missing", StillVoice(ModelState.Ready, two = true, meter = pairs))
-    @Test fun d12() = settings("settings-62-turns", StillVoice(ModelState.Ready, two = true, writer = ModelState.Ready, pair = Both(false, "Android closed one to free memory, with 0.4 GB left at the lowest"), meter = pairs))
-    @Test fun d13() = settings("settings-63-both", StillVoice(ModelState.Ready, two = true, writer = ModelState.Ready, pair = Both(true), meter = pairs))
+    @Test fun p10() = settings("settings-60-b-alone", StillVoice(ModelState.Ready, meter = pairs))
+    @Test fun p11() = settings("settings-61-a-missing", StillVoice(ModelState.Ready, two = true, meter = pairs))
+    @Test fun p12() = settings("settings-62-turns", StillVoice(ModelState.Ready, two = true, writer = ModelState.Ready, pair = Both(false, "Android closed one to free memory, with 0.4 GB left at the lowest"), meter = pairs))
+    @Test fun p13() = settings("settings-63-both", StillVoice(ModelState.Ready, two = true, writer = ModelState.Ready, pair = Both(true), meter = pairs))
 }
