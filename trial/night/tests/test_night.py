@@ -190,7 +190,7 @@ class Trying(unittest.TestCase):
         t = coder.Try({"request": "x"}, project(), None, [])
         got = t.shown("PLACES\n- `ui/MiniMap.kt`: `MiniMap`\nmodel/Item.kt: lines 4-6\nPLAN\nfold it")
         self.assertIn("fun MiniMap(", got)
-        self.assertIn("lines 4 to 6", got)
+        self.assertIn("lines 1 to 10", got)
         self.assertNotIn("object Icons", got)
         t.do("Read", {"file_path": "Item.kt", "name": "wider"})
         self.assertIn("fun wider", t.shown("no places here"))

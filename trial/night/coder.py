@@ -31,14 +31,27 @@ ASK = """His request:
 {notes}
 Start now."""
 
-NOTE = """PLACES
-<file>: <function names, or line numbers like 120-180>     (every piece of code you need for this change, at most 8 rows, the most important first)
-LEARNED
-<how it works now, in a few short rows>
-DECIDED
-<what he will see and tap when it is done: one simple choice that fits this app, no "or", no "maybe">
-PLAN
-<the edits, one row each: file, function, and what exactly gets added or changed there. Say which are done>"""
+NOTE = """Answer as JSON.
+"places": every piece of code you need for this change, the most important first. "where" is the names of functions, or line numbers like 120-180.
+"learned": how it works now, in a few short rows.
+"decided": what he will see and tap when it is done. One simple choice that fits this app. No "or", no "maybe".
+"plan": the edits, one row each: file, function, and what exactly gets added or changed there. Only what "decided" needs."""
+
+NOTE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["places", "learned", "decided", "plan"], "properties": {
+    "places": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "object", "additionalProperties": False, "required": ["file", "where"], "properties": {
+        "file": {"type": "string", "maxLength": 90}, "where": {"type": "string", "maxLength": 120}}}},
+    "learned": {"type": "array", "maxItems": 6, "items": {"type": "string", "maxLength": 220}},
+    "decided": {"type": "string", "minLength": 20, "maxLength": 450},
+    "plan": {"type": "array", "minItems": 1, "maxItems": 8, "items": {"type": "object", "additionalProperties": False, "required": ["edit", "done"], "properties": {
+        "edit": {"type": "string", "minLength": 15, "maxLength": 350}, "done": {"type": "boolean"}}}}}}
+
+
+def note_text(d):
+    if not isinstance(d, dict) or not d.get("plan"):
+        return ""
+    return ("PLACES\n" + "\n".join(f"{p['file']}: {p['where']}" for p in d.get("places") or []) + "\nLEARNED\n" + "\n".join("- " + str(x) for x in d.get("learned") or [])
+            + f"\nDECIDED\n{d.get('decided', '')}\nPLAN\n" + "\n".join(f"{n}. {'(done) ' if p.get('done') else ''}{p['edit']}" for n, p in enumerate(d["plan"], 1)))
+
 
 TOOLS = [
     ("Grep", "Search all source files. Shows each line that matches, with its file, line number and the function it is in.",
@@ -164,20 +177,20 @@ class Try:
         self.stats["restarts"] += 1
         self.idle = 0
         note = ""
-        ask = "Pause. Your memory is nearly full, so everything above will be cleared. Don't use a tool now. Write a note to yourself in this form:\n" + NOTE
+        ask = "Pause. Your memory is nearly full, so everything above will be cleared. Don't use a tool now. Write a note to yourself. " + NOTE
         try:
-            r = self.llm.chat(messages + [{"role": "user", "content": ask}], tools=tools(past=bool(self.past)), max_tokens=900, think=800, temperature=0.4, role="note")
-            note = r["content"].strip()
+            r = self.llm.chat(messages + [{"role": "user", "content": ask}], tools=tools(past=bool(self.past)), choice="none", schema=NOTE_SCHEMA, max_tokens=1300, think=800, temperature=0.4, role="note")
+            note = note_text(M.load(r["content"]))
         except (M.TooLong, RuntimeError):
             pass
         if len(note) < 40:
             try:
-                r = self.llm.chat(messages[:2] + [{"role": "user", "content": "This is what you did so far:\n" + self.story(messages[2:]) + "\n\nWrite a note to yourself in this form:\n" + NOTE}],
-                                  max_tokens=900, think=0, temperature=0.3, role="note")
-                note = r["content"].strip()
+                r = self.llm.chat(messages[:2] + [{"role": "user", "content": "This is what you did so far:\n" + self.story(messages[2:]) + "\n\nWrite a note to yourself. " + NOTE}],
+                                  max_tokens=1300, think=0, schema=NOTE_SCHEMA, temperature=0.3, role="note")
+                note = note_text(M.load(r["content"]))
             except (M.TooLong, RuntimeError):
                 pass
-        note = re.sub(r"</?\w[^>]*>", "", note)[:3500]
+        note = note[:4500]
         diff = self.change()
         extra = "\n\nYou already worked on this.\nYour note:\n" + (note or "(none)")
         extra += f"\n\nYour change so far:\n{diff[:9000]}" if diff else "\n\nNothing is changed yet. You have read enough to begin: start with the first edit of your plan."
@@ -200,7 +213,7 @@ class Try:
                 names = {d["name"]: d for d in self.repo.decls(p)} if p.endswith(".kt") else {}
                 got = [(p, names[w]["start"], names[w]["end"]) for w in dict.fromkeys(re.findall(r"\w+", rest)) if w in names and names[w]["kind"] in ("fun", "class", "object", "interface")]
                 small = [g for g in got if g[2] - g[1] <= 130]
-                got = small or got[:1] or [(p, int(x), int(y or int(x) + 40)) for x, y in re.findall(r"(\d+)(?:\s*(?:-|–|to)\s*(\d+))?", rest) if int(x) > 0]
+                got = small or got[:1] or [(p, max(1, int(x) - 8), int(y or int(x) + 30) + 8) for x, y in re.findall(r"(\d+)(?:\s*(?:-|–|to)\s*(\d+))?", rest) if int(x) > 0]
                 places += got
         if not places:
             places = self.reads[-4:]
