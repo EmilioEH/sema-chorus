@@ -253,16 +253,17 @@ def _sizes(lines):
             got.setdefault(m.group(1), {})[m.group(2)] = (float(m.group(3)), float(m.group(4)))
         else:
             rest.append(l)
+    def turned(k, pair):
+        up, down = ("wider", "narrower") if k == "w" else ("taller", "less tall")
+        return f"{up if pair[1] > pair[0] else down} ({pair[0]:g} -> {pair[1]:.0f})"
+
     out = []
     for i, g in got.items():
-        if "w" in g and "h" in g:
-            (w0, w1), (h0, h1) = g["w"], g["h"]
-            same = w0 and h0 and abs(w1 / w0 - h1 / h0) < 0.08 * max(w1 / w0, h1 / h0)
-            out.append(f"saved size of {i}: {w0:g}x{h0:g} -> {w1:.0f}x{h1:.0f} (width x height), " + ("same proportions" if same else "proportions changed"))
-        elif "w" in g or "h" in g:
-            k = "w" if "w" in g else "h"
-            out.append(f"saved {'width' if k == 'w' else 'height'} of {i}: {g[k][0]:g} -> {g[k][1]:.0f}")
-        else:
+        sides = [turned(k, g[k]) for k in "wh" if k in g and round(g[k][0]) != round(g[k][1])]
+        if sides:
+            same = "w" in g and "h" in g and g["w"][0] and g["h"][0] and abs(g["w"][1] / g["w"][0] - g["h"][1] / g["h"][0]) < 0.08 * max(g["w"][1] / g["w"][0], g["h"][1] / g["h"][0])
+            out.append(f"saved size of {i}: it gets " + " and ".join(sides) + (", same proportions" if same else ", proportions changed"))
+        elif "x" in g or "y" in g:
             out.append(f"saved place of {i}: moved by {', '.join(f'{b - a:.0f} {n}' for (a, b), n in ((g.get('x', (0, 0)), 'across'), (g.get('y', (0, 0)), 'down')) if round(b - a))}")
     return out + rest
 

@@ -168,7 +168,7 @@ def judge_each(task, told, llm, most=10, think=0, votes=3):
         d = _most(ONE.format(request=task["request"], board=board, row=re.sub(r"^\d+\. ", "", row)), lambda d: d.get("kind") in ("asked", "harmless"), llm, votes, think=think, schema=ONE_SCHEMA)
         wanted.append({"thing": row.splitlines()[0], "shown": d.get("kind"), "proof": d.get("shows", "")})
         if d.get("kind") in ("wrong", "lost"):
-what = "He didn't ask for this, and it was better before" if d["kind"] == "lost" else f"He wants: {d.get('wants', '')}"
+            what = "He didn't ask for this, and it was better before" if d["kind"] == "lost" else f"He wants: {d.get('wants', '')}"
             bad.append(f"{what}. Seen: {re.sub(r'^[0-9]+[.] ', '', row)[:600]}")
     return {"works": not bad and all(w["shown"] not in ("not seen", None) for w in wanted), "problems": bad, "wanted": wanted}
 
