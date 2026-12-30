@@ -26,8 +26,8 @@ class ResearchTest {
         assertEquals("how to boil eggs", Research.read("QUESTION: How do you boil eggs?\nSEARCH: \"how to boil eggs\"")!!.parts.single().words); assertNull(Research.read("I don't know"))
     }
 
-    private val pages = mapOf("plan" to Found("Planning", "https://plan.example.com/a", "First you write down who the app is for and what it has to do. Teams draw every screen on paper before they write code."), "ship" to Found("Shipping", "https://ship.example.com/b", "Google Play takes a one-time fee of $25. Every app needs a privacy policy before it can go live."))
-    private inner class Mind(val lines: String, val notes: (String) -> String = { if ("plan.example" in it) "- Write down who the app is for before any code.\n- Draw every screen on paper before writing code.\n- It takes 14 weeks to plan an app well." else "- Google Play takes a one-time fee of \$25.\n- Every app needs a privacy policy to go live." }) : Talker {
+    private val pages = mapOf("plan" to Found("Planning", "https://plan.example.com/a", "First you write down who the app is for and what it has to do. Teams draw every screen on paper before they write code."), "ship" to Found("Shipping", "https://ship.example.com/b", "Google Play takes a one-time fee of $25. Google keeps 15% of what an app earns. Every app needs a privacy policy before it can go live."))
+    private inner class Mind(val lines: String, val notes: (String) -> String = { if ("plan.example" in it) "- Write down who the app is for before any code.\n- Draw every screen on paper before writing code.\n- It takes 14 weeks to plan an app well." else "- Google Play takes a one-time fee of \$25.\n- Google keeps 15% of what an app earns, from the first sale on." }) : Talker {
         val prompts = mutableListOf<String>()
         override suspend fun choose(prompt: String, letters: String): List<Float> { prompts += prompt; return if ("Does the page say that?" in prompt) listOf(.9f, .1f) else if ("Is that line right" in prompt) (if ("made up" in prompt.substringAfter("A line of the answer: ")) listOf(.1f, .9f) else listOf(.9f, .1f)) else letters.indices.map { if (it == 0) .1f else .9f / (letters.length - 1) } }
         override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { prompts += prompt; return when { "Write exactly four lines" in prompt -> "QUESTION: How do you build a big Android app?\n1. planning it | plan big android app\n2. releasing it | ship android app google play"; "Write down what this page says" in prompt -> notes(prompt); "Your notes from the web" in prompt -> lines; else -> "Hm." } }
@@ -64,6 +64,9 @@ class ResearchTest {
     @Test fun `what isn't there is said, and the steps are counted again`() {
         assertEquals("Do this.\n\n1. A: b.\n2. C: d.\n\nI found nothing solid on the costs.", Research.put(listOf("Do this.", "1. A: b.", "4. C: d."), listOf("The costs")))
         assertEquals(listOf("Hi there.", "1. Plan: do it.", "• Second: yes."), Research.lines("## Steps\nHi there.\n1) **Plan:** do it. [1, 2]\n- Second: yes (note 3).").map { it.replace("Second: yes.", "Second: yes.").replace("yes .", "yes.") })
+        assertEquals(listOf("For a big app, plan first."), Research.lines("Hey! So, for a big app, plan first."))
+        assertEquals(listOf("Android app architecture large scale", "live weather data in an app"), Research.read("QUESTION: How do you make live weather and architecture work in an Android app?\n1. Android app architecture large scale\n2. live weather data in an app")!!.parts.map { it.words })
+        assertEquals(listOf("essential parts of an Android app", "android app design"), Research.read("QUESTION: How do you design a complex Android app?\n1. essential parts of an Android app | architecture patterns\n2. x y | android app design")!!.parts.map { it.words })
         assertTrue(Research.same("Google Play takes a one-time fee of \$25.", "There is a one-time fee of \$25 that Google Play takes.")); assertFalse(Research.same("Draw every screen on paper.", "Every app needs a privacy policy."))
     }
 

@@ -352,7 +352,7 @@ class GemmaBrain(
         val question = meant?.question?.takeIf { talked } ?: said.text
         val pick = meant?.parts?.first()?.words ?: chosen ?: Prompts.clean(talker.say(Lookup.words(said, world), 40, .2f, said.seed)).lines().first()
         note("[meant: ${Prompts.clean(raw).replace("\n", " / ")}]"); if (question != said.text) steps.end("“$question”")
-        if (meant != null && Research.isBig(question) && !Lookup.isFresh(question)) return research(said, world, look, null, question)
+        if (meant != null && Research.isBig(question) && !Lookup.isFresh(question)) return research(said, world, look, null)
         val words = Private.safe(pick, said, world) ?: chosen?.let { Private.safe(it, said, world) } ?: run { note("[kept in: $pick]"); return if (must) Reply(Lookup.PRIVATE) else null }
         // "Should I cover the grill", right after "is it gonna rain tomorrow", once got the weather in Amsterdam.
         if (Lookup.needsPlace(words)) return if (must) Reply(Lookup.WHERE) else null
@@ -402,7 +402,7 @@ class GemmaBrain(
         val text = Manners.tidy(Prompts.clean(talker.say(Lookup.byHeart(question), 150, .2f, said.seed)))
         if (text.length !in 20..600 || Manners.broken(text) != null || Manners.sticks(text) || Moods.admits(text) || Pretend.toHaveRead(text)) { steps.end("I don't know it well enough", text.ifBlank { null }); return null }
         steps.begin(What.CHECK)
-        val right = talker.choose(Lookup.right(question, text), "AB")[0]; note("[by heart %.2f: $text]".format(right))
+        val right = talker.choose(Lookup.right(question, text), "AB")[0]; note("[by heart %.2f".format(right) + ": $text]")
         if (right < Lookup.RIGHT) { steps.end("I wasn't sure enough of what I know", text); return null }
         steps.end("I'm fairly sure of it, but no page said so"); return Reply("${Lookup.NOT_ON_PAGES} $text", from = Lookup.MEMORY)
     }
@@ -411,11 +411,13 @@ class GemmaBrain(
      * Looks into something properly: the question in parts, a search for each, notes from every page, and an answer from
      * the notes that held. See [Research]. The notes stay with the answer, so you can open them.
      */
-    private suspend fun research(said: Msg, world: World, look: Looker, known: Study?, big: String? = null): Reply? {
+    private suspend fun research(said: Msg, world: World, look: Looker, more: Study?): Reply? {
         steps.begin(What.SPLIT)
-        val raw = talker.say(Research.split(said, world, known), 190, .2f, said.seed); note("[split: ${Prompts.clean(raw).replace("\n", " / ")}]")
+        val raw = talker.say(Research.split(said, world, more), 190, .2f, said.seed); note("[split: ${Prompts.clean(raw).replace("\n", " / ")}]")
         val meant = Research.read(raw) ?: Research.read(talker.say(Research.meant(said, world), 90, .2f, said.seed)) ?: return Reply(Gist.ASK_BACK)
         val question = meant.question; steps.end("“$question”")
+        // "Look at a few sources", right after an answer from two of them: that goes on with the same notes, on new pages.
+        val known = more ?: Research.last(said, world, 6)?.takeIf { it.text == null && Research.same(it.question, question) }
         val parts = meant.parts.take(3).mapNotNull { p -> Private.safe(p.words, said, world)?.takeIf { Gist.hasSubject(it) && !Lookup.needsPlace(it) }?.let { p.copy(words = it) } ?: null.also { note("[kept in: ${p.words}]") } }
         if (parts.isEmpty()) return Reply(Lookup.PRIVATE)
         val points = known?.points.orEmpty().toMutableList(); val fresh = mutableListOf<Point>(); val missing = mutableListOf<String>()
@@ -433,7 +435,7 @@ class GemmaBrain(
                     val page = WebPage(f.title.ifBlank { Lookup.site(f.address) }, f.address); seen += f.address; pages++
                     steps.begin(What.PAGE, Lookup.site(f.address))
                     val wrote = Research.points(talker.say(Research.notes(f, question, p.what), 220, .2f, said.seed))
-                    val held = wrote.filter { one -> Lookup.numbersHold(one, said, listOf(f)) && talker.choose(Research.stands(f, one), "AB")[0].also { note("[note %.2f ${Lookup.site(f.address)}: $one]".format(it)) } >= Research.STANDS }
+                    val held = wrote.filter { one -> Lookup.numbersHold(one, said, listOf(f)) && talker.choose(Research.stands(f, one), "AB")[0].also { note("[note %.2f".format(it) + " ${Lookup.site(f.address)}: $one]") } >= Research.STANDS }
                         .filter { one -> (points + fresh).none { Research.same(it.text, one) } }
                     fresh += held.map { Point(it, page, p.what) }; if (held.isNotEmpty()) good++
                     steps.end(when { held.isEmpty() -> "Nothing in it that helps"; held.size == 1 -> "Wrote down one thing"; else -> "Wrote down ${held.size} things" }, pages = listOf(page))
@@ -442,11 +444,12 @@ class GemmaBrain(
             }
         } finally { looking(null) }
         points += fresh
-        if (fresh.isEmpty()) return when {
+        if (fresh.isEmpty()) when {
             gone != null -> Reply(if ("too many" in gone.message.orEmpty()) Lookup.BUSY else Lookup.OFFLINE)
-            known != null -> Reply("I looked again, and found nothing new that I trust. What I told you is still all I have.", from = Lookup.from(pages), searched = parts.joinToString("”, “") { it.words })
-            else -> byHeart(said, world, question) ?: Reply(Lookup.NOTHING, searched = parts.joinToString("”, “") { it.words })
-        }
+            more != null -> Reply("I looked again, and found nothing new that I trust. What I told you is still all I have.", from = Lookup.from(pages), searched = parts.joinToString("”, “") { it.words })
+            known == null -> byHeart(said, world, question) ?: Reply(Lookup.NOTHING, searched = parts.joinToString("”, “") { it.words })
+            else -> null
+        }?.let { return it }
         // What is new comes first, because that is what you asked for.
         val use = (fresh + known?.points.orEmpty()).take(Research.POINTS); val pagesUsed = use.map { it.page }.distinctBy { it.address }
         val sheet = use.map { Found(it.page.title, it.page.address, it.text) }
@@ -456,7 +459,7 @@ class GemmaBrain(
             val lines = Research.lines(Prompts.clean(talker.say(Research.answer(question, use, Lookup.day(now()), said.text + (said.again?.let { a -> " (They asked for another try. Last time you said: ${Prompts.plain(a, 300)})" } ?: "")), Research.MOST, if (n == 0) .4f else .2f, said.seed + n * 31))).filter { Manners.broken(it) == null }
             steps.end(); steps.begin(What.COMPARE)
             val kept = lines.filter { l -> val bare = if (Research.isPoint(l)) l.substringAfter(' ') else l
-                (Lookup.numbersHold(bare, said.copy(text = "$question ${said.text}"), sheet) && !Pretend.toHaveRead(bare) && talker.choose(Research.backed(use, question, bare), "AB")[0].also { note("[line %.2f: $l]".format(it)) } >= Research.BACKED).also { if (!it) note("[left out: $l]") } }
+                (Lookup.numbersHold(bare, said.copy(text = "$question ${said.text}"), sheet) && !Pretend.toHaveRead(bare) && talker.choose(Research.backed(use, question, bare), "AB")[0].also { note("[line %.2f".format(it) + ": $l]") } >= Research.BACKED).also { if (!it) note("[left out: $l]") } }
             steps.end(when { kept.size == lines.size -> "My notes say all of it"; kept.isEmpty() -> "My notes don't say that, so I'm not sending it"; else -> "Left out ${lines.size - kept.size} of ${lines.size} lines that my notes don't back up" }, lines.filter { it !in kept }.joinToString("\n").ifBlank { null })
             if (kept.size > spare.size) spare = kept
             if (kept.count(Research::isPoint) >= 2 && kept.size * 3 >= lines.size * 2) { out = Research.put(kept, missing); break }

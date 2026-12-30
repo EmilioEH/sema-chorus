@@ -42,6 +42,9 @@ tap "Sema's pearl"; sees "How I got there"; sees "Wrote an answer"; shot steps; 
 echo "=== today's weather, from the real service"
 ask "whats the weather today and what should i wear"; sees "leave your phone"; tap "Look it up"; sees "Which town are you in" 60; ask "Austin"; sees "°"; sees "open-meteo.com"; tap "Sema's pearl"; sees "Got the forecast for Austin"; shot weather-steps; tap "Close the panel"
 ask "Thanks"
+echo "=== looking into something: notes from the pages, and an answer from the notes"
+tap "Ask Sema or start something"; write "look at a few sources: how do i start growing tomatoes on a balcony"; tap "Send"; sees "Looking up" 120; shot looking-into; tap "Sema's pearl"; sees "Split your question up"; shot looking-into-steps; tap "Close the panel"; quiet 1100; said; sees "notes from"; sees "pages. See how"; shot looked-into
+tap "Open"; sees "Sema wrote each note"; shot notes; back; tap "Projects"; sees "notes from"; tap "Sema"
 echo "=== Android closes the model to free memory"
 timeout 20 adb shell su 0 kill -9 $first; sleep 2; [ "$(talker)" != "$first" ] || fail "could not close the model"
 ask "What did you find in the dark mode build"

@@ -65,7 +65,7 @@ jobs:
     # It takes long, so a new push waits for it instead of stopping it.
     concurrency: { group: "talk-app-${{ github.ref }}" }
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 100
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4

@@ -30,7 +30,7 @@ class TalksCheck {
         private val all = Json.parseToJsonElement(file.readText()).jsonArray.map { it.jsonObject.let { o -> o.getValue("words").jsonPrimitive.content to o.getValue("found").jsonArray.map { f -> f.jsonObject.let { Found(it.getValue("t").jsonPrimitive.content, it.getValue("a").jsonPrimitive.content, it.getValue("x").jsonPrimitive.content) } } } }
         private fun words(s: String) = Regex("[a-z\\d]{3,}").findAll(s.lowercase()).map { it.value.take(6) }.toSet()
         override suspend fun find(words: String): List<Found> { val w = words(words)
-            val (q, f) = all.map { (q, f) -> Triple(q, f, words(q).let { x -> x.count { it in w }.toFloat() / (x + w).size }) }.maxByOrNull { it.third }!!.let { (q, f, n) -> if (n < .25f) throw java.io.IOException("nothing saved like “$words”, nearest “$q”") else q to f }
+            val (q, f) = all.map { (q, f) -> Triple(q, f, words(q).let { x -> x.count { it in w }.toFloat() / (x + w).size }) }.maxByOrNull { it.third }!!.let { (q, f, n) -> if (n < (System.getenv("NEAR") ?: ".25").toFloat()) throw java.io.IOException("nothing saved like “$words”, nearest “$q”") else q to f }
             println("[saved: “$words” -> “$q”]"); return f }
     }
     private val now = 1_798_628_400_000L

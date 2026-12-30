@@ -66,11 +66,22 @@ object Research {
 
     private val asked = Regex("QUESTION:?\\s*(.+)", RegexOption.IGNORE_CASE); private val search = Regex("SEARCH:?\\s*(.+)", RegexOption.IGNORE_CASE)
     private val part = Regex("^\\s*(?:[-*]|\\d[.)]|PART \\d:?)\\s*(.+?)\\s*\\|\\s*(.+)$", setOf(RegexOption.IGNORE_CASE, RegexOption.MULTILINE))
+    // Now and then the model leaves out the line in the middle, and what is there works as search words too.
+    private val bare = Regex("^\\s*\\d[.)]\\s*([^|\\n]{8,110})$", RegexOption.MULTILINE)
     private fun words(s: String) = s.trim().trim('"', '“', '”', '.', '?', '!', '[', ']').replace("\"", "")
+    private val filler = setOf("what", "when", "which", "where", "does", "that", "this", "with", "from", "have", "should", "could", "would", "there", "their", "about", "steps", "step", "best", "ways", "need", "needs", "make", "involved", "considerations", "key", "main", "things")
+    private fun heavy(s: String) = Regex("[\\p{L}\\d]{4,}").findAll(s.lowercase()).map { it.value }.filter { it !in filler }.toList()
+    /** "architecture patterns", for a question about Android apps, finds buildings. */
+    private fun onTopic(p: Part, question: String): String {
+        val q = heavy(question).map { it.take(5) }; fun shares(s: String) = heavy(s).any { it.take(5) in q }
+        return if (q.isEmpty() || shares(p.words)) p.words else if (shares(p.what) && p.what.split(' ').size in 3..10) p.what else (heavy(question).sortedByDescending { it.length }.take(2) + p.words).joinToString(" ")
+    }
     fun read(raw: String): Meant? {
         val text = Prompts.clean(raw)
         val q = asked.find(text)?.groupValues?.get(1)?.trim()?.trim('"', '“', '”')?.takeIf { it.length in 8..300 } ?: return null
         val parts = part.findAll(text).map { Part(it.groupValues[1].trim().trimEnd('.', ':'), words(it.groupValues[2])) }.filter { it.words.length > 3 }.distinctBy { it.words.lowercase() }.take(4).toList()
+            .ifEmpty { bare.findAll(text).map { it.groupValues[1].trim().trimEnd('.', ':') }.map { Part(it, words(it.split(Regex("\\s+")).take(9).joinToString(" "))) }.take(4).toList() }
+            .map { it.copy(words = onTopic(it, q)) }
         return Meant(q, parts.ifEmpty { listOfNotNull(search.find(text)?.groupValues?.get(1)?.let { Part("", words(it)) }) }).takeIf { it.parts.isNotEmpty() }
     }
 
@@ -96,11 +107,11 @@ object Research {
     fun answer(question: String, points: List<Point>, today: String, said: String) = Prompts.turn("system", "You are Sema, a quick, warm friend who looked something up for somebody. They think in concepts and aren't an expert, so use everyday words, and when you need a technical word, say what it means. You never sound like a report.") +
         Prompts.turn("user", "Today is $today. Your notes from the web:\n${list(points)}\n\nThe question: ${Prompts.plain(question, 300)}\nTheir last words: ${Prompts.plain(said, 300)}\n\nAnswer from the notes. Start with one or two plain sentences that already answer it. Then " +
             (if (inOrder.containsMatchIn(question)) "the steps in order, four to seven of them, each on its own line that starts with its number and a short name" else "the three to six things that matter, each on its own line that starts with a dash and a short name") +
-            ", like “Name: what it is and why it matters”, one or two sentences each. End with one short sentence: what you would do first. Only say what the notes say, and put notes that say the same together. When notes disagree, say so. Up to 220 words. No headings, no list of sources.") + Prompts.ANSWER
+            ", like “Name: what it is and why it matters”, one or two sentences each. End with one short sentence that starts with “I'd”: what you'd do first in their place. It's their plan, so say “your”, never “my”. Only say what the notes say, and put notes that say the same together. When notes disagree, say so. Put steps in the order in which somebody does them. Up to 220 words. No hello, no headings, no list of sources.") + Prompts.ANSWER
     const val MOST = 460
 
     /** The lines of an answer, each with its sentences kept together. Numbers stay, because steps have an order. */
-    fun lines(raw: String): List<String> = raw.replace("**", "").replace(Regex("(?m)^#+ *"), "").lines().map { it.trim() }.filter { it.isNotEmpty() && !Regex("^(sources?|notes?|steps?)( used)?:?$", RegexOption.IGNORE_CASE).matches(it) }
+    fun lines(raw: String): List<String> = raw.trim().replace(Regex("^(hey|hi|hello|okay|ok|alright|so)( there| you)?[!,.]+\\s*((so|okay|ok|alright),? )?", RegexOption.IGNORE_CASE), "").replaceFirstChar { it.uppercase() }.replace("**", "").replace(Regex("(?m)^#+ *"), "").lines().map { it.trim() }.filter { it.isNotEmpty() && !Regex("^(sources?|notes?|steps?)( used)?:?$", RegexOption.IGNORE_CASE).matches(it) }
         .map { l -> val m = Regex("^([-*•]|\\d+[.)])\\s*").find(l); if (m == null) l else (if (l[0].isDigit()) l.takeWhile { it.isDigit() } + ". " else "• ") + l.drop(m.value.length).trim() }
         .map { it.replace(Regex("\\s*[(\\[](notes?|sources?)? ?\\d+(, ?(and )?(notes? )?\\d+)*[)\\]]", RegexOption.IGNORE_CASE), "") }
     fun isPoint(line: String) = Regex("^(• |\\d+\\. )").containsMatchIn(line)

@@ -125,7 +125,7 @@ private fun Pinned(pinned: @Composable () -> Unit, list: @Composable (Dp) -> Uni
     }
 }
 
-private val Readable = Modifier.widthIn(max = 680.dp)
+internal val Readable = Modifier.widthIn(max = 680.dp)
 
 /** The whole chat, where new work starts. */
 @Composable
