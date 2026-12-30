@@ -77,7 +77,7 @@ class TwoVoicesTest {
     @Test fun `an order gets no draft`() { ask("add a dark mode to the recipe box", A(), B()); assertFalse("A" in order) }
 
     @Test fun `A sees the work only when you ask about it`() {
-        val a = A(); ask(squirrel, a, B()); assertTrue(a.prompts.first().let { "playful friend who enjoys" in it && "Habit App" !in it })
+        val a = A(); ask(squirrel, a, B()); assertTrue(a.prompts.first().let { "friend who is good company" in it && "Habit App" !in it })
         val a2 = A(); ask("What do you think about swiping left to delete a recipe?", a2, B(mood = Mood.IDEA)); assertTrue(a2.prompts.first(), "What the app knows right now" in a2.prompts.first())
     }
 
@@ -103,6 +103,14 @@ class TwoVoicesTest {
         for (cold in listOf("That's a lot of misses in one month. I'd focus on the next step instead of trying to fix the whole thing at once.", "Moving on is the best thing to do.")) assertFalse(cold, Drafts.fits(cold, Mood.LOW))
         assertTrue(Drafts.fits("I'm so sorry. Three in a month is a lot to take. I'm here if you want to talk.", Mood.LOW))
         assertFalse(Drafts.fits("It's way too late for buying instruments. I hope you put the phone down and sleep soon.", Mood.PLAY))
+    }
+
+    @Test fun `a funny day gets no comfort, and a hard one gets no jokes`() {
+        for (t in listOf("Didn't get the job. Third one this month", "My dog is really sick and I can't focus on anything", "I messed up at work today and everyone saw it")) { val a = A(); ask(t, a, B(mood = Mood.LOW)); val p = a.prompts.first(); assertTrue(t, "having a hard time" in p && "toast" !in p && "Habit App" !in p) }
+        for (t in listOf("just watched a squirrel steal an entire bagel", "I think my robot vacuum is avoiding me", "I just reorganized my desk for the third time this week instead of working")) assertFalse(t, Drafts.soundsHard(t))
+        for (t in listOf("I'm sorry, that sounds pretty annoying when a robot thinks you're an obstacle.", "Whoa, that is a very specific and painful mistake. I'm so sorry you had to send that.")) assertFalse(t, Drafts.fits(t, Mood.PLAY))
+        assertFalse(Drafts.fits("That sounds like a dream, but it would crash your phone and make everything tiny. I'd keep the apps separate.", Mood.IDEA))
+        assertFalse("an example comes back", Drafts.fits(Drafts.lines.first(), Mood.PLAY))
     }
 
     @Test fun `questions at the end go, unless the day was rough`() {

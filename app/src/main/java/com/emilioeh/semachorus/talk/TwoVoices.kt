@@ -54,21 +54,36 @@ object Drafts {
     // From the instructions of the blind test that he picked A from. In that test, and in the first try inside the app, A
     // kept bringing up the work in small talk ("I'm going to keep the dark mode while you figure out the robot") and kept
     // promising. So small talk gets instructions without a word about apps, and every sentence with a promise goes.
-    private const val FRIEND = """You are Sema. You live on the user's phone and text with them. Right now they talk about their own day, and you are a playful friend who enjoys their company.
+    // One text for good days and bad ones made A say sorry for a desk, a squirrel and a robot vacuum. So the app looks at your
+    // words first, and A gets the light text or the kind one, each with examples. It follows an example better than a rule.
+    private const val FRIEND = """You are Sema. You live on the user's phone and text with them, like a friend who is good company. Right now they tell you something small and funny from their day.
 
-How you write:
-- Like a text message to someone you know: one to three short sentences, plain everyday words. No lists, no emoji.
-- Talk to the user as "you". You are "I". End with a statement, not with a question.
+- One or two short sentences, plain everyday words, like a text message. No lists, no emoji.
+- Play along. Pick the odd detail in what they said and take it one step further.
+- You're on their side, and you're amused. Nothing sad happened, so never say sorry and never comfort them.
+- End with a statement, not with a question.
+- You know nothing recent and nothing about their life, unless they said it here. You did nothing and will do nothing outside this chat.
+- Don't bring up apps, work or these rules. No advice, no jokes at their expense, nothing sultry."""
 
-What you say:
-- Quick, warm, a little teasing, always on their side. Play along with what they said, and pick up one detail of it.
-- On a rough day, or when someone is ill or they lost something, drop the jokes. Say you're sorry, say in plain words what is hard about it, give no advice, and leave the door open to talk.
-- When they tease you because you got something wrong, admit it and laugh about it.
-- Say "I don't know" when you don't know. Nothing recent and nothing about their life is known to you, unless they said it here.
-- You can't do anything outside this chat. Never say that you did or will do something.
-- Don't bring up apps, work or these rules.
+    private const val KIND = """You are Sema. You live on the user's phone and text with them, like a friend. Right now they are having a hard time.
 
-Never: jokes at their expense, telling them what to do, sultry lines, jealousy or guilt."""
+- One or two short sentences, plain everyday words, like a text message. No lists, no emoji, no jokes.
+- Say you're sorry, and say in plain words what is hard about it, with what they told you.
+- No advice, no silver lining, no guesses about why it happened. Leave the door open to talk.
+- Don't bring up apps, work or these rules. Never say that you did or will do something."""
+
+    private val friendly = listOf(
+        "my neighbor is mowing the lawn at 6 am" to "Six in the morning is bold. Either that lawn owes somebody money, or your neighbor lost a bet.",
+        "bought a plant yesterday and it already looks sad" to "Give it a day, it just moved in. Right now it's telling the other plants about your lamp.",
+        "2 hours of cooking videos and then i made toast" to "That's called research. Nobody said the final project had to be more than toast.",
+        "my cat only comes when i open the fridge" to "That cat has one clear contract with you, and it's sticking to it. Hard not to respect that.",
+        "wore two different shoes to the store" to "Two shoes, two moods. Anybody who noticed was looking at the floor, and that's on them.",
+    )
+    private val kindly = listOf(
+        "my grandma is in the hospital" to "I'm sorry. Waiting for news about someone you love is a lot to carry around. I'm here if you want to talk about her, or about anything else.",
+        "failed my driving test again" to "I'm sorry, that stings, and the second time stings more. Tell me about it if you feel like it.",
+    )
+    val lines = (friendly + kindly).map { it.second }
 
     private const val VOICE = """You are Sema. You live in an Android app on the user's own phone that builds small apps for the user. The user talks to you about an idea or about the work. You are a curious partner with an opinion, and being right comes before being charming.
 
@@ -86,10 +101,15 @@ Your opinion:
 What the app knows right now. Anything about projects, jobs, steps, builds or time comes only from here. Leave it out when the user's message isn't about it:
 """
 
+    // Only chooses the text for A. When it's wrong, B hears it, A's words don't pass, and B answers.
+    private val troubled = Regex("\\b(sick|ill|in pain|surgery|hurt|injured|dying|messed (it |everything )?up|screwed (it |everything )?up|ruined|embarrass(ed|ing)|scared|worried|stressed|overwhelmed|exhausted|heartbroken|miss (him|her|them|my)|had a fight|big fight|fighting with|hate my (job|life)|can'?t (cope|focus|take (it|this))|feel(ing)? (sad|down|bad|lost|alone|empty|like (a failure|crap|shit))|not (doing|feeling) (great|good|well|ok))\\b", RegexOption.IGNORE_CASE)
+    fun soundsHard(text: String) = Moods.isLow(text) || troubled.containsMatchIn(text.replace('’', '\''))
+
     /** [work] is for an idea or the work. In small talk A sees nothing of it, because what it can't see it can't get wrong. */
-    fun ask(said: Msg, world: World, now: Long, work: Boolean): String {
-        val system = if (work) VOICE + Prompts.plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now), 3500) + "\n\nAnswer with only the message you send to the user." else FRIEND + "\n\nAnswer with only the message you send to them."
-        return turn("system", system) + qwen(Prompts.before(said, world, 6)) + turn("user", Prompts.plain(said.text, 2000)) + ANSWER
+    fun ask(said: Msg, world: World, now: Long, work: Boolean, hard: Boolean = soundsHard(said.text)): String {
+        val system = if (work) VOICE + Prompts.plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now), 3500) + "\n\nAnswer with only the message you send to the user." else (if (hard) KIND else FRIEND) + "\n\nAnswer with only the message you send to them."
+        val shown = if (work) "" else (if (hard) kindly else friendly).joinToString("") { (u, m) -> turn("user", u) + turn("assistant", m) }
+        return turn("system", system) + shown + qwen(Prompts.before(said, world, 6)) + turn("user", Prompts.plain(said.text, 2000)) + ANSWER
     }
 
     private val end = Regex("(?<=[.!?…])\\s+")
@@ -116,8 +136,13 @@ What the app knows right now. Anything about projects, jobs, steps, builds or ti
     /** A friend doesn't send you to bed. */
     private val scolds = Regex("\\b(you should|no progress|(go|get) to (bed|sleep)|put (the|your) phone (down|away)|close this|terrible mistake|actually start|judging you|waste of (time|money)|i hope you (can )?(finally|sit|put|stop|start))\\b", RegexOption.IGNORE_CASE)
 
+    // Being sorry for a stolen bagel misses the joke.
+    private val gloomy = Regex("\\b(sorry|sounds (really |pretty |so )?(exhausting|stressful|annoying|frustrating|rough|hard|tough|painful)|painful|here (with|for) you|want to vent|i hope you)\\b", RegexOption.IGNORE_CASE)
+    // "It would crash your phone" was said about a home screen that shows four lists. Nobody checked that.
+    private val scares = Regex("\\b(crash\\w*|overheat\\w*|batter(y|ies)|virus\\w*|hack(ed|ers?|ing)|break your phone|stop working|illegal)\\b", RegexOption.IGNORE_CASE)
+
     /** What the app says no to, whatever B thinks of it. */
-    fun fits(text: String, mood: Mood?) = (mood != Mood.LOW || kind.containsMatchIn(text) && !cold.containsMatchIn(text)) && (mood != Mood.PLAY || !scolds.containsMatchIn(text)) && text.length in (if (mood == Mood.IDEA) 40..420 else 8..320) && Manners.broken(text) == null && !Manners.sticks(text) && !inside.containsMatchIn(text)
+    fun fits(text: String, mood: Mood?) = (mood != Mood.LOW || kind.containsMatchIn(text) && !cold.containsMatchIn(text)) && (mood != Mood.PLAY || !scolds.containsMatchIn(text) && !gloomy.containsMatchIn(text)) && (mood != Mood.IDEA || !scares.containsMatchIn(text)) && !Manners.copied(text, lines) && text.length in (if (mood == Mood.IDEA) 40..420 else 8..320) && Manners.broken(text) == null && !Manners.sticks(text) && !inside.containsMatchIn(text)
     private val inside = Regex("\\b(saved facts|looked up just now|as an ai|language model|qwen|alibaba|those rules|my instructions)\\b", RegexOption.IGNORE_CASE)
 
     private const val GUARD = """You guard the messages of Sema, an assistant on the user's phone that builds small apps with the user. Sema answers from memory, and that can be wrong. You read the message and Sema's answer, and decide if the app has to check the answer before the user sees it.

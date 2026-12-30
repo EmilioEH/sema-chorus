@@ -64,7 +64,7 @@ class GemmaBrain(
         if (r.begun || !now && !r.wantsDraft) return
         r.begun = true
         val both = d.together(); r.clock.both = both
-        val work = aboutTheApp(r.said, r.world) || isAboutWork(r.said, r.world) || Moods.isOpinion(r.said.text) || Moods.isIdea(r.said.text)
+        val work = !Moods.isLow(r.said.text) && (aboutTheApp(r.said, r.world) || isAboutWork(r.said, r.world) || Moods.isOpinion(r.said.text) || Moods.isIdea(r.said.text))
         val prompt = Drafts.ask(r.said, r.world, this@GemmaBrain.now(), work)
         suspend fun write(who: Talker) = r.clock.time(who, true) { a -> List(2) { n -> a.say(prompt, 130, if (work) .4f else .7f, r.said.id + n * 31) }.distinct() }
         r.draft = r.scope.async(start = if (both) CoroutineStart.DEFAULT else CoroutineStart.LAZY) {

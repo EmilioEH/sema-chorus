@@ -147,8 +147,11 @@ object Moods {
     // last month?" means making something up. Only a question about Sema itself, like "do you dream?", can be play.
     private val silly = Regex("^(so |ok |and |but |wait |hey )*(do|are|would|could|can) (you|u)\\b(?!.*\\b(i|me|my|we|us|our)\\b)", RegexOption.IGNORE_CASE)
 
+    /** Words that leave no doubt that something bad happened. */
+    fun isLow(text: String) = low.containsMatchIn(text) || isHard(text)
+
     fun decide(said: Msg, likely: List<Float>): Mood = when {
-        low.containsMatchIn(said.text) || isHard(said.text) -> Mood.LOW
+        isLow(said.text) -> Mood.LOW
         Prompts.isScolded(said.text) -> Mood.WRONG
         likely[order.indexOf(Mood.LOW)] > .5f -> Mood.LOW
         isIdea(said.text) || isOpinion(said.text) && (likely[order.indexOf(Mood.IDEA)] > .05f || about.containsMatchIn(said.text)) -> Mood.IDEA
