@@ -47,9 +47,9 @@ jobs:
           LD_LIBRARY_PATH="$ENGINE" gradle --no-daemon testDebugUnitTest --tests '*NinetyCheck*' > gradle.log 2>&1 || { tail -60 gradle.log; bad=1; }
           cat ninety-check.txt; exit ${bad:-0}
 
-  # The app itself. With 6 GB both can never stay loaded, with 12 GB they might.
+  # The app itself. With 8 GB both can hardly stay loaded, with 12 GB they might.
   in-the-app:
-    strategy: { fail-fast: false, matrix: { ram: [6144, 12288] } }
+    strategy: { fail-fast: false, matrix: { ram: [8192, 12288] } }
     # It takes long, so a new push waits for it instead of stopping it.
     concurrency: { group: "voices-app-${{ matrix.ram }}-${{ github.ref }}" }
     runs-on: ubuntu-latest

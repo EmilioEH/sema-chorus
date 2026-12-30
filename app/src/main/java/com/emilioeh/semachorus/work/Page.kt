@@ -11,6 +11,8 @@ data class PageReport(
     val shows: Int = 0,
     /** How many pixels it sticks out on a narrow screen. */
     val wide: Int = 0,
+    /** The part that sticks out. */
+    val sticks: String = "",
     val buttons: Int = 0,
     val pressed: Int = 0,
     val froze: Boolean = false,
@@ -38,7 +40,7 @@ data class PageReport(
         unseen.forEach { add("The app writes into “$it”, but that part never shows on the page.") }
         addAll(Life.faults(moments)); addAll(unmet)
         if (bare.isNotEmpty()) add("The button “${bare.first()}” has no style in style.css and looks unfinished.")
-        if (wide > 8) add("The page is $wide px too wide for a $NARROW px screen, so it scrolls sideways.")
+        if (wide > 8) add("The page is $wide px too wide for a $NARROW px screen, so it scrolls sideways.${if (sticks.isEmpty()) "" else " Fix: the part that sticks out is $sticks."}")
     }
 
     companion object { const val NARROW = 380 }
@@ -103,8 +105,9 @@ object Page {
     const val PROBE = """(function(){
   var seen=function(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>1&&r.height>1&&s.visibility!='hidden'};
   var all=function(q){return Array.prototype.slice.call(document.querySelectorAll(q))};
-  var out={shows:(document.body?document.body.innerText.trim().length:0)+all('canvas,img,svg').filter(seen).length,wide:Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth),buttons:0,pressed:0,names:[],quiet:[],odd:[],unseen:[],bare:[],done:false};
+  var out={shows:(document.body?document.body.innerText.trim().length:0)+all('canvas,img,svg').filter(seen).length,wide:Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth),buttons:0,pressed:0,names:[],quiet:[],odd:[],unseen:[],bare:[],sticks:'',done:false};
   window.__sema=out;
+  if(out.wide>8)all('body *').forEach(function(e){if(!out.sticks&&e.getBoundingClientRect().right>document.documentElement.clientWidth+4)out.sticks=e.tagName.toLowerCase()+(e.id?'#'+e.id:typeof e.className=='string'&&e.className?'.'+e.className.split(' ')[0]:'')+', '+Math.round(e.getBoundingClientRect().width)+' px wide'});
   var fill=function(){all('input,textarea').filter(seen).forEach(function(e){
     if(e.value||/^(checkbox|radio|button|submit|range|color|file|hidden)$/.test(e.type))return;
     e.value={number:'12',date:'2026-06-15',time:'08:30',month:'2026-06',email:'a@b.co',tel:'5550100'}[e.type]||'Test';
@@ -123,8 +126,10 @@ object Page {
     if(!wrote[e.id])wrote[e.id]=[t];else if(wrote[e.id].indexOf(t)<0&&t)wrote[e.id].push(t)})};
   // A button that got no style next to ones that did looks like a mistake.
   var plainOnes=function(){if(!document.styleSheets.length)return;all('button').filter(seen).forEach(function(e){var s=getComputedStyle(e);if(s.borderTopStyle=='outset'&&s.backgroundColor=='rgb(239, 239, 239)'&&label(e)&&out.bare.indexOf(label(e))<0)out.bare.push(label(e))})};
+  // One button of a kind that works is enough: the second “Mark watered” may have nothing left to do.
+  var moved={};
   var last=null,was='',restful=function(){return !label(last)||mayRest.test(label(last))||all('canvas,audio,video').length>0};
-  var after=function(){if(last){if(look()==was&&!restful()&&out.quiet.indexOf(label(last))<0)out.quiet.push(label(last));last=null}slips();track();plainOnes()};
+  var after=function(){if(last){var l=label(last);if(look()!=was){moved[l]=1;out.quiet=out.quiet.filter(function(q){return q!=l})}else if(!restful()&&!moved[l]&&out.quiet.indexOf(l)<0)out.quiet.push(l);last=null}slips();track();plainOnes()};
   var used=[],next=function(late){
     // A countdown shows its first tick after a second.
     if(last&&!late&&look()==was&&!restful()){setTimeout(function(){next(true)},1200);return}
@@ -161,4 +166,10 @@ object Page {
     var b=all('button,[role=button],input[type=submit],input[type=button]').filter(function(e){return !e.disabled&&used.indexOf(e)<0&&used.indexOf(label(e))<0&&label(e)&&!undoes.test(label(e))})[0];
     if(!b||n++>=8){var c=all('input[type=checkbox]').filter(function(e){return !e.checked&&!e.disabled})[0];if(c)c.click();setTimeout(function(){out.done=true},120);return}
     used.push(b);used.push(label(b));try{b.click()}finally{setTimeout(next,120)}};next()})()"""
+
+    /** The next day, once more: buttons that did nothing the first time. "Watered" has nothing to do on the day it was watered. */
+    fun again(names: List<String>) = """(function(names){var out={done:false,changed:[]};window.__again=out;
+  var look=function(){return document.body.innerText+JSON.stringify(localStorage)},i=0,next=function(){if(i>=names.length){out.done=true;return}
+    var n=names[i++],b=Array.prototype.slice.call(document.querySelectorAll('button,[role=button],input[type=submit],input[type=button]')).filter(function(e){return !e.disabled&&e.getBoundingClientRect().width>1&&(e.innerText||e.value||e.getAttribute('aria-label')||e.title||'').trim().replace(/\s+/g,' ').slice(0,40)==n})[0];
+    if(!b){next();return}var was=look();try{b.click()}finally{setTimeout(function(){if(look()!=was)out.changed.push(n);next()},200)}};next()})(${kotlinx.serialization.json.JsonArray(names.map { kotlinx.serialization.json.JsonPrimitive(it) })})"""
 }

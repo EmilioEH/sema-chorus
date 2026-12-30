@@ -98,6 +98,17 @@ class WebCoderTest {
         assertEquals(Work.Done, shop.run(shop.change).last()); assertTrue("Split" in shop.file("index.html"))
     }
 
+    @Test fun `the app itself fixes a page that is a bit too wide`() {
+        val check = PageCheck { root -> if (Regex("^\\*.*border-box").containsMatchIn(File(root, "style.css").readText())) PageReport(shows = 20) else PageReport(shows = 20, wide = 48, sticks = "main#app, 428 px wide") }
+        val shop = Shop(tmp.newFolder(), Coder("I can't."), check, kept); val turns = shop.coder.prompts.size
+        shop.ws.write("style.css", shop.file("style.css") + "/* new */"); val built = shop.run(shop.build).last() as Work.Built
+        assertNull(built.fix); assertEquals("no model needed", turns, shop.coder.prompts.size); assertFalse(WebCoder.fit(shop.ws))
+    }
+
+    @Test fun `what is known about time and days comes only when it's about that`() {
+        assertEquals(0, WebCoder.knowHow("an app that splits the dinner bill").size); assertEquals(1, WebCoder.knowHow("a timer for my tea").size); assertEquals(2, WebCoder.knowHow("I want to count my pushups every day").size)
+    }
+
     @Test fun `a change that breaks the app is no build`() {
         val check = PageCheck { root -> if ("40px" in File(root, "style.css").readText()) PageReport(listOf("app.js, line 9: Uncaught SyntaxError: Identifier 'x' has already been declared"), shows = 20) else PageReport(shows = 20, buttons = 1, pressed = 1, names = listOf("Split")) }
         val shop = Shop(tmp.newFolder(), Coder(edit("16px", "40px"), "I can't."), check, kept)

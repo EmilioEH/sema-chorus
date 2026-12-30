@@ -65,5 +65,6 @@ if (life && finished) { // once more from the start, and then time goes by
   await run(life.use); for (let i = 0; i < 20 && !await run('!!(window.__used&&__used.done)'); i++) await wait(150)
   moments.push(await tell()); await shot('-life'); await wait(life.watched * 1000); moments.push(await tell()); moments.push(await open(life.away * 1000)); moments.push(await open(86400000)); await shot('-next-day')
   if (moments.every(m => typeof m === 'string')) last.moments = moments
+  if (last.quiet?.length) { await run(life.again.replace('NAMES', JSON.stringify(last.quiet))); await wait(300 * last.quiet.length + 200); const woke = await run('window.__again?__again.changed.join("\\n"):""'); last.quiet = last.quiet.filter(q => !(woke ?? '').split('\n').includes(q)) }
 }
 await done(last)

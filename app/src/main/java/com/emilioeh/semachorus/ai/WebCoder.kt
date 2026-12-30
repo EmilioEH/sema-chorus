@@ -110,7 +110,9 @@ internal class WebCoder(
         fun bad(r: PageReport) = weight(r) + 4 * gone(r).size
         emit(Work.Line("Opening it and pressing every button"))
         val seed = job.id + 500 + 1_000 * shake++
-        var best = opener.check(ws.webRoot()!!); var files = snapshot(ws); var now = best
+        if (keptRoot == null) fit(ws)
+        var best = opener.check(ws.webRoot()!!); if (best.wide > 8 && fit(ws)) best = opener.check(ws.webRoot()!!)
+        var files = snapshot(ws); var now = best
         for (round in 1..5) {
             val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now).map { "The button “$it” was there before this change, and now it's gone." }
             if (wrong.isEmpty()) break
@@ -126,6 +128,7 @@ internal class WebCoder(
             val did = parsed.actions.filter { it is Action.Write || it is Action.Edit || it is Action.Delete }.map { apply(ws, it, null) }
             if (did.none { !it.startsWith("ERROR:") }) continue
             if (problems(ws).any { "no page" in it } || ws.webRoot() == null) { restore(ws, files); continue }
+            if (keptRoot == null || best.wide > 8) fit(ws)
             now = opener.check(ws.webRoot()!!)
             // Worse than before: go back, and try from there.
             if (bad(now) <= bad(best)) { best = now; files = snapshot(ws) } else { restore(ws, files); now = best }
@@ -169,6 +172,17 @@ internal class WebCoder(
             val made = all.values.flatMap { t -> Regex("\\bid\\s*[=:]\\s*\\\\?['\"`]([\\w-]+)").findAll(t).map { it.groupValues[1] } + Regex("setAttribute\\(\\s*['\"]id['\"]\\s*,\\s*['\"]([\\w-]+)").findAll(t).map { it.groupValues[1] } }.toSet()
             return all.flatMap { (name, t) -> used.findAll(t).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }.filter { it !in made }.distinct().map { "$name uses the id “$it”, and no element has it." } }
         }
+        /** The usual reason a page is a bit too wide: the space inside a box is added to its width. One line ends that, so the app writes it. */
+        fun fit(ws: Workspace): Boolean {
+            val css = File(ws.workDir, "style.css"); val page = File(ws.workDir, "index.html")
+            val has = Regex("(^|[},\\s])\\*[^{}]*\\{[^}]*box-sizing")
+            if (!page.isFile || listOf(css, page).any { it.isFile && has.containsMatchIn(it.readText()) }) return false
+            val line = "*, *::before, *::after { box-sizing: border-box; }\n"
+            if (css.isFile && "style.css" in page.readText()) { ws.write("style.css", line + css.readText()); return true }
+            val html = page.readText(); val at = Regex("<style[^>]*>").find(html) ?: return false
+            ws.write("index.html", html.substring(0, at.range.last + 1) + "\n" + line + html.substring(at.range.last + 1)); return true
+        }
+
         fun problems(ws: Workspace) = ws.staticSyntaxCheck() + missing(ws)
 
         fun snapshot(ws: Workspace): Map<String, String> = ws.list(limit = 200).filter { it.substringAfterLast('.') in setOf("html", "js", "css", "json", "svg", "txt", "md") }.associateWith { File(ws.workDir, it).readText() }

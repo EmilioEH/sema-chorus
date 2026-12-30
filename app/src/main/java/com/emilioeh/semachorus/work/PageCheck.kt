@@ -105,7 +105,7 @@ class PhonePageCheck(private val context: Context) : PageCheck {
                 val said = page.run("JSON.stringify(window.__sema||null)") ?: return@withContext last.copy(errors = errors.toList(), froze = true)
                 // The answer is text inside text. After a reload it is gone, and what was seen before still counts.
                 val now = runCatching { json.decodeFromString<Seen>(json.decodeFromString<String>(said)) }.getOrNull() ?: return@withContext last.copy(errors = errors.toList())
-                last = PageReport(errors.toList(), now.shows, now.wide, now.buttons, now.pressed, names = now.names, quiet = now.quiet, odd = now.odd, unseen = now.unseen, bare = now.bare)
+                last = PageReport(errors.toList(), now.shows, now.wide, now.buttons, now.pressed, names = now.names, quiet = now.quiet, odd = now.odd, unseen = now.unseen, bare = now.bare, sticks = now.sticks)
                 if (now.done) { over = true; break }
             }
             if (!over) return@withContext last
@@ -118,6 +118,10 @@ class PhonePageCheck(private val context: Context) : PageCheck {
                 for (i in 0 until 20) { delay(150); if (page.run("!!(window.__used&&__used.done)") != "false") break }
                 add(tell(page)) && run { delay(Life.WATCHED * 1000L); add(tell(page)) } && add(open(Life.AWAY * 1000L)) && add(open(86_400_000))
             }
+            if (moments.size == 5 && last.quiet.isNotEmpty() && page.run(Page.again(last.quiet)) != null) {
+                delay(300L * last.quiet.size + 200)
+                page.run("JSON.stringify(window.__again?__again.changed:[])")?.let { runCatching { json.decodeFromString<List<String>>(json.decodeFromString<String>(it)) }.getOrNull() }?.let { woke -> last = last.copy(quiet = last.quiet - woke.toSet()) }
+            }
             last.copy(errors = errors.toList(), moments = moments)
         } finally {
             page.destroy()
@@ -125,7 +129,7 @@ class PhonePageCheck(private val context: Context) : PageCheck {
         }
     }
 
-    @Serializable private data class Seen(val shows: Int = 0, val wide: Int = 0, val buttons: Int = 0, val pressed: Int = 0, val names: List<String> = emptyList(), val quiet: List<String> = emptyList(), val odd: List<String> = emptyList(), val unseen: List<String> = emptyList(), val bare: List<String> = emptyList(), val done: Boolean = false)
+    @Serializable private data class Seen(val shows: Int = 0, val wide: Int = 0, val buttons: Int = 0, val pressed: Int = 0, val names: List<String> = emptyList(), val quiet: List<String> = emptyList(), val odd: List<String> = emptyList(), val unseen: List<String> = emptyList(), val bare: List<String> = emptyList(), val sticks: String = "", val done: Boolean = false)
 
     private suspend fun tell(page: WebView): String? = page.run(Page.TELL)?.let { runCatching { json.decodeFromString<String>(it) }.getOrNull() }
 
