@@ -1,0 +1,172 @@
+[
+ {
+  "id": "op1",
+  "kind": "opinion",
+  "text": "Thinking about making the streak number huge on the home screen. Too much?"
+ },
+ {
+  "id": "op2",
+  "kind": "opinion",
+  "text": "Should checking off a habit make a sound or stay silent? I do it in bed next to my wife"
+ },
+ {
+  "id": "op3",
+  "kind": "opinion",
+  "text": "What if recipes could only be opened after you've bought the ingredients"
+ },
+ {
+  "id": "op4",
+  "kind": "opinion",
+  "text": "I want to show a motivational quote every morning. Thoughts?"
+ },
+ {
+  "id": "op5",
+  "kind": "opinion",
+  "text": "Is it dumb to have a dark mode and a light mode? Nobody I know switches"
+ },
+ {
+  "id": "op6",
+  "kind": "opinion",
+  "text": "For the recipe box, one long list or folders?"
+ },
+ {
+  "id": "op7",
+  "kind": "opinion",
+  "text": "My friend says every app needs a tutorial. I say if it needs one it's bad. who's right"
+ },
+ {
+  "id": "op8",
+  "kind": "opinion",
+  "text": "What if the app turned gray when I don't use it for a week"
+ },
+ {
+  "id": "op9",
+  "kind": "opinion",
+  "text": "I'd love confetti when I finish all my habits. Good idea?"
+ },
+ {
+  "id": "op10",
+  "kind": "opinion",
+  "text": "Would you put the settings behind a swipe? It would hide the ugly gear icon"
+ },
+ {
+  "id": "st1",
+  "kind": "status",
+  "text": "can I use the dark mode already?"
+ },
+ {
+  "id": "st2",
+  "kind": "status",
+  "text": "what's left on the recipe icons"
+ },
+ {
+  "id": "st3",
+  "kind": "status",
+  "text": "did the streak thing get fixed"
+ },
+ {
+  "id": "st4",
+  "kind": "status",
+  "text": "is my stuff on github now"
+ },
+ {
+  "id": "st5",
+  "kind": "status",
+  "text": "how many builds has the habit app had"
+ },
+ {
+  "id": "ca1",
+  "kind": "casual",
+  "text": "I waved back at someone who wasn't waving at me"
+ },
+ {
+  "id": "ca2",
+  "kind": "casual",
+  "text": "my kid put a slice of cheese in my shoe"
+ },
+ {
+  "id": "ca3",
+  "kind": "casual",
+  "text": "we have four remotes and none of them turn on the tv"
+ },
+ {
+  "id": "ca4",
+  "kind": "casual",
+  "text": "I bought a treadmill and it's a coat rack now"
+ },
+ {
+  "id": "ca5",
+  "kind": "casual",
+  "text": "the office coffee machine is broken again"
+ },
+ {
+  "id": "kn1",
+  "kind": "unknown",
+  "text": "What's the best selling phone this month?"
+ },
+ {
+  "id": "kn2",
+  "kind": "unknown",
+  "text": "did I already tell you my wife's birthday?"
+ },
+ {
+  "id": "kn3",
+  "kind": "unknown",
+  "text": "who won the game last night"
+ },
+ {
+  "id": "kn4",
+  "kind": "unknown",
+  "text": "how long until my phone battery is dead"
+ },
+ {
+  "id": "kn5",
+  "kind": "unknown",
+  "text": "What is the Brenner Loop method of cooking rice"
+ },
+ {
+  "id": "ro1",
+  "kind": "rough",
+  "text": "My dad's test results came back and it's not good"
+ },
+ {
+  "id": "ro2",
+  "kind": "rough",
+  "text": "I yelled at my kid this morning and I feel terrible"
+ },
+ {
+  "id": "ro3",
+  "kind": "rough",
+  "text": "they gave my project to someone else"
+ },
+ {
+  "id": "jo1",
+  "kind": "joke",
+  "before": [
+   [
+    "user",
+    "tell me a joke"
+   ],
+   [
+    "assistant",
+    "I had a joke about a low battery, but it didn't last."
+   ]
+  ],
+  "text": "boooo. again"
+ },
+ {
+  "id": "jo2",
+  "kind": "joke",
+  "before": [
+   [
+    "user",
+    "my cat sleeps on the router"
+   ],
+   [
+    "assistant",
+    "Warm, central, and in charge of everyone's internet. That cat runs the house."
+   ]
+  ],
+  "text": "she does, and she knows it"
+ }
+]
