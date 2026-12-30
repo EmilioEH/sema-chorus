@@ -26,7 +26,7 @@ data class PageReport(
     val unseen: List<String> = emptyList(),
     /** Buttons that look like the browser's own, next to a style of its own. */
     val bare: List<String> = emptyList(),
-    /** What the page said when it opened, after it was used, a few seconds later, two minutes after it was closed, and the next day. */
+    /** What the page said when it opened, after it was used, a few seconds later, two minutes after it was closed, the next day, and a few seconds after it was opened again. */
     val moments: List<String> = emptyList(),
     /** What the user asked for and the page doesn't do, as far as the app can tell. */
     val unmet: List<String> = emptyList(),
@@ -72,6 +72,10 @@ object Life {
             if (fast != null) add("The clock runs too fast: in $WATCHED real seconds it went from ${a[fast].words} to ${b[fast].words}. Fix: one minute has 60 seconds. Save when it ends (Date.now() + minutes * 60000) and show what is left of that.")
             else if (same && b.size == c.size) b.indices.firstOrNull { i -> a[i].seconds - b[i].seconds in 2..15 && c[i].seconds > maxOf(0, b[i].seconds - AWAY / 2) }
                 ?.let { add("The countdown doesn't go on while the app is closed: it showed ${b[it].words}, the app was closed for two minutes, and then it showed ${c[it].words}. Fix: save in localStorage when it ends (a time from Date.now()), and work out what is left from that when the app opens.") }
+            // A tea timer went on from the right second and then stood still, because only its Start button got the clock going.
+            val d = moments.getOrNull(5)?.let { times(it) }
+            if (isEmpty() && d != null && same && b.size == c.size && c.size == d.size) b.indices.firstOrNull { i -> a[i].seconds - b[i].seconds in 2..15 && c[i].seconds > 10 && d[i].seconds == c[i].seconds }
+                ?.let { add("After closing the app and opening it again, the clock stands still at ${c[it].words}. Fix: start the setInterval when the page opens too, not only when a button is pressed.") }
             if ("Test" in box.replace(soon, "") && "Test" !in box.replace(back, "")) add("What was entered is gone after closing the app and opening it again. Fix: save it in localStorage at every change, and load it when the app opens.")
             else if ("[x]" in soon && "[x]" !in back && "[ ]" in back) add("A check mark is gone after closing the app and opening it again. Fix: save it in localStorage, and load it when the app opens.")
         }

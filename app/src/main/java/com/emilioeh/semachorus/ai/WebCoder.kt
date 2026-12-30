@@ -213,7 +213,7 @@ internal class WebCoder(
         fun knowHow(words: String) = KNOW.filter { it.first.containsMatchIn(words) }.map { it.second }
         private val KNOW = listOf(
             Regex("\\b(timers?|count ?down|minutes?|hours?|how long|remind(er|s)?|clock|stopwatch)\\b", RegexOption.IGNORE_CASE) to
-                "Time: one minute has 60 seconds. When something starts, save when it ends in localStorage: endsAt = Date.now() + minutes * 60000. Use one setInterval for the whole page, every second, and show endsAt - Date.now() as minutes and seconds. When the app opens again, load endsAt and go on, because the phone closes apps in the background. When it is over, say so in big words and keep it there until the user taps it away.",
+                "Time: one minute has 60 seconds. When something starts, save when it ends in localStorage: endsAt = Date.now() + minutes * 60000. Use one setInterval for the whole page, every second, started when the page opens and not by a button, and show endsAt - Date.now() as minutes and seconds. When the app opens again, load endsAt and go on, because the phone closes apps in the background. When it is over, say so in big words and keep it there until the user taps it away.",
             Regex("\\b(today|days?|daily|every ?day|yesterday|weekly|week|streaks?|habits?)\\b", RegexOption.IGNORE_CASE) to
                 "Days: save numbers under their day, like {\"2026-06-15\": 40}, with a name made from getFullYear(), getMonth() + 1 and getDate(). Work out which day it is each time the page draws itself, not once at the start. Today starts at 0 by itself, and the days before stay saved.",
             Regex("\\b(count(er|ing)?|track(er|ing)?|sets?|log|tally|how many)\\b", RegexOption.IGNORE_CASE) to

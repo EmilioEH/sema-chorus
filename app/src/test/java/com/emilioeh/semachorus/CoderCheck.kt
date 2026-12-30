@@ -68,11 +68,13 @@ class CoderCheck {
         val form = "<input id=m><input type=number id=n><button id=add>Add Load</button><div id=list></div>"
         val clock = "const f=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');let l=JSON.parse(localStorage.l||'[]');const save=()=>localStorage.l=JSON.stringify(l);"
         val fast = openIt(form, "let l=JSON.parse(localStorage.l||'[]');const f=m=>String(m).padStart(2,'0')+':00',draw=()=>list.innerHTML=l.map(x=>x.name+' '+f(x.left)+'<button class=r>Remove</button>').join('');add.onclick=()=>{l.push({name:m.value,left:+n.value});localStorage.l=JSON.stringify(l);draw()};setInterval(()=>{l.forEach(x=>x.left--);draw()},1000);draw()")
-        assertTrue("$fast", fast.moments.size == 5 && fast.broken.any { "too fast" in it })
+        assertTrue("$fast", fast.moments.size == 6 && fast.broken.any { "too fast" in it })
         val waits = openIt(form, clock + "const draw=()=>list.innerHTML=l.map(x=>x.name+' '+f(x.left)).join('');add.onclick=()=>{l.push({name:m.value,left:n.value*60});save();draw()};setInterval(()=>{l.forEach(x=>x.left--);save();draw()},1000);draw()")
         assertTrue("$waits", waits.broken.single().let { "while the app is closed" in it })
         val right = openIt(form, clock + "const draw=()=>list.innerHTML=l.map(x=>{const s=Math.max(0,Math.round((x.end-Date.now())/1000));return x.name+' '+(s?f(s):'Done')}).join('');add.onclick=()=>{l.push({name:m.value,end:Date.now()+n.value*60000});save();draw()};setInterval(draw,1000);draw()")
-        assertTrue("$right", right.moments.size == 5 && right.broken.isEmpty() && "Done" in right.moments[4])
+        assertTrue("$right", right.moments.size == 6 && right.broken.isEmpty() && "Done" in right.moments[4])
+        val stops = openIt("<button id=go>Start</button><p id=t>03:00</p>", "const f=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');const draw=()=>{const e=+localStorage.e;if(e)t.textContent=e>Date.now()?f(Math.ceil((e-Date.now())/1000)):'Ready'};go.onclick=()=>{localStorage.e=Date.now()+180000;setInterval(draw,1000);draw()};draw()")
+        assertTrue("$stops", stops.broken.single().let { "stands still" in it })
         val day = "const k=(d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate());"
         val never = openIt("<b id=t>0</b><button id=go>Add Set</button><p id=d></p>", "let c=+(localStorage.c||0);const draw=()=>{t.textContent=c;d.textContent=new Date().toLocaleDateString()};go.onclick=()=>{c++;localStorage.c=c;draw()};draw()")
         assertTrue("$never", Life.sameNextDay("I want to count my pushups every day", never.moments) != null && never.broken.isEmpty())

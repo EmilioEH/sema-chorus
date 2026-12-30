@@ -519,7 +519,7 @@ class CoderBrain(
         if (report == null) return listOf(Finding("I couldn't open it myself, so nothing is checked yet"))
         val presses = when (report.pressed) { 0 -> null; 1 -> "I pressed its button, and nothing broke"; else -> "I pressed ${if (report.pressed >= report.buttons) "all ${report.pressed}" else "${report.pressed}"} buttons, and nothing broke" }
         val wrong = report.broken.map { WebCoder.plain(it) }.distinct() + report.quiet.map { "Pressing “$it” does nothing that I can see" }
-        val kept = report.moments.size == 5 && "Test" in report.moments[2] && "Test" in report.moments[3]
+        val kept = report.moments.size >= 5 && "Test" in report.moments[2] && "Test" in report.moments[3]
         val gone = lost.map { Finding("The button “$it” isn't there anymore") }
         return if (wrong.isNotEmpty()) wrong.map { Finding(it.trimEnd('.'), problem = true) } + gone
         else gone + listOfNotNull(Finding("It opens without errors", good = true), presses?.let { Finding(it, good = true) }, if (kept) Finding("What you enter is still there after closing the app and the next day", good = true) else null, Finding("I can't tell if it looks right or does what you meant. That part is yours"))

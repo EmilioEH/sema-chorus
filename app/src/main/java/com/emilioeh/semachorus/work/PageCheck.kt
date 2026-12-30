@@ -116,9 +116,9 @@ class PhonePageCheck(private val context: Context) : PageCheck {
             suspend fun add(text: String?): Boolean { if (text != null) moments += text; return text != null }
             if (add(open(0)) && page.run(Page.USE) != null) {
                 for (i in 0 until 20) { delay(150); if (page.run("!!(window.__used&&__used.done)") != "false") break }
-                add(tell(page)) && run { delay(Life.WATCHED * 1000L); add(tell(page)) } && add(open(Life.AWAY * 1000L)) && add(open(86_400_000))
+                add(tell(page)) && run { delay(Life.WATCHED * 1000L); add(tell(page)) } && add(open(Life.AWAY * 1000L)) && run { delay(Life.WATCHED * 1000L); val later = tell(page); add(open(86_400_000)) && add(later) }
             }
-            if (moments.size == 5 && last.quiet.isNotEmpty() && page.run(Page.again(last.quiet)) != null) {
+            if (moments.size == 6 && last.quiet.isNotEmpty() && page.run(Page.again(last.quiet)) != null) {
                 delay(300L * last.quiet.size + 200)
                 page.run("JSON.stringify(window.__again?__again.changed:[])")?.let { runCatching { json.decodeFromString<List<String>>(json.decodeFromString<String>(it)) }.getOrNull() }?.let { woke -> last = last.copy(quiet = last.quiet - woke.toSet()) }
             }

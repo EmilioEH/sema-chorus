@@ -141,7 +141,8 @@ class LifeTest {
     }
     @Test fun `a countdown that waits while the app is closed is caught`() {
         bad("while the app is closed", "03:00", "03:00", "02:56", "02:55", "02:55"); bad("while the app is closed", "03:00", "03:00", "02:56", "03:00", "03:00")
-        ok("03:00", "03:00", "02:56", "00:55", "Your tea is ready"); ok("03:00", "01:10", "01:06", "00:00", "00:00"); ok("Prep 10 min", "Prep 10 min", "Prep 10 min", "Prep 10 min", "Prep 10 min")
+        ok("03:00", "03:00", "02:56", "00:55", "Your tea is ready"); ok("03:00", "01:10", "01:06", "00:00", "00:00"); bad("stands still", "", "03:00", "02:56", "00:56", "Ready", "00:56"); ok("", "03:00", "02:56", "00:56", "Ready", "00:52")
+        ok("Prep 10 min", "Prep 10 min", "Prep 10 min", "Prep 10 min", "Prep 10 min")
     }
     @Test fun `what is gone after closing is caught`() {
         bad("is gone", "No ideas yet", "Test\nBought\n[ ]", "Test\nBought\n[ ]", "No ideas yet\n[box Test]", "No ideas yet"); bad("check mark", "", "Test\n[x]", "Test\n[x]", "Test\n[ ]", "Test\n[ ]")
