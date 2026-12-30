@@ -11,8 +11,19 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Locale
 
+enum class ChatStyle { GEMMA4, QWEN }
+
 /** A model the app can download. The checksum says it is exactly the file that was tested. With [chip] it runs on the AI chip. */
-data class ModelFile(val name: String, val file: String, val bytes: Long, val sha256: String, val url: String, val chip: Boolean = false)
+data class ModelFile(
+    val name: String,
+    val file: String,
+    val bytes: Long,
+    val sha256: String,
+    val url: String,
+    val chip: Boolean = false,
+    val context: Int = CONTEXT,
+    val style: ChatStyle = ChatStyle.GEMMA4,
+)
 
 /** The voice that was wrong least in the blind test: trial/voice/results.md. Everything in it is Q4_0, so all of it fits the AI chip. */
 val GEMMA = ModelFile(
@@ -25,6 +36,26 @@ val OLD_GEMMA = ModelFile(
     "Gemma 4 E2B", "gemma-4-E2B_q4_0-it.gguf", 3_349_516_256L, "fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634",
     "https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/resolve/main/gemma-4-E2B_q4_0-it.gguf",
 )
+
+val QWEN_9B = ModelFile(
+    "Qwen3.5 9B", "Qwen3.5-9B-Q4_0.gguf", 5_379_417_312L, "17670346b4260ddcb0173965145155885024f3c9a4a24389a3370751edbcde24",
+    "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf",
+    chip = true, context = 16_384, style = ChatStyle.QWEN,
+)
+
+val ORNITH_9B = ModelFile(
+    "Ornith 1.5 9B", "Ornith-1.5-9B-Q4_0.gguf", 5_482_832_768L, "a5d329392574fd050af89231ca64eb004121ed51e373c441c4c748599f3cf489",
+    "https://huggingface.co/bartowski/Ornith-1.5-9B-GGUF/resolve/main/Ornith-1.5-9B-Q4_0.gguf",
+    chip = true, context = 16_384, style = ChatStyle.QWEN,
+)
+
+val QWEN_4B = ModelFile(
+    "Qwen3.5 4B", "Qwen3.5-4B-Q4_0.gguf", 2_583_221_408L, "298fcb5fe7a77ccc79745ae24751560c5ac56874caff4bb39b1f2055bd72b8bb",
+    "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_0.gguf",
+    chip = true, context = 16_384, style = ChatStyle.QWEN,
+)
+
+val CODER_MODELS = listOf(QWEN_9B, ORNITH_9B, QWEN_4B)
 
 sealed interface ModelState {
     data object Missing : ModelState

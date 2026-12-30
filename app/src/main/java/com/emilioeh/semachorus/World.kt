@@ -13,6 +13,8 @@ data class World(
     val trouble: Trouble = Trouble(),
     val nextId: Int = 100,
     val welcomed: Boolean = false,
+    /** What you asked Sema to remember about you. You can read and remove every line in Settings. */
+    val aboutYou: List<Note> = emptyList(),
 )
 
 @Serializable
@@ -26,6 +28,8 @@ data class Project(
     val lastBuild: Int = 0,
     /** Sema hasn't found a name yet, so [name] is only a stand-in. */
     val unnamed: Boolean = false,
+    /** The folder with the version you kept last. The next job starts from those files. Only for apps that live on this phone. */
+    val kept: String? = null,
 )
 
 @Serializable
@@ -52,6 +56,9 @@ data class Step(
     val log: List<String> = emptyList(),
     /** You answered the question this step stopped for. */
     val answered: Boolean = false,
+    val ownedPaths: List<String> = emptyList(),
+    val instructions: String = "",
+    val doneWhen: List<String> = emptyList(),
 )
 
 /** What the made-up build looks like when you try it. */
@@ -89,7 +96,17 @@ data class Job(
     val prNumber: Int? = null,
     val prUrl: String? = null,
     val workspaceId: String? = null,
+    /** On GitHub: the version these files started from, when that isn't [baseSha] any more. */
+    val treeSha: String? = null,
+    /** Something that is missing before this can go on. It goes on by itself once it's there. */
+    val waitsFor: Missing? = null,
 )
+
+/** What Sema can do right now: write code (the coding model is on the phone), and reach GitHub. */
+data class Able(val code: Boolean = false, val github: Boolean = false, val online: Boolean = false)
+
+@Serializable
+enum class Missing { CODER, GITHUB }
 
 @Serializable
 enum class Kind { BUILD, QUESTION, PICK, PLAN, STUCK }
@@ -127,12 +144,14 @@ data class Item(
     val webPreviewPath: String? = null,
     val prUrl: String? = null,
     val realBuild: Boolean = false,
+    /** What [Project.kept] was before you kept this one, for when you reopen it. */
+    val keptBefore: String? = null,
 ) {
     val open get() = outcome == null
 }
 
 @Serializable
-enum class Await { WHERE, CLARIFY, LIGHT, BUILD }
+enum class Await { WHERE, CLARIFY, LIGHT, BUILD, LOOKUP }
 
 /** One line of the conversation. There is one conversation; a project shows its own part of it. */
 @Serializable
@@ -159,14 +178,21 @@ data class Msg(
     val opens: Int? = null,
     /** Small talk or a joke, so what comes next is probably more of that. */
     val light: Boolean = false,
+    /** The words that left the phone for this answer, and the pages it came from. */
+    val searched: String? = null,
+    val pages: List<WebPage> = emptyList(),
     val seen: Boolean = false,
 )
+
+/** A page that Sema read for an answer. */
+@Serializable
+data class WebPage(val title: String, val address: String)
 
 @Serializable
 enum class Shade(val label: String) { DARK("Dark"), LIGHT("Light"), PHONE("Match phone") }
 
 @Serializable
-data class Settings(val theme: Shade = Shade.DARK, val team: Boolean = false)
+data class Settings(val theme: Shade = Shade.DARK, val team: Boolean = false, /** Whether Sema may look things up online. Null until it asked you. */ val online: Boolean? = null)
 
 /** The real app reads these from the phone. Here you can switch them on to see the screens. */
 @Serializable
@@ -178,3 +204,15 @@ data class Trouble(
 ) {
     val stops get() = hot || lowBattery
 }
+
+/** One of the projects that come with the app, to look around in. Everything in them is made up. */
+fun World.isSample(projectId: String?) = project(projectId)?.let { it.id in com.emilioeh.semachorus.ai.SampleWorld.ids || it.repo in com.emilioeh.semachorus.ai.SampleWorld.names } == true
+/** No AI made this: it belongs to a sample, or to a version of this app that couldn't build yet. */
+fun World.madeUp(job: Job) = isSample(job.projectId) || job.workspaceId == null && job.steps.isNotEmpty()
+fun World.madeUp(item: Item) = isSample(item.projectId) || item.kind == Kind.BUILD && !item.realBuild
+/** Two jobs can't change the same app on this phone at once, so the second starts from what you decide about the first. */
+fun World.waitsBehind(job: Job): Job? = jobs.firstOrNull { it.id < job.id && it.projectId == job.projectId && it.live && it.workspaceId != null && it.branch == null }.takeIf { job.workspaceId == null }
+/** The build that you can open as this project's app. */
+fun World.keptBuild(project: Project): Item? = project.kept?.let { kept -> items.lastOrNull { i -> i.kind == Kind.BUILD && i.webPreviewPath != null && job(i.jobId)?.workspaceId == kept } }
+/** Goes in front of what a sample project is doing. */
+fun World.sampleWord(projectId: String) = if (isSample(projectId)) "Sample. " else ""

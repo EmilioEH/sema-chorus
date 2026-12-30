@@ -129,8 +129,9 @@ private val Readable = Modifier.widthIn(max = 680.dp)
 /** The whole chat, where new work starts. */
 @Composable
 fun SemaPage(ui: Ui) = Column(Modifier.fillMaxSize()) {
-    Header(ui, "Sema", ui.talks?.let { "${it.name}, on this phone" }, pushed = false, home = true)
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { VoiceCard(ui, Readable) }
+    Header(ui, "Sema", ui.talks?.let { "${it.name}, on this phone" }, pushed = false, home = true, tag = ui.talks == null)
+    // The keyboard takes half of the small screen. What you type comes first, so the card steps aside.
+    if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { VoiceCard(ui, Readable) }
     val under = WindowInsets.navigationBars.add(WindowInsets(bottom = if (ui.tabs > 0.dp) ui.tabs + 4.dp else 0.dp)).union(WindowInsets.ime).only(WindowInsetsSides.Bottom)
     Pinned({ Bar(ui, Readable.windowInsetsPadding(under)) }) { below ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { Conversation(ui, Readable.fillMaxHeight(), paint.back, below + 12.dp) }
@@ -153,7 +154,7 @@ fun ProjectsPage(ui: Ui) = Column(Modifier.fillMaxSize()) {
                     Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                         Say(p.name, Type.row, lines = 1)
                         Spacer(Modifier.height(2.dp))
-                        Say(ui.world.statusLine(p.id), Type.small, paint.muted, lines = 1)
+                        Say(ui.world.sampleWord(p.id) + ui.world.statusLine(p.id), Type.small, paint.muted, lines = 1)
                     }
                     Icon(Mark.NEXT, null, paint.muted, 16.dp)
                 }

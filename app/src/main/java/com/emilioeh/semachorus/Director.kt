@@ -1,6 +1,7 @@
 package com.emilioeh.semachorus
 
 import com.emilioeh.semachorus.ai.Brain
+import com.emilioeh.semachorus.ai.CantStart
 import com.emilioeh.semachorus.ai.Does
 import com.emilioeh.semachorus.ai.Fixed
 import com.emilioeh.semachorus.ai.Reply
@@ -52,7 +53,7 @@ class Director(
     private suspend fun turn(): Boolean {
         if (w.trouble.stops) return false
         val said = w.chat.firstOrNull { it.waiting }
-        val job = w.jobs.filter { it.working && !it.paused }.sortedBy { if (it.phase == Phase.PLANNING) 0 else 1 }.firstOrNull { it.phase == Phase.PLANNING || nextSteps(it).isNotEmpty() || allDone(it) }
+        val job = w.jobs.filter { it.working && !it.paused && w.waitsBehind(it) == null }.sortedBy { if (it.phase == Phase.PLANNING) 0 else 1 }.firstOrNull { it.phase == Phase.PLANNING || nextSteps(it).isNotEmpty() || allDone(it) }
         // The app was closed before Sema could ask its first question about a job.
         val unasked = w.jobs.firstOrNull { j -> j.phase == Phase.ASKING && w.chat.none { it.awaitJob == j.id && it.await != null } }
         busyNow.value = when { said != null || unasked != null -> Busy.TALKING; job != null -> Busy.WORKING; else -> Busy.NOTHING }
@@ -106,10 +107,10 @@ class Director(
         set { copy(chat = chat.map { if (it.id == said.id) it.copy(waiting = false) else it }) }
         val open = w.chat.firstOrNull { it.id == said.replyTo }
         // "Build it, or just talking?" is over as soon as you say anything.
-        val question = if (open?.await == Await.BUILD && reply.does != Does.TakeAsAnswer) { settled(open); null } else open
+        val question = if ((open?.await == Await.BUILD || open?.await == Await.LOOKUP) && reply.does != Does.TakeAsAnswer) { settled(open); null } else open
         when (val does = reply.does) {
             // Words that don't answer the open question leave it open, right under what Sema says back.
-            Does.Nothing, Does.Listen -> if (question?.await == null) sema(reply.text, said.projectId, reply.chips, light = reply.light) else {
+            Does.Nothing, Does.Listen -> if (question?.await == null) sema(reply.text, said.projectId, reply.chips, light = reply.light, searched = reply.searched, pages = reply.pages) else {
                 settled(question)
                 val chips = if (reply.does == Does.Listen) emptyList() else question.chips.ifEmpty { chipsOf(question) }
                 sema(reply.text, question.projectId, chips, question.await, question.awaitJob, question.awaitItem, question.said, question.replyTo, asks = question.asks ?: question.text, aim = question.aim)
@@ -121,14 +122,16 @@ class Director(
             }
             Does.JustBuild -> if (question != null) { settled(question); question.awaitJob?.let { w.job(it) }?.let { enough(it) } }
             Does.AskWhere -> sema(reply.text, null, reply.chips, Await.WHERE, said = said.text, replyTo = said.id)
-            Does.AskBuild -> sema(reply.text, null, reply.chips, Await.BUILD, said = said.text, replyTo = said.id)
+            Does.AskBuild -> sema(reply.text, said.projectId, reply.chips, Await.BUILD, said = said.text, replyTo = said.id)
+            is Does.Remember -> { val p = w.project(said.projectId); if (p != null) note(p.id, does.what) else noteAboutYou(does.what); sema(reply.text, said.projectId) }
+            Does.AskOnline -> sema(reply.text, said.projectId, reply.chips, Await.LOOKUP, said = said.text, replyTo = said.id)
             is Does.Start -> begin(does.projectId, said.text, listOf(said.id))
             is Does.StartIdea -> begin(makeProject(null, does.idea), "${does.idea}\n${said.text}", listOf(said.id))
             Does.StartNewProject -> begin(makeProject(null, said.text), said.text, listOf(said.id))
             is Does.Pause -> {
                 val jobs = w.jobs.filter { it.live && (said.projectId == null || it.projectId == said.projectId) && it.phase in listOf(Phase.PLANNING, Phase.WORKING) }
                 if (jobs.isEmpty()) sema("Nothing is running, so there's nothing to ${if (does.on) "pause" else "continue"}.", said.projectId)
-                else { jobs.forEach { j -> job(j.id) { copy(paused = does.on) } }; sema(reply.text, said.projectId) }
+                else { jobs.forEach { j -> job(j.id) { copy(paused = does.on, waitsFor = if (does.on) waitsFor else null) } }; sema(reply.text, said.projectId) }
             }
             is Does.AskAboutLight -> sema(reply.text, w.item(does.itemId)?.projectId, reply.chips, Await.LIGHT, item = does.itemId)
             is Does.Where -> if (question?.await == Await.WHERE) startIn(does.projectId, question, said)
@@ -165,17 +168,27 @@ class Director(
                 job(id) { copy(answers = answers + said.text, asked = asked + (question.asks ?: question.text), aims = aims + (question.aim ?: Interview.Aim.CHANGE.name)) }
                 w.job(id)?.let { ask(it) }
             }
+            Await.LOOKUP -> {
+                settled(question)
+                val yes = Fixed.yesOrNo(said.text) != false && said.text != com.emilioeh.semachorus.talk.Lookup.NO
+                // Then what you asked gets its answer, one way or the other.
+                set { copy(settings = settings.copy(online = yes), chat = chat.map { if (it.id == question.replyTo) it.copy(waiting = true) else it }) }
+            }
             Await.LIGHT -> { settled(question); question.awaitItem?.let { fix(it, "Brighter bars, made for: ${said.text.lowercase()}") } }
-            Await.BUILD -> { settled(question); if (Fixed.yesOrNo(said.text) == false) { sema("Good. Talking is free.", null); return }; val ask = question.said ?: said.text; begin(makeProject(null, ask), ask, listOfNotNull(question.replyTo, question.id, said.id)) }
+            Await.BUILD -> { settled(question); if (Fixed.yesOrNo(said.text) == false) { sema("Good. Talking is free.", null); return }; val ask = question.said ?: said.text
+                val project = question.projectId ?: w.projects.singleOrNull { ask.contains(it.name, ignoreCase = true) }?.id ?: makeProject(null, ask)
+                // After thinking along, "build it" means your idea with what Sema said about it. The planner gets both.
+                begin(project, ask, listOfNotNull(question.replyTo, question.id, said.id), about = question.text.takeIf { it != Fixed.askBuild.text }) }
             null -> {}
         }
     }
 
-    private suspend fun begin(projectId: String, ask: String, messages: List<Int>) {
+    private suspend fun begin(projectId: String, ask: String, messages: List<Int>, about: String? = null) {
         val project = w.project(projectId) ?: return
         val id = w.nextId
         val team = w.settings.team
-        val job = Job(id, projectId, shortTitle(ask, project.name), ask, team = team, newProject = w.jobsOf(projectId).isEmpty() && project.repo == null)
+        val job = Job(id, projectId, shortTitle(ask, project.name), ask, team = team, newProject = w.jobsOf(projectId).isEmpty() && project.repo == null,
+            asked = listOfNotNull(about), answers = listOfNotNull(about?.let { Fixed.BUILD_IT }), aims = listOfNotNull(about?.let { Interview.Aim.CHANGE.name }))
         set { copy(nextId = nextId + 1, jobs = jobs + job, chat = chat.map { if (it.id in messages) it.copy(projectId = projectId) else it }) }
         ask(job)
     }
@@ -204,8 +217,8 @@ class Director(
         sema((if (job.newProject && project?.unnamed == false && project.name == w.job(job.id)?.title) "That's enough to start. I'm calling it ${project.name}, and the plan" else (if (job.asked.isEmpty()) "That's clear enough to start." else "That's enough to start.") + " The plan") + " goes to your Inbox. You can change anything in it.", job.projectId)
     }
 
-    private fun sema(text: String, projectId: String?, chips: List<String> = emptyList(), await: Await? = null, job: Int? = null, item: Int? = null, said: String? = null, replyTo: Int? = null, opens: Int? = null, asks: String? = null, aim: String? = null, light: Boolean = false) =
-        set { copy(nextId = nextId + 1, chat = chat + Msg(nextId, false, text, now(), projectId, chips = chips, await = await, awaitJob = job, awaitItem = item, said = said, replyTo = replyTo, opens = opens, asks = asks, aim = aim, light = light)) }
+    private fun sema(text: String, projectId: String?, chips: List<String> = emptyList(), await: Await? = null, job: Int? = null, item: Int? = null, said: String? = null, replyTo: Int? = null, opens: Int? = null, asks: String? = null, aim: String? = null, light: Boolean = false, searched: String? = null, pages: List<WebPage> = emptyList()) =
+        set { copy(nextId = nextId + 1, chat = chat + Msg(nextId, false, text, now(), projectId, chips = chips, await = await, awaitJob = job, awaitItem = item, said = said, replyTo = replyTo, opens = opens, asks = asks, aim = aim, light = light, searched = searched, pages = pages)) }
 
     /** Marks what is on the screen as read. */
     fun seen(projectId: String?) {
@@ -220,11 +233,58 @@ class Director(
     private fun add(item: Item) = set { copy(nextId = nextId + 1, items = items + item.copy(id = nextId, at = now())) }
 
     private suspend fun plan(job: Job) {
-        val plan = brain.plan(job, w)
-        job(job.id) { copy(title = plan.title, steps = plan.steps, plan = plan.doc, phase = Phase.PLAN_READY) }
+        val plan = try {
+            brain.plan(job, w)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: CantStart) {
+            missing(job, e)
+            return
+        } catch (e: Exception) {
+            job(job.id) { copy(paused = true) }
+            sema("I ran into a problem while writing the plan: ${e.message ?: "unexpected error"}. Fix that or tap Continue to try again.", job.projectId)
+            return
+        }
+        job(job.id) {
+            copy(
+                title = plan.title,
+                steps = plan.steps,
+                plan = plan.doc,
+                phase = Phase.PLAN_READY,
+                workspaceId = plan.workspaceId ?: workspaceId,
+                baseSha = plan.baseSha ?: baseSha,
+                branch = plan.branch ?: branch,
+            )
+        }
+        plan.notes.forEach { (who, text) ->
+            set {
+                copy(
+                    nextId = nextId + 1,
+                    projects = projects.map { p ->
+                        if (p.id == job.projectId) p.copy(notes = p.notes + Note(nextId, who, text)) else p
+                    },
+                )
+            }
+        }
         add(Item(0, job.projectId, job.id, Kind.PLAN, "Plan ready: ${plan.title}", "${plan.steps.size} steps."))
         sema("The plan has ${plan.steps.size} steps and ends with a build you can try. Change anything you like, or press Start.", job.projectId, opens = w.items.last().id)
     }
+
+    /** The job stops until what is missing is there, and Sema says what that is, once. */
+    private fun missing(job: Job, what: CantStart) {
+        job(job.id) { copy(paused = true, waitsFor = what.missing) }
+        if (w.chat.lastOrNull { !it.mine && it.projectId == job.projectId }?.text != what.message) sema(what.message!!, job.projectId)
+    }
+
+    /** What was missing is there now. */
+    fun arrived(what: Missing) {
+        if (w.jobs.none { it.waitsFor == what }) return
+        set { copy(jobs = jobs.map { if (it.waitsFor == what) it.copy(paused = false, waitsFor = null) else it }) }
+        go()
+    }
+
+    /** The change on GitHub was brought up to date, so its files start from there now. */
+    fun caughtUp(jobId: Int, base: String, head: String) = job(jobId) { copy(baseSha = base, headSha = head, treeSha = head) }
 
     private suspend fun doSteps(job: Job, steps: List<Step>) {
         if (steps.isEmpty()) { finish(job.id); return }
@@ -236,10 +296,18 @@ class Director(
     private suspend fun one(jobId: Int, stepId: Int) {
         val job = w.job(jobId) ?: return
         val step = job.steps.first { it.id == stepId }
-        brain.work(step, job, w).collect { work ->
+        fun handle(work: Work) {
             fun end(state: StepState) = step(jobId, stepId) { copy(state = state) }
             when (work) {
                 is Work.Line -> step(jobId, stepId) { copy(log = log + work.text) }
+                is Work.Note -> set {
+                    copy(
+                        nextId = nextId + 1,
+                        projects = projects.map { p ->
+                            if (p.id == job.projectId) p.copy(notes = p.notes + Note(nextId, work.who, work.text, work.problem)) else p
+                        },
+                    )
+                }
                 Work.Done -> end(StepState.DONE)
                 is Work.Asks -> {
                     end(StepState.WAITING)
@@ -257,11 +325,45 @@ class Director(
                     end(StepState.DONE)
                     val build = (w.project(job.projectId)?.lastBuild ?: 0) + 1
                     set { copy(projects = projects.map { if (it.id == job.projectId) it.copy(lastBuild = build) else it }) }
-                    job(jobId) { copy(phase = Phase.REVIEW, fixing = false) }
-                    add(Item(0, job.projectId, jobId, Kind.BUILD, "${job.title} is ready to try", work.sub, findings = work.findings, fix = work.fix, build = build, stepId = stepId))
-                    sema("${job.title} is ready to try. ${found(work.findings)}", job.projectId, opens = w.items.last().id)
+                    job(jobId) {
+                        copy(
+                            phase = Phase.REVIEW,
+                            fixing = false,
+                            branch = work.branch ?: branch,
+                            baseSha = work.baseSha ?: baseSha,
+                            headSha = work.headSha ?: headSha,
+                            prNumber = work.prNumber ?: prNumber,
+                            prUrl = work.prUrl ?: prUrl,
+                            workspaceId = work.workspaceId ?: workspaceId,
+                        )
+                    }
+                    add(
+                        Item(
+                            0, job.projectId, jobId, Kind.BUILD, "${job.title} is ready${if (work.realBuild && work.webPreviewPath == null) "" else " to try"}", work.sub,
+                            findings = work.findings, fix = work.fix, build = build, stepId = stepId,
+                            diff = work.diff, webPreviewPath = work.webPreviewPath, prUrl = work.prUrl, realBuild = work.realBuild,
+                        ),
+                    )
+                    sema("${job.title} is ready${if (work.realBuild && work.webPreviewPath == null) "" else " to try"}. ${found(work.findings, work.realBuild)}", job.projectId, opens = w.items.last().id)
                 }
             }
+        }
+        try {
+            brain.work(step, job, w).collect(::handle)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: CantStart) {
+            step(jobId, stepId) { copy(state = StepState.QUEUED, log = emptyList()) }
+            missing(job, e)
+        } catch (e: Exception) {
+            handle(
+                Work.Stuck(
+                    "Stuck on “${step.title}”",
+                    e.message ?: "This step hit an unexpected error.",
+                    "The step stopped before finishing, so everything from before it stayed untouched.",
+                    "Try again, or tell me what to change.",
+                ),
+            )
         }
     }
 
@@ -274,7 +376,7 @@ class Director(
 
     fun pause(jobId: Int, on: Boolean) {
         val runs = w.job(jobId)?.let { j -> j.phase == Phase.PLANNING || j.steps.any { it.state == StepState.WORKING } } == true
-        job(jobId) { copy(paused = on) }
+        job(jobId) { copy(paused = on, waitsFor = if (on) waitsFor else null) }
         if (on && runs) interrupt() else go()
     }
 
@@ -331,8 +433,11 @@ class Director(
 
     fun keep(id: Int) {
         val item = w.item(id)?.takeIf { it.open } ?: return
+        val before = w.project(item.projectId)?.kept
         close(id, "You kept it")
         job(item.jobId) { copy(phase = Phase.DONE) }
+        val files = w.job(item.jobId)?.takeIf { item.realBuild && it.prNumber == null }?.workspaceId
+        if (files != null) set { copy(projects = projects.map { if (it.id == item.projectId) it.copy(kept = files) else it }, items = items.map { if (it.id == id) it.copy(keptBefore = before) else it }) }
         val title = w.job(item.jobId)?.title; val name = w.project(item.projectId)?.name
         sema((if (title == name) "Kept. $name has its first version." else "Kept. $title is part of $name now.") + " Use it for a bit, and tell me the first thing that bugs you.", item.projectId)
         go()
@@ -369,6 +474,8 @@ class Director(
     fun canReopen(id: Int): Boolean {
         val item = w.item(id) ?: return false
         val job = w.job(item.jobId) ?: return false
+        // On GitHub it's done: the change is in the main version, or its branch is gone.
+        if (item.kind == Kind.BUILD && item.realBuild && job.prNumber != null) return false
         return !item.open && item.kind != Kind.PLAN && item.kind != Kind.STUCK && job.phase in listOf(Phase.DONE, Phase.DROPPED, Phase.REVIEW) &&
             w.items.none { it.jobId == item.jobId && it.open } && (item.kind != Kind.BUILD || w.items.none { it.jobId == item.jobId && it.kind == Kind.BUILD && it.id > id })
     }
@@ -377,7 +484,10 @@ class Director(
         if (!canReopen(id)) return
         val item = w.item(id) ?: return
         set { copy(items = items.map { if (it.id == id) it.copy(outcome = null, at = now()) else it }) }
-        if (item.kind == Kind.BUILD) job(item.jobId) { copy(phase = Phase.REVIEW) }
+        if (item.kind == Kind.BUILD) {
+            job(item.jobId) { copy(phase = Phase.REVIEW) }
+            if (item.realBuild && w.project(item.projectId)?.kept == w.job(item.jobId)?.workspaceId) set { copy(projects = projects.map { if (it.id == item.projectId) it.copy(kept = item.keptBefore) else it }) }
+        }
     }
 
     // ---- projects, notes, settings ----
@@ -403,6 +513,8 @@ class Director(
         return id
     }
 
+    fun noteAboutYou(text: String) { if (text.isNotBlank()) set { copy(nextId = nextId + 1, aboutYou = aboutYou + Note(nextId, "You", text.trim())) } }
+    fun forgetAboutYou(noteId: Int) = set { copy(aboutYou = aboutYou.filterNot { it.id == noteId }) }
     fun note(projectId: String, text: String) {
         if (text.isBlank()) return
         set { copy(nextId = nextId + 1, projects = projects.map { if (it.id == projectId) it.copy(notes = it.notes + Note(nextId, "You", text.trim())) else it }) }
@@ -424,11 +536,25 @@ class Director(
     }
 }
 
+/**
+ * Work from a version of this app that couldn't build yet. Plans that weren't finished get written again, this time for
+ * real. A made-up build stays where it is, marked as a sample, so nothing you decided goes missing.
+ */
+fun World.forReal(): World {
+    val redo = jobs.filter { !isSample(it.projectId) && it.workspaceId == null && it.phase in listOf(Phase.PLAN_READY, Phase.WORKING) && items.none { i -> i.jobId == it.id && i.kind == Kind.BUILD } }.map { it.id }.toSet()
+    if (redo.isEmpty()) return this
+    return copy(
+        jobs = jobs.map { if (it.id in redo) it.copy(phase = Phase.PLANNING, steps = emptyList(), plan = null, paused = false) else it },
+        items = items.map { if (it.jobId in redo && it.open) it.copy(outcome = "Planned again, for real this time") else it },
+    )
+}
+
 /** What the build check found, in one line. */
-private fun found(all: List<Finding>): String {
+private fun found(all: List<Finding>, real: Boolean): String {
     val bad = all.filter { it.problem }
     return when (bad.size) {
-        0 -> "I found no problems. Try it anyway, you'll see things I can't."
+        // "No problems" is only true when something was really looked at.
+        0 -> if (real && all.none { it.good }) "${all.firstOrNull()?.text ?: "Nothing is checked yet"}. So look at it closely before you decide." else if (real) all.filter { it.good }.joinToString(". ") { it.text } + ". Whether it does what you meant is yours to say." else "I found no problems. Try it anyway, you'll see things I can't."
         1 -> "One problem: ${bad[0].text.replaceFirstChar { it.lowercase() }}. Try it first, then decide."
         else -> "${bad.size} problems, and the first is that ${bad[0].text.replaceFirstChar { it.lowercase() }}. Try it first, then decide."
     }

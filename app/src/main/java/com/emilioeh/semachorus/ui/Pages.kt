@@ -71,7 +71,7 @@ fun NewProjectPage(ui: Ui) {
                         }
                     }
                     else -> {
-                        Say("Connect GitHub in Settings to pick your real repositories, or try a sample below.", Type.small, paint.muted, Modifier.padding(top = 4.dp, bottom = 8.dp))
+                        Say("Connect GitHub in Settings to pick your real repositories, or look around in a sample below.", Type.small, paint.muted, Modifier.padding(top = 4.dp, bottom = 8.dp))
                         Pill("Connect GitHub", { m.open(Place.Options) }, Modifier.fillMaxWidth().padding(bottom = 12.dp), Fill.OUTLINE, big = true)
                         SampleWorld.repos.forEach { (name, about) ->
                             val there = ui.world.projects.firstOrNull { it.repo == name }
@@ -114,7 +114,7 @@ private fun GitHubPart(ui: Ui) {
             Spacer(Modifier.height(10.dp))
             when (val s = state) {
                 is GitHubState.Connected -> {
-                    Say("Stored encrypted on this phone using Android Keystore. Never shown to any AI model.", Type.small, paint.muted)
+                    Say("Your key is locked away on this phone, and no AI ever sees it. Sema only writes to branches of its own. Your main version changes when you press Keep it.", Type.small, paint.muted)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Pill("Refresh", { m.refreshGitHubRepos() }, fill = Fill.OUTLINE)
@@ -122,7 +122,7 @@ private fun GitHubPart(ui: Ui) {
                     }
                 }
                 else -> {
-                    Say("Create a Fine-Grained Personal Access Token with Contents (read & write), Pull requests (read & write), Actions (read & write), and Metadata (read). It is encrypted with Android Keystore and never placed in prompts.", Type.small, paint.muted)
+                    Say("GitHub gives you a key for this, called a token. On the page below, pick the projects Sema may change. Under Repository permissions, set Contents and Pull requests to “Read and write”, and Actions to “Read-only”. Then paste the key here. It stays on this phone, locked, and no AI ever sees it.", Type.small, paint.muted)
                     if (s is GitHubState.Error) {
                         Say(s.message, Type.small, Brick, Modifier.padding(top = 6.dp))
                     }
@@ -193,9 +193,28 @@ fun OptionsPage(ui: Ui) {
             Say(if (s.team) "Two agents work side by side on some steps. In our test, one agent did better, so this is here to try." else "One agent does every step. In our test, it did better than a team.", Type.small, paint.muted, Modifier.padding(top = 10.dp))
 
             part("AI on this phone")
-            More("Writes the code", "Not connected yet", "Qwen3.5 9B and Ornith 1.5 9B both ran well on your Fold. One gets picked after the tests.")
+            CoderPart(ui)
             VoicePart(ui)
             GitHubPart(ui)
+
+            if (ui.talks != null) {
+                part("Looking things up")
+                Toggle("Search the web", s.online == true) { d.settings { copy(online = it) } }
+                Say("Sema searches when it doesn't know something for sure. Only the search words leave your phone, and you see which ones. They go to Parallel, a free search service that may keep them, or to Google for questions about Android code. The app checks them first and holds back things like phone numbers, addresses and the names of your people and projects.", Type.small, paint.muted, Modifier.padding(top = 10.dp))
+            }
+
+            part("What Sema knows about you")
+            Say(if (ui.world.aboutYou.isEmpty()) "Nothing yet. Say “remember that…” in the chat, or add it here." else "Only what you asked it to remember. It stays on this phone.", Type.small, paint.muted, Modifier.padding(bottom = 6.dp))
+            ui.world.aboutYou.forEach { n ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Say(n.text, modifier = Modifier.weight(1f))
+                    IconButton(Mark.CLOSE, "Forget this", { ui.model.act("Forgotten") { d.forgetAboutYou(n.id) } }, color = paint.faint)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BoxedField(ui.model.draft("about.you"), { ui.model.type("about.you", it) }, "Something to remember", Modifier.weight(1f))
+                Pill("Add", { d.noteAboutYou(ui.model.draft("about.you")); ui.model.type("about.you", "") }, Modifier.padding(start = 10.dp), enabled = ui.model.draft("about.you").isNotBlank())
+            }
 
             part("See what happens when")
             Toggle("The phone gets too hot", t.hot) { d.trouble { copy(hot = it) } }
@@ -204,12 +223,12 @@ fun OptionsPage(ui: Ui) {
             Toggle("Sema gets stuck on the next step", t.stickNext) { d.trouble { copy(stickNext = it) } }
             Say("These are only here so you can see the screens.", Type.small, paint.muted, Modifier.padding(top = 10.dp))
 
-            part("Sample data")
+            part("Begin again")
             Pill("Start over", { over = true }, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true)
             Say("Sema Chorus ${BuildConfig.VERSION_NAME}", Type.small, paint.faint, Modifier.padding(top = 14.dp))
         }
     }
-    if (over) Ask("Start over?", "Everything you did in this version goes away. Then you can pick the samples or an empty app.", { over = false }) {
+    if (over) Ask("Start over?", "All projects, apps and chats in here go away. Then you can pick the samples or an empty app.", { over = false }) {
         Pill("Start over", { over = false; ui.model.startOver() }, Modifier.fillMaxWidth(), Fill.SOLID, big = true)
         Pill("Not now", { over = false }, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true)
     }

@@ -66,7 +66,7 @@ jobs:
   # A person's way through the whole app, on an emulator that folds and unfolds.
   walk:
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 60
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
@@ -91,7 +91,10 @@ jobs:
           profile: pixel_6
           disk-size: 6G
           working-directory: app
-          script: ./try-on-emulator.sh emulator.apk
+          # First the browser that opens the apps Sema makes: what it finds, and what a page can't do. Then the walk.
+          script: |
+            gradle --no-daemon connectedDebugAndroidTest -Pemulator > browser.log 2>&1 || { tail -80 browser.log; find build/outputs/androidTest-results -name '*.xml' -exec grep -h -A12 '<failure' {} + | head -60; exit 1; }
+            ./try-on-emulator.sh emulator.apk
       - name: Keep the pictures on the app-walk branch
         if: always()
         run: |

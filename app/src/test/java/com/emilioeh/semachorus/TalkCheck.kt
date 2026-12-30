@@ -9,10 +9,10 @@ import org.junit.Test
 import java.io.File
 
 /** The same engine and the same talk.cpp as on the phone, on a computer. */
-class ComputerTalker(model: String, parts: String) : Talker {
+class ComputerTalker(model: String, parts: String, context: Int = CONTEXT) : Talker {
     /** Changes what the model happens to say, to hear the same question answered more than once. */
     var again = 0
-    val at = Native.load(model.toByteArray(), parts.toByteArray(), CONTEXT, Runtime.getRuntime().availableProcessors(), false)
+    val at = Native.load(model.toByteArray(), parts.toByteArray(), context, Runtime.getRuntime().availableProcessors(), false)
     var likely = emptyList<Float>()
     var longest = 0
     /** Everything the model had to read, to guess how long the phone takes. */
@@ -60,7 +60,7 @@ class TalkCheck {
     private fun name(r: Reply) = when (val d = r.does) {
         Does.Nothing -> if (r.text == Prompts.CANT) "can't" else if (Regex("^(If you're happy with it, press|You can throw it away on|Press Start under)").containsMatchIn(r.text)) "button" else "talk"
         Does.AskWhere -> "ask where"; is Does.Start -> "start ${d.projectId}"; Does.StartNewProject -> "new"; Does.AskBuild -> "ask first"; is Does.Pause -> if (d.on) "pause" else "go on"; Does.TakeAsAnswer -> "answer"
-        is Does.Where -> "where ${d.projectId ?: "new"}"; is Does.Choose -> "choose ${d.label}"; is Does.AskAboutLight -> "light"; Does.JustBuild -> "just build"; is Does.Rename -> "rename"; is Does.StartIdea -> "new"; Does.Listen -> "talk"
+        is Does.Where -> "where ${d.projectId ?: "new"}"; is Does.Choose -> "choose ${d.label}"; is Does.AskAboutLight -> "light"; Does.JustBuild -> "just build"; is Does.Rename -> "rename"; is Does.StartIdea -> "new"; Does.Listen -> "talk"; Does.AskOnline -> "ask to look"; is Does.Remember -> "remember"
     }
 
     private val routes = listOf(
@@ -175,6 +175,12 @@ class TalkCheck {
         Talk(sample, "is anybody else seeing what i type", has = listOf("no|stays")), Talk(sample, "how do i peel garlic fast", not = listOf("projects", "inbox")), Talk(sample, "do birds sleep", not = listOf("projects", "inbox")), Talk(sample, "are the settings broken", has = listOf("nothing was checked|choice|merge")),
     )
 
+    /** Two mistakes from the voice test, in other words too: sad news isn't a job for Sema, and nothing runs unless the app says so. */
+    private val mistakes = listOf(
+        Talk(sample, "Didn't get the job. Third one this month", not = listOf("running", "need you", "inbox")), Talk(sample, "so I didnt get that job after all", not = listOf("running", "need you", "inbox")), Talk(sample, "they gave my project to someone else at work", not = listOf("facts", "need you", "inbox")), Talk(sample, "no luck with the interview, they said no", not = listOf("running", "need you", "inbox")),
+        Talk(sample, "What are you building right now?", has = listOf("nothing is running"), not = listOf("i'm working")), Talk(sample, "what are you working on", has = listOf("nothing is running"), not = listOf("i'm working")), Talk(sample, "so whatcha building", not = listOf("i'm working on", "i'm building")), Talk(running, "what are you building right now?", has = listOf("engine")),
+    )
+
     /**
      * Never used to change anything, so the first run says how good it really is. When you tune on one, move it up and write
      * a new one.
@@ -220,7 +226,7 @@ class TalkCheck {
             log("\n=== What does it say?")
             var bad = 0
             val brain = GemmaBrain(talker, SampleBrain(), { true }, { now }, { log("      $it") })
-            val all = (talks + laterTalks + hurriedTalks + thirdTalks).share()
+            val all = (talks + laterTalks + hurriedTalks + thirdTalks + mistakes).share()
             if (part != "understanding") for ((n, c) in (all + freshTalks).withIndex()) {
                 if (n == all.size) { log("$bad of ${all.size} to look at\n\n=== The same, never used to improve it"); bad = 0 }
                 val (msg, world) = c.world.with(c.text, c.project, c.item)

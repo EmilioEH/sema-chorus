@@ -74,7 +74,7 @@ fun VoicePart(ui: Ui) {
                 else -> "It runs on the phone's AI chip. The first time, it gets a few test questions, so that takes longer."
             }.trim(), Type.small, paint.muted, Modifier.padding(top = 8.dp))
             if (noChip != null) Pill("Try the AI chip again", { v.tryChip() }, fill = Fill.OUTLINE)
-            Say("It answers you and asks the questions before new work. It can't stay loaded next to the one that writes code, so later the two will take turns.", Type.small, paint.muted, Modifier.padding(top = 8.dp))
+            Say("It answers you and asks the questions before new work. It can't stay loaded next to the one that writes code, so the two take turns.", Type.small, paint.muted, Modifier.padding(top = 8.dp))
             Pill("Delete it", { sure = true }, fill = Fill.OUTLINE)
         } else { Spacer(Modifier.height(4.dp)); VoiceState(ui) }
         old?.let { o ->
