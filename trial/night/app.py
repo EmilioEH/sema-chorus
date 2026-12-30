@@ -1,9 +1,12 @@
 """Opens the app and uses it: a list of steps in, plain words about what showed out. Every run starts fresh."""
+import base64
+import collections
 import json
 import pathlib
 import re
 import shutil
 import tempfile
+import zlib
 
 from sema_trial import checks
 
@@ -119,6 +122,58 @@ def step_words(s):
     return s.get("do", "?") + (f" ({rest})" if rest else "")
 
 
+NAMES = {"black": (20, 20, 24), "white": (250, 250, 250), "gray": (128, 128, 132), "red": (220, 50, 50), "orange": (240, 140, 40), "yellow": (250, 215, 70), "green": (60, 170, 90),
+         "blue": (60, 120, 240), "purple": (130, 90, 230), "pink": (240, 110, 170), "teal": (40, 170, 170), "brown": (130, 90, 60)}
+
+
+def _color(c):
+    name = min(NAMES, key=lambda k: sum((a - b) ** 2 for a, b in zip(NAMES[k], c)))
+    return f"{name} #{c[0]:02x}{c[1]:02x}{c[2]:02x}"
+
+
+def drawn_changes(a, b, most=8):
+    """What changed in the drawing itself, away from buttons and words: outlines, dots and filled areas."""
+    if not a.get("picture") or not b.get("picture") or a["width"] != b["width"]:
+        return []
+    w, h = b["width"], b["height"]
+    x, y = zlib.decompress(base64.b64decode(a["picture"])), zlib.decompress(base64.b64decode(b["picture"]))
+    lines = {json.dumps({k: n[k] for k in ("text", "desc", "value", "selected", "x", "y", "w", "h")}) for n in a["screen"]}
+    moved = [n for n in b["screen"] if json.dumps({k: n[k] for k in ("text", "desc", "value", "selected", "x", "y", "w", "h")}) not in lines]
+    now = {json.dumps({k: n[k] for k in ("text", "desc", "value", "selected", "x", "y", "w", "h")}) for n in b["screen"]}
+    moved += [n for n in a["screen"] if json.dumps({k: n[k] for k in ("text", "desc", "value", "selected", "x", "y", "w", "h")}) not in now]
+    skip = [(n["x"] - 8, n["y"] - 8, n["x"] + n["w"] + 8, n["y"] + n["h"] + 8) for n in moved if n["w"] * n["h"] < w * h * 0.4]
+    diff = set()
+    for i in range(w * h):
+        j = i * 3
+        if x[j:j + 3] != y[j:j + 3] and abs(x[j] - y[j]) + abs(x[j + 1] - y[j + 1]) + abs(x[j + 2] - y[j + 2]) > 40:
+            px, py = i % w, i // w
+            if not any(l <= px <= r and t <= py <= u for l, t, r, u in skip):
+                diff.add((px, py))
+    if len(diff) > w * h * 0.6:
+        return ["almost the whole picture is different"]
+    out = []
+    while diff:
+        todo, got = [diff.pop()], []
+        while todo:
+            px, py = todo.pop()
+            got.append((px, py))
+            for dx in range(-2, 3):
+                for dy in range(-2, 3):
+                    q = (px + dx, py + dy)
+                    if q in diff:
+                        diff.discard(q)
+                        todo.append(q)
+        if len(got) < 6:
+            continue
+        l, t = min(p[0] for p in got), min(p[1] for p in got)
+        ww, hh = max(p[0] for p in got) - l + 1, max(p[1] for p in got) - t + 1
+        col = collections.Counter(tuple(y[(q[1] * w + q[0]) * 3:(q[1] * w + q[0]) * 3 + 3]) for q in got).most_common(1)[0][0]
+        what = "a dot" if ww <= 18 and hh <= 18 else "a line" if min(ww, hh) <= 5 else "an outline" if len(got) < ww * hh * 0.3 else "an area"
+        out.append((len(got), f"{what} at ({l},{t} {ww}x{hh}), now {_color(col)}"))
+    out.sort(key=lambda o: -o[0])
+    return [o[1] for o in out[:most]] + ([f"and {len(out) - most} smaller ones"] if len(out) > most else [])
+
+
 def tell(steps, shots, limit=9000):
     """What happened, in words: the first screen whole, then only what each step changed."""
     if not shots:
@@ -145,7 +200,10 @@ def tell(steps, shots, limit=9000):
         elif new or gone:
             out += ["+ " + l for l in new] + ["- " + l for l in gone[:25]]
         else:
-            out.append("Nothing on the screen changed" + ("." if shot["ok"] else ", because the step did not work."))
+            out.append("No buttons or words changed" + ("." if shot["ok"] else ", because the step did not work."))
+        drawn = drawn_changes(prev, shot)
+        if drawn:
+            out.append("The drawing changed: " + "; ".join(drawn))
         kept = saved_changes(prev, shot)
         if kept:
             out.append("Saved on the phone: " + "; ".join(kept[:14]) + (f"; and {len(kept) - 14} more" if len(kept) > 14 else ""))

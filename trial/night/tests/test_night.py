@@ -123,6 +123,21 @@ class Telling(unittest.TestCase):
         self.assertIn('folded = "true" (new)', told)
 
 
+class Seeing(unittest.TestCase):
+    def test_an_outline_is_seen(self):
+        import base64
+        import zlib
+        w, h = 100, 60
+        a = bytearray(b"\xff" * (w * h * 3))
+        b = bytearray(a)
+        for px in range(20, 60):
+            for py in range(10, 40):
+                if px in (20, 59) or py in (10, 39):
+                    b[(py * w + px) * 3:(py * w + px) * 3 + 3] = bytes((130, 90, 230))
+        pack = lambda x: {"width": w, "height": h, "screen": [], "picture": base64.b64encode(zlib.compress(bytes(x))).decode()}
+        self.assertEqual(app.drawn_changes(pack(a), pack(b)), ["an outline at (20,10 40x30), now purple #825ae6"])
+
+
 class Fake:
     """Plays a fixed list of replies."""
     def __init__(self, replies):

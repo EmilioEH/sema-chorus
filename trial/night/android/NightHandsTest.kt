@@ -201,9 +201,25 @@ class NightHandsTest {
         settle()
     }
 
+    /** The screen as it is drawn, one dot per dp, packed small. For what has no words, like lines around a picked thing. */
+    private fun picture(w: Int, h: Int): String = runCatching {
+        val bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
+        scenario!!.onActivity { a ->
+            val canvas = android.graphics.Canvas(bitmap)
+            canvas.scale(1f / density, 1f / density)
+            a.window.decorView.draw(canvas)
+        }
+        val px = IntArray(w * h).also { bitmap.getPixels(it, 0, w, 0, 0, w, h) }
+        val raw = ByteArray(px.size * 3)
+        px.forEachIndexed { i, p -> raw[i * 3] = (p shr 16).toByte(); raw[i * 3 + 1] = (p shr 8).toByte(); raw[i * 3 + 2] = p.toByte() }
+        val packed = java.io.ByteArrayOutputStream().also { out -> java.util.zip.DeflaterOutputStream(out).use { it.write(raw) } }
+        java.util.Base64.getEncoder().encodeToString(packed.toByteArray())
+    }.getOrDefault("")
+
     private fun shot(note: String, ok: Boolean) = JSONObject().put("ok", ok).put("note", note)
         .put("width", if (folded) 416 else 711).put("height", if (folded) 657 else 942)
         .put("screen", screen()).put("saved", saved())
+        .put("picture", if (folded) picture(416, 657) else picture(711, 942))
 
     @Test fun play() {
         val scripts = JSONArray(File(System.getProperty("night.in")!!).readText())

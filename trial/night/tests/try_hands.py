@@ -9,6 +9,7 @@ from .. import app
 
 STEPS = [
     [{"do": "tap", "x": 128, "y": 420}, {"do": "tap", "target": "Undo"}, {"do": "drag", "x": 128, "y": 420, "dx": 60, "dy": 20}, {"do": "reopen"}, {"do": "unfold"}],
+    [{"do": "tap", "x": 118, "y": 298}, {"do": "tap", "x": 30, "y": 480}],
     [{"do": "tap", "x": 298, "y": 418}, {"do": "tap", "x": 118, "y": 298}, {"do": "tap", "target": "No such button"}],
 ]
 
