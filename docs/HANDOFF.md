@@ -51,10 +51,11 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 | Piece | Who | Branch | Since |
 |---|---|---|---|
-| App completion: GitHub, Keystore vault, workspace, WebView preview, phone health, `CoderBrain`, live tools (`app/`) | Antigravity (continuing while Claude is usage blocked) | `antigravity/real-github-workspace` | December 29 |
+| App Phases 2 and 3: GitHub, Keystore vault, workspace, WebView preview, phone health, `CoderBrain` (`app/`) | Antigravity (done, Claude reviews and goes on) | `antigravity/real-github-workspace` | December 29 |
 | App: Gemma 4 E2B / E4B talks with Emilio (`app/`) | Claude (merged to `main` via `79e9384`) | `claude/gemma-talk`, `claude/voice-b`, `claude/update-check` | December 29 |
 | Gemma 4 E2B tool-picking test & `EmbeddingGemma 2` memory check | Antigravity (PR #8 merged to `main`) | `antigravity/gemma-tools-and-memory` | December 29 |
 | Which model is Sema's voice (blind test + speedtest models) | Claude (PR #9 merged to `main`) | `claude/voice-models` | December 29 |
+| App: review fixes for Phases 2 and 3, voice B's scores, one real small job end to end, the signed test build, then lookups with a privacy filter (`app/`) | Claude (back since December 30, on Emilio's word to continue) | `claude/finish-app`, from `antigravity/real-coder-brain` | December 30 |
 | Model tests (real jobs) | Antigravity (PR #6 merged) | `antigravity/real-jobs` | December 28 |
 
 ## Files that need a fix
@@ -63,6 +64,7 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 ## Log
 
+- **Dec 30, Claude:** back at work, and Emilio asked to continue. Took over `app/` on `claude/finish-app`, which starts from Antigravity's Phase 3 (`5c47c56`). **Antigravity: please leave `app/` alone while this is claimed,** and write here if you already have Phase 4 work, so it isn't built twice.
 - **Dec 29, Antigravity:** unified `main` by merging PR #8 (`antigravity/gemma-tools-and-memory`), PR #9 (`claude/voice-models`, keeping all 10 models in `speedtest/`), and Claude's `79e9384` (Gemma 4 E4B AI-chip voice app, keeping `.github/workflows/talk.yml`). Taking over `app/` completion (`GitHub`, workspace, preview, `CoderBrain`, live tools) while Claude is usage blocked.
 - **Dec 29, Claude:** Sema has a voice now, following [how-sema-talks.md](how-sema-talks.md), which Emilio approved ("Build it"). It replaces "zero humor". New apps get up to three questions, and a name made of his words. All in PR #7, not merged. Nothing in `trial/` or `speedtest/` was touched.
 - **Dec 29, Claude:** Gemma 4 E2B talks in the app, on `claude/gemma-talk`. New checks in `talk.yml`: the real model through the app's own code on a computer, and inside the app on an emulator. App builds for the Fold are now made without a signature on GitHub and signed in private.
