@@ -128,13 +128,21 @@ def rows_of(told):
     return [r.strip() for r in re.split(r"^(?=\d+\. )", told, flags=re.M)[1:]]
 
 
-def judge_each(task, told, llm, most=10, think=0):
-    """The same verdict in small steps: every difference is looked at alone."""
+def judge_each(task, told, llm, most=10, think=0, votes=3):
+    """The same verdict in small steps: every difference is looked at alone. A complaint counts when most looks agree on it."""
     said, board = [], next((l for l in told.splitlines() if l.startswith("On the board: ")), "")
     for row in rows_of(told)[:most]:
-        r = llm.chat([{"role": "user", "content": ONE.format(request=task["request"], board=board, row=re.sub(r"^\d+\. ", "", row))}], think=think, max_tokens=400, schema=ONE_SCHEMA, role="judge", temperature=0.3, effort="low")
-        d = M.load(r["content"]) or {}
-        said.append((row, d.get("kind"), f"He wants: {d.get('wants', '')} The app shows: {d.get('shows', '')}"))
+        ask = [{"role": "user", "content": ONE.format(request=task["request"], board=board, row=re.sub(r"^\d+\. ", "", row))}]
+        looks = []
+        while len(looks) < votes:
+            d = M.load(llm.chat(ask, think=think, max_tokens=400, schema=ONE_SCHEMA, role="judge", temperature=0.3, effort="low")["content"]) or {}
+            looks.append((d.get("kind"), f"He wants: {d.get('wants', '')} The app shows: {d.get('shows', '')}"))
+            good = sum(k in ("asked", "harmless") for k, _ in looks)
+            if len(looks) == 1 and good or max(good, len(looks) - good) > votes // 2:
+                break
+        bad = good <= len(looks) // 2
+        kind, why = next(((k, w) for k, w in looks if (k in ("wrong", "lost")) == bad), looks[0])
+        said.append((row, kind, why))
     bad = [f"{why} (seen here: {row.splitlines()[0][3:]})" for row, kind, why in said if kind in ("wrong", "lost")]
     return {"works": not bad and any(kind == "asked" for _, kind, _ in said), "problems": bad, "wanted": [{"thing": row.splitlines()[0], "shown": kind, "proof": why} for row, kind, why in said]}
 
@@ -163,18 +171,14 @@ def look_around(work, old, log=None):
 
 def test(task, work, llm, log, summary="", rounds=4, old=None, found=None):
     """Returns {works, problems, asked_for, seen}. works is None when no verdict came.
-    First plain code tries everything. The model only judges the differences, and uses the app itself for what is still open."""
+    First plain code tries everything, and the model judges each difference. It uses the app itself only when none of them is what he asked for."""
     told, n = found if found else look_around(work, old, log)
     seen, v = [], None
     if n:
         seen = [{"steps": [], "told": told}]
-        v = judge(task, seen, llm)
-    missing = [w["thing"] for w in v["wanted"] if w["shown"] == "not tried"] if v else []
-    if not v or (missing and not v["problems"]):
-        hint = told + "\n\n" if told else ""
-        if missing:
-            hint += "Only this is still left to try:\n" + "\n".join("- " + m for m in missing) + "\n\n"
-        more, differs = use(task, work, llm, log, rounds, old, hint=hint)
+        v = judge_each(task, told, llm)
+    if not v or not (v["works"] or v["problems"]):
+        more, differs = use(task, work, llm, log, rounds, old, hint=told + "\n\n" if told else "")
         if old and not n and differs is False:
             return {"works": False, "problems": ["Whatever was tried, the app did exactly the same as before the change. He can't see any difference."], "asked_for": "", "seen": more}
         seen += more[1:]
