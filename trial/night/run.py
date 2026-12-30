@@ -13,7 +13,7 @@ import traceback
 from sema_trial import android_repo, checks, run as trial
 from sema_trial.workspace import Workspace
 
-from . import coder, model as M, review
+from . import coder, model as M, review, tester
 
 MODELS = json.loads(pathlib.Path(__file__).with_name("models.json").read_text(encoding="utf-8"))
 
@@ -21,7 +21,8 @@ MODELS = json.loads(pathlib.Path(__file__).with_name("models.json").read_text(en
 def one_try(task, ws, name, url, deadline, seed, options):
     log, t0 = [], time.time()
     llm = M.Model(url, MODELS[name], name, deadline, log, seed=seed)
-    t = coder.Try(task, ws, llm, log, reviewer=review.reviewer(llm) if options.get("review") else None, limit=options.get("limit", 26_000))
+    look = {"read": lambda: review.reviewer(llm), "hands": lambda: tester.reviewer(lambda: llm, log)}.get(options.get("review"), lambda: None)()
+    t = coder.Try(task, ws, llm, log, reviewer=look, limit=options.get("limit", 26_000))
     out = {"model": name, "seed": seed}
     try:
         out["end"] = t.run()

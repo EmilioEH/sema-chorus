@@ -1,0 +1,104 @@
+name: Night shift
+
+# Starts when trial/night/run.json changes on the branch. Each job works alone for hours and keeps every try.
+on:
+  push:
+    branches: [claude/night-shift]
+    paths: ["trial/night/run.json"]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      jobs: ${{ steps.p.outputs.jobs }}
+      name: ${{ steps.p.outputs.name }}
+      parallel: ${{ steps.p.outputs.parallel }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: python3 trial/night/plan.py >> "$GITHUB_OUTPUT"
+
+  work:
+    needs: plan
+    runs-on: ${{ matrix.job.os }}
+    timeout-minutes: 355
+    name: ${{ matrix.job.model }} / ${{ matrix.job.task }} ${{ matrix.job.seed }}
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJson(needs.plan.outputs.parallel) }}
+      matrix:
+        job: ${{ fromJson(needs.plan.outputs.jobs) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - name: Android tools
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"; echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          SM="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"; yes | "$SM" --licenses >/dev/null 2>&1 || true
+          "$SM" "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository/org/robolectric
+          key: android-gradle-night
+          restore-keys: |
+            android-gradle-
+      - name: Engine and models
+        env:
+          MODELS: ${{ join(matrix.job.models, ' ') }}
+        run: |
+          curl -fsSL --retry 5 -o l.tgz "https://github.com/ggml-org/llama.cpp/releases/download/b13729/llama-b13729-bin-ubuntu-x64.tar.gz"
+          mkdir -p llama model && tar xzf l.tgz -C llama
+          echo "SERVER=$(find "$PWD/llama" -name llama-server -type f | head -1)" >> "$GITHUB_ENV"
+          for m in $MODELS; do
+            read -r f u b < <(python3 -c "import json,sys; m=json.load(open('trial/night/models.json'))[sys.argv[1]]; print(m['file'], m['url'], m['bytes'])" "$m")
+            curl -fsSL --retry 8 --retry-all-errors -C - -o "model/$f" "$u"
+            [ "$(stat -c %s "model/$f")" = "$b" ] || { echo "wrong size for $f"; exit 1; }
+          done
+          df -h . /mnt || true
+      - name: Room for Gradle beside the model
+        run: |
+          sudo fallocate -l 10G /mnt/more-swap && sudo chmod 600 /mnt/more-swap && sudo mkswap /mnt/more-swap >/dev/null && sudo swapon /mnt/more-swap || true
+          free -h
+      - name: Work
+        env:
+          JOB: ${{ toJson(matrix.job) }}
+        run: cd trial && python3 -m night.shift
+      - name: Speed
+        if: always()
+        run: grep -hE "tokens per second" trial/server*.log | tail -8 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: night-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
+          path: trial/results/
+
+  keep:
+    needs: [plan, work]
+    if: always() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {pattern: "night-*", path: got, merge-multiple: true}
+      - name: Keep the results
+        env:
+          NAME: ${{ needs.plan.outputs.name }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3 4 5; do
+            rm -rf out; git worktree prune; git fetch -q origin results && git worktree add -f out origin/results -B results
+            mkdir -p "out/night/$NAME"; cp got/*.json "out/night/$NAME/"
+            (cd out && git add -A && git commit -qm "Night shift results: $NAME" && git push -q origin results) && exit 0
+            sleep $((i * 5))
+          done
+          exit 1

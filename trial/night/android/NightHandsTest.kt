@@ -85,10 +85,11 @@ class NightHandsTest {
     private fun settle() {
         compose.waitForIdle()
         // Saving happens on other threads: give it a moment, then let the screen catch up.
-        repeat(3) {
+        for (i in 0 until 40) {
             Thread.sleep(60)
             org.robolectric.shadows.ShadowLooper.idleMainLooper()
             compose.waitForIdle()
+            if (i >= 2 && nodes().isNotEmpty()) break
         }
     }
 

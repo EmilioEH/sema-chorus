@@ -1,0 +1,8 @@
+{
+  "name": "shakedown-1",
+  "parallel": 4,
+  "parts": [
+    {"models": ["nanbeige"], "tasks": ["cudo-map-pill"], "minutes": 60, "tries": 1},
+    {"models": ["spark"], "tasks": ["cudo-text-box", "cudo-group-box"], "minutes": 60, "tries": 1}
+  ]
+}
