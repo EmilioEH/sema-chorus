@@ -188,6 +188,9 @@ fun OptionsPage(ui: Ui) {
             part("Look")
             Choice(Shade.entries.map { it.label }, s.theme.ordinal) { i -> d.settings { copy(theme = Shade.entries[i]) } }
 
+            part("How Sema talks")
+            TwoVoicesPart(ui)
+
             part("Who does a new job")
             Choice(listOf("One agent", "A team"), if (s.team) 1 else 0) { i -> d.settings { copy(team = i == 1) } }
             Say(if (s.team) "Two agents work side by side on some steps. In our test, one agent did better, so this is here to try." else "One agent does every step. In our test, it did better than a team.", Type.small, paint.muted, Modifier.padding(top = 10.dp))
@@ -196,9 +199,6 @@ fun OptionsPage(ui: Ui) {
             CoderPart(ui)
             VoicePart(ui)
             GitHubPart(ui)
-
-            part("How Sema talks")
-            TwoVoicesPart(ui)
 
             if (ui.talks != null) {
                 part("Looking things up")

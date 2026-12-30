@@ -186,7 +186,7 @@ private fun PearlSpot(pearl: PearlState, tight: Boolean, back: Color, about: Str
  * [corner] goes at the top right, [side] at the top left, and [card] under the pearl.
  */
 @Composable
-fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp, tight: Boolean = false, corner: @Composable () -> Unit = {}, side: @Composable () -> Unit = {}, card: @Composable () -> Unit = {}) {
+fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp, tight: Boolean = false, corner: @Composable () -> Unit = {}, side: @Composable () -> Unit = {}, card: (@Composable () -> Unit)? = null) {
     val project = ui.project
     val all = ui.world.chat.filter { project == null || it.projectId == project }
     LaunchedEffect(all.size, project) { ui.director.seen(project) }
@@ -201,6 +201,9 @@ fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp, tigh
     var high by remember { mutableIntStateOf(0) }
     val above = with(LocalDensity.current) { high.toDp() }
     val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    val about = ui.world.project(project)?.takeIf { tight && !it.unnamed }?.name
+    // Solid behind the pearl, its name and a card, and a fade under them, so words never show around them.
+    val solid = if (card != null) 1f else if (about != null) .86f else .62f
     Box(modifier.fillMaxWidth()) {
         if (all.isEmpty()) BoxWithConstraints(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = above, bottom = below), contentAlignment = Alignment.Center) {
             val size = min(132.dp, maxHeight * .4f)
@@ -211,15 +214,17 @@ fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp, tigh
             }
         } else Messages(ui, all, project, back, above, below)
         Column(Modifier.fillMaxWidth().onSizeChanged { high = it.height }) {
-            // Solid behind the pearl's upper half, so words fade out under it and never show around it.
-            Box(Modifier.fillMaxWidth().then(if (all.isEmpty()) Modifier else Modifier.background(Brush.verticalGradient(0f to back, .62f to back, 1f to back.copy(alpha = 0f)))).padding(top = 6.dp, bottom = 14.dp)) {
-                Box(Modifier.align(Alignment.TopStart)) { side() }
+            Box(Modifier.fillMaxWidth().then(if (all.isEmpty()) Modifier else Modifier.background(Brush.verticalGradient(0f to back, solid to back, 1f to back.copy(alpha = if (card != null) 1f else 0f)))).padding(top = 6.dp, bottom = 14.dp)) {
+                Box(Modifier.align(Alignment.CenterStart)) { side() }
                 if (all.isNotEmpty()) Box(Modifier.align(Alignment.TopCenter)) {
-                    PearlSpot(pearl, tight || typing, back, ui.world.project(project)?.takeIf { tight && !it.unnamed }?.name, when (move) { Move.REST -> "Resting"; Move.SPLIT -> "Looking something up"; Move.WORK -> "Working"; Move.LEAP -> "Answering" })
+                    PearlSpot(pearl, tight || typing, back, about, when (move) { Move.REST -> "Resting"; Move.SPLIT -> "Looking something up"; Move.WORK -> "Working"; Move.LEAP -> "Answering" })
                 }
-                Box(Modifier.align(Alignment.TopEnd)) { corner() }
+                Box(Modifier.align(if (about == null) Alignment.CenterEnd else Alignment.TopEnd)) { corner() }
             }
-            card()
+            if (card != null) {
+                Box(Modifier.background(back)) { card() }
+                Box(Modifier.fillMaxWidth().height(20.dp).background(Brush.verticalGradient(listOf(back, back.copy(alpha = 0f)))))
+            }
         }
     }
 }

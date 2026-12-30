@@ -21,7 +21,7 @@ interface Duo {
     fun checker(together: Boolean): Talker
 }
 
-/** Where the seconds of one answer went. */
+/** Where the seconds of one answer went. When both run at the same time, the parts add up to more than the total. */
 class Clock {
     var load = 0L; var write = 0L; var check = 0L; var search = 0L
     /** Null when no model was needed. */

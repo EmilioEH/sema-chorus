@@ -42,11 +42,17 @@ fun VoiceState(ui: Ui) {
     }
 }
 
+@Composable
+fun voiceCardShows(ui: Ui): Boolean {
+    val v = ui.model.voice; val old by v.old.collectAsState(); val offer by v.offerToDelete.collectAsState()
+    return ui.voice != ModelState.Ready || offer && old != null
+}
+
 /** On the Sema page, until the model is there. After its first answer, the one before it can go. */
 @Composable
 fun VoiceCard(ui: Ui, modifier: Modifier = Modifier) {
-    val v = ui.model.voice; val old by v.old.collectAsState(); val offer by v.offerToDelete.collectAsState()
-    if (ui.voice == ModelState.Ready && !(offer && old != null)) return
+    if (!voiceCardShows(ui)) return
+    val v = ui.model.voice; val old by v.old.collectAsState()
     Card(modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)) {
         val o = old
         if (ui.voice != ModelState.Ready || o == null) VoiceState(ui) else {
