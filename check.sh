@@ -26,7 +26,7 @@ $(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner sign --ks o
 adb install -r other.apk 2>&1 | tee other.txt || true; grep -q UPDATE_INCOMPATIBLE other.txt || fail "the wrong key was accepted"
 echo "=== the second signed build, over the first"
 adb install -r second.apk; version
-adb shell am start -W -n $screen > /dev/null; sees "Ask Sema or start something" 60; sees "I closed by myself at"; shot closed; tap "OK"; not "I closed by myself at"; adb logcat -c; not "written in advance"; not "a new model to talk with"; shot second
+adb shell am start -W -n $screen > /dev/null; sleep 6; look; has "Back" && { tap "Back"; pages; }; tap "Sema"; sees "Ask Sema or start something" 60; sees "I closed by myself at"; shot closed; tap "OK"; not "I closed by myself at"; adb logcat -c; not "written in advance"; not "a new model to talk with"; shot second
 now=$(adb shell ls -la /sdcard/Android/data/$app/files/models); echo "$now"; [ "$was" = "$now" ] || fail "the model changed"
 older() { for _ in 1 2 3 4 5 6; do look; has "$1" && { echo "ok, further up: $1"; return; }; adb shell input swipe 600 900 600 1300 300; sleep 1; done; fail "not in the chat anymore: $1"; }
 older "Creating packing lists"
@@ -39,5 +39,5 @@ tap "A writes, B checks"; sees "Still missing: Qwen3.5 9B, 5.4 GB"; sees "Downlo
 scroll "Gemma 4 E4B, on this phone"; shot settings
 adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -40 | grep . && fail "the app crashed"
 echo "=== the new build closes by itself, and says where it went wrong"
-adb shell am crash $app; sleep 3; adb shell am start -W -n $screen > /dev/null; sees "I closed by myself at" 60; tap "Share the details"; sleep 2; look; shot share; grep -oE 'text="[^"]{20,}"' ui.xml | head -4; grep -q "crash" ui.xml && echo "the details are there" || echo "(the share sheet doesn't show the details here)"
+adb shell am crash $app; sleep 3; adb shell am start -W -n $screen > /dev/null; sleep 6; look; has "Back" && { tap "Back"; pages; }; tap "Sema"; sees "I closed by myself at" 60; tap "Share the details"; sleep 2; look; shot share; grep -oE 'text="[^"]{20,}"' ui.xml | head -4; grep -q "crash" ui.xml && echo "the details are there" || echo "(the share sheet doesn't show the details here)"
 echo "All good: it updated, and kept the model, the chat and the note."
