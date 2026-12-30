@@ -78,7 +78,8 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
 
     fun fixed(can: Able) = WHO + able(can) + tools(can)
     private fun shown(can: Able) = "HOW YOU SOUND, from your chat with Dana, somebody else. Dana's life is not this user's life:\n" +
-        examples.filter { can.online || !it.second.startsWith("[look") }.joinToString("\n") { (they, you) -> "Dana: $they\nYou: $you" }
+        examples.filter { can.online || !it.second.startsWith("[look") }.joinToString("\n") { (they, you) -> "Dana: $they\nYou: $you" } +
+        "\n\nWhen they're only chatting, chat. No app ideas, unless they bring up something they want solved."
 
     private val day = DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.US)
     /** The day and the part of it. With the minute in it, the phone would have to read everything after it again each time. */
@@ -200,7 +201,7 @@ object Claims {
         val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.let { "Sema: ${Prompts.plain(it.text, 300)}\n" } ?: ""
         return Prompts.turn("user", "What is true about Sema and the user's work:\n${Conversation.truth(said, world, now, can)}\n\nThe chat:\n${before}User: ${Prompts.plain(said.text, 600)}\nSema: ${Prompts.plain(answer, 700)}\n\n" +
             "Look only at Sema's last message. Does it say something false about Sema, this app or the user's work?\n" +
-            "A. Yes. It says that Sema can or will do something from the \"can't\" list, that work was started, done or fixed when it wasn't, a state of the work that isn't written above, or that a sample is real.\n" +
-            "B. No. Saying what Sema can't do, offering to make a small app, ideas, opinions and jokes are all fine.\nAnswer with one letter.") + Prompts.ANSWER
+            "A. Yes. It says that Sema can or will do something from the \"can't\" list, that work was started, done or fixed when it wasn't, that a project passed, is done or is running when that isn't written above, that an app can do something from the \"can't\" list, or that a sample is real.\n" +
+            "B. No. Saying what Sema can't do, offering to make a small app, asking them to pick what is waiting for them, saying that something isn't there when it isn't written above, ideas, opinions and jokes are all fine.\nAnswer with one letter.") + Prompts.ANSWER
     }
 }
