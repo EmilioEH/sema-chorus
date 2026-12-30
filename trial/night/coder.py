@@ -102,7 +102,7 @@ class Try:
         self.good = None         # the last files that compiled and passed
         self.used_app = None     # (text of the change, what was seen)
         self.refused = self.same_said = 0
-        self.reads, self.toured, self.idle = [], None, 0
+        self.reads, self.toured, self.idle, self.trouble = [], None, 0, False
         self.phone = app.Phone(ws.work, old)
         self.stats = {"edits": 0, "refused_edits": 0, "checks": 0, "broken_builds": 0, "app": 0, "restarts": 0, "reviews": []}
 
@@ -118,7 +118,9 @@ class Try:
         ts = tools(past=bool(self.past))
         for turn in range(self.max_turns):
             try:
-                r = self.llm.chat(messages, tools=ts, think=3000 if turn < 4 else 1800)
+                # Once the plan is written down, following it needs little thought. A failed check needs more again.
+                calm = self.stats["restarts"] > 0 and not self.trouble
+                r = self.llm.chat(messages, tools=ts, think=900 if calm else 1800, effort="low" if calm else None)
             except M.TooLong:
                 messages = self.restart(messages)
                 continue
@@ -162,6 +164,8 @@ class Try:
 
     def nudge(self, name):
         """Small models like to keep reading. After a while without an edit, code says so."""
+        if name in ("Check", "Finish"):
+            self.trouble = True  # there is something to work out now
         if name in ("Edit", "Write", "Check", "UseApp", "Finish"):
             self.idle = 0
             return ""
