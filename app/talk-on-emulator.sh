@@ -34,6 +34,13 @@ echo "=== talking"
 ask "What is waiting on me"
 adb shell dumpsys meminfo $app:talker | grep -E "TOTAL (PSS|RSS)|TOTAL:" || true
 first=$(talker); [ -n "$first" ] || fail "the model has no process of its own"
+echo "=== the words grow on the screen, and the pearl shows what Sema did"
+tap "Ask Sema or start something"; write "tell me something nice about squirrels"; tap "Send"; lengths=""
+end=$((SECONDS + 300)); while [ $SECONDS -lt $end ]; do look; n=$(python3 -c 'import re,html; s=html.unescape(open("ui.xml",encoding="utf-8",errors="ignore").read()); m=re.search(r" text=\"([^\"]*)\"[^>]*content-desc=\"Sema is answering\"",s); print(len(m.group(1)) if m else "")'); [ -n "$n" ] && { lengths="$lengths $n"; [ -z "${grew:-}" ] && { shot growing; grew=1; }; }; has "Sema is " || break; done
+echo "letters on the screen while it wrote:$lengths"; [ "$(echo $lengths | tr ' ' '\n' | sort -u | grep -c .)" -ge 2 ] || fail "the words didn't grow"
+tap "Sema's pearl"; sees "How I got there"; sees "Wrote an answer"; shot steps; tap "Close"; not "How I got there"
+echo "=== today's weather, from the real service"
+ask "whats the weather today and what should i wear"; sees "leave your phone"; tap "Look it up"; sees "Which town are you in" 60; ask "Austin"; sees "°"; sees "open-meteo.com"; tap "Sema's pearl"; sees "Got the forecast for Austin"; shot weather-steps; tap "Close"
 ask "Thanks"
 echo "=== Android closes the model to free memory"
 timeout 20 adb shell su 0 kill -9 $first; sleep 2; [ "$(talker)" != "$first" ] || fail "could not close the model"

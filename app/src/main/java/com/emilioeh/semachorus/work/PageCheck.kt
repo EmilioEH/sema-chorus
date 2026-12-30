@@ -122,13 +122,22 @@ class PhonePageCheck(private val context: Context) : PageCheck {
                 delay(300L * last.quiet.size + 200)
                 page.run("JSON.stringify(window.__again?__again.changed:[])")?.let { runCatching { json.decodeFromString<List<String>>(json.decodeFromString<String>(it)) }.getOrNull() }?.let { woke -> last = last.copy(quiet = last.quiet - woke.toSet()) }
             }
-            last.copy(errors = errors.toList(), moments = moments)
+            val had = errors.toList()
+            if (moments.size == 6) {
+                page.run("localStorage.clear()")
+                if (open(0) != null && page.run(Page.ORDER) != null) {
+                    for (i in 0 until 20) { delay(100); if (page.run("!!(window.__order&&__order.done)") != "false") break }
+                    page.run("JSON.stringify(window.__order||null)")?.let { runCatching { json.decodeFromString<Listed>(json.decodeFromString<String>(it)) }.getOrNull() }?.let { last = last.copy(order = it.order, dated = it.dated) }
+                }
+            }
+            last.copy(errors = had, moments = moments)
         } finally {
             page.destroy()
             runCatching { WebStorage.getInstance().deleteOrigin("https://$host") }
         }
     }
 
+    @Serializable private data class Listed(val order: List<String> = emptyList(), val dated: Boolean = false)
     @Serializable private data class Seen(val shows: Int = 0, val wide: Int = 0, val buttons: Int = 0, val pressed: Int = 0, val names: List<String> = emptyList(), val quiet: List<String> = emptyList(), val odd: List<String> = emptyList(), val unseen: List<String> = emptyList(), val bare: List<String> = emptyList(), val sticks: String = "", val done: Boolean = false)
 
     private suspend fun tell(page: WebView): String? = page.run(Page.TELL)?.let { runCatching { json.decodeFromString<String>(it) }.getOrNull() }

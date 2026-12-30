@@ -28,6 +28,10 @@ data class PageReport(
     val bare: List<String> = emptyList(),
     /** What the page said when it opened, after it was used, a few seconds later, two minutes after it was closed, the next day, and a few seconds after it was opened again. */
     val moments: List<String> = emptyList(),
+    /** Three things were entered: Mango of June 15, Apple of September 20, Zebra of February 10. This is how the page lists them. */
+    val order: List<String> = emptyList(),
+    /** Whether the page asked for a date with each. */
+    val dated: Boolean = false,
     /** What the user asked for and the page doesn't do, as far as the app can tell. */
     val unmet: List<String> = emptyList(),
 ) {
@@ -79,7 +83,7 @@ object Life {
             if (isEmpty() && d != null && same && b.size == c.size && c.size == d.size) b.indices.firstOrNull { i -> a[i].seconds - b[i].seconds in 2..15 && c[i].seconds > 10 && d[i].seconds == c[i].seconds }
                 ?.let { add("After closing the app and opening it again, the clock stands still at ${c[it].words}. Fix: start the setInterval when the page opens too, not only when a button is pressed.") }
             if ("Test" in box.replace(soon, "") && "Test" !in box.replace(back, "")) add("What was entered is gone after closing the app and opening it again. Fix: save it in localStorage at every change, and load it when the app opens.")
-            else if ("[x]" in soon && "[x]" !in back && "[ ]" in back) add("A check mark is gone after closing the app and opening it again. Fix: when it is tapped, change the same list that gets saved, and save it right away. Look for a second copy of the list: one made when the page opened, and another one made later. There may be only one.")
+            else if ("[x]" in soon && "[x]" !in back && "[ ]" in back) add("A check mark is gone after closing the app and opening it again. Fix: when it is tapped, change the same list that gets saved, and save it right away. Look for a second copy of the list: one made when the page opened, and another one made later. There may be only one. And the check box itself often has no id, so e.target.id is empty and nothing is found. Where app.js makes the box, write: checkbox.addEventListener('change', () => { item.done = checkbox.checked; save(); }); with the names this app uses.")
         }
     }
 
@@ -88,6 +92,25 @@ object Life {
     private val daily = Regex("\\b(today('s)?|every ?day|daily|(per|each|a) day)\\b", RegexOption.IGNORE_CASE)
     /** What you asked for and what the page doesn't do over time. */
     fun unmet(words: String, moments: List<String>, names: List<String> = emptyList()): List<String> = listOfNotNull(sameNextDay(words, moments), goneCount(words, moments), nowhere(words, moments), noCheck(words, moments, names))
+
+    // ---- the order of a list ----
+
+    private const val OLD = "(oldest|earliest|longest in there|soonest|(what|which) (expires|runs out) (first|next))"; private const val NEW = "(newest|latest|most recent|last added)"
+    private fun top(what: String) = Regex("\\b$what\\b.{0,30}\\b(first|on top|(at|to) the (very )?top|up top)\\b|\\b(first|on top|(at|to) the (very )?top|start with|sort(ed)? by|order(ed)? by|show me|see)\\b.{0,20}\\b$what\\b|^\\W*(the )?$what( (things?|ones?|items?|stuff|first))?\\W*$", RegexOption.IGNORE_CASE)
+    private val oldTop = top(OLD); private val newTop = top(NEW)
+    private val letters = Regex("\\b(alphabetical(ly)?|a to z|a-z|sort(ed)? by name)\\b", RegexOption.IGNORE_CASE)
+    enum class Order(val say: String) { OLDEST("the oldest at the top"), NEWEST("the newest at the top"), LETTERS("everything from A to Z") }
+    /** What you asked for, if you said it. The newest words count, so they come first in [asked]. */
+    fun orderAsked(asked: List<String>): Order? = asked.flatMap { it.lines() }.firstNotNullOfOrNull { line -> val t = line.trim()
+        if (Regex("\\b(not|no longer|without)\\b|n'?t\\b(?<=(don|won|can|shouldn|isn|didn|doesn)'?t)", RegexOption.IGNORE_CASE).containsMatchIn(t)) null else if (oldTop.containsMatchIn(t)) Order.OLDEST else if (newTop.containsMatchIn(t)) Order.NEWEST else if (letters.containsMatchIn(t)) Order.LETTERS else null }
+    fun orderWanted(order: Order, dated: Boolean) = when (order) { Order.OLDEST -> if (dated) listOf("Zebra", "Mango", "Apple") else listOf("Mango", "Apple", "Zebra"); Order.NEWEST -> if (dated) listOf("Apple", "Mango", "Zebra") else listOf("Zebra", "Apple", "Mango"); Order.LETTERS -> listOf("Apple", "Mango", "Zebra") }
+    /** The freezer list had the oldest at the top. Asked for exactly that, the coder turned it around, and with one entry nobody could see it. */
+    fun wrongOrder(asked: List<String>, r: PageReport): String? {
+        val order = orderAsked(asked) ?: return null; val want = orderWanted(order, r.dated)
+        if (r.order.size != 3 || r.order == want) return null
+        val with = if (r.dated) " Mango got the date June 15, then Apple September 20, then Zebra February 10." else " Mango was entered first, then Apple, then Zebra."
+        return "The list is in the wrong order. The user wants ${order.say}.$with The page lists ${r.order.joinToString(", ")}, and it has to be ${want.joinToString(", ")}. Fix: change how app.js sorts the list, and nothing else."
+    }
 
     private val ticks = Regex("\\b(check(ing|ed)?|cross(ing|ed)?|tick(ing|ed)?) (\\w+ ){0,5}off\\b|\\b(check ?mark|check ?box)(es|s)?\\b|\\bmark (\\w+ ){1,5}(as )?(done|bought|finished|paid|read)\\b", RegexOption.IGNORE_CASE)
     private val tickNames = Regex("[✓✔☐☑]|\\b(check|mark|tick|done|bought|got it|finish(ed)?|paid|complete)\\b", RegexOption.IGNORE_CASE)
@@ -219,6 +242,22 @@ object Page {
       // Three teas pressed at once: the clock still showed the first one, and a second later the last. A right app was blamed for running too fast.
       setTimeout(function(){out.done=true},1300);return}
     used.push(b);used.push(label(b));try{b.click()}finally{setTimeout(next,120)}};next()})()"""
+
+    /** Enters three things, one after the other, and reads in which order the page lists them. */
+    const val ORDER = """(function(){var out={done:false,order:[],dated:false};window.__order=out;
+  var seen=function(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>1&&r.height>1&&s.visibility!='hidden'};
+  var all=function(q){return Array.prototype.slice.call(document.querySelectorAll(q)).filter(seen)};
+  ['alert','confirm','prompt'].forEach(function(n){window[n]=function(){return n=='prompt'?'':true}});
+  var label=function(e){return (e.innerText||e.value||e.getAttribute('aria-label')||e.title||'').trim()};
+  var things=[['Mango','2026-06-15','12'],['Apple','2026-09-20','30'],['Zebra','2026-02-10','5']],i=0;
+  var next=function(){if(i>=3){var t=document.body.innerText,at=things.map(function(x){return [x[0],t.indexOf(x[0])]});
+      if(at.every(function(x){return x[1]>=0}))out.order=at.sort(function(a,b){return a[1]-b[1]}).map(function(x){return x[0]});out.done=true;return}
+    var x=things[i++],named=false;all('input,textarea').forEach(function(e){if(/^(checkbox|radio|button|submit|range|color|file|hidden|search)$/.test(e.type)||/search|filter/i.test((e.placeholder||'')+e.id))return;
+      if(e.type=='date')out.dated=true;var plain=!/^(date|number|time|month|email|tel|datetime-local|week)$/.test(e.type);
+      e.value={date:x[1],number:x[2],time:'08:30',month:x[1].slice(0,7),email:'a@b.co',tel:'5550100'}[e.type]||(plain&&!named?x[0]:'note');if(plain)named=true;
+      ['input','change'].forEach(function(n){e.dispatchEvent(new Event(n,{bubbles:true}))})});
+    var b=named&&all('button,[role=button],input[type=submit],input[type=button]').filter(function(e){return !e.disabled&&/\b(add|save|put|log|new|enter|keep)\b|^\+/i.test(label(e))})[0];
+    if(!b){out.done=true;return}try{b.click()}finally{setTimeout(next,150)}};next()})()"""
 
     /** The next day, once more: buttons that did nothing the first time. "Watered" has nothing to do on the day it was watered. */
     fun again(names: List<String>) = """(function(names){var out={done:false,changed:[]};window.__again=out;

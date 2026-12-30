@@ -262,7 +262,7 @@ object Limits {
         Limit("gps|(your|my) location|where you are|calendar", "know where you are or read the calendar"),
         Limit("(on|to|onto|from) (the |my |your )?home ?screen|widgets?", "go on the home screen"),
     )
-    private val no = Regex("\\b(can't|cannot|can not|won't|not|no|never|without|isn't|doesn't|don't|wish|yet|instead of|out of reach|off the table)\\b", RegexOption.IGNORE_CASE)
+    private val no = Regex("\\b(if (only )?i could|can't|cannot|can not|won't|not|no|never|without|isn't|doesn't|don't|wish|yet|instead of|out of reach|off the table)\\b", RegexOption.IGNORE_CASE)
     private val making = Regex("\\b(apps?|build|make|made|idea|screen|list|timer|tracker|it could|we could|would (it|a|that)|could (it|you|we)|what if)\\b", RegexOption.IGNORE_CASE)
     private fun flat(t: String) = t.replace('’', '\'')
 
@@ -278,7 +278,9 @@ object Limits {
     /** What Sema just offered that can't be done. A sentence that says no to it is fine. */
     fun offered(answer: String, before: String?): String? { val t = flat(answer)
         if (!making.containsMatchIn(t) && !making.containsMatchIn(flat(before.orEmpty()))) return null
-        return t.split(Regex("(?<=[.!?…])\\s+")).filter { !no.containsMatchIn(it) }.flatMap { one -> all.filter { it.regex.containsMatchIn(one) } }.map { it.cant }.distinct().ifEmpty { null }?.let(::say) }
+        // "It doesn't lock anything, it just gives you a notification": the second half still promises one.
+        return t.split(parts).filter { !no.containsMatchIn(it) }.flatMap { one -> all.filter { it.regex.containsMatchIn(one) } }.map { it.cant }.distinct().ifEmpty { null }?.let(::say) }
+    private val parts = Regex("(?<=[.!?…])\\s+|,\\s+(?=(but |and |then |so )?(it|you|we|i)('ll|'d| just| would| could| can| will)\\b(?!'?t| not))", RegexOption.IGNORE_CASE)
 
     /** What a question before a plan offers and no app here can do. "By taking a picture, or just by typing?" */
     fun inQuestion(text: String): List<String> = flat(text).split(Regex("(?<=[.!?…])\\s+")).filter { !no.containsMatchIn(it) }.flatMap { one -> all.filter { it.regex.containsMatchIn(one) } }.map { it.cant }.distinct()

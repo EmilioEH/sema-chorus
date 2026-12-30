@@ -242,6 +242,8 @@ FN(jfloatArray, choose)(JNIEnv * env, jobject, jlong at, jbyteArray prompt, jbyt
 FN(jbyteArray, say)(JNIEnv * env, jobject, jlong at, jbyteArray prompt, jint most, jfloat heat, jint seed) {
     return guard<jbyteArray>(env, nullptr, [&]() -> jbyteArray {
         auto & t = *(Talk *) at;
+        // Before the reading, which takes a moment: until December 30, 2026, heard() still told the answer before.
+        { std::lock_guard<std::mutex> hold(t.saying); t.said.clear(); }
         read(t, text_of(env, prompt), most);
         struct Sampler {
             llama_sampler * s = llama_sampler_chain_init(llama_sampler_chain_default_params());
@@ -252,7 +254,6 @@ FN(jbyteArray, say)(JNIEnv * env, jobject, jlong at, jbyteArray prompt, jint mos
         llama_sampler_chain_add(pick.s, llama_sampler_init_temp(heat));
         llama_sampler_chain_add(pick.s, llama_sampler_init_dist((uint32_t) seed));
         std::string out;
-        { std::lock_guard<std::mutex> hold(t.saying); t.said.clear(); }
         for (int i = 0; i < most; i++) {
             if (t.stop) throw Stopped();
             llama_token next = llama_sampler_sample(pick.s, t.ctx, -1);

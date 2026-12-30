@@ -16,7 +16,7 @@ class ChromeCheck(private val pictures: File) : PageCheck {
     var opened = 0
     override suspend fun check(root: File): PageReport = withContext(Dispatchers.IO) {
         val probe = File.createTempFile("probe", ".js").apply { writeText(Page.PROBE) }; val rules = File.createTempFile("rules", ".txt").apply { writeText(Page.RULES) }
-        val life = File.createTempFile("life", ".json").apply { writeText(buildJsonObject { put("clock", Page.CLOCK); put("use", Page.USE); put("tell", Page.TELL); put("again", Page.again(emptyList()).replace("([])", "(NAMES)")); put("watched", Life.WATCHED); put("away", Life.AWAY) }.toString()) }
+        val life = File.createTempFile("life", ".json").apply { writeText(buildJsonObject { put("clock", Page.CLOCK); put("use", Page.USE); put("order", Page.ORDER); put("tell", Page.TELL); put("again", Page.again(emptyList()).replace("([])", "(NAMES)")); put("watched", Life.WATCHED); put("away", Life.AWAY) }.toString()) }
         val run = ProcessBuilder("node", File("open-page.mjs").absolutePath, root.canonicalPath, probe.path, rules.path, File(pictures, "page-${++opened}").absolutePath, life.path).redirectError(ProcessBuilder.Redirect.INHERIT).start()
         val said = run.inputStream.bufferedReader().readText(); run.waitFor(2, TimeUnit.MINUTES)
         Json { ignoreUnknownKeys = true }.decodeFromString<PageReport>(said.trim().lines().last())
@@ -100,10 +100,12 @@ class CoderCheck {
         val engine = System.getenv("ENGINE"); val talks = ComputerTalker(voice!!, engine); val codes = ComputerTalker(coder!!, engine, 16_384)
         val heard = object : Talker by codes {
             var n = 0
-            override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String {
+            override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = noted(prompt, "") { codes.say(prompt, most, heat, seed) }
+            override suspend fun until(prompt: String, most: Int, heat: Float, seed: Int, enough: (String) -> Boolean): String { var cut = false; return noted(prompt, { if (cut) ", cut off" else "" }) { codes.until(prompt, most, heat, seed) { t -> enough(t).also { if (it) cut = true } } } }
+            private suspend fun noted(prompt: String, how: Any, work: suspend () -> String): String {
                 val from = System.nanoTime(); val read = codes.read
-                return codes.say(prompt, most, heat, seed).also {
-                    log("    [coder turn ${++n}: ${codes.read - read} read, ${it.length} letters written, ${(System.nanoTime() - from) / 1_000_000_000} s]")
+                return work().also {
+                    log("    [coder turn ${++n}: ${codes.read - read} read, ${it.length} letters written, ${(System.nanoTime() - from) / 1_000_000_000} s${if (how is Function0<*>) how() else how}]")
                     File(out, "turn-%02d.txt".format(n)).writeText("$prompt\n\n======== the answer ========\n\n$it")
                 }
             }

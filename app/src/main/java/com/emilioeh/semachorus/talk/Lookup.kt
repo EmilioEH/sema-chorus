@@ -101,7 +101,7 @@ object Lookup {
     fun isFresh(text: String) = fresh.containsMatchIn(text) && !isYours(text) && !writing.containsMatchIn(text.trim())
 
     const val YES = "Look it up"; const val NO = "Don't search"
-    const val ASK = "I'd rather look that up than guess. Only the search words leave your phone, and I check them for private things first. They go to Parallel, or to Google for Android code, and both may keep them. OK?"
+    const val ASK = "I'd rather look that up than guess. Only the search words leave your phone, and I check them for private things first. They go to Parallel, Google, or Open-Meteo for weather, who may keep them. OK?"
     const val OFF = "I don't know that one, and you told me not to search. You can change that in Settings."
     const val CANT = "I can't do that one. I can look things up and build your apps, but I can't call, send, play or remind."
     const val PRIVATE = "To look that up I'd have to send something private, so I won't. Ask it without that part, and I'll search."
@@ -168,7 +168,9 @@ object Lookup {
             .map { f to it } }.distinctBy { it.second }.sortedByDescending { (_, s) -> wordsOf(s).count { it in want } }.take(5)
     }
     fun pickQuote(said: Msg, quotes: List<Pair<Found, String>>) = Prompts.turn("user", "Question: ${Prompts.plain(said.text, 400)}\n\nWhich sentence answers the question?\n" + quotes.withIndex().joinToString("\n") { (i, q) -> "${'A' + i}. ${Prompts.plain(q.second, 230)}" } + "\n${'A' + quotes.size}. None of them answers it.\n\nAnswer with one letter.") + Prompts.ANSWER
-    fun quoted(q: Pair<Found, String>) = "I'd rather quote this one than put it in my own words. ${site(q.first.address)} says: “${q.second.trim('"', '“', '”')}”"
+    /** One sentence about the same thing isn't an answer yet. "Below 45°F you need a coat" didn't tell anybody today's weather. */
+    fun settles(said: Msg, sentence: String) = Prompts.turn("user", "A friend asked: ${Prompts.plain(said.text, 400)}\n\nSomeone answers with only this sentence: “${Prompts.plain(sentence, 230)}”\n\nDoes the friend now have what they asked for?\nA. Yes, all of it.\nB. No, it's only about the same subject, or it leaves a part of the question open.\nAnswer with one letter.") + Prompts.ANSWER
+    fun quoted(q: Pair<Found, String>) = "Straight from ${site(q.first.address)}: “${q.second.trim('"', '“', '”')}”"
 
     const val WHICH_GAME = "Which game? Tell me a team or the sport, and I'll look it up."
     private val someGame = Regex("^(so |ok |hey |and |did you see )*((who|what team|which team) (won|is winning|lost|scored)|what('s| was| is) the (final )?score( of| in)?|how did)( the (game|match|fight|race)( go| end)?)?( (last night|yesterday|today|tonight|this morning))?$", RegexOption.IGNORE_CASE)

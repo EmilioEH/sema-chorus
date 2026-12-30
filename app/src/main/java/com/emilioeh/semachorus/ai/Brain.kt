@@ -31,7 +31,7 @@ interface Brain {
 
 data class Question(val text: String, val chips: List<String> = emptyList(), val aim: String = "")
 
-data class Reply(val text: String, val chips: List<String> = emptyList(), val does: Does = Does.Nothing, /** Small talk or a joke. */ val light: Boolean = false, val searched: String? = null, val pages: List<WebPage> = emptyList(), /** How long it took and who did what, while two voices are being compared. */ val took: String? = null, /** What you two settled on, when your own words are only “make it”. */ val idea: String? = null)
+data class Reply(val text: String, val chips: List<String> = emptyList(), val does: Does = Does.Nothing, /** Small talk or a joke. */ val light: Boolean = false, val searched: String? = null, val pages: List<WebPage> = emptyList(), /** How long it took and who did what, while two voices are being compared. */ val took: String? = null, /** What you two settled on, when your own words are only “make it”. */ val idea: String? = null, /** What Sema did to get here. */ val did: List<Did> = emptyList())
 
 /** What should happen besides the words. The Director does it, so the AI can't do anything that is not listed here. */
 sealed interface Does {
@@ -46,6 +46,8 @@ sealed interface Does {
     data object AskOnline : Does
     /** Writes something down in your words: with the project you are in, or with what Sema knows about you. */
     data class Remember(val what: String) : Does
+    /** You said which town the weather is for, so Sema only has to ask once. */
+    data class KnowTown(val town: String) : Does
     /** You said yes to an idea that Sema gave. */
     data class StartIdea(val idea: String) : Does
     data class Pause(val on: Boolean) : Does

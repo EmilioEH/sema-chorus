@@ -185,7 +185,27 @@ data class Msg(
     val pages: List<WebPage> = emptyList(),
     /** How long this answer took, and who wrote and checked it. */
     val took: String? = null,
+    /** What Sema did for this answer, in the order it happened. Only what really happened, see talk/Steps.kt. */
+    val did: List<Did> = emptyList(),
     val seen: Boolean = false,
+)
+
+/** The kinds of things Sema does for an answer. */
+@Serializable
+enum class What { WAKE, READ, SORT, NOTES, WORDS, SEARCH, GITHUB, WEATHER, WRITE, CHECK, NEED, COMPARE, QUOTE, ASK }
+
+/** One of them. */
+@Serializable
+data class Did(
+    val what: What,
+    /** What it was about: the words it searched for, the town, the repo. */
+    val about: String? = null,
+    /** How it went. */
+    val end: String? = null,
+    /** What the model wrote and Sema didn't say. The model's own words, never the app's. */
+    val thought: String? = null,
+    val pages: List<WebPage> = emptyList(),
+    val ms: Long = 0,
 )
 
 /** A page that Sema read for an answer. */

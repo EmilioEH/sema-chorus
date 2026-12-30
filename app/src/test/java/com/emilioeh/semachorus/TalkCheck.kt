@@ -20,6 +20,12 @@ class ComputerTalker(model: String, parts: String, context: Int = CONTEXT) : Tal
     private fun sees(prompt: String) = prompt.also { val n = Native.count(at, it.toByteArray()); read += n; longest = maxOf(longest, n) }
     override suspend fun choose(prompt: String, letters: String): List<Float> { Native.ready(at); return Native.choose(at, sees(prompt).toByteArray(), letters.toByteArray())!!.toList().also { likely = it } }
     override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { Native.ready(at); return Native.say(at, sees(prompt).toByteArray(), most, heat, seed + again)!!.toString(Charsets.UTF_8) }
+    override suspend fun until(prompt: String, most: Int, heat: Float, seed: Int, enough: (String) -> Boolean): String {
+        Native.ready(at); val over = java.util.concurrent.atomic.AtomicBoolean(); val cut = java.util.concurrent.atomic.AtomicReference<String?>()
+        val hearing = kotlin.concurrent.thread { while (!over.get()) { Thread.sleep(250); val now = String(Native.heard(at)); if (!over.get() && enough(now)) { cut.set(now); Native.stop(at); break } } }
+        val all = try { Native.say(at, sees(prompt).toByteArray(), most, heat, seed) } finally { over.set(true); hearing.join() }
+        return cut.get() ?: String(all!!)
+    }
 }
 
 /**
@@ -60,7 +66,7 @@ class TalkCheck {
     private fun name(r: Reply) = when (val d = r.does) {
         Does.Nothing -> if (r.text == Prompts.CANT) "can't" else if (Regex("^(If you're happy with it, press|You can throw it away on|Press Start under)").containsMatchIn(r.text)) "button" else "talk"
         Does.AskWhere -> "ask where"; is Does.Start -> "start ${d.projectId}"; Does.StartNewProject -> "new"; Does.AskBuild -> "ask first"; is Does.Pause -> if (d.on) "pause" else "go on"; Does.TakeAsAnswer -> "answer"
-        is Does.Where -> "where ${d.projectId ?: "new"}"; is Does.Choose -> "choose ${d.label}"; is Does.AskAboutLight -> "light"; Does.JustBuild -> "just build"; is Does.Answers -> "answer"; Does.Drop -> "drop"; is Does.Rename -> "rename"; is Does.StartIdea -> "new"; Does.Listen -> "talk"; Does.AskOnline -> "ask to look"; is Does.Remember -> "remember"
+        is Does.Where -> "where ${d.projectId ?: "new"}"; is Does.Choose -> "choose ${d.label}"; is Does.AskAboutLight -> "light"; Does.JustBuild -> "just build"; is Does.Answers -> "answer"; Does.Drop -> "drop"; is Does.Rename -> "rename"; is Does.StartIdea -> "new"; Does.Listen -> "talk"; Does.AskOnline -> "ask to look"; is Does.KnowTown, is Does.Remember -> "remember"
     }
 
     private val routes = listOf(

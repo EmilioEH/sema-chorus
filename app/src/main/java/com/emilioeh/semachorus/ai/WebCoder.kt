@@ -12,7 +12,8 @@ import java.io.File
  */
 internal class WebCoder(
     /** System words, what is asked, the most words, heat, seed. */
-    private val say: suspend (String, String, Int, Float, Int) -> String,
+    /** The system's words, the ask, the most it may write, how freely, a number for chance, how the answer begins, and when it has enough. */
+    private val say: suspend (String, String, Int, Float, Int, String, (String) -> Boolean) -> String,
     private val apply: (Workspace, Action, Set<String>?) -> String,
     private val check: PageCheck?,
 ) {
@@ -52,7 +53,9 @@ internal class WebCoder(
                 if (told.isNotEmpty()) appendLine("\nYour last try, and what came of it:\n$told")
                 append("Do it now, then write <done/>.")
             }
-            val reply = say(SYSTEM, ask, if (change) 3000 else 5000, if (same > 0) .6f else .15f, seed + turn * 17)
+            // A file that isn't there yet: the answer starts with its first line, and ends when the last of them is complete.
+            val left = if (change) emptyList() else snapshot(ws).let { now -> step.ownedPaths.filter { now[it] == begin[it] } }.takeIf { it.isNotEmpty() && "ERROR:" !in told }.orEmpty()
+            val reply = say(SYSTEM, ask, if (change) 3000 else if ("app.js" in step.ownedPaths) 5000 else 2500, if (same > 0) .6f else .15f, seed + turn * 17, left.firstOrNull()?.let { "<write path=\"$it\">\n" }.orEmpty()) { complete(it, left) }
             val parsed = ActionParser.parse(reply); val notes = mutableListOf<String>(); var wrote = false
             val earlier = mutableListOf<Action.Edit>()
             // A new file has no old text to find, and an edit without it means the whole file.
@@ -64,6 +67,7 @@ internal class WebCoder(
                 if (a is Action.Write || a is Action.Edit || a is Action.Delete) { emit(Work.Line(said.take(110))); if (!said.startsWith("ERROR:") && !said.startsWith("Already")) { wrote = true; changed = true } }
             }
             notes += (if (parsed.whole.isNotEmpty()) emptyList() else parsed.problems).map { "$it Your reply may have been too long. Write one file at a time, and shorter." }
+            if (changed) ownDay(ws)
             val wrong = problems(ws)
             if (changed) fault1 = wrong.firstOrNull().orEmpty()
             if (wrong.isNotEmpty() && changed) { notes += "This is wrong now:\n" + wrong.joinToString("\n") { "- $it" }; emit(Work.Line("Not right yet: ${wrong.first().take(90)}")) }
@@ -130,7 +134,7 @@ internal class WebCoder(
         val page = check ?: return Outcome(null, null)
         // What the app was made for, and what you asked now.
         val words = (project.notes.map { it.text } + project.name + job.ask + job.answers).joinToString("\n")
-        val opener = PageCheck { root -> page.check(root).let { r -> r.copy(unmet = Life.unmet(words, r.moments, r.names)) } }
+        val opener = PageCheck { root -> page.check(root).let { r -> r.copy(unmet = Life.unmet(words, r.moments, r.names) + listOfNotNull(Life.wrongOrder(listOf(job.ask) + job.answers + project.notes.map { it.text }.reversed(), r))) } }
         val before = keptRoot?.let { opener.check(it) }
         val removing = Regex("\\b(remove|delete|drop|get rid|without|replace|hide|rename|call it|instead)\\b", RegexOption.IGNORE_CASE).containsMatchIn(job.ask)
         // What this change itself brought has to stay too, or the easiest fix for a button is no button.
@@ -154,11 +158,12 @@ internal class WebCoder(
                 appendLine("Find the cause. Look at the ids, at what starts hidden, and at whether the result is written where it can be seen. Fix all of these.")
                 append(if (round <= 2) "Fix it with <edit>, or write a file whole with <write>. Then write <done/>." else "Small fixes didn't work. Write app.js whole again with <write>, simple and short, for the page that is there. Keep everything the app can do now: every button, list and check box. Then write <done/>.")
             }
-            val parsed = ActionParser.parse(say(SYSTEM, ask, 4500, if (round <= 1) .15f else .5f, seed + round * 31))
+            val parsed = ActionParser.parse(say(SYSTEM, ask, if (round <= 2) 2500 else 4500, if (round <= 1) .15f else .5f, seed + round * 31, "") { complete(it, emptyList()) })
             val did = parsed.actions.filter { it is Action.Write || it is Action.Edit || it is Action.Delete }.let { all -> val earlier = mutableListOf<Action.Edit>(); all.map { put(ws, it, null, earlier) } }
             if (did.none { !it.startsWith("ERROR:") }) continue
             if (problems(ws).any { "no page" in it } || ws.webRoot() == null) { restore(ws, files); continue }
             if (keptRoot == null || best.wide > 8) fit(ws)
+            ownDay(ws)
             now = opener.check(ws.webRoot()!!)
             // Worse than before: go back, and try from there.
             if (bad(now) <= bad(best)) { best = now; files = snapshot(ws) } else { restore(ws, files); now = best }
@@ -202,6 +207,14 @@ internal class WebCoder(
             val made = all.values.flatMap { t -> Regex("\\bid\\s*[=:]\\s*\\\\?['\"`]([\\w-]+)").findAll(t).map { it.groupValues[1] } + Regex("setAttribute\\(\\s*['\"]id['\"]\\s*,\\s*['\"]([\\w-]+)").findAll(t).map { it.groupValues[1] } }.toSet()
             return all.flatMap { (name, t) -> used.findAll(t).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }.filter { it !in made }.distinct().map { "$name uses the id “$it”, and no element has it." } }
         }
+        /** Everything asked for is there: each of the [files] was written to its end, or it said that it is done. */
+        fun complete(text: String, files: List<String>) = "<done/>" in text || files.isNotEmpty() && files.all { f -> text.indexOf("<write path=\"$f\"").let { it >= 0 && text.indexOf("</write>", it) >= 0 } }
+
+        private val worldDay = Regex("new Date\\(\\)\\.toISOString\\(\\)\\.(split\\(\\s*['\"`]T['\"`]\\s*\\)\\[0\\]|(slice|substring|substr)\\(\\s*0\\s*,\\s*10\\s*\\))")
+        /** "Today", the way small models write it, is the day in London: in the evening it's already tomorrow. The app puts the phone's own day there. */
+        fun ownDay(code: String) = worldDay.replace(code, "new Date().toLocaleDateString('sv')")
+        fun ownDay(ws: Workspace) = ws.list(limit = 40).filter { it.endsWith(".js") || it.endsWith(".html") }.forEach { name -> val was = File(ws.workDir, name).readText(); val now = ownDay(was); if (now != was) ws.write(name, now) }
+
         /** The usual reason a page is a bit too wide: the space inside a box is added to its width. One line ends that, so the app writes it. */
         fun fit(ws: Workspace): Boolean {
             val css = File(ws.workDir, "style.css"); val page = File(ws.workDir, "index.html")
@@ -248,7 +261,7 @@ internal class WebCoder(
                 "Days: save numbers under their day, like {\"2026-06-15\": 40}, with a name made from getFullYear(), getMonth() + 1 and getDate(). Work out which day it is each time the page draws itself, not once at the start. Today starts at 0 by itself, and the days before stay saved. What is saved for a day keeps one shape: either always a number, or always a list. Read it back in exactly that shape.",
             Regex("\\b(lists?|check(ing|ed|s)? .{0,25}\\boff|notes?|ideas?|items?|collect\\w*|remember|entries)\\b", RegexOption.IGNORE_CASE) to
                 "Lists: keep the list in one variable for the whole page (let items = load();) and never load a second copy inside a function. Every add, check and delete changes that one variable, saves it in localStorage and draws the list again. Give every entry its own id and find it by that id, because two entries can have the same name. A check box shows what is saved, and changing it saves.",
-            Regex("\\b(count(er|ing)?|track(er|ing)?|sets?|log|tally|how many)\\b", RegexOption.IGNORE_CASE) to
+            Regex("\\b(count(er|ing)?|sets|tally|how (many|much))\\b", RegexOption.IGNORE_CASE) to
                 "Counting: count what the user counts. When it comes in groups, like sets of pushups or glasses of water, the user types or taps how many, and that number is added to the total. Let the user take back the last one.",
         )
     }

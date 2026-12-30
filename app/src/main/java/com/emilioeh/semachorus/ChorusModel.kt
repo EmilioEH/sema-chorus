@@ -13,6 +13,7 @@ import com.emilioeh.semachorus.ai.GemmaBrain
 import com.emilioeh.semachorus.ai.SampleBrain
 import com.emilioeh.semachorus.ai.SampleWorld
 import com.emilioeh.semachorus.talk.EngineSlot
+import com.emilioeh.semachorus.talk.OpenMeteo
 import com.emilioeh.semachorus.talk.LiveGitHubStatus
 import com.emilioeh.semachorus.talk.Looks
 import com.emilioeh.semachorus.talk.ModelState
@@ -126,6 +127,8 @@ class ChorusModel(
     val lookingUp = MutableStateFlow<String?>(null)
     /** The answer so far, while Sema writes it. */
     val saying = MutableStateFlow<String?>(null)
+    /** What Sema is doing for this answer, step by step. */
+    val doing = MutableStateFlow<List<Did>>(emptyList())
 
     private fun able() = Able(phoneCoder?.ready == true, tokenStore.hasToken(), online = online())
 
@@ -147,14 +150,14 @@ class ChorusModel(
             sample
         }
         phone?.let {
-            it.timed(GemmaBrain(it.talker, codingDelegate, { it.ready }, can = ::able, look = Looks(), looking = { lookingUp.value = it }, githubStatus = LiveGitHubStatus(github), duo = it.duo, clocks = true, saying = { s -> saying.value = s }))
+            it.timed(GemmaBrain(it.talker, codingDelegate, { it.ready }, can = ::able, look = Looks(), looking = { lookingUp.value = it }, githubStatus = LiveGitHubStatus(github), duo = it.duo, clocks = true, saying = { s -> saying.value = s }, doing = { d -> doing.value = d }, skies = OpenMeteo()))
         } ?: codingDelegate
     }
 
     val director = Director(viewModelScope, wiredBrain, start ?: saved?.world?.let { if (phoneCoder != null) it.forReal() else it } ?: World())
     val world = director.world
     // Once the message is there, the bubble that grew has done its part.
-    init { viewModelScope.launch { world.map { it.chat.lastOrNull()?.id }.distinctUntilChanged().collect { saying.value = null } } }
+    init { viewModelScope.launch { world.map { it.chat.lastOrNull()?.id }.distinctUntilChanged().collect { saying.value = null; doing.value = emptyList() } } }
     val effectiveTrouble: StateFlow<Trouble> = if (phoneHealth != null) {
         combine(world, phoneHealth.trouble) { w, real ->
             Trouble(

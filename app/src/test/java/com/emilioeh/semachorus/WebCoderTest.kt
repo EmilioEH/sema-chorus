@@ -197,4 +197,22 @@ class LifeTest {
         org.junit.Assert.assertNotNull(next(pushups, same)); org.junit.Assert.assertNull(next("Make me a plant watering list", same)); org.junit.Assert.assertNull(next(pushups, same.dropLast(1) + "0\nAdd Set\nYesterday: 1\n12/31/2026"))
         org.junit.Assert.assertNull(next(pushups, List(5) { "Goal 40" }))
     }
+
+    /** December 30, 2026: the freezer list had the oldest at the top. Asked for exactly that, the coder turned it around, and the check saw nothing. */
+    @Test fun `the order you asked for is really looked at`() {
+        for (t in listOf("Put the oldest ones at the top", "The oldest things", "I want to see the oldest first", "what expires first", "show me the oldest", "sort by oldest")) assertEquals(t, Life.Order.OLDEST, Life.orderAsked(listOf(t)))
+        for (t in listOf("newest first please", "put the latest on top", "The last added at the top")) assertEquals(t, Life.Order.NEWEST, Life.orderAsked(listOf(t)))
+        for (t in listOf("sort it alphabetically", "from A to Z")) assertEquals(t, Life.Order.LETTERS, Life.orderAsked(listOf(t)))
+        for (t in listOf("I find a bag in there and have no idea how old it is", "my oldest son gets a list too", "don't put the oldest first", "put the title at the top", "show yesterday's total too")) assertNull(t, Life.orderAsked(listOf(t)))
+        assertEquals("the newest words count", Life.Order.NEWEST, Life.orderAsked(listOf("newest first", "The oldest things")))
+        val right = PageReport(order = listOf("Zebra", "Mango", "Apple"), dated = true); val turned = right.copy(order = listOf("Apple", "Mango", "Zebra"))
+        assertNull(Life.wrongOrder(listOf("Put the oldest ones at the top"), right)); assertNull(Life.wrongOrder(listOf("Put the oldest ones at the top"), PageReport()))
+        assertTrue("it has to be Zebra, Mango, Apple" in Life.wrongOrder(listOf("Put the oldest ones at the top"), turned)!!)
+    }
+
+    /** The freezer list of December 30, 2026 would have said the 31st, from six in the evening on. */
+    @Test fun `today is the day on this phone`() {
+        for (t in listOf("new Date().toISOString().split('T')[0]", "new Date().toISOString().slice(0, 10)", "new Date().toISOString().substring(0,10)", "new Date().toISOString().split(\"T\")[0]")) assertEquals("const today = new Date().toLocaleDateString('sv');", WebCoder.ownDay("const today = $t;"))
+        for (t in listOf("item.at = new Date().toISOString();", "new Date(item.date).toISOString().slice(0, 10)", "Date.now()")) assertEquals(t, WebCoder.ownDay(t))
+    }
 }

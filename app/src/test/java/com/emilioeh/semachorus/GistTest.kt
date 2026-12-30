@@ -158,6 +158,8 @@ class GistTest {
         for (t in listOf("I can't actually lock your phone, though.", "No photos yet, so you'd tap what you have.", "One screen with tonight's color on it, huge.", "A simple list with the name of the patch.", "You open the app and it shows one big color.", "I'd make the gear icon a little sleeker."))
             assertNull(t, com.emilioeh.semachorus.talk.Limits.offered(t, app))
         assertNull(com.emilioeh.semachorus.talk.Limits.offered("That alarm of yours has no mercy.", "Morning!"))
+        assertNotNull(com.emilioeh.semachorus.talk.Limits.offered("It doesn't lock anything, it just gives you a notification that says you've been here a while.", "a tiny tracker app")); assertNull(com.emilioeh.semachorus.talk.Limits.offered("I can't send reminders, alarms or notifications, you'd open it yourself.", "an app"))
+        assertNull(com.emilioeh.semachorus.talk.Limits.offered("If I could, I'd make a little app that plays a loud shush sound.", "ugh"))
         assertTrue("camera" in com.emilioeh.semachorus.talk.Limits.asked("Would a photo work?", app)!!)
         assertNull(com.emilioeh.semachorus.talk.Limits.asked("I took a photo of my dog", "Hey!"))
     }
