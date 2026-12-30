@@ -284,6 +284,33 @@ class GitHubClientTest {
         }
     }
 
+    @Test fun openPullRequestsAndRecentRunsParseTitleHeadRefAndRuns() = runBlocking {
+        val prServer = MiniHttpServer { req ->
+            fun json(text: String) = MockRes(200, text.toByteArray(Charsets.UTF_8), mapOf("Content-Type" to "application/json"))
+            when {
+                req.method == "GET" && req.path == "/repos/emilio/demo/pulls" ->
+                    json("""[{"number":12,"title":"Add map pill","html_url":"https://github.com/emilio/demo/pull/12","state":"open","head":{"sha":"abc123","ref":"chorus/map-pill"}}]""")
+                req.method == "GET" && req.path == "/repos/emilio/demo/actions/runs" ->
+                    json("""{"workflow_runs":[{"id":42,"name":"Checks","status":"completed","conclusion":"failure","html_url":"https://github.com/emilio/demo/actions/runs/42","head_sha":"abc123"}]}""")
+                else -> MockRes(404)
+            }
+        }
+        try {
+            val c = GitHubClient({ secretToken }, apiBase = prServer.baseUrl)
+            val prs = c.openPullRequests("emilio", "demo", limit = 3)
+            assertEquals(1, prs.size)
+            assertEquals(12, prs.single().number)
+            assertEquals("Add map pill", prs.single().title)
+            assertEquals("chorus/map-pill", prs.single().headRef)
+            val runs = c.recentRuns("emilio", "demo", limit = 3)
+            assertEquals(1, runs.size)
+            assertEquals("Checks", runs.single().name)
+            assertTrue(runs.single().failed)
+        } finally {
+            prServer.stop()
+        }
+    }
+
     private fun makeTestTarGz(): ByteArray {
         val baos = ByteArrayOutputStream()
         GZIPOutputStream(baos).use { gz ->

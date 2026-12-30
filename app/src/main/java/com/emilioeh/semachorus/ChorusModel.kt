@@ -13,6 +13,7 @@ import com.emilioeh.semachorus.ai.GemmaBrain
 import com.emilioeh.semachorus.ai.SampleBrain
 import com.emilioeh.semachorus.ai.SampleWorld
 import com.emilioeh.semachorus.talk.EngineSlot
+import com.emilioeh.semachorus.talk.LiveGitHubStatus
 import com.emilioeh.semachorus.talk.Looks
 import com.emilioeh.semachorus.talk.ModelState
 import com.emilioeh.semachorus.talk.PhoneVoice
@@ -138,7 +139,7 @@ class ChorusModel(
             sample
         }
         phone?.let {
-            it.timed(GemmaBrain(it.talker, codingDelegate, { it.ready }, can = { Able(phoneCoder?.ready == true, tokenStore.hasToken(), online = online()) }, look = Looks(), looking = { lookingUp.value = it }))
+            it.timed(GemmaBrain(it.talker, codingDelegate, { it.ready }, can = { Able(phoneCoder?.ready == true, tokenStore.hasToken(), online = online()) }, look = Looks(), looking = { lookingUp.value = it }, githubStatus = LiveGitHubStatus(github)))
         } ?: codingDelegate
     }
 

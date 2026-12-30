@@ -161,4 +161,120 @@ class LookupTest {
             assertTrue(heard.last(), "tall towers" in heard.last() && "web_search" in heard.last())
         } finally { server.close(); answering.join(1000) }
     }
+
+    @Test fun `github status questions stay read only and never hit web search`() {
+        for (t in listOf(
+            "are there any open pull requests?",
+            "check the PRs",
+            "did GitHub Actions pass?",
+            "is CI green?",
+            "how is the workflow doing?",
+            "check github status",
+            "any failing github checks?",
+        )) assertTrue(t, GitHubAsk.wants(t))
+
+        for (t in listOf(
+            "add a dark mode",
+            "fix the workflow",
+            "can you fix the workflow?",
+            "open a pull request",
+            "merge the PR",
+            "what did the check find?",
+            "did you push it?",
+            "is the recipe box finished?",
+            "what is github?",
+        )) assertFalse(t, GitHubAsk.wants(t))
+
+        val repoWorld = world().let {
+            it.copy(projects = it.projects + Project("cudo", "Cudo", "board", repo = "emilio/cudo"))
+        }
+        val twoRepos = repoWorld.copy(
+            projects = repoWorld.projects + Project("vox", "Vox", "notes", repo = "emilio/vox"),
+        )
+        val called = mutableListOf<String>()
+        val status = GitHubStatus { r -> called += r; "1 open pull request on $r: #12 “Map pill”. Latest check “Checks” passed." }
+        val web = Web()
+        val moves = mutableListOf<String?>()
+
+        fun askGh(text: String, w: World = repoWorld, hasToken: Boolean = true, projectId: String? = null) = runBlocking {
+            val m = said(text, w).copy(projectId = projectId)
+            GemmaBrain(
+                Mind(),
+                SampleBrain(),
+                ready = { true },
+                now = { start },
+                can = { Able(github = hasToken, online = true) },
+                look = web,
+                looking = { moves += it },
+                githubStatus = status,
+            ).reply(m, w.copy(chat = w.chat + m))
+        }
+
+        assertEquals(GitHubAsk.NOT_CONNECTED, askGh("any open PRs?", hasToken = false).text)
+        assertEquals(GitHubAsk.OFFLINE, askGh("any open PRs?", w = repoWorld.copy(trouble = Trouble(offline = true))).text)
+        assertEquals(GitHubAsk.NO_REPOS, askGh("any open PRs?", w = world()).text)
+        assertEquals(GitHubAsk.whichRepo(listOf("emilio/cudo", "emilio/vox")), askGh("any open PRs?", w = twoRepos).text)
+        assertTrue(askGh("any open PRs on vox?", w = twoRepos).text.contains("emilio/vox"))
+        assertTrue(askGh("check github status", w = twoRepos, projectId = "cudo").text.contains("emilio/cudo"))
+
+        called.clear(); moves.clear()
+        val ok = askGh("did GitHub Actions pass?")
+        assertEquals("1 open pull request on emilio/cudo: #12 “Map pill”. Latest check “Checks” passed.", ok.text)
+        assertEquals(listOf("emilio/cudo"), called)
+        assertEquals(listOf("GitHub: emilio/cudo", null), moves)
+        assertTrue("GitHub status never calls web search", web.asked.isEmpty())
+
+        val failStatus = GitHubStatus { null }
+        val failed = runBlocking {
+            val m = said("any open PRs?", repoWorld)
+            GemmaBrain(Mind(), SampleBrain(), { true }, { start }, can = { Able(github = true, online = true) }, look = web, githubStatus = failStatus)
+                .reply(m, repoWorld.copy(chat = repoWorld.chat + m))
+        }
+        assertEquals(GitHubAsk.FAILED, failed.text)
+    }
+
+    @Test fun `live github status formats pull requests and check runs`() = runBlocking {
+        var prsJson = """[{"number":7,"title":"Map pill","html_url":"https://github.com/emilio/cudo/pull/7","state":"open","head":{"sha":"a","ref":"chorus/map"}}]"""
+        var runsJson = """{"workflow_runs":[{"id":1,"name":"Checks","status":"completed","conclusion":"failure","html_url":"https://github.com/emilio/cudo/actions/runs/1","head_sha":"a"}]}"""
+        var runsCode = 200
+        val server = ServerSocket(0, 5, InetAddress.getLoopbackAddress())
+        val worker = thread(isDaemon = true) {
+            while (!server.isClosed) try {
+                server.accept().use { s ->
+                    val inp = s.getInputStream()
+                    val head = StringBuilder()
+                    while (!head.endsWith("\r\n\r\n")) {
+                        val b = inp.read(); if (b < 0) return@use; head.append(b.toChar())
+                    }
+                    val path = head.lineSequence().first().split(' ').getOrNull(1).orEmpty().substringBefore('?')
+                    val (code, body) = when {
+                        path.endsWith("/pulls") -> 200 to prsJson
+                        path.endsWith("/actions/runs") -> runsCode to runsJson
+                        else -> 200 to "{}"
+                    }
+                    val bytes = body.toByteArray(Charsets.UTF_8)
+                    s.getOutputStream().write("HTTP/1.1 $code OK\r\nContent-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                    s.getOutputStream().write(bytes)
+                }
+            } catch (_: IOException) {}
+        }
+        try {
+            val client = com.emilioeh.semachorus.work.GitHubClient({ "tok" }, apiBase = "http://127.0.0.1:${server.localPort}")
+            val live = LiveGitHubStatus(client)
+            assertEquals("1 open pull request on emilio/cudo: #7 “Map pill”. Latest check “Checks” failed.", live.check("emilio/cudo"))
+
+            runsCode = 403
+            runsJson = """{"message":"Resource not accessible"}"""
+            assertEquals("1 open pull request on emilio/cudo: #7 “Map pill”. Couldn't read recent GitHub checks.", live.check("emilio/cudo"))
+
+            runsCode = 200
+            prsJson = "[]"
+            runsJson = """{"workflow_runs":[{"id":2,"name":"App","status":"in_progress","conclusion":null,"html_url":"https://github.com/emilio/cudo/actions/runs/2","head_sha":"b"}]}"""
+            assertEquals("No open pull requests on emilio/cudo. Latest check “App” is still running.", live.check("emilio/cudo"))
+            assertNull(live.check("invalid"))
+        } finally {
+            server.close()
+            worker.join(1000)
+        }
+    }
 }

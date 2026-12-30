@@ -53,6 +53,7 @@ ask "my coffee went cold again"; ask "tell me a joke"
 echo "=== an emulator has no AI chip, so the processor did all of this"
 tap "Settings"; sees "Talks with you"; sees "It runs on the processor"; sees "The last answer took"; said; shot processor
 echo "=== deleting it"
+adb shell input swipe 600 1400 600 900 500; sleep 1
 tap "Delete it"; shot delete; tap "Delete it"; sees "Download"
 adb shell ls -la /sdcard/Android/data/$app/files/models || true
 back; tap "Sema"; sees "written in advance"; shot gone

@@ -56,6 +56,8 @@ data class PullRequest(
     val htmlUrl: String,
     val state: String,
     val headSha: String,
+    val title: String = "",
+    val headRef: String = "",
 )
 
 /** A single file mutation in a commit; null [content] deletes the file. */
@@ -248,20 +250,21 @@ class GitHubClient(
         created.toPullRequest()
     }
 
+    suspend fun openPullRequests(owner: String, repo: String, limit: Int = 5): List<PullRequest> = withContext(Dispatchers.IO) {
+        val arr = requestJson("GET", "/repos/$owner/$repo/pulls?state=open&per_page=${limit.coerceIn(1, 100)}").jsonArray
+        arr.mapNotNull { el -> (el as? JsonObject)?.let { o -> runCatching { o.toPullRequest() }.getOrNull() } }
+    }
+
     suspend fun latestRuns(owner: String, repo: String, headSha: String): List<WorkflowRun> = withContext(Dispatchers.IO) {
         val obj = requestJson("GET", "/repos/$owner/$repo/actions/runs?head_sha=$headSha&per_page=10").jsonObject
         val runs = obj["workflow_runs"] as? JsonArray ?: return@withContext emptyList()
-        runs.mapNotNull { el ->
-            val o = el as? JsonObject ?: return@mapNotNull null
-            WorkflowRun(
-                id = o["id"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null,
-                name = o.str("name") ?: "Check",
-                status = o.str("status").orEmpty(),
-                conclusion = o.str("conclusion"),
-                htmlUrl = o.str("html_url").orEmpty(),
-                headSha = o.str("head_sha").orEmpty(),
-            )
-        }
+        runs.mapNotNull { (it as? JsonObject)?.toWorkflowRun() }
+    }
+
+    suspend fun recentRuns(owner: String, repo: String, limit: Int = 5): List<WorkflowRun> = withContext(Dispatchers.IO) {
+        val obj = requestJson("GET", "/repos/$owner/$repo/actions/runs?per_page=${limit.coerceIn(1, 100)}").jsonObject
+        val runs = obj["workflow_runs"] as? JsonArray ?: return@withContext emptyList()
+        runs.mapNotNull { (it as? JsonObject)?.toWorkflowRun() }
     }
 
     suspend fun failedJobLog(
@@ -508,7 +511,20 @@ class GitHubClient(
         htmlUrl = str("html_url").orEmpty(),
         state = str("state").orEmpty(),
         headSha = (this["head"] as? JsonObject)?.str("sha").orEmpty(),
+        title = str("title").orEmpty(),
+        headRef = (this["head"] as? JsonObject)?.str("ref").orEmpty(),
     )
+
+    private fun JsonObject.toWorkflowRun(): WorkflowRun? {
+        return WorkflowRun(
+            id = this["id"]?.jsonPrimitive?.longOrNull ?: return null,
+            name = str("name") ?: "Check",
+            status = str("status").orEmpty(),
+            conclusion = str("conclusion"),
+            htmlUrl = str("html_url").orEmpty(),
+            headSha = str("head_sha").orEmpty(),
+        )
+    }
 
     companion object {
         private const val MAX_ENTRY_BYTES = 2L * 1024 * 1024

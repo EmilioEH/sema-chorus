@@ -162,6 +162,7 @@ Sema searches the web when a question needs it (`talk/Lookup.kt`). It asks you o
 - **What leaves the phone:** only the search words. The app checks them first, in code, and holds back mail addresses, phone and card numbers, plates, street addresses, names of people you mentioned, and the names of your projects. When in doubt it doesn't search. You see the words under the answer.
 - **Where they go:** to [Parallel](https://parallel.ai), a free search service without an account, which may keep them. Questions about Android code go to Google's own docs.
 - **What comes back** is text from strangers. The model on the phone reads it and writes the answer. Every number in the answer has to stand on a page, and the model checks its answer against the pages. If that fails, Sema says that it found nothing clear.
+- **GitHub status** (`talk/GitHubLookup.kt`): when you ask about pull requests, GitHub Actions, CI, workflows, or GitHub checks, Sema reads open pull requests and the latest check run from your connected repo directly using your GitHub token. It is strictly read-only and never sends those questions to web search.
 
 ## What Sema remembers
 

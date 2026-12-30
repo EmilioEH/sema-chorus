@@ -22,6 +22,8 @@ class GemmaBrain(
     private val look: Looker? = null,
     /** The words it is looking for right now, and null when it is done. */
     private val looking: (String?) -> Unit = {},
+    /** Read-only GitHub status lookup. Null when unavailable. */
+    private val githubStatus: GitHubStatus? = null,
 ) : Brain by work {
     // Only when that is all you say. "Wait, what does step 2 do?" is a question.
     private val pause = Regex("^(please )?(pause|stop|hold on|wait)( please| now| it| that| the work| working)*[.! ]*$", RegexOption.IGNORE_CASE)
@@ -61,6 +63,7 @@ class GemmaBrain(
             if (question == null && Prompts.isScolded(said.text)) return Reply(if (said.id % 2 == 0) "That's on me. Tell me what you wanted, and I'll start from there." else "Fair. What did I miss? Say it your way, and I'll go from that.")
             if (Prompts.wantsToInstall(said.text)) return Reply((if (Truth.jobs(said, world).orEmpty().let { it.isNotEmpty() && it.all(world::madeUp) }) "That one is a sample, made up to look around in, so there's nothing to install. " else "") + Prompts.install(can().code))
             if (calm && Prompts.isDisputed(said.text)) return Prompts.disputed(said.text, world)?.let { Reply(it) } ?: aboutWork(said, world)
+            if (githubStatus != null && question == null && GitHubAsk.wants(said.text)) return checkGitHub(said, world)
             // What you told Sema before gets looked up and quoted. A model would rather make something up.
             if (calm && (Prompts.isLongAgo(said.text) || Prompts.isQuestion(said.text) && Recall.aboutYou(said.text) && !Truth.aboutTheWork(said.text) && Recall.find(said, world) != null)) return Reply(Recall.find(said, world)?.let { Recall.answer(it) } ?: Recall.NOTHING)
             // "Look up how tall it is" and "who won last night?" need no guessing about what you mean.
@@ -210,6 +213,21 @@ class GemmaBrain(
             }
             return Reply(Lookup.NOTHING, searched = words, pages = pages)
         } finally { looking(null) }
+    }
+
+    /** Checks open pull requests and the latest GitHub check run, strictly read-only. */
+    private suspend fun checkGitHub(said: Msg, world: World): Reply {
+        if (!can().github) return Reply(GitHubAsk.NOT_CONNECTED)
+        if (world.trouble.offline) return Reply(GitHubAsk.OFFLINE)
+        val repos = GitHubAsk.connected(world).mapNotNull { it.repo }
+        if (repos.isEmpty()) return Reply(GitHubAsk.NO_REPOS)
+        val repo = GitHubAsk.repo(said, world) ?: return Reply(GitHubAsk.whichRepo(repos))
+        looking("GitHub: $repo")
+        return try {
+            Reply(githubStatus?.check(repo) ?: GitHubAsk.FAILED)
+        } finally {
+            looking(null)
+        }
     }
 
     /** Up to three tries. [mood] is null for words about the work. */
