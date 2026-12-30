@@ -7,7 +7,7 @@ on:
     paths:
       - app/src/main/java/com/emilioeh/semachorus/ai/CoderBrain.kt
       - app/src/main/java/com/emilioeh/semachorus/ai/WebCoder.kt
-      - app/src/main/java/com/emilioeh/semachorus/work/Page.kt
+      - app/src/main/java/com/emilioeh/semachorus/work/Page*.kt
       - app/src/main/java/com/emilioeh/semachorus/work/ActionParser.kt
       - app/src/test/java/com/emilioeh/semachorus/CoderCheck.kt
       - app/open-page.mjs

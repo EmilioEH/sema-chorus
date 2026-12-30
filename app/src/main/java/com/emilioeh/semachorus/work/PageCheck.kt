@@ -105,7 +105,7 @@ class PhonePageCheck(private val context: Context) : PageCheck {
                 val said = page.run("JSON.stringify(window.__sema||null)") ?: return@withContext last.copy(errors = errors.toList(), froze = true)
                 // The answer is text inside text. After a reload it is gone, and what was seen before still counts.
                 val now = runCatching { json.decodeFromString<Seen>(json.decodeFromString<String>(said)) }.getOrNull() ?: return@withContext last.copy(errors = errors.toList())
-                last = PageReport(errors.toList(), now.shows, now.wide, now.buttons, now.pressed, names = now.names, quiet = now.quiet, odd = now.odd, unseen = now.unseen, bare = now.bare, sticks = now.sticks)
+                last = PageReport(errors.toList(), shows = now.shows, wide = now.wide, buttons = now.buttons, pressed = now.pressed, names = now.names, quiet = now.quiet, odd = now.odd, unseen = now.unseen, bare = now.bare, sticks = now.sticks)
                 if (now.done) { over = true; break }
             }
             if (!over) return@withContext last
