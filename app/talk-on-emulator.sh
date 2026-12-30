@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Downloads the real Gemma 4 E2B inside the app and talks to it, on an emulator. This shows that the parts work together:
+# Downloads the real Gemma 4 E4B inside the app and talks to it, on an emulator. This shows that the parts work together:
 # the download, the check, the other process, the words on the screen. It says nothing about speed or heat on the Fold.
 set -euo pipefail
 shots=build/talk; . ./emulator.sh
@@ -24,12 +24,12 @@ adb shell settings put secure show_ime_with_hard_keyboard 1
 cover
 adb shell am start -W -n $screen > /dev/null
 sees "Tell Sema what to build" 60; shot welcome
-tap "Look around with sample projects"; sees "3.3 GB"; shot not-there-yet
+tap "Look around with sample projects"; sees "4.2 GB"; shot not-there-yet
 echo "=== the download, with the app closed for a part of it"
-tap "Download"; sees "Downloading Gemma 4 E2B"; sleep 6; shot downloading
+tap "Download"; sees "Downloading Gemma 4 E4B"; sleep 6; shot downloading
 adb shell am force-stop $app; sleep 5; adb shell am start -W -n $screen > /dev/null
-for _ in $(seq 1 60); do look; has "Gemma 4 E2B, on this phone" && break; python3 -c 'import re;print("     ",*re.findall(r"text=\"([^\"]*(?:GB|Checking|Wi-Fi|ownload)[^\"]*)",open("ui.xml",errors="ignore").read()))'; sleep 12; done
-sees "Gemma 4 E2B, on this phone"; shot there
+for _ in $(seq 1 60); do look; has "Gemma 4 E4B, on this phone" && break; python3 -c 'import re;print("     ",*re.findall(r"text=\"([^\"]*(?:GB|Checking|Wi-Fi|ownload)[^\"]*)",open("ui.xml",errors="ignore").read()))'; sleep 12; done
+sees "Gemma 4 E4B, on this phone"; shot there
 echo "=== talking"
 ask "What is waiting on me"
 adb shell dumpsys meminfo $app:talker | grep -E "TOTAL (PSS|RSS)|TOTAL:" || true
@@ -50,8 +50,10 @@ ask "last week i forgot my charger and had to buy one"
 tap "Just build it"; sees "calling it" 60; shot named
 echo "=== off topic"
 ask "my coffee went cold again"; ask "tell me a joke"
+echo "=== an emulator has no AI chip, so the processor did all of this"
+tap "Settings"; sees "Talks with you"; sees "It runs on the processor"; sees "The last answer took"; said; shot processor
 echo "=== deleting it"
- tap "Settings"; sees "Talks with you"; tap "Delete it"; shot delete; tap "Delete it"; sees "Download"
+tap "Delete it"; shot delete; tap "Delete it"; sees "Download"
 adb shell ls -la /sdcard/Android/data/$app/files/models || true
 back; tap "Sema"; sees "written in advance"; shot gone
 adb logcat -d | grep -q "FATAL EXCEPTION.*" && { adb logcat -d | grep -A30 "FATAL EXCEPTION"; fail "the app crashed"; }
