@@ -38,7 +38,9 @@ tap "Sema"; tap "Download"; sees "Downloading Gemma 4 E4B"; sleep 5; sees "Gemma
 for _ in $(seq 1 60); do look; has "Gemma 4 E4B, on this phone" && break; sleep 12; done
 sees "Gemma 4 E4B, on this phone"; shot new-model; adb shell ls -la /sdcard/Android/data/$app/files/models
 echo "=== the old one can go"
-tap "Settings"; sees "Talks with you"; sees "Gemma 4 E2B, the one before"; shot both
+tap "Settings"; sees "Talks with you"
+for _ in 1 2 3 4; do has "Delete the old one" && break; adb shell input swipe 600 1400 600 900 500; sleep 1; look; done
+sees "Gemma 4 E2B, the one before"; shot both
 tap "Delete the old one"; sees "Delete Gemma 4 E2B?"; sees "Your chats and projects stay"; tap "Delete it"; sleep 2; look; not "the one before"
 left=$(adb shell ls /sdcard/Android/data/$app/files/models); echo "left: $left"; [ "$left" = "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf" ] || fail "the wrong file is left"
 shot old-gone; back; tap "Sema"; sees "Gemma 4 E4B, on this phone"; older "Creating packing lists"
