@@ -204,9 +204,14 @@ object Agreed {
     fun saysMake(text: String) = text.replace('’', '\'').let { t -> order.containsMatchIn(t) && "?" !in t && !Moods.isIdea(t) && !Prompts.isQuestion(t) && !Regex("\\b(maybe|might|someday|thinking|wonder|what if|idea)\\b", RegexOption.IGNORE_CASE).containsMatchIn(t) }
     private val thing = Regex("^((ok|okay|so|hey|hi|sema|please|maybe|just|well|and|or)[, ]+)*(" +
         "(a|an|another|some kind of|like a) ([\\w'-]+ ){0,3}(apps?|tracker|timer|counter|tool|checklist|planner|calculator|splitter|log|widget|reminder)( app)? (for|that|which|to|where|with|so|of)\\b|" +
+        "((i|we) (want|need|would like|would love)|i'd (like|love)) (a way |an easy way |something |somewhere |a place )?to (count|track|keep track of|log|time|collect) (my|our|the|how|what|when|all)\\b|" +
         "(something|somewhere|some ?place|an? ((easy|simple|quick|better|small|little|good) )?(way|place|spot|thing|page)) ((simple|small|easy|quick|little) )?(" +
         "(that|which|where) ((would|could|can|will|i can|i could) )?(tells?|shows?|reminds?|helps?|counts?|tracks?|lets?|saves?|lists?|splits?|picks?|warns?|times?|logs?|remembers?|keeps? (track|score|count|an eye|all|my|the|our)|works? out|adds? up)|" +
         "to (help (me|us)|keep (track|score|count|all|my|the|our|\\w+ ideas)|track|count|log|remind (me|us)|tell me|show me|save (my|the|all|\\w+ ideas)|write down|note down|split|time|list|plan|store|collect))\\b)", RegexOption.IGNORE_CASE)
+    private const val TOOL = "(apps?|counter|tracker|timer|checklist|list|tool|planner|calculator|log)"
+    private val offers = Regex("\\b((we|i) (could|can) (easily |just |totally )?|i'd |i would )(make|build|create|put together|set up|whip up) ((it|that|this|one) (?!(a )?(work|clear|right|up|to (you|your|him|her|them)|for it))|(you |us )?(a|an) ([\\w-]+ ){0,3}$TOOL\\b)|\\b(a|an) ([\\w-]+ ){0,2}$TOOL (would|could|might) (be perfect|be great|work|do|help)\\b", RegexOption.IGNORE_CASE)
+    /** "We could make it count your days", said Sema, and there was nothing to say yes to. */
+    fun offersToMake(answer: String) = offers.containsMatchIn(answer.replace('’', '\''))
     private val told = Regex("\\b(is|was|are|were|happened|broke|died|went|said|got|bugs|bothers) \\w+[.!]*$|\\b(someone|somebody) (told|said|gave)\\b", RegexOption.IGNORE_CASE)
     /** "A timer for my tea" names a thing to make, and says no more. It once got a chat about tea, and nothing was ever built. An answer to a question can sound the same, so then it isn't one. */
     fun namesAThing(text: String, before: String?) = text.trim().replace('’', '\'').let { t -> t.length < 240 && "?" !in t && before?.trim()?.endsWith("?") != true && thing.containsMatchIn(t) && !told.containsMatchIn(t) && !Moods.isHard(t) && Interview.hasSubject(t) }

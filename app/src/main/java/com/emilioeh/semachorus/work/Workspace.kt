@@ -224,7 +224,7 @@ class Workspace(private val rootDir: File) {
                     }
                     factory.newDocumentBuilder().parse(ByteArrayInputStream(text.toByteArray(Charsets.UTF_8)))
                 }.onFailure { problems += "$rel: invalid XML (${it.message?.lineSequence()?.firstOrNull()})" }
-                "kt", "java", "js", "mjs", "ts", "css" -> checkBalancedBrackets(text)?.let { problems += "$rel: $it" }
+                "kt", "java", "js", "mjs", "ts", "css" -> checkBalancedBrackets(text, ext)?.let { problems += "$rel: $it" }
                 "html", "htm" -> checkHtmlLocalAssets(rel, text, file.parentFile ?: workDir).forEach { problems += it }
             }
         }
@@ -347,46 +347,55 @@ class Workspace(private val rootDir: File) {
 
         private fun isBinaryExt(rel: String): Boolean = rel.substringAfterLast('.', "").lowercase() in binaryExts
 
-        internal fun checkBalancedBrackets(text: String): String? {
-            val stack = ArrayDeque<Char>()
+        /**
+         * Counts brackets, and steps over what only looks like one: comments, text, patterns like /[&<>"']/g and text with
+         * code in it. That pattern is in nearly every small app, and the quote in it once made a right freezer list "unclosed", three times.
+         */
+        internal fun checkBalancedBrackets(text: String, ext: String = "js"): String? {
+            val css = ext == "css"; val script = ext in setOf("js", "mjs", "ts")
+            val stack = ArrayDeque<Char>() // '`' stands for the ${ of a text with code in it
             var i = 0
+            fun template() { // from after the ` or the } to the closing ` or the next ${
+                while (i < text.length) {
+                    if (text[i] == '\\') { i += 2; continue }
+                    if (text[i] == '`') { i++; return }
+                    if (text[i] == '$' && text.getOrNull(i + 1) == '{') { i += 2; stack.addLast('`'); return }
+                    i++
+                }
+            }
+            /** The end of a pattern that starts here, or null when this is only a division. */
+            fun pattern(): Int? {
+                var b = i - 1; while (b >= 0 && text[b].isWhitespace()) b--
+                if (b >= 0 && (text[b].isLetterOrDigit() || text[b] in "_$)]}\"'`") && !Regex("\\b(return|typeof|case|in|of|delete|void|throw|new|else|do)$").containsMatchIn(text.substring(maxOf(0, b - 7), b + 1))) return null
+                var k = i + 1; var inside = false
+                while (k < text.length && text[k] != '\n') {
+                    when { text[k] == '\\' -> k++; text[k] == '[' -> inside = true; text[k] == ']' -> inside = false; text[k] == '/' && !inside -> return k + 1 }
+                    k++
+                }
+                return null
+            }
             while (i < text.length) {
-                val c = text[i]
-                // Skip line comments
-                if (c == '/' && i + 1 < text.length && text[i + 1] == '/') {
-                    while (i < text.length && text[i] != '\n') i++
-                    continue
-                }
-                // Skip block comments
-                if (c == '/' && i + 1 < text.length && text[i + 1] == '*') {
-                    i += 2
-                    while (i + 1 < text.length && !(text[i] == '*' && text[i + 1] == '/')) i++
-                    i += 2
-                    continue
-                }
-                // Skip strings
+                val c = text[i]; val next = text.getOrNull(i + 1)
+                if (c == '/' && next == '/' && !css) { while (i < text.length && text[i] != '\n') i++; continue }
+                if (c == '/' && next == '*') { i = text.indexOf("*/", i + 2).let { if (it < 0) text.length else it + 2 }; continue }
+                if (c == '/' && script) pattern()?.let { i = it; continue }
+                if (c == '`' && script) { i++; template(); continue }
                 if (c == '"' || c == '\'' || c == '`') {
-                    val q = c
                     i++
-                    while (i < text.length) {
-                        if (text[i] == '\\') { i += 2; continue }
-                        if (text[i] == q) break
-                        i++
-                    }
-                    i++
-                    continue
+                    while (i < text.length && text[i] != c && (c == '`' || text[i] != '\n')) i += if (text[i] == '\\') 2 else 1
+                    i++; continue
                 }
                 when (c) {
                     '{', '(', '[' -> stack.addLast(c)
                     '}', ')', ']' -> {
+                        if (c == '}' && stack.lastOrNull() == '`') { stack.removeLast(); i++; template(); continue }
                         val expected = when (c) { '}' -> '{'; ')' -> '('; else -> '[' }
                         if (stack.isEmpty() || stack.removeLast() != expected) return "unmatched '$c'"
                     }
                 }
                 i++
             }
-            if (stack.isNotEmpty()) return "unclosed '${stack.last()}'"
-            return null
+            return stack.lastOrNull()?.let { if (it == '`') "unclosed '\${'" else "unclosed '$it'" }
         }
 
         private val assetRef = Regex("""<(?:script|link)\b[^>]*?\b(?:src|href)\s*=\s*["']([^"']+)["']""", RegexOption.IGNORE_CASE)

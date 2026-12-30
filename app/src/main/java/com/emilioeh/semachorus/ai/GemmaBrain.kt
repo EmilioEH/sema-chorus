@@ -175,7 +175,7 @@ class GemmaBrain(
         if (sad && !about) told = listOfNotNull(told, KIND).joinToString(" ")
         // Words of the work that have no business in an answer to a lost job, like "recipe" and "icons".
         val work = if (!sad || about) emptySet() else (world.projects.map { it.name } + world.items.filter { it.open }.map { it.title }).flatMap { it.lowercase().split(Regex("\\W+")) }.filter { it.length > 4 && it !in said.text.lowercase() }.toSet()
-        var least = 1f to ""
+        var least = 1f to ""; val asked = Prompts.isQuestion(said.text) || said.text.trim().endsWith("?")
         var looked = false // once is enough: the second search has the same words
         for (n in 0..2) {
             val raw = write(Conversation.prompt(said, world, now(), can(), told), if (about) .4f else .8f, said.id + n * 31, talking)
@@ -225,6 +225,8 @@ class GemmaBrain(
                     told = listOfNotNull(extra, "You aren't sure of the facts for this, and you couldn't look them up. Say that you don't know them for sure, or answer without them.").joinToString(" "); continue
                 }
             }
+            if (!about && !sad && !asIs && !asked && said.projectId == null && world.item(said.aboutItem) == null && Interview.hasSubject(said.text) && Agreed.offersToMake(text) && Limits.asked(said.text, null) == null)
+                return Reply(text, listOf(Fixed.BUILD_IT, Fixed.JUST_TALKING), Does.AskBuild)
             return Reply(text, light = !about && world.item(said.aboutItem) == null, does = if (sad) Does.Listen else Does.Nothing)
         }
         return null
