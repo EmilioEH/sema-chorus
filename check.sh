@@ -18,7 +18,7 @@ tap "Download"; sees "Downloading Gemma 4 E4B" 30
 for i in $(seq 1 90); do look; has "Downloading Gemma" || has "Checking that" || break; [ $((i % 8)) = 0 ] && has "0%, 0.0 GB" && nudge; sleep 8; done
 tap "Settings"; scroll "Gemma 4 E4B, on this phone"; pages; shot first
 was=$(adb shell ls -la /sdcard/Android/data/$app/files/models); echo "$was"
-# As on the Fold on December 30, 2026: build 107 closes by itself. The next one has to know that, and why.
+# The old one closes by itself. The next one has to know that, and why.
 adb shell am crash $app; sleep 3
 echo "=== a build with another key must be refused"
 keytool -genkeypair -keystore other.p12 -storetype PKCS12 -alias o -keyalg RSA -validity 9 -dname CN=other -storepass password -keypass password 2>/dev/null
@@ -31,6 +31,8 @@ now=$(adb shell ls -la /sdcard/Android/data/$app/files/models); echo "$now"; [ "
 older() { for _ in 1 2 3 4 5 6; do look; has "$1" && { echo "ok, further up: $1"; return; }; adb shell input swipe 600 900 600 1300 300; sleep 1; done; fail "not in the chat anymore: $1"; }
 older "Creating packing lists"
 tap "Projects"; tap "Recipe Box"; tap "Notes"; sees "Metric only"; shot note-kept; pages
+echo "=== the pearl opens"
+tap "Sema"; tap "Sema's pearl"; sees "Nothing yet"; shot pearl; tap "Close"
 echo "=== the switch"
 tap "Settings"; scroll "B does all the talking"; sees "Free memory now"; shot b-alone
 tap "A writes, B checks"; sees "Still missing: Qwen3.5 9B, 5.4 GB"; sees "Download Qwen3.5 9B"; shot a-missing; tap "B alone"; sees "B does all the talking"
