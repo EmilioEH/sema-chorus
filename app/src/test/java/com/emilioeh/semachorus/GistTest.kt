@@ -57,6 +57,12 @@ class GistTest {
         assertTrue(Lookup.isHowTo("my boss Greg is driving me nuts, how do i ask for a raise")); assertFalse(Lookup.isHowTo("my app is slow, how do i make the app faster"))
     }
 
+    @Test fun `telling something isn't asking for a fact`() {
+        val know = Mood.entries.map { if (it == Mood.KNOW) .9f else .02f }
+        fun mood(t: String) = Moods.decide(Msg(1, true, t, start), know)
+        assertEquals(Mood.PLAY, mood("we have four remotes and none of them turn on the tv")); assertEquals(Mood.PLAY, mood("my kid can name every dinosaur")); assertEquals(Mood.KNOW, mood("why do cats purr")); assertEquals(Mood.KNOW, mood("my car is a 2019, how much oil does it take?"))
+    }
+
     @Test fun `words that point at nothing get asked back`() {
         for (t in listOf("so, any thoughts?", "is that even a thing", "thoughts?", "really?")) { assertEquals(t, Gist.ABOUT_WHAT, ask(t).first.text); assertNotEquals(t, Gist.ABOUT_WHAT, ask(t, empty.with(true to "a timer for tea", false to "Tea and a timer, that fits.")).first.text) }
         assertFalse(Gist.pointsAtNothing(Msg(1, true, "is the tea app done", start), empty)); assertEquals("I pick \"Rhythm.\"", Prompts.clean("I pick \"Rhythm.\"")); assertEquals("Hello there.", Prompts.clean("\"Hello there.\""))
