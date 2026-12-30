@@ -169,5 +169,49 @@ class Trying(unittest.TestCase):
         self.assertEqual(json.loads(got[0]["function"]["arguments"]), {"pattern": "Mini"})
 
 
+class Series(unittest.TestCase):
+    def test_a_try_that_fails_its_test_is_fixed_and_seen_twice(self):
+        from .. import series
+        ws = project()
+        start = ws.snapshot()
+        f = "MiniMap.kt"
+        edit = lambda a, b: ("Edit", {"file_path": f, "old_string": a, "new_string": b})
+        use = ("UseApp", {"steps": [{"do": "wait"}]})
+        plays = {
+            "spec": [{"content": json.dumps({"now": "n", "after": ["He taps the map and sees a pill."], "same": []})}],
+            "coder": [edit("Text(label)", "Text(label + 1)"), use, ("Finish", {"summary": "one"}), edit("Text(label + 1)", "Text(label + 2)"), use, ("Finish", {"summary": "two"})],
+            "tester": [use, ("Verdict", {"asked_for": "x", "works": False, "problems": ["no pill"]}), use, ("Verdict", {"asked_for": "x", "works": "true", "problems": []}),
+                       use, ("Verdict", {"asked_for": "x", "works": True, "problems": []})],
+        }
+        asked = []
+
+        class Model(Fake):
+            def __init__(self, *a, **k):
+                pass
+
+            def chat(self, messages, role="coder", **kw):
+                asked.append((role, str(messages[-1]["content"])[:4000] if len(messages) < 3 else ""))
+                r = plays[role].pop(0)
+                if isinstance(r, dict):
+                    return {"thoughts": "", "tool_calls": [], "finish": "stop", "used": 10, **r}
+                return {"content": "", "thoughts": "", "tool_calls": [model._call(*r)], "finish": "tool_calls", "used": 100}
+
+        shot = {"ok": True, "note": "Open.", "width": 400, "height": 600, "screen": [], "saved": {}}
+
+        class Server:
+            models = {"a": {}, "b": {}}
+
+            def use(self, name):
+                return "http://x"
+
+        with mock.patch.object(checks, "visible", return_value=(True, "It compiles.")), mock.patch.object(app, "play", return_value=([[shot, shot]], None)), \
+                mock.patch.object(model, "Model", Model):
+            out = series.run({"request": "r", "kind": "android", "id": "t"}, ws, start, Server(), ["a", "b"], 9999, 1, {"tries": 3})
+        self.assertEqual(len(out["tries"]), 1)
+        self.assertEqual([v["works"] for v in out["tries"][0]["verdicts"]], [False, True, True])
+        self.assertIn("Text(label + 2)", out["tries"][0]["diff"])
+        self.assertTrue(any("no pill" in text for role, text in asked if role == "coder"))
+
+
 if __name__ == "__main__":
     unittest.main()

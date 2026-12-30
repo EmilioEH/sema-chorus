@@ -42,11 +42,59 @@ class Server:
         self.proc = self.name = None
 
 
+def series_job(job, server):
+    """The whole series on one request, then the hidden tests for every try. Nothing of them goes back in."""
+    import pathlib
+    import shutil
+
+    from sema_trial import android_repo, checks, run as trial
+    from sema_trial.workspace import Workspace
+
+    from . import series
+    task = trial.load_task(job["task"])
+    root = pathlib.Path("work").resolve()
+    fresh, work = root / "fresh", root / "work"
+    android_repo.prepare_android_workspace(task, fresh)
+    shutil.copytree(fresh, work, dirs_exist_ok=True)
+    start = Workspace(fresh, fresh).snapshot()
+    ws = Workspace(work, work)
+    task["bare"] = str(android_repo.ensure_bare_repo(task["repo"], task["start_commit"]))
+    folder = pathlib.Path("results")
+    folder.mkdir(exist_ok=True)
+    path = folder / f"series-{job['model'].replace('+', '-')}__{job['task']}__{job['seed']}.json"
+
+    def keep(out):
+        slim = {**out, "tries": [{k: v for k, v in t.items() if k != "files"} for t in out["tries"]]}
+        path.write_text(json.dumps({"task": job["task"], "models": job["models"], "options": job["options"], **slim}, indent=1), encoding="utf-8")
+
+    try:
+        out = series.run(task, ws, start, server, job["models"], job["minutes"] * 60, job["seed"], job["options"], on_try=keep)
+        server.stop()
+        for t in out["tries"]:
+            if t["diff"]:
+                ws.restore({**start, **t["files"]})
+                for f in set(start) - set(t["files"]):
+                    (ws.work / f).unlink(missing_ok=True)
+                h = checks.hidden(task, ws.work)
+                t.update(passed=h["passed"], total=h["total"], hidden=h["results"])
+            else:
+                t.update(passed=0, total=task["hidden_checks"], hidden=[])
+            t["solved"] = t["passed"] == t["total"]
+            keep(out)
+            print(f"try {t['n']}: {t['passed']}/{t['total']} {t['maker']} {t['end']} {t['fell_back']} yes/no: {[v['works'] for v in t['verdicts']]} {t['seconds']} s", flush=True)
+        print("picked try", out["picked"])
+    finally:
+        checks.stop_gradle_daemon(work)
+    return 0
+
+
 def main():
     from . import run
     job = json.loads(os.environ["JOB"])
     server = Server(os.environ["SERVER"], "../model", run.MODELS)
     try:
+        if job["options"].get("series"):
+            return series_job(job, server)
         server.use(job["model"].split("+")[0])
         sys.argv = ["run", "--task", job["task"], "--model", job["model"].split("+")[0], "--url", URL, "--minutes", str(job["minutes"]), "--tries", str(job["tries"]),
                     "--first-seed", str(job["seed"]), "--options", json.dumps(job["options"]), "--out", "results"]
