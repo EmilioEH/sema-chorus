@@ -14,6 +14,17 @@ adb shell am force-stop $app; adb shell mkdir -p /sdcard/Android/data/$app/files
 adb shell am start -W -n $screen > /dev/null; sees "Tell Sema what to build" 90; tap "Look around with sample projects"; sees "Ask Sema or start something" 60; sleep 4
 crashed() { adb logcat -d -b crash | grep -E "FATAL|Exception|Process:|at com.emilioeh|signal" | head -12; adb shell dumpsys activity exit-info $app 2>/dev/null | grep -E "reason=|description=|process=" | head -9; }
 pid() { adb shell pidof $app | tr -d '\r'; }
+stop="am startservice --user 0 -n $app/com.emilioeh.semachorus.work.WorkService -a com.emilioeh.semachorus.work.STOP"
+start="am start-foreground-service --user 0 -n $app/com.emilioeh.semachorus.work.WorkService --es title Work"
+adb root; sleep 4; adb wait-for-device
+# The app sends both notes itself, one right after the other. Holding the app still for a moment makes sure it reads them only after both are there.
+together() { # name, first, second
+  adb shell am start -W -n $screen > /dev/null; sleep 5; adb logcat -c; adb logcat -b crash -c; a=$(pid)
+  echo "=== $1"; adb shell "kill -STOP $a; $2; $3; sleep 1; kill -CONT $a"; sleep 14
+  echo "main process before: $a, now: $(pid)"; crashed; adb logcat -d | grep -iE "did not then call|Bringing down service while" | head -4; adb shell am force-stop $app; }
+together "work starts, then stops" "$start" "$stop"
+together "work stops, then starts" "$stop" "$start"
+together "work starts, nothing after" "$start" true
 echo "=== new work, with the battery at 6%"
 adb shell dumpsys battery set level 6; adb shell dumpsys battery set status 3; sleep 3; a=$(pid)
 tap "Sema"; tap "Ask Sema or start something"; write "Make me an app for packing lists"; tap "Send"; sleep 12; look; shot asked
