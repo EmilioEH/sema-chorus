@@ -226,7 +226,7 @@ class Touring(unittest.TestCase):
             told = tour.words(t)
             same = tour.words(tour.run("old", "old"))
         self.assertIn('[button] "Fold map"', told)
-        self.assertRegex(told, r'tap \(target="Fold map"\): .*\n.*then reopen: .*\n.*then tap \(target="Sample Board"\): .*\n.*then tap \(target="Show map"\)')
+        self.assertRegex(told, r'tap \(target="Fold map"\): .*\n.*then closing the app and opening this board again: it looks the same as before closing\n.*then tap \(target="Show map"\)')
         self.assertNotIn('- tap (target="Map")', told)
         self.assertIn("exactly the same", same)
 
