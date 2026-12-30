@@ -1,6 +1,7 @@
 package com.emilioeh.semachorus.work
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -46,7 +47,9 @@ data class WorkflowRun(
     val conclusion: String?,
     val htmlUrl: String,
     val headSha: String,
-)
+) {
+    val failed get() = status == "completed" && conclusion != null && conclusion !in setOf("success", "skipped", "neutral")
+}
 
 data class PullRequest(
     val number: Int,
@@ -60,7 +63,12 @@ data class FileChange(val path: String, val content: String?)
 
 sealed interface MergeResult {
     data class Merged(val sha: String) : MergeResult
-    data object MainMoved : MergeResult
+    /** The main version changed since this was built. The change is up to date again, and has to be checked again. */
+    data class CaughtUp(val baseSha: String, val headSha: String) : MergeResult
+    /** Both changed the same lines, so nobody can put them together without reading them. */
+    data object Clash : MergeResult
+    data object StillChecking : MergeResult
+    data class CheckFailed(val name: String) : MergeResult
     data class Failed(val reason: String) : MergeResult
 }
 
@@ -124,6 +132,11 @@ class GitHubClient(
         }
     }
 
+    /** Where a branch is now, or null when there is no such branch. */
+    suspend fun branchSha(owner: String, repo: String, branch: String): String? =
+        try { defaultBranchSha(owner, repo, branch) } catch (e: GitHubException) { if (e.statusCode == 404) null else throw e }
+
+    /** Saves [changes], which are all the changes since [treeBase], as one more step after [parentSha]. */
     suspend fun pushBranch(
         owner: String,
         repo: String,
@@ -131,6 +144,7 @@ class GitHubClient(
         parentSha: String,
         changes: List<FileChange>,
         message: String,
+        treeBase: String = parentSha,
     ): String = withContext(Dispatchers.IO) {
         requireChorusBranch(branch)
         require(changes.isNotEmpty()) { "No changes to push" }
@@ -168,7 +182,7 @@ class GitHubClient(
             "POST",
             "/repos/$owner/$repo/git/trees",
             buildJsonObject {
-                put("base_tree", parentSha)
+                put("base_tree", treeBase)
                 put("tree", JsonArray(treeEntries))
             },
         ).jsonObject
@@ -214,7 +228,8 @@ class GitHubClient(
         base: String,
         title: String,
         body: String,
-        draft: Boolean = true,
+        /** GitHub can't merge a draft, and there is no way to take the draft mark off from here. */
+        draft: Boolean = false,
     ): PullRequest = withContext(Dispatchers.IO) {
         requireChorusBranch(head)
         val existing = requestJson("GET", "/repos/$owner/$repo/pulls?state=open&head=$owner:$head&base=$base").jsonArray
@@ -273,19 +288,42 @@ class GitHubClient(
         }
     }
 
+    /**
+     * Puts a pull request into the main version, only if exactly [expectedHeadSha] was built on exactly
+     * [expectedBaseSha] and its checks passed. Otherwise it says why not, or brings the change up to date first.
+     */
     suspend fun squashMerge(
         owner: String,
         repo: String,
         prNumber: Int,
         expectedBaseSha: String,
+        expectedHeadSha: String,
         defaultBranch: String,
         branchToDelete: String,
         commitTitle: String,
+        waitMs: Long = 1_500,
     ): MergeResult = withContext(Dispatchers.IO) {
         requireChorusBranch(branchToDelete)
+        val runs = runCatching { latestRuns(owner, repo, expectedHeadSha) }
+            .getOrElse { return@withContext MergeResult.Failed(scrub(it.message ?: "Could not read the checks")) }
+        runs.firstOrNull { it.failed }?.let { return@withContext MergeResult.CheckFailed(it.name) }
+        if (runs.any { it.status != "completed" }) return@withContext MergeResult.StillChecking
         val nowSha = runCatching { defaultBranchSha(owner, repo, defaultBranch) }
             .getOrElse { return@withContext MergeResult.Failed(scrub(it.message ?: "Could not check $defaultBranch")) }
-        if (nowSha != expectedBaseSha) return@withContext MergeResult.MainMoved
+        if (nowSha != expectedBaseSha) {
+            try {
+                requestJson("PUT", "/repos/$owner/$repo/pulls/$prNumber/update-branch", buildJsonObject { put("expected_head_sha", expectedHeadSha) })
+            } catch (e: GitHubException) {
+                return@withContext if (e.statusCode == 422) MergeResult.Clash else MergeResult.Failed(scrub(e.message ?: "Could not bring it up to date"))
+            }
+            // GitHub does this a moment later, and only then the change has its new place.
+            repeat(12) {
+                delay(waitMs)
+                val head = runCatching { branchSha(owner, repo, branchToDelete) }.getOrNull()
+                if (head != null && head != expectedHeadSha) return@withContext MergeResult.CaughtUp(nowSha, head)
+            }
+            return@withContext MergeResult.Failed("GitHub is still bringing it up to date")
+        }
         val obj = runCatching {
             requestJson(
                 "PUT",
@@ -293,6 +331,7 @@ class GitHubClient(
                 buildJsonObject {
                     put("merge_method", "squash")
                     put("commit_title", commitTitle)
+                    put("sha", expectedHeadSha)
                 },
             ).jsonObject
         }.getOrElse { return@withContext MergeResult.Failed(scrub(it.message ?: "Merge failed")) }
@@ -448,8 +487,8 @@ class GitHubClient(
         val u = runCatching { URI(url) }.getOrNull() ?: return false
         val host = u.host?.lowercase() ?: return false
         val port = if (u.port != -1) u.port else if (u.scheme.equals("https", true)) 443 else 80
-        if (host == baseHost && port == basePort) return true
-        return host == "api.github.com" || host == "github.com"
+        if (host == baseHost && port == basePort && u.scheme.equals(baseUri?.scheme, true)) return true
+        return u.scheme.equals("https", true) && (host == "api.github.com" || host == "github.com")
     }
 
     private fun errorFrom(conn: HttpURLConnection): GitHubException {

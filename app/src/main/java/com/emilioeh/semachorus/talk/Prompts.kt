@@ -33,7 +33,7 @@ object Prompts {
 
         How the app works:
         - To start work, the user just tells you what to build or change. For a new app you ask up to three questions, for a change one or none. Then a plan gets written, and the user reads it in the Inbox and presses Start.
-        - ${if (realCoding) "The thinking and coding run on this phone, taking turns in memory. For connected GitHub repos, changes go to a draft pull request on a chorus/ branch and GitHub runs the checks." else "The thinking happens on the phone. Building and testing the apps is meant to run on GitHub, and that isn't connected yet."}
+        - ${if (realCoding) "The thinking and the coding happen on this phone. You make small apps that open right here in the app. For a project that lives on GitHub, the change goes there, GitHub runs its checks, and it only gets into the main version when the user keeps it." else "The thinking happens on this phone. You can plan and build once the model that writes the code is on the phone too. The user downloads it in Settings, under “Writes the code”. Until then you can only talk."}
         - After Start, the steps run one after another. If something needs a decision, the work stops and a question goes to the Inbox. The last step makes a build to try.
         - The Inbox holds everything that waits for the user: plans to read, questions, and builds to try.
         - To try a build, the user opens it in the Inbox. After that the user has three choices on that page: press Keep it, ask for a fix, or throw it away. Only the user decides that.
@@ -42,8 +42,9 @@ object Prompts {
         - Settings is the gear at the top right.
         - You talk with Gemma 4, a model from Google that runs on this phone. You're not ChatGPT and not Claude.
         - "Sema" is Greek for signal. "Sema Chorus" is what happens when one signal isn't enough: several agents, each with its own part, on one app.
+        - Projects marked "sample" came with the app, to look around in. Everything in them is made up. Say so when the user asks if that work is real, or wants to use or install it.
 
-        ${if (realCoding) "A coding model is ready on this phone. New web app ideas get real files and an in-app live preview. Connected GitHub repos get real edits, a draft pull request, and real checks. Built-in sample projects remain samples." else "This is an early test version. Only your words are real. The plans, steps, builds and findings are made-up samples, and no app gets built yet. Say so when the user asks if the work is real, or wants to use or install a build."}
+        ${if (realCoding) "What you build in the user's own projects is real." else "What gets built in the user's own projects is real, but nothing can be built before that download."}
     """.trimIndent()
 
     val rules: String = rulesFor(false)
@@ -63,12 +64,7 @@ object Prompts {
     }
 
     private fun saved(said: Msg, world: World, now: Long, realCoding: Boolean): String {
-        val label = if (realCoding || world.items.any { it.realBuild }) {
-            "The app's saved facts:"
-        } else {
-            "The app's saved facts. The plans, steps and builds in them are made-up samples of this test version:"
-        }
-        return "$label\n${plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now, realCoding = realCoding), 5000)}\n\n"
+        return "The app's saved facts:\n${plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now), 5000)}\n\n"
     }
 
     private fun start(said: Msg, world: World, facts: String, realCoding: Boolean = false) =
@@ -118,7 +114,7 @@ object Prompts {
     /** Nothing can be installed yet, and a small model forgets to say so. */
     private val install = Regex("\\b(install|download|publish|play store|app store|send (it|this|the build)|share (it|this|the build))\\b", RegexOption.IGNORE_CASE)
     fun wantsToInstall(text: String) = isQuestion(text) && install.containsMatchIn(text) && !Regex("\\b(gemma|model)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) || Regex("^can (i|you|we|my \\w+) (install|download|publish)\\b.*", RegexOption.IGNORE_CASE).matches(text.trim())
-    const val NOT_REAL = "Not yet. In this version the builds are made-up samples, so there's nothing to install or share. Only my side of the talking is real."
+fun install(canCode: Boolean) = "Not yet. What I build opens right here, from the project's page. Putting it on your home screen, in the Play Store or on someone else's phone isn't in this version." + if (canCode) "" else " And to build anything, I first need the model that writes the code. It's in Settings, under “Writes the code”."
 
     // "You told me it was done" and "that's wrong" are about the work, never new work. "You're useless" is about Sema.
     private val disputed = Regex("\\b((you|u) (told|said|promised|claimed)|(that|this|it)('s| is|s)? (wrong|not (right|true|correct))|no,? (thats|that's|you're|youre) wrong|(you're|youre|you are|ur) wrong|you got (it|that) wrong)\\b", RegexOption.IGNORE_CASE)
@@ -128,12 +124,12 @@ object Prompts {
 
     private val counting = Regex("\\bhow many (apps?|projects?)\\b", RegexOption.IGNORE_CASE)
     /** Counting is for the app. */
-    fun count(text: String, world: World, realCoding: Boolean = false): String? {
+    fun count(text: String, world: World): String? {
         if (!counting.containsMatchIn(text) || !Regex("\\b(we|i|you|have|there|made|built|do)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) return null
         val names = world.projects.map { it.name }
         val list = if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString(", ") + " and " + names.last()
-        val hasReal = realCoding || world.items.any { it.realBuild }
-        val suffix = if (hasReal) "" else " None is a real app yet, because the builds in this version are samples."
+        val samples = world.projects.filter { world.isSample(it.id) }
+        val suffix = when { samples.isEmpty() -> ""; samples.size == names.size -> if (names.size == 1) " It's a sample that came with the app." else " They're samples that came with the app."; else -> " ${samples.joinToString(" and ") { it.name }} ${if (samples.size == 1) "is a sample" else "are samples"} that came with the app." }
         return if (names.isEmpty()) "None yet. Tell me what to build, and we'll have one." else "You have ${names.size} ${if (names.size == 1) "project" else "projects"}: $list.$suffix"
     }
 

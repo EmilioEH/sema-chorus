@@ -198,4 +198,58 @@ class DirectorTest {
         advanceTimeBy(2_000)
         assertEquals("You chose: Merge them but keep dark mode on top", d.w.item(21)!!.outcome)
     }
+
+    /** Builds for real, in that it says so. [missing] is what isn't there yet. */
+    private class RealBrain(var missing: Missing? = null, private val sample: SampleBrain = SampleBrain()) : com.emilioeh.semachorus.ai.Brain by sample {
+        override suspend fun plan(job: Job, world: World): com.emilioeh.semachorus.ai.Plan {
+            missing?.let { throw com.emilioeh.semachorus.ai.CantStart(it, "Something is missing.") }
+            return com.emilioeh.semachorus.ai.Plan(job.title, listOf(Step(1, "Plan", "Write the plan", group = 1, state = StepState.DONE), Step(2, "Build", "Build it", group = 2)), PlanDoc(listOf("It works"), emptyList(), ""), workspaceId = "job-${job.id}")
+        }
+        override fun work(step: Step, job: Job, world: World) = kotlinx.coroutines.flow.flowOf<com.emilioeh.semachorus.ai.Work>(com.emilioeh.semachorus.ai.Work.Built("", emptyList(), null, webPreviewPath = "/x", realBuild = true, workspaceId = job.workspaceId))
+    }
+    private fun real(brain: RealBrain, world: World = World(projects = listOf(Project("p1", "Tips", "Splits a bill")), jobs = listOf(Job(1, "p1", "Tips", "a tip app", phase = Phase.PLANNING))), test: suspend TestScope.(Director) -> Unit) = runTest {
+        val d = Director(backgroundScope, brain, world, { start + testScheduler.currentTime }); runCurrent(); test(d)
+    }
+
+    @Test fun `without the coding model a job waits, says why once, and goes on by itself`() = real(RealBrain(Missing.CODER)) { d ->
+        assertEquals("Something is missing.", d.last().text); assertTrue(d.w.items.isEmpty()); assertEquals(Missing.CODER, d.w.jobs[0].waitsFor)
+        assertEquals("Waiting for the coding model", d.w.statusLine("p1")); assertTrue("Writes the code" in d.w.report(null)); assertFalse("I'm writing the plan" in d.w.report(null))
+    }
+
+    @Test fun `what was missing arrives`() { val brain = RealBrain(Missing.CODER); real(brain) { d ->
+        d.pause(1, false); advanceTimeBy(100); assertEquals("said once", 1, d.w.chat.size)
+        brain.missing = null; d.arrived(Missing.GITHUB); advanceTimeBy(100); assertTrue(d.w.items.isEmpty())
+        d.arrived(Missing.CODER); advanceTimeBy(100); assertEquals(Kind.PLAN, d.w.items.single().kind)
+    } }
+
+    @Test fun `a kept app is where the next change starts, and only one change runs at a time`() = real(RealBrain()) { d ->
+        d.approve(d.newest(Kind.PLAN).id); advanceTimeBy(100)
+        val first = d.newest(Kind.BUILD)
+        d.say("Make the buttons bigger in Tips"); advanceTimeBy(5_000); if (d.last().await == Await.CLARIFY) { d.say("Just build it", replyTo = d.last().id); advanceTimeBy(5_000) }
+        val next = d.w.jobs.last(); assertEquals("p1", next.projectId)
+        assertEquals("the second one waits for your decision", Phase.PLANNING, next.phase); assertTrue("your decision about “Tips”" in d.w.stopped(next)!!)
+        d.keep(first.id); advanceTimeBy(100)
+        assertEquals("job-1", d.w.projects[0].kept); assertEquals(first.id, d.w.keptBuild(d.w.projects[0])!!.id); assertEquals(Phase.PLAN_READY, d.w.job(next.id)!!.phase)
+        d.approve(d.newest(Kind.PLAN).id); advanceTimeBy(100)
+        val second = d.newest(Kind.BUILD); d.keep(second.id); assertEquals("job-${next.id}", d.w.projects[0].kept)
+        // Taking the decision back also takes the app back to what it was.
+        assertTrue(d.canReopen(second.id)); d.reopen(second.id); assertEquals("job-1", d.w.projects[0].kept); assertEquals(first.id, d.w.keptBuild(d.w.projects[0])!!.id)
+        d.drop(second.id); assertEquals("job-1", d.w.projects[0].kept)
+    }
+
+    @Test fun `what is in the main version on GitHub can't be reopened here`() = real(RealBrain()) { d ->
+        d.approve(d.newest(Kind.PLAN).id); advanceTimeBy(100)
+        d.replace(d.w.copy(jobs = d.w.jobs.map { it.copy(prNumber = 7, branch = "chorus/job-1") })); val build = d.newest(Kind.BUILD); d.keep(build.id)
+        assertFalse(d.canReopen(build.id)); assertNull(d.w.projects[0].kept)
+    }
+
+    @Test fun `work from before real builds gets planned again, and made-up builds keep their mark`() {
+        val old = World(projects = listOf(Project("p1", "Tips", ""), Project("habit", "Habit App", "")), jobs = listOf(
+            Job(1, "p1", "Half done", "x", phase = Phase.WORKING, steps = listOf(Step(1, "Build", "Build", group = 1))), Job(2, "p1", "Built", "y", phase = Phase.REVIEW, steps = listOf(Step(1, "Build", "Build", group = 1))), Job(3, "habit", "Sample", "z", phase = Phase.WORKING, steps = listOf(Step(1, "Build", "Build", group = 1)))),
+            items = listOf(Item(10, "p1", 1, Kind.QUESTION, "Pick", ""), Item(11, "p1", 2, Kind.BUILD, "Built is ready", "")))
+        val now = old.forReal()
+        assertEquals(Phase.PLANNING, now.job(1)!!.phase); assertTrue(now.job(1)!!.steps.isEmpty()); assertFalse(now.item(10)!!.open)
+        assertEquals(old.job(2), now.job(2)); assertEquals(old.job(3), now.job(3)); assertTrue(now.madeUp(now.item(11)!!)); assertTrue(now.madeUp(now.job(3)!!))
+        assertEquals(now, now.forReal())
+    }
 }

@@ -6,6 +6,8 @@ import com.emilioeh.semachorus.talk.Talker
 import com.emilioeh.semachorus.work.Action
 import com.emilioeh.semachorus.work.ActionParser
 import com.emilioeh.semachorus.work.GitHubClient
+import com.emilioeh.semachorus.work.PageCheck
+import com.emilioeh.semachorus.work.PageReport
 import com.emilioeh.semachorus.work.Workspace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -14,7 +16,6 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -23,7 +24,8 @@ import java.io.File
 
 /**
  * Real on-device planner, builder, and checker driven by the selected Qwen3.5 / Ornith model in `:talker`.
- * Falls back cleanly to [fallback] when no coding model is downloaded or when running built-in sample projects.
+ * Only the sample projects that come with the app go to [fallback], which makes things up. Your own projects never do:
+ * without a coding model there is no plan and no build, and [CantStart] says what is missing.
  */
 class CoderBrain(
     private val talker: Talker,
@@ -36,24 +38,24 @@ class CoderBrain(
     private val ciPollIntervalMs: Long = 10_000L,
     private val ciMaxWaitMs: Long = 240_000L,
     private val onSpeed: (Double) -> Unit = {},
+    /** Really opens the web app that was made. Null only in tests. */
+    private val pageCheck: PageCheck? = null,
 ) : Brain by fallback {
     private val json = Json { ignoreUnknownKeys = true }
-    private val sampleProjectIds = setOf("habit", "recipe", "chorus")
-    private val sampleRepos = SampleWorld.repos.map { it.first }.toSet()
+    fun isRealJob(job: Job, world: World): Boolean = world.project(job.projectId) != null && !world.isSample(job.projectId)
 
-    fun isRealJob(job: Job, world: World): Boolean {
-        if (!ready()) return false
-        val project = world.project(job.projectId) ?: return false
-        if (project.id !in sampleProjectIds) return true
-        return project.repo != null && hasGitHubToken() && project.repo !in sampleRepos
+    private fun mustBeReady(project: Project) {
+        if (!ready()) throw CantStart(Missing.CODER, "I can talk, but I can't build yet: the model that writes the code isn't on your phone. Open Settings and tap “Writes the code” to download it. I'll go on by myself once it's there.")
+        if (project.repo != null && !hasGitHubToken()) throw CantStart(Missing.GITHUB, "${project.name} lives on GitHub, and I'm not connected to it. Connect GitHub in Settings, and I'll go on by myself.")
     }
 
     override suspend fun plan(job: Job, world: World): Plan {
         if (!isRealJob(job, world)) return fallback.plan(job, world)
-        val project = world.project(job.projectId) ?: return fallback.plan(job, world)
+        val project = world.project(job.projectId)!!
+        mustBeReady(project)
         val wsId = job.workspaceId ?: "job-${job.id}"
         val ws = Workspace(File(workspacesDir, wsId))
-        val connectedRepo = project.repo?.takeIf { hasGitHubToken() && it !in sampleRepos }
+        val connectedRepo = project.repo
         var baseSha = job.baseSha
         var branch = job.branch
 
@@ -71,7 +73,9 @@ class CoderBrain(
                 branch = "chorus/job-${job.id}-${slug(job.title).take(24).ifBlank { "update" }}"
             }
         } else if (ws.list(limit = 1).isEmpty()) {
-            ws.initWebStarter(project.name)
+            // The version you kept is where a change starts.
+            val kept = project.kept?.let { Workspace(File(workspacesDir, it)) }?.takeIf { it.list(limit = 1).isNotEmpty() }
+            if (kept != null) ws.startFrom(kept.workDir) else ws.initWebStarter(project.name)
         }
 
         val explored = if (connectedRepo != null) explore(ws, job) else emptyList()
@@ -147,9 +151,10 @@ class CoderBrain(
             emit(Work.Stuck("Missing project", "Could not find this project.", "It may have been removed.", "Go back to Projects and try again."))
             return@flow
         }
+        mustBeReady(project)
         val wsId = job.workspaceId ?: "job-${job.id}"
         val ws = Workspace(File(workspacesDir, wsId))
-        val connectedRepo = project.repo?.takeIf { hasGitHubToken() && it !in sampleRepos }
+        val connectedRepo = project.repo
 
         try {
             if (step.short == "Build") {
@@ -183,7 +188,7 @@ class CoderBrain(
         val envDesc = if (isRepo) {
             "Existing GitHub repository. Respect project conventions and make minimal, focused edits."
         } else {
-            "Small static web app (plain HTML, CSS, JS, opened from index.html, no internet, no build step)."
+            WEB_APP
         }
         val system = """
             You are a careful coding agent completing one step of a plan.
@@ -208,10 +213,12 @@ class CoderBrain(
         val turns = mutableListOf<Pair<String, String>>("user" to initial)
         var lastError: String? = null
         var repeatErrorCount = 0
+        var changed = false
+        var askedAgain = false
 
         for (turn in 1..10) {
             trimTurns(turns, maxChars = 26_000)
-            val raw = timedSay(qwenChat(system, turns), most = 2000, heat = 0.15f, seed = job.id + turn * 17)
+            val raw = timedSay(qwenChat(system, turns), most = 3500, heat = 0.15f, seed = job.id + turn * 17)
             val reply = stripThink(raw)
             val parsed = ActionParser.parse(reply)
             val feedback = mutableListOf<String>()
@@ -222,7 +229,7 @@ class CoderBrain(
                 feedback += msg
                 if (action is Action.Write || action is Action.Edit || action is Action.Delete) {
                     emit(Work.Line(msg.take(110)))
-                    if (!msg.startsWith("ERROR:")) changedAny = true
+                    if (!msg.startsWith("ERROR:")) { changedAny = true; changed = true }
                 } else {
                     emit(Work.Line(briefLookupLabel(action)))
                 }
@@ -249,8 +256,12 @@ class CoderBrain(
                     emit(Work.Note("Checker", "Team compared 2 fix ideas for syntax issue and chose idea ${if (pick.first == 0) "A" else "B"}."))
                 }
                 feedback += "Static syntax check errors (fix before <done/>):\n" + syntaxErrors.joinToString("\n")
+            } else if (parsed.done && !changed && !askedAgain) {
+                // Saying "done" is not doing it. A step can have nothing left to do, but it has to say so twice.
+                askedAgain = true
+                feedback += "No file was changed in this step yet. Make the change now. Only if an earlier step already did all of it, write <done/> again."
             } else if (parsed.done) {
-                emit(Work.Line("Finished ${step.title}"))
+                emit(Work.Line(if (changed) "Finished ${step.title}" else "Nothing was left to change here"))
                 emit(Work.Done)
                 return
             }
@@ -263,8 +274,17 @@ class CoderBrain(
         }
 
         val leftover = ws.staticSyntaxCheck()
-        if (leftover.isEmpty()) {
-            emit(Work.Line("Reached step limit with clean syntax checks"))
+        if (!changed) {
+            emit(
+                Work.Stuck(
+                    "Stuck on “${step.title}”",
+                    "I tried 10 times and changed nothing.",
+                    "The coding model kept reading and planning, and never got to writing. That mostly happens when a step is too big or too vague for it.",
+                    "Try another way starts it over. A smaller ask, or one exact thing to change, helps more.",
+                ),
+            )
+        } else if (leftover.isEmpty()) {
+            emit(Work.Line("Stopped after 10 rounds. The files read fine, and the check comes next"))
             emit(Work.Done)
         } else {
             emit(
@@ -307,37 +327,36 @@ class CoderBrain(
         }
 
         val changes = ws.changes()
-        if (connectedRepo != null && changes.isEmpty()) {
+        if (changes.isEmpty()) {
             emit(
                 Work.Stuck(
-                    "No file changes found",
-                    "The workspace has no edits to push to GitHub.",
-                    "Without a changed file, there is nothing to put in a pull request.",
-                    "Try another way, or clarify which part of the repo should change.",
+                    "There's nothing to build",
+                    "The steps ended, and no file was changed.",
+                    "A build is only the changed files put together, so there would be nothing new to try.",
+                    "Try another way, or tell me which part should change.",
                 ),
             )
             return
         }
 
-        val diff = ws.unifiedDiff()
-        val webRoot = ws.webRoot()?.absolutePath
 
         if (connectedRepo == null) {
-            emit(Work.Line("Reviewing the app against your request"))
-            val findings = selfReviewFindings(ws, job, syntax)
-            val problemCount = findings.count { it.problem }
-            val sub = when {
-                problemCount == 0 -> "Ready to try in live preview."
-                problemCount == 1 -> "Ready to try. Found 1 issue."
-                else -> "Ready to try. Found $problemCount issues."
+            val webRoot = ws.webRoot()
+            if (webRoot == null) {
+                emit(Work.Stuck("There's no page to open", "The app has no index.html any more.", "That is the file a web app opens with, so without it there is nothing to show.", "Try another way, and I'll make it again."))
+                return
             }
+            val report = openAndFix(ws, job)
+            val findings = findings(report)
+            val problemCount = findings.count { it.problem }
+            val sub = if (problemCount == 0) "It opens and works as far as I can check." else "It opens, but I found ${if (problemCount == 1) "a problem" else "$problemCount problems"}."
             emit(
                 Work.Built(
                     sub = sub,
                     findings = findings,
-                    fix = if (problemCount > 0) "Fix the issue" else null,
-                    diff = diff,
-                    webPreviewPath = webRoot,
+                    fix = if (problemCount > 0) "Fix it" else null,
+                    diff = ws.unifiedDiff(),
+                    webPreviewPath = webRoot.absolutePath,
                     realBuild = true,
                     workspaceId = wsId,
                 ),
@@ -361,61 +380,61 @@ class CoderBrain(
         val repo = connectedRepo.substringAfter('/')
         val defaultBranch = defaultBranchOf(connectedRepo)
         val baseSha = job.baseSha ?: github.defaultBranchSha(owner, repo, defaultBranch)
+        val treeBase = job.treeSha ?: baseSha
         val branch = job.branch ?: "chorus/job-${job.id}-${slug(job.title).take(24).ifBlank { "update" }}"
-        var headSha = github.pushBranch(owner, repo, branch, baseSha, ws.changes(), job.title)
-        emit(Work.Line("Pushed branch $branch"))
+        // A fix comes after the build before it. Asking GitHub is right even when the last try broke off halfway.
+        var headSha = github.pushBranch(owner, repo, branch, github.branchSha(owner, repo, branch) ?: treeBase, ws.changes(), job.title, treeBase)
+        emit(Work.Line("Saved the change on GitHub, on a branch of its own"))
         val pr = github.ensurePullRequest(
             owner = owner,
             repo = repo,
             head = branch,
             base = defaultBranch,
             title = job.title,
-            body = "Requested in Sema Chorus:\n\n> ${job.ask}\n\nBranch: `$branch`",
-            draft = true,
+            // Your own words stay on the phone. A public project shows this text to everyone.
+            body = (job.plan?.youGet.orEmpty().ifEmpty { listOf(job.title) }).joinToString("\n") { "- $it" } + "\n\nMade with Sema Chorus.",
         )
-        emit(Work.Note("Builder", "Opened PR #${pr.number} on branch $branch."))
-        emit(Work.Line("Opened PR #${pr.number}; waiting for GitHub checks"))
+        if (job.prNumber != pr.number) emit(Work.Note("Builder", "“${job.title}” is change #${pr.number} on GitHub, on the branch $branch."))
+        emit(Work.Line("It's change #${pr.number}. Waiting for GitHub's checks"))
 
         var ciOutcome = pollCi(owner, repo, headSha)
         var fixRounds = 0
         while (ciOutcome is CiOutcome.Failed && fixRounds < 2) {
             fixRounds++
-            emit(Work.Line("GitHub check failed; trying auto-fix ($fixRounds/2)"))
+            emit(Work.Line("The check “${ciOutcome.name}” failed. Fixing it, try $fixRounds of 2"))
             val log = runCatching { github.failedJobLog(owner, repo, ciOutcome.runId) }.getOrDefault("")
             val errPrompt = "GitHub Actions check '${ciOutcome.name}' failed.\nLog tail:\n${log.take(4000)}\nFix the cause using the edit/write tags."
             val fixed = fixFromError(ws, job, errPrompt)
             if (!fixed || ws.staticSyntaxCheck().isNotEmpty()) break
-            headSha = github.pushBranch(owner, repo, branch, headSha, ws.changes(), "${job.title} (fix $fixRounds)")
-            emit(Work.Line("Pushed fix $fixRounds; rechecking GitHub"))
+            headSha = github.pushBranch(owner, repo, branch, headSha, ws.changes(), "${job.title} (fix $fixRounds)", treeBase)
+            emit(Work.Line("Saved the fix. GitHub is checking it again"))
             ciOutcome = pollCi(owner, repo, headSha)
         }
 
         val findings = when (val c = ciOutcome) {
             is CiOutcome.Passed -> listOf(
-                Finding("All GitHub checks passed (${c.summary})", good = true),
-                Finding("Ready in draft PR #${pr.number}"),
+                Finding("All of GitHub's checks passed (${c.summary})", good = true),
             )
             is CiOutcome.Failed -> listOf(
-                Finding("GitHub check failed: ${c.name}", problem = true),
-                Finding("Changes are saved in draft PR #${pr.number}"),
+                Finding("The GitHub check “${c.name}” failed, and I couldn't fix it in ${fixRounds} ${if (fixRounds == 1) "try" else "tries"}", problem = true),
             )
             CiOutcome.NoChecks -> listOf(
-                Finding("No automated GitHub checks ran for this branch"),
-                Finding("Changes are saved in draft PR #${pr.number}"),
+                Finding("This project has no checks on GitHub, so nothing but me has looked at the change"),
             )
             CiOutcome.TimedOut -> listOf(
-                Finding("GitHub checks are still running on PR #${pr.number}"),
-                Finding("Open the pull request to see live progress"),
+                Finding("GitHub's checks are still running. You can keep it once they pass"),
             )
-        }
+        } + Finding("It isn't in your main version yet. That happens when you press Keep it")
         val problem = ciOutcome is CiOutcome.Failed
+        // Many projects have an index.html that shows nothing until it is built. Then there is no page to try here.
+        val page = ws.webRoot()?.takeIf { root -> pageCheck?.let { runCatching { it.check(root).broken.isEmpty() }.getOrDefault(false) } ?: false }
         emit(
             Work.Built(
-                sub = if (problem) "Draft PR #${pr.number} has a failing check." else "Draft PR #${pr.number} is ready to review.",
+                sub = if (problem) "Change #${pr.number} on GitHub has a failing check." else "It's change #${pr.number} on GitHub.",
                 findings = findings,
-                fix = if (problem) "Fix CI error" else null,
+                fix = if (problem) "Fix the check" else null,
                 diff = ws.unifiedDiff(),
-                webPreviewPath = ws.webRoot()?.absolutePath,
+                webPreviewPath = page?.absolutePath,
                 prUrl = pr.htmlUrl,
                 realBuild = true,
                 branch = branch,
@@ -443,7 +462,7 @@ class CoderBrain(
                 emptyPolls++
                 if (emptyPolls >= 2) return CiOutcome.NoChecks
             } else {
-                val failed = runs.firstOrNull { it.status == "completed" && it.conclusion != null && it.conclusion !in setOf("success", "skipped", "neutral") }
+                val failed = runs.firstOrNull { it.failed }
                 if (failed != null) return CiOutcome.Failed(failed.name, failed.id)
                 if (runs.all { it.status == "completed" }) {
                     return CiOutcome.Passed("${runs.size} passed")
@@ -462,7 +481,7 @@ class CoderBrain(
         var changed = false
         for (i in 1..4) {
             trimTurns(turns, maxChars = 22_000)
-            val reply = stripThink(timedSay(qwenChat(system, turns), most = 1600, heat = 0.1f, seed = job.id + 200 + i))
+            val reply = stripThink(timedSay(qwenChat(system, turns), most = 3000, heat = 0.1f, seed = job.id + 200 + i))
             val parsed = ActionParser.parse(reply)
             val notes = mutableListOf<String>()
             for (action in parsed.actions) {
@@ -479,34 +498,28 @@ class CoderBrain(
         return changed
     }
 
-    private suspend fun selfReviewFindings(ws: Workspace, job: Job, syntaxErrors: List<String>): List<Finding> {
-        if (syntaxErrors.isNotEmpty()) {
-            return syntaxErrors.map { Finding(it, problem = true) }
+    /** Opens the page for real and presses its buttons. What breaks goes back to the coding model, up to three times. */
+    private suspend fun kotlinx.coroutines.flow.FlowCollector<Work>.openAndFix(ws: Workspace, job: Job): PageReport? {
+        val check = pageCheck ?: return null
+        emit(Work.Line("Opening it and pressing every button"))
+        var report = check.check(ws.webRoot()!!)
+        for (round in 1..3) {
+            if (report.broken.isEmpty()) break
+            emit(Work.Line("${report.broken.first().take(120)} Fixing that, try $round of 3"))
+            val told = "The app was opened in a browser at ${PageReport.NARROW} px wide, every box was filled in and ${report.pressed} buttons were pressed. This went wrong:\n" +
+                report.broken.joinToString("\n") { "- $it" } + "\nRead the files it is about, find the cause and fix it.\n$WEB_APP"
+            if (!fixFromError(ws, job, told) || ws.webRoot() == null) break
+            report = check.check(ws.webRoot()!!)
         }
-        val diff = ws.unifiedDiff(maxChars = 8_000)
-        val prompt = qwenChat(
-            "You review a newly built static web app against the user's request. Return ONLY JSON: {\"findings\":[{\"text\":\"...\",\"problem\":false,\"good\":true}]}. Report at most 4 short, honest items.",
-            listOf("user" to "Request: ${job.ask}\nAnswers: ${job.answers.joinToString(" | ")}\nFiles: ${ws.list(limit = 30).joinToString(", ")}\nDiff:\n$diff"),
-        )
-        val raw = runCatching { stripThink(timedSay(prompt, most = 450, heat = 0.1f, seed = job.id + 303)) }.getOrNull().orEmpty()
-        val parsed = extractJson(raw)?.let { obj ->
-            runCatching {
-                (obj["findings"] as? JsonArray)?.mapNotNull { el ->
-                    val o = el as? JsonObject ?: return@mapNotNull null
-                    val text = o["text"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
-                    if (text.isEmpty()) null else Finding(
-                        text = text,
-                        problem = o["problem"]?.jsonPrimitive?.booleanOrNull ?: false,
-                        good = o["good"]?.jsonPrimitive?.booleanOrNull ?: false,
-                    )
-                }.orEmpty()
-            }.getOrNull()
-        }.orEmpty()
-        if (parsed.isNotEmpty()) return parsed.take(4)
-        return listOf(
-            Finding("Files passed syntax and asset checks", good = true),
-            Finding("Try the live preview to verify how it looks and behaves"),
-        )
+        return report
+    }
+
+    /** Only what was really seen. Whether it looks right or does what you meant is not something code can tell. */
+    private fun findings(report: PageReport?): List<Finding> {
+        if (report == null) return listOf(Finding("I couldn't open it myself, so nothing is checked yet"))
+        val presses = when (report.pressed) { 0 -> null; 1 -> "I pressed its button, and nothing broke"; else -> "I pressed ${if (report.pressed >= report.buttons) "all ${report.pressed}" else "${report.pressed}"} buttons, and nothing broke" }
+        return if (report.broken.isNotEmpty()) report.broken.map { Finding(it.trimEnd('.'), problem = true) }
+        else listOfNotNull(Finding("It opens without errors", good = true), presses?.let { Finding(it, good = true) }, Finding("I can't tell if it looks right or does what you meant. That part is yours"))
     }
 
     private suspend fun explore(ws: Workspace, job: Job): List<String> {
@@ -663,7 +676,7 @@ class CoderBrain(
         val doc = PlanDoc(
             youGet = listOf(job.title),
             notNow = listOf("Unrelated changes"),
-            watchFor = "Review the preview and diff before keeping it.",
+            watchFor = "Try it before you keep it.",
         )
         return assemblePlan(job.title, listOf(step), doc, ws, isRepo)
     }
@@ -678,7 +691,7 @@ class CoderBrain(
                 Step(
                     id = id,
                     short = "Build",
-                    title = if (isRepo) "Push branch and check CI" else "Check and build preview",
+                    title = if (isRepo) "Save it on GitHub and run its checks" else "Open it and press every button",
                     who = Hat.CHECKER,
                     group = ++group,
                 ),
@@ -713,6 +726,8 @@ class CoderBrain(
         text.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
 
     companion object {
+        const val WEB_APP = "Small web app: plain HTML, CSS and JS, opened from index.html. There is no internet and no build step, so load nothing from other sites. It runs on a phone, 380 px wide folded and 800 px unfolded: big touch targets, nothing wider than the screen. Keep what the user enters in localStorage, so it is still there next time."
+
         fun qwenChat(system: String, turns: List<Pair<String, String>>): String = buildString {
             if (system.isNotBlank()) append("<|im_start|>system\n").append(system.trim()).append("<|im_end|>\n")
             turns.forEach { (role, text) ->
@@ -727,3 +742,6 @@ class CoderBrain(
                 .trim()
     }
 }
+
+/** Something is missing that only you can add, so there is no plan or build. The words are for the chat. */
+class CantStart(val missing: Missing, says: String) : Exception(says)

@@ -71,7 +71,7 @@ fun NewProjectPage(ui: Ui) {
                         }
                     }
                     else -> {
-                        Say("Connect GitHub in Settings to pick your real repositories, or try a sample below.", Type.small, paint.muted, Modifier.padding(top = 4.dp, bottom = 8.dp))
+                        Say("Connect GitHub in Settings to pick your real repositories, or look around in a sample below.", Type.small, paint.muted, Modifier.padding(top = 4.dp, bottom = 8.dp))
                         Pill("Connect GitHub", { m.open(Place.Options) }, Modifier.fillMaxWidth().padding(bottom = 12.dp), Fill.OUTLINE, big = true)
                         SampleWorld.repos.forEach { (name, about) ->
                             val there = ui.world.projects.firstOrNull { it.repo == name }
@@ -114,7 +114,7 @@ private fun GitHubPart(ui: Ui) {
             Spacer(Modifier.height(10.dp))
             when (val s = state) {
                 is GitHubState.Connected -> {
-                    Say("Stored encrypted on this phone using Android Keystore. Never shown to any AI model.", Type.small, paint.muted)
+                    Say("Your key is locked away on this phone, and no AI ever sees it. Sema only writes to branches of its own. Your main version changes when you press Keep it.", Type.small, paint.muted)
                     Spacer(Modifier.height(8.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Pill("Refresh", { m.refreshGitHubRepos() }, fill = Fill.OUTLINE)
@@ -122,7 +122,7 @@ private fun GitHubPart(ui: Ui) {
                     }
                 }
                 else -> {
-                    Say("Create a Fine-Grained Personal Access Token with Contents (read & write), Pull requests (read & write), Actions (read & write), and Metadata (read). It is encrypted with Android Keystore and never placed in prompts.", Type.small, paint.muted)
+                    Say("GitHub gives you a key for this, called a token. On the page below, pick the projects Sema may change. Under Repository permissions, set Contents and Pull requests to “Read and write”, and Actions to “Read-only”. Then paste the key here. It stays on this phone, locked, and no AI ever sees it.", Type.small, paint.muted)
                     if (s is GitHubState.Error) {
                         Say(s.message, Type.small, Brick, Modifier.padding(top = 6.dp))
                     }
@@ -204,12 +204,12 @@ fun OptionsPage(ui: Ui) {
             Toggle("Sema gets stuck on the next step", t.stickNext) { d.trouble { copy(stickNext = it) } }
             Say("These are only here so you can see the screens.", Type.small, paint.muted, Modifier.padding(top = 10.dp))
 
-            part("Sample data")
+            part("Begin again")
             Pill("Start over", { over = true }, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true)
             Say("Sema Chorus ${BuildConfig.VERSION_NAME}", Type.small, paint.faint, Modifier.padding(top = 14.dp))
         }
     }
-    if (over) Ask("Start over?", "Everything you did in this version goes away. Then you can pick the samples or an empty app.", { over = false }) {
+    if (over) Ask("Start over?", "All projects, apps and chats in here go away. Then you can pick the samples or an empty app.", { over = false }) {
         Pill("Start over", { over = false; ui.model.startOver() }, Modifier.fillMaxWidth(), Fill.SOLID, big = true)
         Pill("Not now", { over = false }, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true)
     }

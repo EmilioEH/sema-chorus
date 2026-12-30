@@ -59,7 +59,8 @@ object Truth {
         if (world.item(said.aboutItem) != null) return world.jobs.filter { said.text.contains(it.title, ignoreCase = true) }.takeIf { it.size == 1 } ?: here(said, world)
         val named = world.projects.filter { said.text.contains(it.name, ignoreCase = true) || (mine intersect (Prompts.words(it.name) - general)).isNotEmpty() }
         val other = mine - general - named.flatMap { Prompts.words(it.name) }.toSet()
-        val scores = world.jobs.associateWith { j -> (other intersect (Prompts.words(j.title + " " + j.ask + " " + world.items.filter { it.jobId == j.id }.joinToString(" ") { i -> i.title + " " + i.findings.joinToString(" ") { it.text } }) - general)).size }
+        // Its name and your request say what a job is about. What the check found in it only helps when those say nothing.
+        val scores = world.jobs.associateWith { j -> 4 * (other intersect (Prompts.words(j.title + " " + j.ask) - general)).size + (other intersect (Prompts.words(world.items.filter { it.jobId == j.id }.joinToString(" ") { i -> i.title + " " + i.findings.joinToString(" ") { it.text } }) - general)).size }
         val best = scores.filter { (j, s) -> s > 0 && (named.isEmpty() || named.any { it.id == j.projectId }) }.let { all -> all.values.maxOrNull()?.let { m -> all.filterValues { it == m }.keys } }.orEmpty()
         fun live(all: Collection<Job>) = all.filter { it.live }.ifEmpty { all.toList().takeLast(1) }
         if (best.isNotEmpty()) return live(best)
@@ -109,6 +110,7 @@ object Truth {
         return when {
             j.phase == Phase.DROPPED -> "You threw that one away."
             j.phase == Phase.DONE -> if (w.builds(j).any { !it.open }) "It's finished, and you kept the build." else "It's finished."
+            w.stopped(j) != null -> (if (j.steps.isEmpty()) "" else "$far. ") + w.stopped(j)
             j.phase == Phase.ASKING -> w.chat.lastOrNull { it.awaitJob == j.id && it.await != null }.let { q -> "It waits for your answer before I write the plan." + (q?.let { " I asked: “${(it.asks ?: it.text).trim()}”" } ?: "") }
             item?.kind == Kind.PLAN -> "Nothing is built yet. The plan is ready, with ${j.steps.size} steps. Read it in the Inbox and press Start, and I'll begin."
             item?.kind == Kind.STUCK -> "$far, and then I got stuck. " + (if (item.broke.isEmpty()) dot(item.title) else "${item.broke} ${item.next}") + " It's in the Inbox."
@@ -147,28 +149,65 @@ object Truth {
         return if (log.isEmpty()) "Nothing is changed yet in ${named(j, w)}. ${state(j, w)}" else "So far in ${named(j, w)}: ${list(log.takeLast(5))}"
     }
 
-    const val APP = "It's this app. You tell me what you want, it gets planned, built and checked, and then you try it and decide what stays. The thinking happens on your phone. Building and testing are meant to run on GitHub, but that isn't connected yet, so the builds you see now are samples."
+    const val APP = "It's this app. You tell me what you want, I plan it, build it and check it, and then you try it and decide what stays. The thinking and the coding happen on your phone. If a project lives on GitHub, the change goes there, and it only gets into the main version when you keep it."
     const val NAME = "Sema is Greek for signal. Sema Chorus is what happens when one signal isn't enough: several agents, each with its own part, on one app."
-    const val REAL = "Only my side of the talking is real. The plans, steps and builds in this version are made-up samples, so there's no app to install yet."
-    const val PRIVATE = "What you say stays on this phone, and my thinking happens here too. Later, building and testing apps is meant to run on GitHub, but that isn't connected yet."
-    const val PUSHED = "No. GitHub isn't connected in this version, so nothing was pushed or saved there."
-    const val KEEP = "Open the build in the Inbox and press Keep it. Then it's part of the project. You can reopen that choice until something new gets built on it."
-    const val DROP = "The project stays as it was before that build. You throw it away on the build's page in the Inbox, and you can reopen that choice until something new gets built. If you tell me what was off, I'll try another way."
+    private const val NO_CODER = "I need the model that writes the code first. You can download it in Settings, under “Writes the code”."
+    private fun real(jobs: List<Job>?, said: Msg, w: World, can: Able): String {
+        val about = jobs.orEmpty().ifEmpty { w.jobs.filter { said.projectId == null || it.projectId == said.projectId } }
+        val fake = about.filter { w.madeUp(it) }
+        return when {
+            about.isNotEmpty() && fake.size == about.size && about.all { w.isSample(it.projectId) } -> "No, that's a sample. The projects that came with the app are made up, so you can look around. What I build for you in a project of your own is real."
+            about.isNotEmpty() && fake.size == about.size -> "No, that one is made up. It's from before I could really build. Ask me again, and I'll make it for real."
+            fake.isEmpty() && w.items.any { it.realBuild } -> "Yes, it's real. I wrote the files on this phone, and you can open the app and use it."
+            else -> "What I build in your own projects is real: real files, and an app you can open. Only the sample projects are made up."
+        } + if (can.code) "" else " $NO_CODER"
+    }
+    private fun private(can: Able) = "What you say stays on this phone, and the thinking and coding happen here too. " + if (can.github) "The one thing that leaves is for projects that live on GitHub: the changed files go there, with a short note on what changed." else "Nothing leaves it unless you connect GitHub. Then the changed files of projects that live there go to GitHub, and nothing else."
+    private fun pushed(jobs: List<Job>?, said: Msg, w: World): String {
+        val there = (jobs.orEmpty().ifEmpty { w.jobs.filter { said.projectId == null || it.projectId == said.projectId } }).filter { it.prNumber != null }.takeLast(3)
+        return if (there.isEmpty()) "No. Nothing was pushed or saved on GitHub." else there.joinToString("\n") { "“${it.title}” is on GitHub as change #${it.prNumber}. " + when (it.phase) { Phase.DONE -> "You kept it, so it's in the main version."; Phase.DROPPED -> "You threw it away, so it never got into the main version."; else -> "It isn't in the main version. That happens when you keep it." } }
+    }
+    private fun keep(said: Msg, w: World) = "Open the build in the Inbox and press Keep it. " + if (w.project(said.projectId)?.repo != null) "Then the change goes into the main version on GitHub." else "Then it's your app, and you open it from its project page. You can reopen that choice until something new gets built on it."
+    const val DROP = "The project stays as it was before that build. You throw it away on the build's page in the Inbox. If you tell me what was off, I'll try another way."
     const val START = "I do the steps one after another. If something is yours to decide, I stop and ask in the Inbox. At the end there's a build for you to try."
-    const val CAN = "Tell me about an app you'd like, or what bugs you in one you have. I ask a question or two, write a plan, and change it until you're happy with it. In this version the builds after that are samples."
+    private fun can(can: Able) = "Tell me about an app you'd like, or what bugs you in one you have. I ask a question or two and write a plan. Then I build it: a small app that opens right here, or a change to a project of yours on GitHub." + if (can.code) "" else " $NO_CODER"
+
+    private val work = Regex("\\b(builds?|plans?|steps?|inbox|keep|throw|start|github|download|model|settings|wait(ing)?|finished|done)\\b", RegexOption.IGNORE_CASE)
+    /** "Should I keep it or ask for a fix?" is about the work and not about how an app should be. */
+    fun aboutTheWork(text: String) = work.containsMatchIn(text)
+
+    private val idle = Regex("\\b(nothing|anything|something)('s| is)? (building|running|happening|going on|being (built|made))\\b|\\bwhy (did|has|is) (everything|it all|all of it) (stop(ped)?|paused|quiet)\\b", RegexOption.IGNORE_CASE)
+    private val unkept = Regex("\\b(if|when) (i|we) (don't|do not|never) keep\\b", RegexOption.IGNORE_CASE)
+    private val findings = Regex("^((so|ok|and)[, ]+)*what did (you|the check|it) find( out)?( (there|in it))?[ ?!.]*$", RegexOption.IGNORE_CASE)
+    private val gets = Regex("\\bwhat (do|will|would) (i|we) (actually |really )?get\\b|\\bwhat('s| is) in (it|this|the plan)( for me)?\\b", RegexOption.IGNORE_CASE)
+    private val whereMade = Regex("\\bwhere (do|does|are|is|will) (the |my |these |those |your )?(builds?|apps?|code|work|it|they)\\b.*\\b(made|built|written|run|happen)\\b", RegexOption.IGNORE_CASE)
+    /** Words that can only mean one thing, so no model has to guess. */
+    fun surely(said: Msg, w: World, can: Able): String? {
+        val text = said.text.trim().replace('’', '\'')
+        val here = here(said, w)
+        val plan = w.item(said.aboutItem)?.takeIf { it.kind == Kind.PLAN }?.let { w.job(it.jobId)?.plan } ?: here.singleOrNull()?.takeIf { it.phase == Phase.PLAN_READY }?.plan
+        return when {
+            idle.containsMatchIn(text) && !names(said, w) -> w.report(said.projectId)
+            unkept.containsMatchIn(text) -> DROP
+            whereMade.containsMatchIn(text) -> private(can)
+            gets.containsMatchIn(text) && plan != null -> "You get: " + plan.youGet.joinToString(". ") { it.trimEnd('.') } + "." + if (plan.notNow.isEmpty()) "" else " Not in this version: " + plan.notNow.joinToString(", ") { soft(it.trimEnd('.')) } + "."
+            findings.matches(text) && here.isNotEmpty() -> answer(Asks.FOUND, here, said, w, can)
+            else -> null
+        }
+    }
 
     /** Null when the saved work doesn't answer it, and Gemma should. */
-    fun answer(asks: Asks, jobs: List<Job>?, said: Msg, w: World): String? = when (asks) {
+    fun answer(asks: Asks, jobs: List<Job>?, said: Msg, w: World, can: Able = Able()): String? = when (asks) {
         Asks.OTHER -> null
         Asks.APP -> APP
         Asks.NAME -> NAME
-        Asks.REAL -> REAL
-        Asks.PRIVATE -> PRIVATE
-        Asks.PUSHED -> PUSHED
-        Asks.KEEP -> KEEP
+        Asks.REAL -> real(jobs, said, w, can)
+        Asks.PRIVATE -> private(can)
+        Asks.PUSHED -> pushed(jobs, said, w)
+        Asks.KEEP -> keep(said, w)
         Asks.DROP -> DROP
         Asks.START -> START
-        Asks.CAN -> CAN
+        Asks.CAN -> can(can)
         else -> when {
             // "Any problems with the last build?" says which one it is.
             (jobs?.isEmpty() == true || lastBuild.containsMatchIn(said.text)) && (asks == Asks.FOUND || asks == Asks.CHANGED) && w.items.any { it.kind == Kind.BUILD } -> w.items.filter { it.kind == Kind.BUILD && (said.projectId == null || it.projectId == said.projectId) }.maxByOrNull { it.at }?.let { w.job(it.jobId) }?.let { "The last build is ${named(it, w)}. " + if (asks == Asks.FOUND) found(it, w) else changed(it, w) } ?: w.report(said.projectId)

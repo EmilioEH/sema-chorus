@@ -157,8 +157,8 @@ fun TryPage(model: ChorusModel, world: World, itemId: Int) {
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                 Say("$project, build ${buildName(item.build)}", Type.row, lines = 1)
                 Say(
-                    if (isWeb) "Live preview running locally on this phone."
-                    else "Pretend build. A real one installs next to your own app.",
+                    if (isWeb) "Running on this phone"
+                    else "Pretend build, only to look around",
                     Type.small,
                     paint.muted,
                 )
@@ -166,7 +166,7 @@ fun TryPage(model: ChorusModel, world: World, itemId: Int) {
             Pill("Done", { model.back() }, fill = Fill.SOLID)
         }
         if (isWeb) {
-            RealWebPreview(item.webPreviewPath!!, Modifier.weight(1f).fillMaxWidth())
+            RealWebPreview(item.webPreviewPath!!, item.projectId, Modifier.weight(1f).fillMaxWidth())
         } else if (ready) {
             Box(Modifier.weight(1f).fillMaxWidth().background(Night), contentAlignment = Alignment.TopCenter) { Box(Modifier.widthIn(max = 640.dp).heightIn(max = 560.dp)) { Toy(world, item, still = false) } }
         } else Column(Modifier.weight(1f).fillMaxWidth().padding(40.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {

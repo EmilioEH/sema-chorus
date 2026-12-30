@@ -135,7 +135,7 @@ fun CoderPart(ui: Ui) {
     Thin()
     if (confirmingDelete) Ask(
         "Delete ${selectedModel.name}?",
-        "This frees ${gb(selectedModel.bytes)}. Until you download a coding model again, plans and builds fall back to sample data.",
+        "This frees ${gb(selectedModel.bytes)}. Until you download one again, Sema can talk but can't plan or build.",
         { confirmingDelete = false },
     ) {
         Pill("Delete it", { confirmingDelete = false; c.delete() }, Modifier.fillMaxWidth(), Fill.SOLID, big = true)

@@ -80,7 +80,9 @@ fun World.statusLine(projectId: String): String {
     val open = waitingItems(projectId)
     val now = job.steps.indexOfFirst { it.state == StepState.WORKING }
     return when {
-        job.phase == Phase.PLANNING -> if (job.paused) "Paused" else "Writing the plan"
+        job.live && job.waitsFor == Missing.CODER -> "Waiting for the coding model"
+        job.live && job.waitsFor == Missing.GITHUB -> "Waiting for GitHub"
+        job.phase == Phase.PLANNING -> if (job.paused) "Paused" else if (waitsBehind(job) != null) "Waiting for your decision" else "Writing the plan"
         job.phase == Phase.ASKING -> "Waiting for your answer"
         trouble.stops && job.working -> if (trouble.hot) "Paused, phone is too hot" else "Paused, battery is low"
         job.paused && job.phase == Phase.WORKING -> "Paused on step ${firstUnfinished(job)} of ${job.steps.size}"
@@ -95,6 +97,14 @@ fun World.statusLine(projectId: String): String {
     }
 }
 
+/** Why this job can't go on, and what moves it. Null when it only has to wait its turn. */
+fun World.stopped(job: Job): String? = when {
+    !job.live -> null
+    job.waitsFor == Missing.CODER -> "It waits for the model that writes the code. Download it in Settings, under “Writes the code”, and I'll go on by myself."
+    job.waitsFor == Missing.GITHUB -> "It waits for GitHub. Connect it in Settings, and I'll go on by myself."
+    else -> waitsBehind(job)?.let { "It waits for your decision about “${it.title}”, because both change the same app." }
+}
+
 /** Another job has the model right now. */
 fun World.othersTurn(job: Job) = jobs.any { j -> j.id != job.id && (j.phase == Phase.PLANNING || j.steps.any { it.state == StepState.WORKING }) }
 
@@ -103,7 +113,8 @@ private fun firstUnfinished(job: Job) = job.steps.indexOfFirst { it.state != Ste
 /** A truthful report, made only from what is saved. The model that talks may reword it, never add to it. */
 fun World.report(projectId: String?): String {
     val busy = jobs.filter { j -> j.steps.any { it.state == StepState.WORKING } || j.phase == Phase.PLANNING || (j.phase == Phase.WORKING && j.working) }
-        .filter { projectId == null || it.projectId == projectId }
+        .filter { (projectId == null || it.projectId == projectId) && !it.paused && waitsBehind(it) == null }
+    val stopped = jobs.filter { (projectId == null || it.projectId == projectId) && stopped(it) != null }
     val open = waitingItems(projectId)
     val parts = buildList {
         busy.firstOrNull()?.let { j ->
@@ -112,6 +123,8 @@ fun World.report(projectId: String?): String {
             add(if (step == null) "I'm writing the plan for ${j.title}." else "${j.title}: $done of ${j.steps.size} steps are done. Next is “${step.title}”.")
         }
         if (busy.isEmpty()) add("Nothing is running right now.")
+        stopped.firstOrNull()?.let { add("${it.title}: ${stopped(it)!!.replaceFirstChar { c -> c.lowercase() }}") }
+        jobs.firstOrNull { (projectId == null || it.projectId == projectId) && it.live && it.paused && it.waitsFor == null }?.let { add("${it.title} is paused. Say “continue” and I'll go on.") }
         if (open.isNotEmpty()) add(
             if (open.size == 1) "One thing needs you: ${open[0].title}" + if (open[0].title.last() in "?.") "" else "."
             else "${open.size} things need you: " + open.take(3).joinToString(", ") { "“${it.title}”" } + if (open.size > 3) " and ${open.size - 3} more." else "."

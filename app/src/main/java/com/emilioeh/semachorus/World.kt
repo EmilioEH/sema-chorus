@@ -26,6 +26,8 @@ data class Project(
     val lastBuild: Int = 0,
     /** Sema hasn't found a name yet, so [name] is only a stand-in. */
     val unnamed: Boolean = false,
+    /** The folder with the version you kept last. The next job starts from those files. Only for apps that live on this phone. */
+    val kept: String? = null,
 )
 
 @Serializable
@@ -92,7 +94,17 @@ data class Job(
     val prNumber: Int? = null,
     val prUrl: String? = null,
     val workspaceId: String? = null,
+    /** On GitHub: the version these files started from, when that isn't [baseSha] any more. */
+    val treeSha: String? = null,
+    /** Something that is missing before this can go on. It goes on by itself once it's there. */
+    val waitsFor: Missing? = null,
 )
+
+/** What Sema can do right now: write code (the coding model is on the phone), and reach GitHub. */
+data class Able(val code: Boolean = false, val github: Boolean = false)
+
+@Serializable
+enum class Missing { CODER, GITHUB }
 
 @Serializable
 enum class Kind { BUILD, QUESTION, PICK, PLAN, STUCK }
@@ -130,6 +142,8 @@ data class Item(
     val webPreviewPath: String? = null,
     val prUrl: String? = null,
     val realBuild: Boolean = false,
+    /** What [Project.kept] was before you kept this one, for when you reopen it. */
+    val keptBefore: String? = null,
 ) {
     val open get() = outcome == null
 }
@@ -181,3 +195,15 @@ data class Trouble(
 ) {
     val stops get() = hot || lowBattery
 }
+
+/** One of the projects that come with the app, to look around in. Everything in them is made up. */
+fun World.isSample(projectId: String?) = project(projectId)?.let { it.id in com.emilioeh.semachorus.ai.SampleWorld.ids || it.repo in com.emilioeh.semachorus.ai.SampleWorld.names } == true
+/** No AI made this: it belongs to a sample, or to a version of this app that couldn't build yet. */
+fun World.madeUp(job: Job) = isSample(job.projectId) || job.workspaceId == null && job.steps.isNotEmpty()
+fun World.madeUp(item: Item) = isSample(item.projectId) || item.kind == Kind.BUILD && !item.realBuild
+/** Two jobs can't change the same app on this phone at once, so the second starts from what you decide about the first. */
+fun World.waitsBehind(job: Job): Job? = jobs.firstOrNull { it.id < job.id && it.projectId == job.projectId && it.live && it.workspaceId != null && it.branch == null }.takeIf { job.workspaceId == null }
+/** The build that you can open as this project's app. */
+fun World.keptBuild(project: Project): Item? = project.kept?.let { kept -> items.lastOrNull { i -> i.kind == Kind.BUILD && i.webPreviewPath != null && job(i.jobId)?.workspaceId == kept } }
+/** Goes in front of what a sample project is doing. */
+fun World.sampleWord(projectId: String) = if (isSample(projectId)) "Sample. " else ""

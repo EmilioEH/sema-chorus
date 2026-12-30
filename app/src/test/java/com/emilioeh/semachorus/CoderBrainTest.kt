@@ -1,11 +1,14 @@
 package com.emilioeh.semachorus
 
+import com.emilioeh.semachorus.ai.CantStart
 import com.emilioeh.semachorus.ai.CoderBrain
 import com.emilioeh.semachorus.ai.SampleBrain
 import com.emilioeh.semachorus.ai.SampleWorld
 import com.emilioeh.semachorus.ai.Work
 import com.emilioeh.semachorus.talk.Talker
 import com.emilioeh.semachorus.work.GitHubClient
+import com.emilioeh.semachorus.work.PageCheck
+import com.emilioeh.semachorus.work.PageReport
 import com.emilioeh.semachorus.work.Workspace
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
@@ -119,6 +122,8 @@ class CoderBrainTest {
             when {
                 method == "GET" && path == "/repos/emilio/demo/git/ref/heads/main" ->
                     200 to """{"object":{"sha":"base-123"}}""".toByteArray()
+                method == "GET" && path.startsWith("/repos/emilio/demo/git/ref/heads/chorus/") ->
+                    if (pushCount.get() == 0) 404 to """{"message":"Not Found"}""".toByteArray() else 200 to """{"object":{"sha":"commit-${pushCount.get()}"}}""".toByteArray()
                 method == "GET" && path == "/repos/emilio/demo/tarball/base-123" ->
                     200 to makeTarGz("emilio-demo-base/README.md" to "# Demo\n", "emilio-demo-base/app.js" to "export function greet() { return 'hi'; }\n")
                 method == "POST" && path == "/repos/emilio/demo/git/blobs" ->
@@ -165,8 +170,6 @@ class CoderBrainTest {
                 "Return ONLY JSON with this shape" in prompt -> """
                     {"title":"Tip Split","youGet":["Splits bill cleanly"],"notNow":["Online sync"],"watchFor":"Rounding","steps":[{"short":"Write","title":"Add tip calculator UI","ownedPaths":["index.html","app.js"],"instructions":"Implement calculator","doneWhen":["Calculates tip"]}]}
                 """.trimIndent()
-                "Review" in prompt || "newly built static web app" in prompt ->
-                    """{"findings":[{"text":"Calculator updates totals immediately","problem":false,"good":true}]}"""
                 else -> """
                     <write path="app.js">
                     function total(a, b) { return a + (a * b / 100); }
@@ -196,7 +199,7 @@ class CoderBrainTest {
         assertTrue(built.diff.contains("function total"))
     }
 
-    @Test fun editsGitHubRepoOpensDraftPrAutoFixesCiFailureAndScrubsSecretLog() = runBlocking {
+    @Test fun editsGitHubRepoOpensPrAutoFixesCiFailureAndScrubsSecretLog() = runBlocking {
         val wsDir = tmp.newFolder("ws-gh")
         val talker = ScriptedCoderTalker(sayFn = { _, prompt ->
             if (secretToken in prompt) logSawSecret = true
@@ -288,6 +291,11 @@ class CoderBrainTest {
         assertFalse(File(ws.workDir, ".github/workflows/ci.yml").exists())
         assertFalse(File(ws.workDir, "other.js").exists())
 
+        // Only blocked edits, so nothing changed, and that is never called done.
+        assertTrue(events.none { it == Work.Done } || events.any { it is Work.Line && "Nothing was left" in it.text })
+        val build = brain.work(Step(3, "Build", "Open it", group = 3), job, World(projects = listOf(project), jobs = listOf(job))).toList()
+        assertEquals("There's nothing to build", (build.last() as Work.Stuck).title)
+
         // Built-in sample project must delegate to SampleBrain fallback.
         val sampleWorld = SampleWorld.make(1_798_531_200_000L)
         assertFalse(brain.isRealJob(sampleWorld.jobs.first(), sampleWorld))
@@ -295,6 +303,45 @@ class CoderBrainTest {
         val delegated = CoderBrain(talker, wsDir, github, hasGitHubToken = { false }, ready = { true }, fallback = fallbackBrain)
         val samplePlan = delegated.plan(sampleWorld.jobs.first(), sampleWorld)
         assertNull(samplePlan.workspaceId)
+    }
+
+    private val planned = """{"title":"Tip Split","youGet":["Splits a bill"],"notNow":[],"watchFor":"Rounding","steps":[{"short":"Write","title":"Write it","ownedPaths":["app.js"],"instructions":"Do it","doneWhen":["Works"]}]}"""
+
+    @Test fun ownProjectsNeverGetMadeUpWork() = runBlocking {
+        val none = ScriptedCoderTalker(sayFn = { _, _ -> error("no model") })
+        val job = Job(1, "p1", "Tips", "a tip app", newProject = true)
+        val world = World(projects = listOf(Project("p1", "Tips", "tips")), jobs = listOf(job))
+        fun missing(brain: CoderBrain, w: World) = runBlocking { runCatching { brain.plan(w.jobs[0], w) }.exceptionOrNull() as CantStart }
+        assertEquals(Missing.CODER, missing(CoderBrain(none, tmp.newFolder("a"), github, { false }, ready = { false }), world).missing)
+        // A project from GitHub without GitHub isn't a new web app.
+        assertEquals(Missing.GITHUB, missing(CoderBrain(none, tmp.newFolder("b"), github, { false }, ready = { true }), world.copy(projects = listOf(Project("p1", "emilio/demo", "", repo = "emilio/demo")))).missing)
+    }
+
+    @Test fun opensThePageForRealAndFixesWhatBreaks() = runBlocking {
+        val dir = tmp.newFolder("ws-page"); var fixes = 0
+        val talker = ScriptedCoderTalker(sayFn = { _, prompt ->
+            when {
+                "Return ONLY JSON with this shape" in prompt -> planned
+                "This went wrong" in prompt -> { fixes++; assertTrue("total is not defined" in prompt); "<write path=\"app.js\">\nfunction total() { return 1; }\n</write><done/>" }
+                else -> "<write path=\"app.js\">\ntotal();\n</write><done/>"
+            }
+        })
+        val check = PageCheck { root -> if ("function total" in File(root, "app.js").readText()) PageReport(shows = 40, buttons = 3, pressed = 3) else PageReport(listOf("app.js, line 1: Uncaught ReferenceError: total is not defined"), shows = 9) }
+        val brain = CoderBrain(talker, dir, github, { false }, ready = { true }, pageCheck = check)
+        val job = Job(5, "p5", "Tips", "a tip app", newProject = true); val world = World(projects = listOf(Project("p5", "Tips", "tips")), jobs = listOf(job))
+        val plan = brain.plan(job, world); val ready = job.copy(steps = plan.steps, plan = plan.doc, workspaceId = plan.workspaceId)
+        brain.work(plan.steps[1], ready, world).toList()
+        val built = brain.work(plan.steps[2], ready, world).toList().last() as Work.Built
+        assertEquals(1, fixes); assertNull(built.fix); assertEquals("It opens without errors", built.findings[0].text); assertEquals("I pressed all 3 buttons, and nothing broke", built.findings[1].text)
+        // What can't be fixed is said, and not covered up.
+        val stubborn = CoderBrain(talker, dir, github, { false }, ready = { true }, pageCheck = { PageReport(listOf("total is not defined")) })
+        val bad = stubborn.work(plan.steps[2], ready, world).toList().last() as Work.Built
+        assertEquals("Fix it", bad.fix); assertTrue(bad.findings.all { it.problem })
+        // The next job starts from the version you kept, and only its own change counts as one.
+        val kept = world.copy(projects = world.projects.map { it.copy(kept = plan.workspaceId) })
+        val next = Job(6, "p5", "Round up", "round it up"); val nextPlan = brain.plan(next, kept)
+        val ws = Workspace(File(dir, nextPlan.workspaceId!!))
+        assertTrue("function total" in File(ws.workDir, "app.js").readText()); assertTrue(ws.changes().isEmpty())
     }
 
     private fun makeTarGz(vararg entries: Pair<String, String>): ByteArray {

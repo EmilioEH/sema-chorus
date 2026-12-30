@@ -9,10 +9,10 @@ import org.junit.Test
 import java.io.File
 
 /** The same engine and the same talk.cpp as on the phone, on a computer. */
-class ComputerTalker(model: String, parts: String) : Talker {
+class ComputerTalker(model: String, parts: String, context: Int = CONTEXT) : Talker {
     /** Changes what the model happens to say, to hear the same question answered more than once. */
     var again = 0
-    val at = Native.load(model.toByteArray(), parts.toByteArray(), CONTEXT, Runtime.getRuntime().availableProcessors(), false)
+    val at = Native.load(model.toByteArray(), parts.toByteArray(), context, Runtime.getRuntime().availableProcessors(), false)
     var likely = emptyList<Float>()
     var longest = 0
     /** Everything the model had to read, to guess how long the phone takes. */
