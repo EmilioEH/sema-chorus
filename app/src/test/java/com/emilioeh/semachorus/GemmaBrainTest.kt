@@ -509,6 +509,12 @@ class GemmaBrainTest {
         assertTrue("$said", "The remotes have formed a union." in said.single())
     }
 
+    @Test fun `how Sema works inside stays inside`() {
+        assertEquals("I don't have that information. You need to tell me the name.", Prompts.clean("I don't have that information. I can only work with the facts I have saved. You need to tell me the name."))
+        assertEquals("I don't know how much battery dark mode will save.", Prompts.clean("I don't know how much battery dark mode will save. The app facts don't track power usage."))
+        assertEquals("Two fun facts to go.", Prompts.clean("Two fun facts to go."))
+    }
+
     @Test fun `the AI chip has to pass, and the processor takes over when it doesn't`() {
         val kept = mutableMapOf<String, String>()
         fun chip(key: String = "44 b") = Chip(key, object : Chip.Notes { override fun get(key: String) = kept[key]; override fun set(key: String, value: String?) { if (value == null) kept.remove(key) else kept[key] = value } })

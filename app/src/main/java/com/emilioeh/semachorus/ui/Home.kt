@@ -130,7 +130,8 @@ private val Readable = Modifier.widthIn(max = 680.dp)
 @Composable
 fun SemaPage(ui: Ui) = Column(Modifier.fillMaxSize()) {
     Header(ui, "Sema", ui.talks?.let { "${it.name}, on this phone" }, pushed = false, home = true, tag = ui.talks == null)
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { VoiceCard(ui, Readable) }
+    // The keyboard takes half of the small screen. What you type comes first, so the card steps aside.
+    if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { VoiceCard(ui, Readable) }
     val under = WindowInsets.navigationBars.add(WindowInsets(bottom = if (ui.tabs > 0.dp) ui.tabs + 4.dp else 0.dp)).union(WindowInsets.ime).only(WindowInsetsSides.Bottom)
     Pinned({ Bar(ui, Readable.windowInsetsPadding(under)) }) { below ->
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { Conversation(ui, Readable.fillMaxHeight(), paint.back, below + 12.dp) }
