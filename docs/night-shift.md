@@ -23,10 +23,17 @@ The checker never sees the code or the hidden tests, and the coder never sees th
 - The first tries failed because nothing told the model that a button was missing. All old tests passed either way. The tour fixes that.
 - Letting a small model drive the app costs hours and it gets lost. Code does it in 3 to 5 minutes and misses nothing it was told to press.
 - A small model judges well when the question is small and the facts are already worded. "It gets wider (150 -> 190), letters stay 22" works, "w: 150 -> 190" doesn't.
+- Say what is there, not what isn't. "It draws only one box, around b1 and b2" is judged right every time, "no box around b1, no box around b2" isn't. The verdict is "it works" or "it fails": with yes and no, Qwen described a good change rightly and then said no.
+- When the answers about his sentences and the answers about the differences don't fit together, the ones that said no are asked again, up to seven times.
+- A model that has written its plan still likes to reread. Code compiles after its edits (20 seconds) and says which function lacks the new parameter, and that Check comes next.
+- Spark's effort setting sits at the top of its prompt. Changing it halfway makes it reread everything, so it stays the same within one conversation.
+- The test phone has no AI model, so changes to what Cudo's own helper writes can't be judged there.
 - Free GitHub computers read about 100 times slower than the Fold's AI chip did with Qwen. 100 minutes there are roughly 10 on the phone (an estimate: Spark was never run on the Fold).
 - On the phone the model file has to be Q4_0. The same file is also the fastest on a computer.
 
 ## Scores
+
+The checker on versions we know (tuning jobs, last wording, Dec 30): group box 9 of 9, map pill 8 of 8, text box 8 of 8, blank name 0 of 3 (no helper on the test phone).
 
 Hidden tests that no model sees. Tuning jobs are the ones we improve on, so only the unseen jobs are a fair score.
 Kept unseen until the end: `cudo-frame-fill`, `cudo-font-search`, `cudo-double-line`.
