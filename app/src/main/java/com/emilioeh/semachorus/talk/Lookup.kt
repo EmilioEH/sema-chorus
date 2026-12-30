@@ -138,6 +138,10 @@ object Lookup {
     /** The search puts what fits best first, and doesn't mind who wrote it. A page by somebody who stands for it moves up a little. */
     fun order(found: List<Found>) = found.withIndex().sortedBy { (i, f) -> if (isSolid(f.address)) i - 3.5 else i.toDouble() }.map { it.value }
 
+    private val narrowing = Regex("\\bi (mean|meant)\\b|\\bi'?m (talking|asking) about\\b|\\bi was (talking|asking) about\\b|^((ok|okay|and|so|hm+|yeah|but)[, ]+)*(what|how) about\\b|^(no|nah|nope|not)\\b[, ]+(for|in|the|a|an|not)\\b", RegexOption.IGNORE_CASE)
+    /** "In texas i mean", right after an answer from the web, is still that question. It once got a guess that was too long to send. */
+    fun narrows(said: Msg, world: World) = said.text.length < 90 && narrowing.containsMatchIn(said.text.trim().replace('’', '\'')) && Gist.hasSubject(said.text) && world.chat.lastOrNull { it.id < said.id && !it.mine }?.pages.orEmpty().let { p -> p.isNotEmpty() && p.none { it.address == Weather.page.address } }
+
     private val naming = Regex("(?<![.!?“\"])(?<=\\s)(?!(?:I|I'm|I'd|AI|OK|TV|US|USA|UK|A|AM|PM|Mon|Tues|Wednes|Thurs|Fri|Satur|Sun|January|February|March|April|May|June|July|August|September|October|November|December|Christmas|Easter|American|English)(?:day)?\\b)\\p{Lu}[\\p{L}\\d'’&+-]*(?: (?:\\p{Lu}[\\p{L}\\d'’&+-]*|\\d+))*")
     private val setting = Regex("\\b(in|at|near|from|for|on|around|to|of|with|by|like|using) (the |a |an |my |your )?$", RegexOption.IGNORE_CASE)
     /** What the question is about, when that has a name. "In Texas" and "for the Switch 2" only say where or what for, and one word like "Android" is too wide to go by. */

@@ -114,7 +114,7 @@ class GemmaBrain(
             if (world.chat.lastOrNull { it.id < said.id && !it.mine }?.text == Lookup.WHAT && Gist.hasSubject(said.text) && !Agreed.saysNew(said.text) && !Moods.isHard(said.text) && Fixed.drops(said.text).not()) lookUp(said.copy(text = if (Lookup.wants(said.text) || Prompts.isQuestion(said.text)) said.text else "Look up ${said.text}"), world, must = true)?.let { return it }
             Lookup.withPlace(said, world)?.let { asked -> lookUp(said.copy(text = asked), world, must = true)?.let { return it } }
             val must = Lookup.wants(said.text) || deep || asks && Lookup.isFresh(said.text)
-            if (!Explain.goesOn(said, world) && (if (fact) !world.names(said.text) && !inHere.containsMatchIn(said.text) && (Lookup.isHowTo(said.text) || !Truth.names(said, world)) else !aboutTheApp(said, world) && !Truth.asksForNews(said.text)) && !Moods.isOpinion(said.text) && !Moods.isIdea(said.text) && (must || asks && world.settings.online != false && fact))
+            if (!Explain.goesOn(said, world) && (if (fact) !world.names(said.text) && !inHere.containsMatchIn(said.text) && (Lookup.isHowTo(said.text) || !Truth.names(said, world)) else !aboutTheApp(said, world) && !Truth.asksForNews(said.text)) && !Moods.isOpinion(said.text) && !Moods.isIdea(said.text) && (must || Lookup.narrows(said, world) || asks && world.settings.online != false && fact))
                 lookUp(said, world, must)?.let { return it }
         }
         // Made-up work never looks real. The model may say it its own way, as long as it says it.
@@ -199,7 +199,7 @@ class GemmaBrain(
                 note("[can't be done: ${heard.text} ${heard.act ?: ""}]"); steps.end("Not sent: it promised something I can't do", heard.text); saying(null); told = listOfNotNull(extra, if (Limits.isMaking(said.text) || !talking && !about && (Limits.isMaking(before.orEmpty()) || Moods.isIdea(said.text))) cant else cant.substringBefore(" Say that plainly") + " Leave that out, and only answer what they said, in a sentence or two.").joinToString(" "); return@let true }?.let { continue }
             if (!asIs) heard.act?.let { act -> note("[$act]"); if (n < 2) act(act, heard.text, said, world)?.let { return it } else null }
             if (heard.act != null && !asIs) { saying(null); told = listOfNotNull(extra, "That can't be done this time. Answer with words.").joinToString(" "); continue }
-            val text = Conversation.tidy(if (talking) Conversation.withoutPitch(heard.text) else heard.text, asked = world.chat.lastOrNull { !it.mine && it.id < said.id }?.text?.trim()?.endsWith("?") == true && !sad)
+            val text = Conversation.shorter(Conversation.tidy(if (talking) Conversation.withoutPitch(heard.text) else heard.text, asked = world.chat.lastOrNull { !it.mine && it.id < said.id }?.text?.trim()?.endsWith("?") == true && !sad))
             val bad = when {
                 text.isBlank() -> "nothing"; Manners.broken(text) != null -> "a broken word"; Manners.sticks(text) -> "sticky"; Conversation.scolds(text) -> "tells you how to feel"; sad && !about && (Conversation.pitches(text) || text.lowercase().split(Regex("\\W+")).any { it in work || it.trimEnd('s') in work }) -> "sells something on a rough day"
                 news && world.waitingItems(said.projectId).isNotEmpty() && world.projects.none { text.contains(it.name, ignoreCase = true) } && !Regex("\\b(inbox|waiting|waits?|needs? you)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "leaves out what waits"
@@ -234,13 +234,15 @@ class GemmaBrain(
                     told = listOfNotNull(extra, "You aren't sure of the facts for this, and you couldn't look them up. Say that you don't know them for sure, or answer without them.").joinToString(" "); continue
                 }
             }
-            if (!about && !sad && !asIs && !asked && said.projectId == null && world.item(said.aboutItem) == null && Interview.hasSubject(said.text) && Agreed.offersToMake(text) && Limits.asked(said.text, null) == null)
+            if (!about && !sad && !asIs && !asked && said.projectId == null && world.item(said.aboutItem) == null && Interview.hasSubject(said.text) && Agreed.offersToMake(text) && !turnsDown.containsMatchIn(said.text) && Limits.asked(said.text, null) == null)
                 return Reply(text, listOf(Fixed.BUILD_IT, Fixed.JUST_TALKING), Does.AskBuild)
             return Reply(text, light = !about && world.item(said.aboutItem) == null, does = if (sad) Does.Listen else Does.Nothing, from = if (noted) Lookup.MY_NOTES else if ((isFact || text.length > 140 && Lookup.asksToKnow(said.text)) && !about && !asIs && !sad && !Moods.admits(text)) Lookup.MEMORY else null)
         }
         return null
     }
 
+    // "Nah, just curious" got the button that starts building.
+    private val turnsDown = Regex("^\\W*(nah|no|nope|never ?mind)\\b|\\bjust (curious|kidding|asking|wondering|talking)\\b", RegexOption.IGNORE_CASE)
     private companion object { /** The free search says when it has had enough. A moment later it often answers again. */ const val BREATH = 4_000L
         const val KIND = "They are having a hard time. Only be there for them, in one or two short sentences. Nothing about apps, projects, the Inbox or the work." }
 

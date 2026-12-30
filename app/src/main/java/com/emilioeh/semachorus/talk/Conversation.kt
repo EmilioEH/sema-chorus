@@ -168,6 +168,8 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     private val lead = Regex("^((and|but|so|or|honestly|also|well|just a thought|anyway|you know)[,.]? )*(if you|maybe|we could|we can|i could|i can|i'd|i'll|want( me)?|how about|next time|since you)\\b", RegexOption.IGNORE_CASE)
     private val sells = Regex("\\b(apps?|build|trackers?|counter|log|whip up|sketch( out)?|make (a|an|you|something|one)|tiny tool|track (that|those|it|how)|bounce ideas)\\b", RegexOption.IGNORE_CASE)
     /** B can't let a squirrel go by without offering an app for it. That sentence and what follows it go, when there is something left without it. */
+    /** A good answer that runs on stops after a whole sentence. Three of them were thrown away once, and "that came out as nonsense" was all he got. */
+    fun shorter(text: String, most: Int = 480): String { if (text.length <= 600) return text; var n = 0; return text.split(end).filter { it.isNotBlank() }.takeWhile { s -> n += s.length + 1; n <= most }.joinToString(" ").trim().ifEmpty { text } }
     fun withoutPitch(text: String): String { val kept = text.split(end).takeWhile { !(lead.containsMatchIn(it.trim().replace('’', '\'')) && sells.containsMatchIn(it)) }.joinToString(" ").trim(); return if (kept.length < 12) text else kept }
     private val openers = Regex("^(i (totally |completely |really )?(get|hear|understand) (that|it|you|ya|this)( feeling)?|i know, i (know|get it)|fair enough|good question|great question|that's a (great|good) question)[,.!]+\\s+", RegexOption.IGNORE_CASE)
 

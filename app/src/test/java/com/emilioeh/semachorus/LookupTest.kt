@@ -323,6 +323,15 @@ class LookupTest {
         }
     }
 
+    @Test fun `a correction after an answer from the web goes back to the web`() {
+        val web = Msg(1, false, "A heat pump moves heat.", start, from = "2 pages", pages = listOf(WebPage("Heat", "https://energy.gov/x"))); val chat = Msg(1, false, "Ha, nice.", start)
+        fun after(m: Msg, t: String) = Lookup.narrows(Msg(2, true, t, start), World(welcomed = true, chat = listOf(m)))
+        for (t in listOf("in texas i mean", "no i mean for a five year old", "ok what about noise", "not the window kind")) { assertTrue(t, after(web, t)); assertFalse(t, after(chat, t)) }
+        for (t in listOf("no thanks", "cool", "what about you", "nah just curious")) assertFalse(t, after(web, t))
+        val long = "Texas is hot in the summer and it freezes now and then. ".repeat(14); val cut = Conversation.shorter(long.trim())
+        assertTrue(cut.length in 300..480 && cut.endsWith(".")); assertEquals("Short.", Conversation.shorter("Short."))
+    }
+
     @Test fun `how sure it is depends on where the answer came from`() {
         val pages = Msg(1, false, "Kimi won it.", start, from = "1 page", pages = listOf(WebPage("F1", "https://www.f1.example/x"))); val head = Msg(1, false, "Old beans.", start, from = Lookup.MEMORY)
         assertTrue("f1.example" in Lookup.stands("How sure are you?", pages)!!); assertTrue("your own memory" in Lookup.stands("is that true", head)!!); assertNull(Lookup.stands("how do you know her", null)); assertNull(Lookup.stands("ok cool", pages)); assertNull(Lookup.stands("you sure?", Msg(1, false, "Ha.", start)))
