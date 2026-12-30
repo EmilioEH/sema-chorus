@@ -94,20 +94,27 @@ def judge(task, seen, llm):
     return {"works": not problems and all(w["shown"] == "yes" for w in d["wanted"]), "problems": problems, "wanted": d["wanted"]}
 
 
-PARTS = """Emilio asked for a change to his Android app. He wrote:
+PART = """Emilio asked for a change to his Android app. He wrote:
 {request}
 
-Take his words apart: what will he try, and what must he then see in the new app? One short sentence for each thing, 1 to 4 things. Only what his words ask for, in the simple and usual meaning. Add nothing."""
+This is about one part of it: {part}
 
-PARTS_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["things"], "properties": {
-    "things": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"type": "string", "minLength": 8, "maxLength": 200}}}}
+A programmer made the change. Code used the old app and the new app in every way. This went differently, everything else is the same in both:
+{told}
+
+Is this part there in the new app, as he would mean it? Fill in, short:
+"shows": the facts above that are about this part, copied.
+"there": "yes" if the new app does it, "no" if the facts show that it doesn't or only half, "not seen" if no fact above is about it."""
+
+PART_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["shows", "there"], "properties": {
+    "shows": {"type": "string", "minLength": 4, "maxLength": 300}, "there": {"type": "string", "enum": ["yes", "no", "not seen"]}}}
 
 ONE = """Emilio asked for a change to his app. He wrote:
 {request}
 
-A programmer made the change. The same steps were done in the old app and in the new app. {board}
-In one way they went differently:
+A programmer made the change. The same steps were done in the old app and in the new app. In one way they went differently:
 {row}
+({board})
 
 "-" in front of something means it is gone, "+" means it came. Everything that isn't named here is the same in both apps.
 Fill in, in this order, short:
@@ -128,23 +135,41 @@ def rows_of(told):
     return [r.strip() for r in re.split(r"^(?=\d+\. )", told, flags=re.M)[1:]]
 
 
+def sentences(request):
+    """His own words, one sentence at a time. A greeting or a word on its own is left out."""
+    parts = [p.strip() for p in re.split(r"(?<=[.?!])\s+|\n+", request) if len(p.split()) > 2]
+    return parts[:6] or [request.strip()]
+
+
+def _most(ask, good, llm, votes, **kw):
+    """Asks once. A complaint is asked again, and counts when most answers agree on it. Returns the answer that stands."""
+    looks = []
+    while len(looks) < votes:
+        looks.append(M.load(llm.chat([{"role": "user", "content": ask}], max_tokens=400, role="judge", temperature=0.3, effort="low", **kw)["content"]) or {})
+        fine = sum(good(d) for d in looks)
+        if len(looks) == 1 and fine or max(fine, len(looks) - fine) > votes // 2:
+            break
+    stands = fine > len(looks) // 2
+    return next((d for d in looks if good(d) == stands), looks[0])
+
+
 def judge_each(task, told, llm, most=10, think=0, votes=3):
-    """The same verdict in small steps: every difference is looked at alone. A complaint counts when most looks agree on it."""
-    said, board = [], next((l for l in told.splitlines() if l.startswith("On the board: ")), "")
+    """The verdict in small steps: each thing he wants, against everything that was seen, and each difference alone for what got lost."""
+    board = next((l for l in told.splitlines() if l.startswith("On the board: ")), "")
+    wanted, bad = [], []
+    for part in sentences(task["request"]):
+        d = _most(PART.format(request=task["request"], part=part, told=told.split("\n", 1)[-1]), lambda d: d.get("there") != "no", llm, votes, think=think, schema=PART_SCHEMA)
+        wanted.append({"thing": part, "shown": d.get("there"), "proof": d.get("shows", "")})
+        if d.get("there") == "no":
+            bad.append(f"He wants: {part} The app shows: {d.get('shows', '')}")
     for row in rows_of(told)[:most]:
-        ask = [{"role": "user", "content": ONE.format(request=task["request"], board=board, row=re.sub(r"^\d+\. ", "", row))}]
-        looks = []
-        while len(looks) < votes:
-            d = M.load(llm.chat(ask, think=think, max_tokens=400, schema=ONE_SCHEMA, role="judge", temperature=0.3, effort="low")["content"]) or {}
-            looks.append((d.get("kind"), f"He wants: {d.get('wants', '')} The app shows: {d.get('shows', '')}"))
-            good = sum(k in ("asked", "harmless") for k, _ in looks)
-            if len(looks) == 1 and good or max(good, len(looks) - good) > votes // 2:
-                break
-        bad = good <= len(looks) // 2
-        kind, why = next(((k, w) for k, w in looks if (k in ("wrong", "lost")) == bad), looks[0])
-        said.append((row, kind, why))
-    bad = [f"{why} (seen here: {row.splitlines()[0][3:]})" for row, kind, why in said if kind in ("wrong", "lost")]
-    return {"works": not bad and any(kind == "asked" for _, kind, _ in said), "problems": bad, "wanted": [{"thing": row.splitlines()[0], "shown": kind, "proof": why} for row, kind, why in said]}
+        if "OLD app: there is no " in row:
+            continue  # new things take nothing away
+        d = _most(ONE.format(request=task["request"], board=board, row=re.sub(r"^\d+\. ", "", row)), lambda d: d.get("kind") in ("asked", "harmless"), llm, votes, think=think, schema=ONE_SCHEMA)
+        wanted.append({"thing": row.splitlines()[0], "shown": d.get("kind"), "proof": d.get("shows", "")})
+        if d.get("kind") in ("wrong", "lost"):
+            bad.append(f"He wants: {d.get('wants', '')} The app shows: {d.get('shows', '')} (seen here: {row.splitlines()[0][3:]})")
+    return {"works": not bad and all(w["shown"] not in ("not seen", None) for w in wanted), "problems": bad, "wanted": wanted}
 
 
 _found = {}  # what the last tour told, by the exact code it was about

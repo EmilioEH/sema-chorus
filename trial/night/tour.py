@@ -111,24 +111,49 @@ def differences(steps, new, old):
     return rows
 
 
+def _look(shot):
+    """What is on the screen, without where."""
+    return sorted(PLACE.sub("", app._line(n)) for n in shot["screen"])
+
+
 def _way(steps, new, i):
-    """The rest of a way that only the new app can go, one line for each step."""
-    way, j = [], i
+    """The rest of a way that only the new app can go, one line for each step, with what counts said plainly:
+    does it stay like that, and does it come back."""
+    way, j, start, first = [], i, _look(new[i - 1]), app.step_words(steps[i - 1])
+    back = f"everything is back as it was before {first}"
     while j < len(new):
-        s = steps[j - 1]
+        s, was, now = steps[j - 1], new[j - 1], new[j]
         if s["do"] == "reopen" and j + 1 < len(new) and new[j + 1]["ok"]:
-            # What counts after closing the app is whether the board looks as it did before.
-            got = app._step({**new[j - 1], "picture": ""}, new[j + 1])
-            way.append("closing the app and opening this board again: " + ("it looks the same as before closing" if got[0].startswith("No buttons") else " | ".join(got)))
-            j += 2
-            continue
-        if s["do"] in ("unfold", "fold") and new[j]["ok"]:
-            a, b = {_name(n) for n in new[j - 1]["screen"]}, {_name(n) for n in new[j]["screen"]}
-            way.append(f"{s['do']}: " + ("the same buttons and words" if a == b else "; ".join(["new: " + ", ".join(sorted(b - a))] * bool(b - a) + ["no longer there: " + ", ".join(sorted(a - b))] * bool(a - b))))
+            now, j = new[j + 1], j + 1  # closing the app and opening the same board again are one thing
+            said = "closing the app and opening this board again"
         else:
-            way.append(f"{app.step_words(s)}: " + " | ".join(app._step(new[j - 1], new[j])))
+            said = s["do"] if s["do"] in ("unfold", "fold") else app.step_words(s)
+        if not now["ok"]:
+            if len(way) > 1 and "NOT" in way[-1]:
+                break  # the way ended there already
+            way.append(f"{said}: " + " | ".join(app._step(was, now)))
+            break
+        if s["do"] in ("reopen", "unfold", "fold"):
+            if _look(was) == _look(now):
+                got = "it stays like that"
+            elif way and _look(now) == start:
+                got = f"it does NOT stay like that, {back}"
+            elif s["do"] == "reopen":
+                got = "it does NOT stay like that: " + " | ".join(app._step({**was, "picture": ""}, now))
+            else:
+                got = _names(was, now)
+        elif way and _look(now) == start:
+            got = back
+        else:
+            got = " | ".join(app._step(was, now))
+        way.append(f"{said}: {got}")
         j += 1
     return way
+
+
+def _names(was, now):
+    a, b = {_name(n) for n in was["screen"]}, {_name(n) for n in now["screen"]}
+    return "; ".join(["new: " + ", ".join(f'"{n}"' for n in sorted(b - a))] * bool(b - a) + ["no longer there: " + ", ".join(f'"{n}"' for n in sorted(a - b))] * bool(a - b)) or "it stays like that"
 
 
 def run(new, old, more=True):
@@ -220,8 +245,9 @@ def _pair(now, before):
     a, b = _items(now), _items(before)
     both = [l for l in a if l in b]
     a, b = [l for l in a if l not in both], [l for l in b if l not in both]
-    if any(l.startswith("saved ") for l in a + b):  # numbers say more than a rough report of the drawing
-        a, b = ([l for l in k if not l.startswith("The drawing") or "box" in l] for k in (a, b))
+    shifted = any(re.match(r"saved \S*\.(x|y|w|h|zoom|centerX|centerY|fontSize)\b", l) for l in a + b)
+    if shifted or any(l.startswith("saved ") for l in a + b):  # numbers say more than a rough report of the drawing
+        a, b = ([l for l in k if not l.startswith("The drawing") or "box" in l and not shifted] for k in (a, b))
     for x, y in ((a, b), (b, a)):
         for l in x:
             m = re.match(r"saved (.+?): (.+) -> ", l)
@@ -263,22 +289,33 @@ def words(t, limit=6500):
     if not t.rows:
         return f"Code tried {t.count} ways to use the app, pressing every button and dragging every thing. In all of them the app did exactly the same as before the change."
     out, said = [f"Code tried {t.count} ways to use the app, each one in the OLD app (before the change) and in the NEW app (after the change). Everything went the same except the differences below." + "\n" * bool(_board_line(t)) + _board_line(t)], {}
-    known = set()
-    ways_new = [now for _, now, before in t.rows if before == [CANT]]
+    known, ways_new = set(), {}
     for steps, now, before in t.rows:
         if before == [CANT]:
-            if any(len(w) > len(now) and w[:len(now)] == now for w in ways_new):
-                continue  # a longer way tells this too
             now = [PLACE.sub("", l) for l in now]
-            cut = [l if len(l) <= 420 else l[:420] + "..." for l in now]
-            what = "\n   OLD app: " + CANT + "\n   NEW app: " + "\n     then ".join(cut)
+            tails = ways_new.setdefault((repr(steps), now[0]), [])
+            tail = "; then ".join(l if len(l) <= 420 else l[:420] + "..." for l in now[1:])
+            if tail and tail not in tails:
+                tails.append(tail)
+    pressed = {re.sub(r'^\w+ \(target="(.*?)"\): .*', r"\1", first, flags=re.S) for _, first in ways_new}
+    for steps, now, before in t.rows:
+        if before == [CANT]:
+            first = PLACE.sub("", now[0])
+            tails = ways_new.pop((repr(steps), first), None)
+            if tails is None:
+                continue
+            tails = [k for k in tails if not any(o != k and o.startswith(k) for o in tails)]
+            name = re.match(r'\w+ \(target="(.*?)"\): ', first)
+            what = "\n   OLD app: " + (f'there is no "{name.group(1)}"' if name else CANT) + "\n   NEW app: " + first + "".join("\n     after that, " + k for k in tails)
         else:
             a, b, both = _pair(now, before)
             a, b, moved = _short(a, b, known)
             if not steps:  # what is always there more or less is told once, not again on every way
                 known.update((side, ENTRY.sub("", l)) for side, k in (("new", a), ("old", b)) for l in k if ENTRY.search(l))
+            if not steps and not b and a and all(ENTRY.search(l) and any(f'"{k}"' in l for k in pressed) for l in a):
+                continue  # a new button, and what it does is told below
             if not a and not b:
-                if not moved:
+                if not moved or steps:
                     continue
                 a = ["moved or resized: " + ", ".join(moved)[:200]]
             what = "\n   OLD app: " + ("; ".join(b)[:600] or "nothing of what the new app did") + "\n   NEW app: " + ("; ".join(a)[:600] or "nothing of what the old app did")
