@@ -1,6 +1,9 @@
 """Someone who never saw the code: uses the app like Emilio would, with the app from before the change beside it.
 Then a fresh look at what was seen, and nothing else, decides whether it is what he asked for."""
-from . import app, model as M
+import hashlib
+import pathlib
+
+from . import app, model as M, tour
 from .coder import USE_APP, clean_steps
 
 SYSTEM = """Emilio asked for a change to his Android app. A programmer has already made it, and it is in the app you are holding. You try it out with UseApp. Somebody else judges from what you saw, so you only have to do the right steps.
@@ -22,7 +25,7 @@ DONE = {"type": "function", "function": {"name": "Done", "description": "Everyth
 JUDGE = """Emilio asked for a change to his app. He wrote:
 {request}
 
-Someone used the changed app. After each step you see what it did, and what the same step did before the change when that was different.
+The changed app was tried out, next to the app as it was before. This is what was seen:
 
 {seen}
 
@@ -82,7 +85,7 @@ def use(task, work, llm, log, rounds=6, old=None, hint=""):
 
 def judge(task, seen, llm):
     """A fresh look at what was seen. Returns {works, problems, wanted}."""
-    text = "\n\n".join(f"USE {i} of the app\n{s['told']}" for i, s in enumerate(seen))
+    text = "\n\n".join(f"USE {i} of the app\n{s['told']}" if s["steps"] else s["told"] for i, s in enumerate(seen))
     r = llm.chat([{"role": "user", "content": JUDGE.format(request=task["request"], seen=text[-15000:])}], think=2500, max_tokens=1500, schema=SCHEMA, role="judge", temperature=0.5)
     d = M.load(r["content"])
     if not isinstance(d, dict) or not d.get("wanted"):
@@ -91,16 +94,52 @@ def judge(task, seen, llm):
     return {"works": not problems and all(w["shown"] == "yes" for w in d["wanted"]), "problems": problems, "wanted": d["wanted"]}
 
 
-def test(task, work, llm, log, summary="", rounds=6, old=None):
-    """Returns {works, problems, asked_for, seen}. works is None when no verdict came."""
-    seen, differs = use(task, work, llm, log, rounds, old)
-    if old and differs is False:
-        return {"works": False, "problems": ["Whatever was tried, the app did exactly the same as before the change. He can't see any difference."], "asked_for": "", "seen": seen}
-    v = judge(task, seen, llm)
-    missing = [w["thing"] for w in v["wanted"] if w["shown"] == "not tried"]
-    if missing and not v["problems"]:
-        # One more round, only for what nobody tried yet.
-        more, _ = use(task, work, llm, log, 3, old, hint="Someone already tried the rest. Only this is left to try:\n" + "\n".join("- " + m for m in missing) + "\n\n")
+_found = {}  # what the last tour told, by the exact code it was about
+
+
+def _source(work):
+    h = hashlib.sha256()
+    for f in sorted(pathlib.Path(work).glob("app/src/main/**/*")):
+        if f.is_file():
+            h.update(str(f).encode() + f.read_bytes())
+    return h.hexdigest()
+
+
+def look_around(work, old, log=None):
+    """What plain code finds by trying everything in both versions, as text. Empty when it can't be done."""
+    if not old:
+        return "", 0
+    key = (str(work), _source(work))
+    if key in _found:
+        return _found[key]
+    try:
+        t = tour.run(work, old)
+    except ValueError as e:
+        return "The app does not build: " + str(e)[:500], 0
+    told = tour.words(t)
+    _found.clear()
+    _found[key] = (told, len(t.rows))
+    if log is not None:
+        log.append({"tool": "tour", "args": {"scripts": t.count, "differences": len(t.rows)}, "told": told})
+    return told, len(t.rows)
+
+
+def test(task, work, llm, log, summary="", rounds=4, old=None, found=None):
+    """Returns {works, problems, asked_for, seen}. works is None when no verdict came.
+    First plain code tries everything. The model only judges the differences, and uses the app itself for what is still open."""
+    told, n = found if found else look_around(work, old, log)
+    seen, v = [], None
+    if n:
+        seen = [{"steps": [], "told": told}]
+        v = judge(task, seen, llm)
+    missing = [w["thing"] for w in v["wanted"] if w["shown"] == "not tried"] if v else []
+    if not v or (missing and not v["problems"]):
+        hint = told + "\n\n" if told else ""
+        if missing:
+            hint += "Only this is still left to try:\n" + "\n".join("- " + m for m in missing) + "\n\n"
+        more, differs = use(task, work, llm, log, rounds, old, hint=hint)
+        if old and not n and differs is False:
+            return {"works": False, "problems": ["Whatever was tried, the app did exactly the same as before the change. He can't see any difference."], "asked_for": "", "seen": more}
         seen += more[1:]
         v = judge(task, seen, llm)
     return {"works": v["works"], "problems": v["problems"], "asked_for": "; ".join(f"{w['thing']} ({w['shown']})" for w in v["wanted"])[:900], "seen": seen}

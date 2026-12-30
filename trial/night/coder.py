@@ -13,7 +13,7 @@ SYSTEM = """You are Sema. You change Emilio's Android app for him, alone, on his
 The app is written in Kotlin with Jetpack Compose. You work with tools:
 - Grep, Outline and Read to find and understand the code. Read the whole function before you change it.
 - Edit and Write to change it. Imports are added for you. Every edit is checked, and you see the lines as they are afterwards.
-- Check compiles the app and runs its tests.
+- Check compiles the app and runs its tests. Then it presses every button and drags every thing in the app before and after your change, and tells you what is different now.
 - UseApp opens the real app and does steps with a finger, so you can see if the change works. It tells you what is on the screen and what the app saved on the phone.
 - Finish when the change works.
 
@@ -21,7 +21,7 @@ How to work:
 1. Picture what he would see and tap when the request is done. That is the goal. Something he can use must be there, with a clear label.
 2. Find where that happens now, and how the app already does something similar. Follow the way this app does it, for state, for saving and for looks.
 3. Make the whole change, in small edits. Leave everything he didn't ask about as it is.
-4. Check, then use the app like he would, on the folded and on the unfolded screen when it matters, and after a reopen when something should be remembered.
+4. Check, and read what is different now: is it what he asked for, all of it? Use the app for what Check can't show, on the folded and on the unfolded screen when it matters, and after a reopen when something should be remembered.
 5. If what you see is not what he asked for, fix it."""
 
 ASK = """His request:
@@ -48,7 +48,7 @@ TOOLS = [
      {"file_path": ("string", "the file"), "old_string": ("string", "the lines to replace"), "new_string": ("string", "the new lines"), "replace_all": ("boolean", "replace every place")},
      ["file_path", "old_string", "new_string"]),
     ("Write", "Creates a new file.", {"file_path": ("string", "the file"), "content": ("string", "all of its text")}, ["file_path", "content"]),
-    ("Check", "Compiles the app and runs the tests that were already there. Takes a minute.", {}, []),
+    ("Check", "Compiles the app and runs the tests that were already there. Then it presses every button and drags every thing in the app before and after your change, and tells what is different now.", {}, []),
     ("Finish", "Say that the change is done and seen working.", {"summary": ("string", "what he can do now, in one or two sentences")}, ["summary"]),
 ]
 USE_APP = {"type": "function", "function": {
@@ -87,7 +87,7 @@ class Try:
         self.good = None         # the last files that compiled and passed
         self.used_app = None     # (text of the change, what was seen)
         self.refused = self.same_said = 0
-        self.reads = []
+        self.reads, self.toured = [], None
         self.phone = app.Phone(ws.work, old)
         self.stats = {"edits": 0, "refused_edits": 0, "checks": 0, "broken_builds": 0, "app": 0, "restarts": 0, "reviews": []}
 
@@ -329,7 +329,18 @@ class Try:
         return passed, report
 
     def t_check(self, **_):
-        return self.check()[1]
+        passed, report = self.check()
+        if passed and self.phone.old and self.change():
+            report += "\n\nWhat he would notice:\n" + self.tour()[0]
+        return report
+
+    def tour(self):
+        """Plain code tries everything in the app before and after the change. The answer is kept until the code changes."""
+        now = self.change()
+        if not self.toured or self.toured[0] != now:
+            from . import tester
+            self.toured = (now, tester.look_around(self.ws.work, self.phone.old, self.log))
+        return self.toured[1]
 
     def t_useapp(self, steps=None, fresh=False, **_):
         self.stats["app"] += 1
@@ -354,11 +365,11 @@ class Try:
         passed, report = self.check()
         if not passed:
             return "Not done yet.\n" + report
-        if not self.used_app or self.used_app[0] != now:
+        if (not self.used_app or self.used_app[0] != now) and not (self.phone.old and self.tour()[1]):
             if self.refused < 4:
                 self.refused += 1
                 return "Not done yet: you haven't used the app since your last change. Use UseApp to do what he asked for, step by step, and look at what it shows."
-        if self.phone.differs is False and self.same_said < 2:
+        if self.phone.old and self.phone.differs is not True and self.tour()[1] == 0 and self.same_said < 2:
             self.same_said += 1
             return ("Not done yet: in everything you did, the app behaves exactly as it did before your change. Do the steps where he would notice the difference. "
                     "If there is none, the change doesn't work yet.")

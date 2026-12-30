@@ -200,6 +200,37 @@ class Trying(unittest.TestCase):
         self.assertEqual(json.loads(got[0]["function"]["arguments"]), {"pattern": "Mini"})
 
 
+class Touring(unittest.TestCase):
+    def test_only_what_differs_is_told(self):
+        from .. import tour
+
+        def shot(words, ok=True, saved="1"):
+            return {"ok": ok, "note": "" if ok else "nothing is called that", "width": 9, "height": 9, "saved": {"b.json": json.dumps({"v": saved})},
+                    "screen": [{"kind": "button", "text": w, "desc": "", "value": "", "disabled": False, "x": 1, "y": 9 * i, "w": 2, "h": 2} for i, w in enumerate(words)]}
+
+        def play(work, scripts, timeout=0):
+            out = []
+            for steps in scripts:
+                shots, folded = [shot(["Map", "Fold map"] if work == "new" else ["Map"])], False
+                for s in steps:
+                    here = [n["text"] for n in shots[-1]["screen"]]
+                    if s["do"] == "tap" and s["target"] not in here + ["Sample Board"]:
+                        shots.append(shot(here, ok=False))
+                        break
+                    folded = folded or s.get("target") == "Fold map"
+                    shots.append(shot(["Show map"] if folded else here, saved="2" if folded else "1"))
+                out.append(shots)
+            return out, None
+        with mock.patch.object(app, "play", play):
+            t = tour.run("new", "old")
+            told = tour.words(t)
+            same = tour.words(tour.run("old", "old"))
+        self.assertIn('[button] "Fold map"', told)
+        self.assertRegex(told, r'tap \(target="Fold map"\): .*\n.*then reopen: .*\n.*then tap \(target="Sample Board"\): .*\n.*then tap \(target="Show map"\)')
+        self.assertNotIn('- tap (target="Map")', told)
+        self.assertIn("exactly the same", same)
+
+
 class Series(unittest.TestCase):
     def test_a_try_that_fails_its_test_is_fixed_and_seen_twice(self):
         from .. import series
@@ -213,7 +244,7 @@ class Series(unittest.TestCase):
             "spec": [{"content": json.dumps({"now": "n", "after": ["He taps the map and sees a pill."], "same": []})}],
             "coder": [edit("Text(label)", "Text(label + 1)"), use, ("Finish", {"summary": "one"}), edit("Text(label + 1)", "Text(label + 2)"), use, ("Finish", {"summary": "two"})],
             "tester": [use, ("Done", {})] * 4,
-            "judge": [verdict("no"), verdict("yes"), verdict("not tried"), verdict("yes")],
+            "judge": [verdict("no"), verdict("yes"), verdict("yes")],
         }
         asked = []
 
