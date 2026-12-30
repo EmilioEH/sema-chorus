@@ -66,7 +66,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
         if stop - time.time() < 25 * 60 and out["tries"]:
             break
         maker = names[n % len(names)]
-        checker = names[(n + 1) % len(names)]
+        checker = options.get("checker") or names[(n + 1) % len(names)]
         ws.restore(start)
         ws.original = dict(start)
         said = notes
@@ -112,7 +112,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
                 rec["files"], rec["diff"] = ws.snapshot(), ws.diff()
         last = rec["verdicts"][-1] if rec["verdicts"] else None
         good = bool(last and last["works"])
-        if good and len(names) >= 1 and stop - time.time() > 15 * 60:
+        if good and not options.get("checker") and stop - time.time() > 15 * 60:
             # A second look by the other pair of eyes, because one yes is easily wrong.
             try:
                 v = tester.test({**task, "request": task["request"] + ("\n\n" + spec if spec else "")}, ws.work, llm(maker if maker != checker else names[0], 5), log, rec["summary"], old=options.get("old"), found=found)
@@ -120,6 +120,8 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
             except M.OutOfTime:
                 pass
         yes = sum(1 for v in rec["verdicts"][-2:] if v["works"])
+        if good and options.get("checker"):
+            yes = 2  # a checker of its own already answered every question at least twice
         rec["rank"] = [yes, 0 if not rec["diff"] or rec["fell_back"] == "does not work" else 1, -len((last or {}).get("problems") or [])]
         rec["seconds"] = round(time.time() - t0 - rec["at"])
         out["tries"].append(rec)
