@@ -3,7 +3,6 @@ package com.emilioeh.semachorus
 import com.emilioeh.semachorus.ai.*
 import com.emilioeh.semachorus.talk.*
 import com.emilioeh.semachorus.work.Mcp
-import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.*
@@ -11,7 +10,9 @@ import kotlinx.serialization.json.*
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.IOException
-import java.net.InetSocketAddress
+import java.net.InetAddress
+import java.net.ServerSocket
+import kotlin.concurrent.thread
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LookupTest {
@@ -116,22 +117,28 @@ class LookupTest {
     }
 
     @Test fun `the helper is asked the way it wants`() = runBlocking {
-        val heard = mutableListOf<String>(); val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0); var greeted = false
-        server.createContext("/mcp") { x ->
-            val body = x.requestBody.readBytes().decodeToString(); heard += body; val method = Json.parseToJsonElement(body).jsonObject["method"]!!.jsonPrimitive.content
-            val (code, says) = when {
-                method == "initialize" -> { greeted = true; x.responseHeaders.add("Mcp-Session-Id", "s1"); 200 to """{"jsonrpc":"2.0","id":1,"result":{}}""" }
-                method.startsWith("notifications/") -> 202 to ""
-                !greeted || x.requestHeaders.getFirst("Mcp-Session-Id") != "s1" -> 400 to "{}"
-                else -> 200 to "event: message\ndata: " + buildJsonObject { put("jsonrpc", "2.0"); put("id", 2); putJsonObject("result") { putJsonArray("content") { addJsonObject { put("type", "text"); put("text", """{"results":[{"url":"https://a.example/p","title":"A","publish_date":"2026-12-01","excerpts":["One.","Two."]},{"url":"http://plain.example","title":"B","excerpts":["no"]}]}""") } } } }.toString() + "\n\n"
-            }
-            x.sendResponseHeaders(code, if (says.isEmpty()) -1 else says.toByteArray().size.toLong()); x.responseBody.use { if (says.isNotEmpty()) it.write(says.toByteArray()) }
+        val heard = mutableListOf<String>(); val server = ServerSocket(0, 5, InetAddress.getLoopbackAddress()); var greeted = false
+        val answering = thread(isDaemon = true) {
+            while (!server.isClosed) try {
+                server.accept().use { s ->
+                    val from = s.getInputStream(); val head = StringBuilder(); while (!head.endsWith("\r\n\r\n")) { val b = from.read(); if (b < 0) return@use; head.append(b.toChar()) }
+                    val size = Regex("content-length: (\\d+)", RegexOption.IGNORE_CASE).find(head)!!.groupValues[1].toInt()
+                    val body = from.readNBytes(size).decodeToString(); heard += body; val method = Json.parseToJsonElement(body).jsonObject["method"]!!.jsonPrimitive.content
+                    var more = ""
+                    val (code, says) = when {
+                        method == "initialize" -> { greeted = true; more = "Mcp-Session-Id: s1\r\n"; 200 to """{"jsonrpc":"2.0","id":1,"result":{}}""" }
+                        method.startsWith("notifications/") -> 202 to ""
+                        !greeted || !head.contains("mcp-session-id: s1", ignoreCase = true) -> 400 to "{}"
+                        else -> 200 to "event: message\ndata: " + buildJsonObject { put("jsonrpc", "2.0"); put("id", 2); putJsonObject("result") { putJsonArray("content") { addJsonObject { put("type", "text"); put("text", """{"results":[{"url":"https://a.example/p","title":"A","publish_date":"2026-12-01","excerpts":["One.","Two."]},{"url":"http://plain.example","title":"B","excerpts":["no"]}]}""") } } } }.toString() + "\n\n"
+                    }
+                    s.getOutputStream().write("HTTP/1.1 $code X\r\n${more}Content-Length: ${says.toByteArray().size}\r\nConnection: close\r\n\r\n$says".toByteArray())
+                }
+            } catch (e: IOException) { }
         }
-        server.start()
         try {
-            val found = WebLooker(Mcp("http://127.0.0.1:${server.address.port}/mcp")).find("tall towers")
+            val found = WebLooker(Mcp("http://127.0.0.1:${server.localPort}/mcp")).find("tall towers")
             assertEquals(listOf(Found("A", "https://a.example/p", "Published 2026-12-01. One.\nTwo.")), found)
             assertTrue(heard.last(), "tall towers" in heard.last() && "web_search" in heard.last())
-        } finally { server.stop(0) }
+        } finally { server.close(); answering.join(1000) }
     }
 }
