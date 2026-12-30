@@ -53,3 +53,14 @@ def saving(project, request):
         out.append(f"{n + 1:>5}\t{lines[n]}")
         last = n
     return f"How this app already keeps a setting, all of it, in {f}:\n" + "\n".join(out[:32]) + "\n"
+
+
+def icons(project):
+    """The names of the icons the app has, so nobody has to look for one."""
+    for f in project.kotlin(True):
+        m = re.search(r"^(?:internal )?object (\w*Icons?)\b", project.ws.read(f), re.M)
+        if m:
+            names = [d["name"] for d in project.decls(f) if d["kind"] in ("val", "var") and d["in"].split(".")[-1:] == [m.group(1)]]
+            if len(names) >= 5:
+                return f"Icons this app has, in {f}, used like {m.group(1)}.{names[0]}: {', '.join(names)}"[:900] + "\n"
+    return ""

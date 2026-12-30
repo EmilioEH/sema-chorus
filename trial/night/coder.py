@@ -114,7 +114,7 @@ class Try:
 
     def facts(self):
         if self._facts is None:
-            self._facts = "\n" + glossary.words(self.task["request"]) + "\n" + glossary.saving(self.repo, self.task["request"])
+            self._facts = "\n" + glossary.words(self.task["request"]) + "\n" + glossary.saving(self.repo, self.task["request"]) + glossary.icons(self.repo)
         return self._facts
 
     def run(self):
