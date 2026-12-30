@@ -311,7 +311,7 @@ class Director(
             return
         } catch (e: Exception) {
             job(job.id) { copy(paused = true) }
-            sema("I ran into a problem while writing the plan: ${e.message ?: "unexpected error"}. Fix that or tap Continue to try again.", job.projectId)
+            sema("I ran into a problem while writing the plan: ${(e.message ?: "unexpected error").trimEnd('.')}. Tap Continue to try again.", job.projectId)
             return
         }
         job(job.id) {
