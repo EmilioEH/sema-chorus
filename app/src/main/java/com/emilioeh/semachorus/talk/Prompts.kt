@@ -147,7 +147,8 @@ fun install(canCode: Boolean) = "Not yet. What I build opens right here, from th
 
     private val remembering = Regex("\\b(what (did|have) (i|we|you)|do you remember|remember when|did (i|we) (ever )?(tell|told|say|mention|talk))\\b", RegexOption.IGNORE_CASE)
     private val longAgo = Regex("\\b(yesterday|last (time|week|month|year|night)|ago|the other day|back then|this morning|before christmas)\\b", RegexOption.IGNORE_CASE)
-    fun isLongAgo(text: String) = remembering.containsMatchIn(text) && longAgo.containsMatchIn(text) && Regex("\\b(tell|told|say|said|talk|talked|mention|mentioned|ask|asked|discuss|remember)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
+    private val toldYou = Regex("\\b(i|we) (already |ever )?(told|mentioned|said|showed)( to)? (you|u)\\b|\\b(did|have) (i|we) (already |ever )?(tell|told|mention|mentioned|say|said)\\b", RegexOption.IGNORE_CASE)
+    fun isLongAgo(text: String) = isQuestion(text) && toldYou.containsMatchIn(text) || remembering.containsMatchIn(text) && longAgo.containsMatchIn(text) && Regex("\\b(tell|told|say|said|talk|talked|mention|mentioned|ask|asked|discuss|remember)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
     const val NO_MEMORY = "I don't know. I only see the last few messages here and what's saved in your projects. Tell me again, and we'll go from there."
 
     /** Bad news is told the way it was written down by whoever got stuck. */

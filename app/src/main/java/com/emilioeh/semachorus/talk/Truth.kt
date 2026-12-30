@@ -176,9 +176,10 @@ object Truth {
     /** "Should I keep it or ask for a fix?" is about the work and not about how an app should be. */
     fun aboutTheWork(text: String) = work.containsMatchIn(text)
 
-    private val idle = Regex("\\b(nothing|anything|something)('s| is)? (building|running|happening|going on|being (built|made))\\b|\\bwhy (did|has|is) (everything|it all|all of it) (stop(ped)?|paused|quiet)\\b", RegexOption.IGNORE_CASE)
+    private val idle = Regex("\\b(nothing|anything|something)('s| is)? (building|running|happening|going on|being (built|made))\\b|\\bwhat are (you|u|we) (building|working on|making|doing)( right now| now| today| at the moment)?[ ?!.]*$|\\bwhy (did|has|is) (everything|it all|all of it) (stop(ped)?|paused|quiet)\\b", RegexOption.IGNORE_CASE)
     private val unkept = Regex("\\b(if|when) (i|we) (don't|do not|never) keep\\b", RegexOption.IGNORE_CASE)
     private val findings = Regex("^((so|ok|and)[, ]+)*what did (you|the check|it) find( out)?( (there|in it))?[ ?!.]*$", RegexOption.IGNORE_CASE)
+    private val builds = Regex("\\bhow many builds\\b", RegexOption.IGNORE_CASE)
     private val gets = Regex("\\bwhat (do|will|would) (i|we) (actually |really )?get\\b|\\bwhat('s| is) in (it|this|the plan)( for me)?\\b", RegexOption.IGNORE_CASE)
     private val whereMade = Regex("\\bwhere (do|does|are|is|will) (the |my |these |those |your )?(builds?|apps?|code|work|it|they)\\b.*\\b(made|built|written|run|happen)\\b", RegexOption.IGNORE_CASE)
     /** Words that can only mean one thing, so no model has to guess. */
@@ -188,6 +189,8 @@ object Truth {
         val plan = w.item(said.aboutItem)?.takeIf { it.kind == Kind.PLAN }?.let { w.job(it.jobId)?.plan } ?: here.singleOrNull()?.takeIf { it.phase == Phase.PLAN_READY }?.plan
         return when {
             idle.containsMatchIn(text) && !names(said, w) -> w.report(said.projectId)
+            builds.containsMatchIn(text) -> (w.projects.filter { text.contains(it.name, ignoreCase = true) }.ifEmpty { listOfNotNull(w.project(said.projectId)) }.ifEmpty { w.projects }).let { all ->
+                if (all.isEmpty()) "None yet, because there's no project." else all.joinToString("\n") { p -> if (p.lastBuild == 0) "${p.name} has no build yet." else "${p.name} has had ${p.lastBuild} ${if (p.lastBuild == 1) "build" else "builds"}. The newest is ${buildName(p.lastBuild)}." } }
             unkept.containsMatchIn(text) -> DROP
             whereMade.containsMatchIn(text) -> private(can)
             gets.containsMatchIn(text) && plan != null -> "You get: " + plan.youGet.joinToString(". ") { it.trimEnd('.') } + "." + if (plan.notNow.isEmpty()) "" else " Not in this version: " + plan.notNow.joinToString(", ") { soft(it.trimEnd('.')) } + "."
