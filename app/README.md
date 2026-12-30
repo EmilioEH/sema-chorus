@@ -1,11 +1,13 @@
 # The app
 
-The complete Sema Chorus interface as a native Android app. **Sema really talks. The work is still made up.**
+Sema Chorus as a native Android app. **Sema talks for real, and your own projects get real work.**
 
-- **Real:** what Sema says to you and the first question about new work. That is Gemma 4 E2B, running on the phone. It starts once you download it in the app (3.3 GB, over Wi-Fi). Until then the replies are written in advance, and the Sema page says so.
-- **Made up:** plans, steps, builds, findings and the sample projects. `ai/SampleBrain.kt` writes them until the model tests pick a planner, a builder and a checker.
+- **Talking:** Gemma 4 E4B on the phone (4.2 GB, on the AI chip, with the processor as backup).
+- **Planning, writing code and checking:** Qwen3.5 9B on the phone (5.4 GB, chosen in Settings, "Writes the code"). The two take turns in memory. Without it, a job waits and says so. Your own projects never get made-up work.
+- **New apps** are small web apps that live on the phone and open inside the app. **Projects on GitHub** get a change on a `chorus/` branch, GitHub's own checks, and only "Keep it" puts it in the main version.
+- **Made up:** only the three sample projects and the sample repositories, by `ai/SampleBrain.kt`. They carry the word "Sample" everywhere, and so does every build from before real builds existed.
 
-The only permission is internet, and it is only used for that download. Nothing you say or make leaves the phone.
+What leaves the phone: the model downloads come in, and the changed files of a project that lives on GitHub go there with a short note. Your own words are not in that note. Nothing else.
 
 Emilio asked for the full UI with faked replies on December 28, 2026, and said "Connect Gemma next" on December 29.
 
@@ -16,7 +18,11 @@ Emilio asked for the full UI with faked replies on December 28, 2026, and said "
 | `World.kt` | Everything the app knows, as one value that can be saved and restored |
 | `Director.kt` | Runs the work: what comes next, when to stop, what waits for Emilio |
 | `ai/Brain.kt` | The only door to an AI: `reply`, `nextQuestion`, `name`, `plan` and `work` |
-| `ai/GemmaBrain.kt` | Sema's own voice: `reply`, `nextQuestion` and `name` with Gemma, the rest from the sample |
+| `ai/GemmaBrain.kt` | Sema's own voice: `reply`, `nextQuestion` and `name` with Gemma, the rest from the coding brain |
+| `ai/CoderBrain.kt` | Plans, writes code, opens the result and fixes what breaks, with the coding model. Says `CantStart` when something is missing |
+| `work/Workspace.kt`, `work/ActionParser.kt` | The files of one job, what may be changed in them, and the tags the coding model works with |
+| `work/Page.kt`, `work/PageCheck.kt` | Really opens the app that was made, fills in its boxes and presses its buttons. A page can't reach any other site, or what another project saved |
+| `work/GitHubClient.kt`, `work/GitHubVault.kt` | GitHub: the locked-away key, writing only to `chorus/` branches, and merging only the version that was checked |
 | `ai/SampleBrain.kt`, `ai/SampleWorld.kt` | The fake AI and the sample projects |
 | `talk/Prompts.kt`, `talk/Facts.kt` | The words around your words, and the true state of the work that Gemma gets to see |
 | `talk/Moods.kt`, `talk/SmallTalk.kt`, `talk/Interview.kt` | How Sema sounds: the rules for each kind of talk, the lines written by hand, and the questions before a plan |
@@ -26,7 +32,13 @@ Emilio asked for the full UI with faked replies on December 28, 2026, and said "
 | `ChorusModel.kt` | Where you are and what you typed. It outlives folding and closing the app |
 | `ui/` | The screens. They never talk to a `Brain`. `Home.kt` has the three pages and the floating bar, `Pearl.kt` draws Sema |
 
-**To connect the planner, the builder and the checker,** write another class that implements `Brain`, the way `GemmaBrain` does, and hand it to `ChorusModel`. Call `letGo()` on the voice before a 9B model loads, because the two don't fit together. The Director already runs one thing at a time, because a 9B coder and a talking model can't stay loaded together on the Fold 8. Your message waits for the running step, or stops it if you tap "Answer now". A stopped step starts over.
+The Director runs one thing at a time, because the two models can't stay loaded together on the Fold 8. Your message waits for the running step, or stops it if you tap "Answer now". A stopped step starts over.
+
+**What the check can say:** that a page opens, that nothing breaks when its buttons are pressed, and that it fits the cover screen. Not whether it looks right or does what you meant, and it says so. The coding model used to review its own work, but in Round 1A 11 of its 12 complaints were wrong, so that is gone.
+
+**Your version:** a project remembers the build you kept (`Project.kept`). The next change starts from those files, and a second change to the same app waits until you decide about the first. Reopening a decision puts the version before it back.
+
+`CoderCheck` (the Job workflow) does whole jobs with both real models on GitHub's computer: a request, the questions, a plan, the code, the page in Chrome, and then a change. The results are on the `app-job-*` branches.
 
 ## How Sema understands you
 
@@ -57,7 +69,8 @@ The guide is [docs/how-sema-talks.md](../docs/how-sema-talks.md). A 2B model can
 - Jokes about its own battery and code, which is what a small model falls back on, and jokes about you.
 - Its own examples coming back word for word.
 - After a fact, Gemma is asked if that is surely right. If not, Sema says it doesn't know.
-- After an opinion, Gemma is asked if every sentence in it is true and makes sense. If not, you get a short opinion that says it is only a gut feeling.
+- An opinion never promises to change something, and never says what the app has now. Asking Gemma whether its own opinion holds was tried and dropped: it threw out the good ones too.
+- "What if..." and "Good idea?" get someone to think along, with a button to build it. They never start work by themselves.
 - "Did you finish it?" always goes to the saved facts, never to the playful side.
 - Words that sound like a job but aren't an order get a second look, so "I'm supposed to be cleaning the garage" starts nothing.
 - Wander off while a question is open, and Sema plays along and then brings the question back, once.
@@ -80,9 +93,9 @@ A new project gets its name once you've said what it's for. "Call it Trip Stuff"
 
 `TalkCheck` and `VoiceCheck` run all of this against the real model on GitHub (the Talk workflow) and print every reply, to be read by a person. `TalkCheck.freshTalks` were never used to change anything, so the score of their first run is the honest one. When you tune on one, move it to the others and write a new one.
 
-Engine: llama.cpp `b13729`, the official Android build, on the processor only. That took the least memory on the Fold 8 (1.5 to 1.6 GB, 27 to 34 tokens per second, see [docs/fold8-test-results.md](../docs/fold8-test-results.md)). The model loads when you start typing and leaves memory after five quiet minutes. If Android closes it, the app stays open and loads it again.
+Engine: llama.cpp `b13729`, the official Snapdragon build, the one from the speed tests. The first time, the AI chip gets four test questions. When it answers one wrong, hangs or falls over, the processor takes over and Settings says so. A model loads when it is needed and leaves memory after a few quiet minutes.
 
-Model: [google/gemma-4-E2B-it-qat-q4_0-gguf](https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf), Apache 2.0, no account needed.
+Models: [unsloth/gemma-4-E4B-it-qat-GGUF](https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF) and [unsloth/Qwen3.5-9B-GGUF](https://huggingface.co/unsloth/Qwen3.5-9B-GGUF), no account needed.
 
 ## Decided by Emilio
 
