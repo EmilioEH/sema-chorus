@@ -90,6 +90,13 @@ class CoderCheck {
         assertTrue("$teas", teas.moments.size == 6 && teas.broken.isEmpty())
         val gift = openIt("<input id=m><select id=who><option value=''>Pick</option><option value=Mom>Mom</option></select><button id=add>Add</button><ul id=l></ul>", "let g=JSON.parse(localStorage.g||'[]');const draw=()=>l.innerHTML=g.map(x=>'<li>'+x).join('');add.onclick=()=>{if(!m.value||!who.value)return;g.push(who.value+' '+m.value);localStorage.g=JSON.stringify(g);m.value='';who.value='';draw()};draw()")
         assertTrue("$gift", "Mom Test" in gift.moments[1] && gift.quiet.isEmpty() && Life.unmet("Keep gift ideas for people", gift.moments).isEmpty())
+        // A tea timer of December 30: minutes below zero before anything runs, and a tap on "Tea is ready!" broke it.
+        val below = openIt("<button id=a>Green Tea</button><div id=t></div><div id=r></div>", "let e=+localStorage.e||null;const f=s=>Math.floor(s/60)+':'+s%60;const draw=()=>{const l=Math.ceil((e-Date.now())/1000);t.textContent=e&&l<=0?'':f(l);r.textContent=e&&l<=0?'Tea is ready!':''};a.onclick=()=>{e=Date.now()+180000;localStorage.e=e;draw()};setInterval(draw,1000);draw()")
+        assertTrue("$below", below.broken.any { ":-" in it && "Show no time then" in it })
+        val tapped = openIt("<button id=a>Green Tea</button><div id=t></div><div id=r></div>", clock + "let e=+localStorage.e||null;const draw=()=>{const l=e?Math.ceil((e-Date.now())/1000):0;t.textContent=l>0?f(l):'';r.textContent=e&&l<=0?'Tea is ready!':''};a.onclick=()=>{e=Date.now()+180000;localStorage.e=e;draw()};r.addEventListener('click',()=>{e=null;localStorage.e=e.toString();draw()});setInterval(draw,1000);draw()")
+        assertTrue("$tapped", tapped.broken.any { "toString" in it })
+        val closes = openIt("<button id=a>Green Tea</button><div id=t></div><div id=r></div>", clock + "let e=+localStorage.e||null;const draw=()=>{const l=e?Math.ceil((e-Date.now())/1000):0;t.textContent=l>0?f(l):'';r.textContent=e&&l<=0?'Tea is ready!':''};a.onclick=()=>{e=Date.now()+180000;localStorage.e=e;draw()};r.addEventListener('click',()=>{e=null;localStorage.removeItem('e');draw()});setInterval(draw,1000);draw()")
+        assertTrue("$closes", closes.broken.isEmpty() && closes.moments.size == 6)
         val wide = openIt("<main id=app style='width:100%;padding:24px'><button id=go>Go</button><p id=o></p></main>", "go.onclick=()=>o.textContent+=1"); assertTrue("$wide", wide.wide > 8 && "main#app" in wide.sticks)
         val styled = openIt("<style>#a{background:#123;color:#fff}</style><button id=a>One</button><button id=b>Two</button><p id=o></p>", "a.onclick=()=>o.textContent+='1';b.onclick=()=>o.textContent+='2'"); assertTrue("$styled", styled.bare == listOf("Two"))
     }

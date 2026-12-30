@@ -163,6 +163,19 @@ class WebCoderTest {
         never.run(never.writes); val bad = never.run(never.build).last() as Work.Built
         assertEquals(listOf("Pressing “Split” does nothing that I can see"), bad.findings.map { it.text }); assertEquals("Fix it", bad.fix)
     }
+
+    @Test fun `a right repair in the wrong wrapping counts, and one that doesn't fit is told why`() {
+        val stood = PageReport(shows = 20, buttons = 1, pressed = 1, names = listOf("Split"), quiet = listOf("Split"))
+        val check = PageCheck { root -> if ("30.00" in File(root, "app.js").readText()) stood.copy(quiet = emptyList()) else stood }
+        val quiet = "const out = document.getElementById('out');\nconst go = document.getElementById('go');\nconst twenty = 20;\nconst ten = 10;\ngo.onclick = () => { };"
+        val whole = "<edit path=\"app.js\">\n" + quiet.replace("{ }", "{ out.textContent = '30.00' }") + "\n</edit>\n<done/>"
+        val shop = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", quiet) + "<done/>", whole), check)
+        shop.run(shop.writes); assertNull((shop.run(shop.build).last() as Work.Built).fix); assertTrue("30.00" in shop.file("app.js"))
+        // Half a file in an edit would wipe out the rest.
+        val half = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", quiet) + "<done/>", "<edit path=\"app.js\">\nout.textContent = '30.00'\n</edit>\n<done/>", whole), check)
+        half.run(half.writes); val lines = half.run(half.build); assertNull((lines.last() as Work.Built).fix)
+        assertTrue(half.coder.prompts[2], "Your last fix didn't fit" in half.coder.prompts[2] && "const ten = 10;" in half.coder.prompts[2])
+    }
 }
 
 /** What only shows when time goes by. The first three are what real jobs made on December 30, 2026. */

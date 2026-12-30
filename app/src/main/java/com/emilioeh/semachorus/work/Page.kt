@@ -40,7 +40,7 @@ data class PageReport(
         if (froze) add("The page freezes and stops answering.")
         else if (errors.isEmpty() && shows == 0) add("The page is empty.")
         addAll(errors.distinct().take(4))
-        odd.forEach { add("The page shows “$it” where a real value should be.") }
+        odd.forEach { add("The page shows “$it” where a real value should be." + if (":-" in it) " Fix: when nothing is running, or the time is over, there is no time left to work out. Show no time then." else "") }
         unseen.forEach { add("The app writes into “$it”, but that part never shows on the page.") }
         addAll(Life.faults(moments)); addAll(unmet)
         if (bare.isNotEmpty()) add("The button “${bare.first()}” has no style in style.css and looks unfinished.")
@@ -87,7 +87,7 @@ object Life {
         }
     }
 
-    private val slip = Regex("\\b(NaN|undefined|Infinity|Invalid Date)\\b|\\[object Object\\]")
+    private val slip = Regex("\\b(NaN|undefined|Infinity|Invalid Date)\\b|\\[object Object\\]|-?\\d+:-\\d+")
     private val counts = Regex("\\b(count(s|er|ing)?|track(s|er|ing)?|how (many|much)|total|log|tally)\\b", RegexOption.IGNORE_CASE)
     private val daily = Regex("\\b(today('s)?|every ?day|daily|(per|each|a) day)\\b", RegexOption.IGNORE_CASE)
     /** What you asked for and what the page doesn't do over time. */
@@ -190,7 +190,7 @@ object Page {
   // Only what can be seen counts: a result written into a hidden box is the very thing to catch.
   var look=function(){var s='';try{s=JSON.stringify(localStorage)}catch(x){}
     return [talked,document.body.innerText,all('button').filter(seen).map(function(e){return e.disabled}).join('~'),all('input,textarea,select').map(function(e){return e.type=='checkbox'||e.type=='radio'?e.checked:e.value}).join('~'),all('body,body *').filter(seen).map(function(e){return e.tagName+(e.getAttribute('class')||'')+(e.getAttribute('style')||'')}).join('~'),s].join('|')};
-  var slips=function(){(document.body.innerText.match(/\b(NaN|undefined|Infinity)\b|\[object Object\]/g)||[]).forEach(function(w){if(out.odd.indexOf(w)<0)out.odd.push(w)})};
+  var slips=function(){(document.body.innerText.match(/\b(NaN|undefined|Infinity)\b|\[object Object\]|-?\d+:-\d+/g)||[]).forEach(function(w){if(out.odd.indexOf(w)<0)out.odd.push(w)})};
   // Some buttons may do nothing: there is nothing to clear, or it only makes a sound or draws.
   var mayRest=/^(reset|clear|cancel|close|delete|remove|undo|stop|pause|back|ok|play|sound)\b/i;
   // What the app writes and where: a part that changes and was never once to be seen is a result you miss.
@@ -209,13 +209,19 @@ object Page {
     after();
     var todo=all('button,[role=button],input[type=submit],input[type=button]').filter(function(e){return seen(e)&&!e.disabled&&used.indexOf(e)<0});
     if(!out.pressed)out.buttons=todo.length;
+    // “Tap the message to close it”: such a part is no button, and what is behind it breaks just as well.
+    var tap=!todo.length&&window.__tap&&used.length<20&&window.__tap(used);if(tap){used.push(tap);last=null;try{tap.click()}finally{setTimeout(function(){next()},120)}return}
     if(!todo.length||out.pressed>=14){for(var k in wrote)if(!shown[k]&&wrote[k].length>1&&out.unseen.indexOf(k)<0)out.unseen.push(k);out.done=true;return}
     var b=todo[0];used.push(b);out.pressed++;fill();if(label(b)&&out.names.indexOf(label(b))<0)out.names.push(label(b));last=b;was=look();
     try{b.click()}finally{setTimeout(function(){next()},120)}};
   track();setTimeout(function(){next()},60)})()"""
 
     /** Runs before the page's own code, only in the check: a clock that can be put forward, also over a reload. */
-    const val CLOCK = """(function(){var D=Date,k='__later',off=0;try{off=+(sessionStorage.getItem(k)||0)}catch(x){}
+    const val CLOCK = """(function(){var taps=window.__taps=[],add=EventTarget.prototype.addEventListener;
+  EventTarget.prototype.addEventListener=function(n){if(n=='click'&&this instanceof Element&&taps.indexOf(this)<0)taps.push(this);return add.apply(this,arguments)};
+  window.__tap=function(used){return taps.concat(Array.prototype.slice.call(document.querySelectorAll('[id]')).filter(function(e){return e.onclick})).filter(function(e){var r=e.getBoundingClientRect();
+    return e.isConnected&&r.width>1&&r.height>1&&!/^(HTML|BODY|BUTTON|INPUT|A|LABEL|SELECT|TEXTAREA)$/.test(e.tagName)&&e.getAttribute('role')!='button'&&!e.querySelector('button,input,a,select')&&used.indexOf(e)<0})[0]};
+  var D=Date,k='__later',off=0;try{off=+(sessionStorage.getItem(k)||0)}catch(x){}
   window.Date=new Proxy(D,{construct:function(t,a){return a.length?new (Function.prototype.bind.apply(t,[null].concat(a)))():new t(t.now()+off)},apply:function(){return new D(D.now()+off).toString()},get:function(t,n){return n=='now'?function(){return D.now()+off}:Reflect.get(t,n)}});
   window.__jump=function(ms){off+=ms;sessionStorage.setItem(k,String(off));return 1}})()"""
 
@@ -259,9 +265,10 @@ object Page {
     var b=named&&all('button,[role=button],input[type=submit],input[type=button]').filter(function(e){return !e.disabled&&/\b(add|save|put|log|new|enter|keep)\b|^\+/i.test(label(e))})[0];
     if(!b){out.done=true;return}try{b.click()}finally{setTimeout(next,150)}};next()})()"""
 
-    /** The next day, once more: buttons that did nothing the first time. "Watered" has nothing to do on the day it was watered. */
+    /** The next day, once more: buttons that did nothing the first time, and what only shows when the time is over, like "Tea is ready!". "Watered" has nothing to do on the day it was watered. */
     fun again(names: List<String>) = """(function(names){var out={done:false,changed:[]};window.__again=out;
-  var look=function(){return document.body.innerText+JSON.stringify(localStorage)},i=0,next=function(){if(i>=names.length){out.done=true;return}
+  var look=function(){return document.body.innerText+JSON.stringify(localStorage)},i=0,tapped=[],next=function(){
+    if(i>=names.length){var tap=tapped.length<4&&window.__tap&&window.__tap(tapped);if(!tap){out.done=true;return}tapped.push(tap);try{tap.click()}finally{setTimeout(next,120)}return}
     var n=names[i++],b=Array.prototype.slice.call(document.querySelectorAll('button,[role=button],input[type=submit],input[type=button]')).filter(function(e){return !e.disabled&&e.getBoundingClientRect().width>1&&(e.innerText||e.value||e.getAttribute('aria-label')||e.title||'').trim().replace(/\s+/g,' ').slice(0,40)==n})[0];
     if(!b){next();return}var was=look();try{b.click()}finally{setTimeout(function(){if(look()!=was)out.changed.push(n);next()},200)}};next()})(${kotlinx.serialization.json.JsonArray(names.map { kotlinx.serialization.json.JsonPrimitive(it) })})"""
 }

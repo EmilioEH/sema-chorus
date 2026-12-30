@@ -146,7 +146,7 @@ internal class WebCoder(
         val seed = job.id + 500 + 1_000 * shake++
         if (keptRoot == null) fit(ws)
         var best = opener.check(ws.webRoot()!!); if (best.wide > 8 && fit(ws)) best = opener.check(ws.webRoot()!!)
-        var files = snapshot(ws); var now = best; first = best
+        var files = snapshot(ws); var now = best; first = best; var unfit = ""
         for (round in 1..5) {
             val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now)
             if (wrong.isEmpty()) break
@@ -155,12 +155,19 @@ internal class WebCoder(
                 appendLine(request(job, project)); appendLine("The files right now:\n${files(ws)}")
                 appendLine("The page was opened in a browser at ${PageReport.NARROW} px wide. Every empty box was filled in (12 in number boxes, “Test” in text boxes), and ${now.pressed} buttons were pressed. Then it was closed and opened again, and opened once more the next day. This went wrong:")
                 wrong.take(5).forEach { appendLine("- $it"); excerpt(ws, it)?.let { e -> appendLine(e) } }
+                if (unfit.isNotEmpty()) appendLine(unfit)
                 appendLine("Find the cause. Look at the ids, at what starts hidden, and at whether the result is written where it can be seen. Fix all of these.")
                 append(if (round <= 2) "Fix it with <edit>, or write a file whole with <write>. Then write <done/>." else "Small fixes didn't work. Write app.js whole again with <write>, simple and short, for the page that is there. Keep everything the app can do now: every button, list and check box. Then write <done/>.")
             }
             val parsed = ActionParser.parse(say(SYSTEM, ask, if (round <= 2) 2500 else 4500, if (round <= 1) .15f else .5f, seed + round * 31, "") { complete(it, emptyList()) })
-            val did = parsed.actions.filter { it is Action.Write || it is Action.Edit || it is Action.Delete }.let { all -> val earlier = mutableListOf<Action.Edit>(); all.map { put(ws, it, null, earlier) } }
-            if (did.none { !it.startsWith("ERROR:") }) continue
+            // A right repair once came as an edit with the whole file in it. It was thrown away, and seven minutes with it.
+            val whole = parsed.whole.filter { w -> File(ws.workDir, w.path).let { it.isFile && carriesOver(it.readText(), w.content) } }
+            val did = (parsed.actions.filter { it is Action.Write || it is Action.Edit || it is Action.Delete } + whole).let { all -> val earlier = mutableListOf<Action.Edit>(); all.map { put(ws, it, null, earlier) } }
+            if (did.none { !it.startsWith("ERROR:") }) {
+                unfit = "Your last fix didn't fit, so nothing was changed:\n" + (did + parsed.problems).ifEmpty { listOf("There was no complete <edit> or <write> in it. An <edit> needs a <find> with old text and a <replace>.") }.take(4).joinToString("\n") { "- ${it.take(300)}" }
+                emit(Work.Line("That fix didn't fit the files, so I'm trying again")); continue
+            }
+            unfit = ""
             if (problems(ws).any { "no page" in it } || ws.webRoot() == null) { restore(ws, files); continue }
             if (keptRoot == null || best.wide > 8) fit(ws)
             ownDay(ws)
