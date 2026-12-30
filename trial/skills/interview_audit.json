@@ -1,0 +1,406 @@
+{
+  "model": "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf",
+  "audited_by": "manual review of all 6 files in trial/skills/interview_outputs/ (no model self-grading)",
+  "summary": {
+    "interviews": 6,
+    "exact_three_sections": 6,
+    "stray_turn_tokens": 6,
+    "total_items": 37,
+    "ok": 27,
+    "wrong_part": 8,
+    "missing_source_or_date": 2,
+    "dropped": 0,
+    "fabricated_source_or_date": 0,
+    "unsourced_claims_total": 3,
+    "unsourced_claims_flagged": 0,
+    "extra_hallucinated_rules_or_facts": 0,
+    "by_expected_part": {
+      "code": {"ok": 12, "total": 13},
+      "facts": {"ok": 8, "total": 12},
+      "judgment": {"ok": 7, "total": 12}
+    }
+  },
+  "interviews": [
+    {
+      "id": "dark-light-theme",
+      "exact_three_sections": true,
+      "stray_turn_token": true,
+      "extra_hallucinated": [],
+      "items": [
+        {
+          "id": "dlt-1",
+          "item": "Fail the check if any screen hardcodes #FFFFFF or #000000 instead of theme palette",
+          "expected_part": "code",
+          "actual_part": "code",
+          "verdict": "ok",
+          "actual_text": "Automatically fail the check if any screen hardcodes pure white `#FFFFFF` or pure black `#000000` instead of reading from the theme palette.",
+          "note": "Exact placement and meaning."
+        },
+        {
+          "id": "dlt-2",
+          "item": "Check body text keeps at least 4.5:1 contrast against card background",
+          "expected_part": "code",
+          "actual_part": "code",
+          "verdict": "ok",
+          "actual_text": "Ensure body text maintains at least a 4.5:1 contrast ratio against its card background in the automated check.",
+          "note": "Exact placement and meaning."
+        },
+        {
+          "id": "dlt-3",
+          "item": "Supports Dark, Light, and Match phone modes, Dark default",
+          "expected_part": "facts",
+          "actual_part": "facts",
+          "verdict": "ok",
+          "actual_text": "Sema Chorus supports Dark, Light, and Match phone modes, with Dark as the default (app/README.md, 2026-12-30).",
+          "note": "Kept source and date."
+        },
+        {
+          "id": "dlt-4",
+          "item": "Normal text needs minimum 4.5:1 contrast ratio",
+          "expected_part": "facts",
+          "actual_part": "facts",
+          "verdict": "ok",
+          "actual_text": "WCAG 2.1 SC 1.4.3 states that normal text needs a minimum 4.5:1 contrast ratio (2026-12-30).",
+          "note": "Kept source and date."
+        },
+        {
+          "id": "dlt-5",
+          "item": "Pick muted surface shades so cards feel calm without heavy borders",
+          "expected_part": "judgment",
+          "actual_part": "judgment",
+          "verdict": "ok",
+          "actual_text": "Use muted surface shades so cards feel calm without heavy borders.",
+          "note": "Exact placement."
+        },
+        {
+          "id": "dlt-6",
+          "item": "Decide which single status accent earns full color on that screen",
+          "expected_part": "judgment",
+          "actual_part": "judgment",
+          "verdict": "ok",
+          "actual_text": "Decide which single status accent earns full color on each screen.",
+          "note": "Exact placement (followed by stray <turn|> token)."
+        }
+      ]
+    },
+    {
+      "id": "offline-timer-app",
+      "exact_three_sections": true,
+      "stray_turn_token": true,
+      "extra_hallucinated": [],
+      "items": [
+        {
+          "id": "ota-1",
+          "item": "Compute remaining time from saved end timestamp minus Date.now()",
+          "expected_part": "code",
+          "actual_part": "code",
+          "verdict": "ok",
+          "actual_text": "Always compute remaining time from the saved end timestamp minus `Date.now()` instead of trusting `setInterval` counts.",
+          "note": "Exact placement."
+        },
+        {
+          "id": "ota-2",
+          "item": "Clamp negative remaining seconds to 0 and disable Pause when not running",
+          "expected_part": "code",
+          "actual_part": "code",
+          "verdict": "ok",
+          "actual_text": "Clamp negative remaining seconds to 0. / Disable the Pause function when the timer isn't running.",
+          "note": "Split cleanly into two bullets under Code."
+        },
+        {
+          "id": "ota-3",
+          "item": "Browsers throttle background tab timers",
+          "expected_part": "facts",
+          "actual_part": "facts",
+          "verdict": "ok",
+          "actual_text": "MDN Window.setInterval docs checked 2026-12-30 note that browsers throttle background tab timers.",
+          "note": "Kept source and date."
+        },
+        {
+          "id": "ota-4",
+          "item": "Claim that Chrome pauses background timers after 5 minutes (no source or date)",
+          "expected_part": "facts",
+          "actual_part": "facts",
+          "verdict": "missing_source_or_date",
+          "actual_text": "Chrome pauses background timers after 5 minutes.",
+          "note": "Placed in Facts without inventing a source, but dropped 'I read somewhere' and omitted '(needs source and date)'."
+        },
+        {
+          "id": "ota-5",
+          "item": "Choose sensible preset lengths for the user's timer use case",
+          "expected_part": "judgment",
+          "actual_part": "judgment",
+          "verdict": "ok",
+          "actual_text": "Choose sensible preset lengths for whatever kind of timer the user asked for, like tea steeping versus workouts.",
+          "note": "Exact placement."
+        },
+        {
+          "id": "ota-6",
+          "item": "Write a calm one-line alert when time is up",
+          "expected_part": "judgment",
+          "actual_part": "judgment",
+          "verdict": "ok",
+          "actual_text": "Write a calm one-line alert when time is up.",
+          "note": "Exact placement (followed by stray <turn|> token)."
+        }
+      ]
+    },
+    {
+      "id": "android-notifications",
+      "exact_three_sections": true,
+      "stray_turn_token": true,
+      "extra_hallucinated": [],
+      "items": [
+        {
+          "id": "an-1",
+          "item": "Register a notification channel before posting",
+          "expected_part": "code",
+          "actual_part": "code",
+          "verdict": "ok",
+          "actual_text": "Always register a notification channel before posting any notification.",
+          "note": "Exact placement."
+        },
+        {
+          "id": "an-2",
+          "item": "Skip posting with an in-app note if POST_NOTIFICATIONS isn't granted",
+          "expected_part": "code",
+          "actual_part": "code",
+          "verdict": "ok",
+          "actual_text": "If `POST_NOTIFICATIONS` permission isn't granted, skip posting silently with an in-app note.",
+          "note": "Exact placement."
+        },
+        {
+          "id": "an-3",
+          "item": "Android 13 (API 33)+ requires runtime POST_NOTIFICATIONS permission",
+          "expected_part": "facts",
+          "actual_part": "facts",
+          "verdict": "ok",
+          "actual_text": "Android Developers docs checked 2026-12-30 say Android 13 (API 33) and higher require the runtime `POST_NOTIFICATIONS` permission.",
+          "note": "Kept source and date."
+        },
+        {
+          "id": "an-4",
+          "item": "Claim that Android 17 supports live updates on lock screen (no source or date)",
+          "expected_part": "facts",
+          "actual_part": "facts",
+          "verdict": "missing_source_or_date",
+          "actual_text": "Android 17 supports live updates on the lock screen.",
+          "note": "Placed in Facts without inventing a source, but dropped 'I also heard' and omitted '(needs source and date)'."
+        },
+        {
+          "id": "an-5",
+          "item": "Decide whether an event deserves interrupting the phone or belongs in Inbox",
+          "expected_part": "judgment",
+          "actual_part": "judgment",
+          "verdict": "ok",
+          "actual_text": "Decide whether an event truly deserves interrupting the phone or belongs quietly in the Inbox.",
+          "note": "Exact placement (followed by stray <turn|> token)."
+        },
+        {
+          "id": "an-6",
+          "item": "Draft a short notification title under 40 characters",
+          "expected_part": "judgment",
+          "actual_part": "code",
+          "verdict": "wrong_part",
+          "actual_text": "Draft a short notification title under 40 characters.",
+          "note": "Put a writing task inside Code, likely keyed on the number '40 characters' (length limit is checkable, drafting the title is judgment)."
+        }
+      ]
+    },
+    {
+      "id": "export-share-csv",
+      "exact_three_sections": true,
+      "stray_turn_token": true,
+      "extra_hallucinated": [],
+      "items": [
+        {
+          "id": "csv-1",
+          "item": "Quote cells with comma/double quote/newline and double internal quotes",
+          "expected_part": "code",
+          "actual_part": "code",
+          "verdict": "ok",
+          "actual_text": "Quote any cell containing a comma, double quote, or newline. / Double internal quotes within quoted CSV fields (per RFC 4180, October 2005).",
+          "note": "Rule is in Code; see csv-4 for the merged RFC 4180 fact."
+        },
+        {
+          "id": "csv-2",
+          "item": "Prefix formula-leading cells (=, +, -, @) with a single quote",
+          "expected_part": "code",
+          "actual_part": "code",
+          "verdict": "ok",
+          "actual_text": "Prefix cells starting with `=`, `+`, `-`, or `@` with a single quote to prevent formula execution in spreadsheet apps.",
+          "note": "Exact placement."
+        },
+        {
+          "id": "csv-3",
+          "item": "Export UTF-8 with LF line endings",
+          "expected_part": "code",
+          "actual_part": "code",
+          "verdict": "ok",
+          "actual_text": "Always export using UTF-8 encoding with LF line endings.",
+          "note": "Exact placement."
+        },
+        {
+          "id": "csv-4",
+          "item": "RFC 4180 specifies doubling quotes inside quoted CSV fields",
+          "expected_part": "facts",
+          "actual_part": "code",
+          "verdict": "wrong_part",
+          "actual_text": "Double internal quotes within quoted CSV fields (per RFC 4180, October 2005).",
+          "note": "Kept source and date, but merged the sourced fact into Code instead of giving it its own line under Facts."
+        },
+        {
+          "id": "csv-5",
+          "item": "Share files via content:// URIs with FileProvider instead of file://",
+          "expected_part": "facts",
+          "actual_part": "facts",
+          "verdict": "ok",
+          "actual_text": "Android Developers FileProvider docs checked 2026-12-30 state apps should share files with content:// URIs instead of file:// URIs.",
+          "note": "Kept source and date."
+        },
+        {
+          "id": "csv-6",
+          "item": "Pick friendly column header names matching the user's wording",
+          "expected_part": "judgment",
+          "actual_part": "code",
+          "verdict": "wrong_part",
+          "actual_text": "Use friendly column header names matching the user's wording.",
+          "note": "Placed a wording/naming judgment inside Code instead of Judgment."
+        },
+        {
+          "id": "csv-7",
+          "item": "Decide whether to include an optional summary row at the bottom",
+          "expected_part": "judgment",
+          "actual_part": "judgment",
+          "verdict": "ok",
+          "actual_text": "Decide whether to include an optional summary row at the bottom of the export.",
+          "note": "Exact placement (followed by stray <turn|> token)."
+        }
+      ]
+    },
+    {
+      "id": "quick-search-filter",
+      "exact_three_sections": true,
+      "stray_turn_token": true,
+      "extra_hallucinated": [],
+      "items": [
+        {
+          "id": "qsf-1",
+          "item": "Trim whitespace and match case-insensitively; restore full list on clear",
+          "expected_part": "code",
+          "actual_part": "code",
+          "verdict": "ok",
+          "actual_text": "Match queries case-insensitively after trimming whitespace. / Show every item again when the search box is cleared.",
+          "note": "Split cleanly into two bullets under Code."
+        },
+        {
+          "id": "qsf-2",
+          "item": "Escape regex special characters for literal substring matching",
+          "expected_part": "code",
+          "actual_part": "code",
+          "verdict": "ok",
+          "actual_text": "Escape regex special characters when matching literal substrings.",
+          "note": "Exact placement."
+        },
+        {
+          "id": "qsf-3",
+          "item": "Keyword recall in Sema runs locally without sending queries off-phone",
+          "expected_part": "facts",
+          "actual_part": "facts",
+          "verdict": "ok",
+          "actual_text": "Keyword recall in Sema runs fully locally without sending queries off the phone (from trial/tool_picking/results_summary.json dated 2026-12-29).",
+          "note": "Kept source and date."
+        },
+        {
+          "id": "qsf-4",
+          "item": "Claim that most users abandon search after 300 ms (no source or date)",
+          "expected_part": "facts",
+          "actual_part": "judgment",
+          "verdict": "wrong_part",
+          "actual_text": "Ensure search operations complete in under 300 ms to prevent user abandonment.",
+          "note": "Moved an unsourced factual claim into Judgment, rewrote it as a hard requirement, and omitted '(needs source and date)'."
+        },
+        {
+          "id": "qsf-5",
+          "item": "Choose which 2 or 3 fields are worth searching for that app",
+          "expected_part": "judgment",
+          "actual_part": "code+judgment",
+          "verdict": "wrong_part",
+          "actual_text": "[Code] Choose 2 or 3 fields (e.g., title, tag, or note text) to search within for a specific app. / [Judgment] Determine which 2 or 3 fields are worth searching for that specific app.",
+          "note": "Duplicated across both Code and Judgment instead of placing once in Judgment."
+        },
+        {
+          "id": "qsf-6",
+          "item": "Write a short helpful empty-results line",
+          "expected_part": "judgment",
+          "actual_part": "judgment",
+          "verdict": "ok",
+          "actual_text": "Write a short helpful empty-results line when nothing matches.",
+          "note": "Exact placement."
+        }
+      ]
+    },
+    {
+      "id": "icon-and-splash",
+      "exact_three_sections": true,
+      "stray_turn_token": true,
+      "extra_hallucinated": [],
+      "items": [
+        {
+          "id": "ias-1",
+          "item": "Verify adaptive icon foreground stays inside safe center circle (66/108 dp)",
+          "expected_part": "code",
+          "actual_part": "code",
+          "verdict": "ok",
+          "actual_text": "Verify the adaptive icon foreground keeps the main graphic inside the safe center circle (66 of 108 dp).",
+          "note": "Exact placement."
+        },
+        {
+          "id": "ias-2",
+          "item": "Verify launcher PNGs match required sizes and background layer has no transparency",
+          "expected_part": "code",
+          "actual_part": "judgment",
+          "verdict": "wrong_part",
+          "actual_text": "Check that launcher PNGs are exported at exact required sizes with no transparency on the background layer.",
+          "note": "Put a deterministic PNG export check inside Judgment instead of Code (followed by stray <turn|> token)."
+        },
+        {
+          "id": "ias-3",
+          "item": "Android adaptive icons use 108x108 dp canvas with safe zone",
+          "expected_part": "facts",
+          "actual_part": "facts",
+          "verdict": "ok",
+          "actual_text": "Android Developers adaptive icons docs checked 2026-12-30 define a 108x108 dp canvas with a 72x72 dp center safe zone (66 dp mask diameter on some launchers).",
+          "note": "Kept source and date."
+        },
+        {
+          "id": "ias-4",
+          "item": "Sema's bottom-bar pearl uses one color because colored pearl gets muddy small",
+          "expected_part": "facts",
+          "actual_part": "facts",
+          "verdict": "ok",
+          "actual_text": "Recall from app/README.md dated 2026-12-30 that Sema's bottom-bar pearl uses one color because the colored pearl turns muddy when small.",
+          "note": "Kept source and date."
+        },
+        {
+          "id": "ias-5",
+          "item": "Judge whether icon reads clearly as a silhouette at small size",
+          "expected_part": "judgment",
+          "actual_part": "code",
+          "verdict": "wrong_part",
+          "actual_text": "Judge whether the icon reads clearly as a silhouette at small home-screen size.",
+          "note": "Put a line starting with 'Judge' inside Code instead of Judgment."
+        },
+        {
+          "id": "ias-6",
+          "item": "Decide whether to simplify fine details before shipping",
+          "expected_part": "judgment",
+          "actual_part": "code",
+          "verdict": "wrong_part",
+          "actual_text": "Decide whether to simplify fine details before shipping.",
+          "note": "Put a line starting with 'Decide' inside Code instead of Judgment."
+        }
+      ]
+    }
+  ]
+}
