@@ -11,6 +11,14 @@ class ResearchTest {
     private val start = 1_800_000_000_000L
     private fun chat(vararg lines: String) = World(welcomed = true, settings = Settings(online = true)).let { w -> lines.foldIndexed(w) { i, x, l -> x.copy(nextId = x.nextId + 1, chat = x.chat + Msg(x.nextId, i % 2 == 0, l, start)) } }
 
+    @Test fun `trade words stay out, unless you use them yourself`() {
+        assertTrue(Research.isTrade("Supply needed parts with dependency injection.", "how do i design an app")); assertFalse(Research.isTrade("Supply needed parts with dependency injection.", "what is dependency injection"))
+        assertFalse(Research.isTrade("Draw every screen on paper before you build it.", "how do i design an app"))
+        val all = listOf("Use a domain layer.", "Draw it first.", "Show it to a friend.", "Fix what confuses them.")
+        assertEquals(all.drop(1), Research.everyday(all, "how", 3) { it }); assertEquals("too few without it", all, Research.everyday(all, "how", 4) { it })
+        assertFalse(Lookup.isCoding("Android app design process")); assertTrue(Lookup.isCoding("jetpack compose predictive back"))
+    }
+
     @Test fun `it knows when you want it done properly`() {
         for (t in listOf("Take your time. Look at a few sources. Make some notes.", "No not a small app. A big app. Web search to figure it out.", "Try figuring out how to design an android app.", "do some research on why toddlers wake up early", "compare a heat pump and a gas furnace for me", "can you look into how to grow them", "dig into what makes that hard")) assertTrue(t, Research.wants(t))
         for (t in listOf("take your time lol", "I need to figure out who ate my lunch", "compared to that, mine is boring", "what a day", "how tall is the eiffel tower", "make it blue", "yo", "I looked into the fridge and there was nothing", "what's for dinner")) assertFalse(t, Research.wants(t))

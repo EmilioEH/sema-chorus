@@ -180,14 +180,24 @@ object Weather {
         val base = when { h >= 82 -> "shorts and a light T-shirt"; h >= 70 -> "a T-shirt and light pants"; h >= 58 -> "jeans and a long-sleeve shirt"; h >= 45 -> "jeans, a sweater and a jacket"; h >= 32 -> "a warm coat over a sweater"; else -> "your warmest coat, a hat and gloves" }
         return base + (if (h >= 58 && l < 55) ", with a jacket for later" else "") + if ((s.rain ?: 0) >= 40) if (s.code in 71..77 || s.code in 85..86) ". Boots too, for the snow" else ". Take an umbrella" else "" }
 
+    private val yesNo = Regex("\\b(is|will|gonna|going to|does|do|should|any|chance|supposed to|need)\\b.*\\b(rain|snow|umbrella)", RegexOption.IGNORE_CASE)
+    /** "Is it gonna snow tomorrow?" got the temperature, and never a no. */
+    fun verdict(f: Forecast, days: List<Int>, text: String): String? {
+        val what = yesNo.find(text)?.groupValues?.get(2)?.lowercase() ?: return null; val some = days.mapNotNull { f.days.getOrNull(it) }; if (some.isEmpty()) return null
+        fun snows(s: Sky) = s.code in 71..77 || s.code in 85..86
+        val rain = some.maxOf { it.rain ?: 0 }; val falls = some.any { it.code >= 51 }
+        return if (what == "snow") when { some.any(::snows) -> "Yes, there's snow in the forecast."; rain < 20 && !falls -> "No snow in the forecast."; else -> "It doesn't say snow, but there's a $rain% chance of rain." }
+        else when { some.any(::snows) -> "Yes, snow."; rain >= 50 || falls && rain >= 30 -> "Yes, it looks like rain."; rain < 20 && !falls -> "No rain in the forecast."; else -> "Maybe: there's a $rain% chance of rain." }
+    }
+
     /** The forecast in the app's own words. Dry, and always right. */
     fun plainly(f: Forecast, days: List<Int>, text: String): String {
         val lines = days.take(7).mapNotNull { i -> f.days.getOrNull(i)?.let { s -> "${day(i, s.day)}${if (i == days.first()) " in ${f.town.full}" else ""}: ${kind(s.code)}, ${f.t(s.high)} at most and ${f.t(s.low)} at the lowest" + (s.rain?.takeIf { it >= 20 }?.let { ", $it% chance of rain" } ?: "") + "." } }
-        return lines.joinToString(if (lines.size > 2) "\n" else " ") + (if (days == listOf(0) && f.now != null) " Right now it's ${f.t(f.now)}." else "") + if (wantsAdvice(text)) " I'd wear ${wear(f, days.first().coerceAtMost(f.days.lastIndex), text)}." else ""
+        return (verdict(f, days, text)?.let { "$it " } ?: "") + lines.joinToString(if (lines.size > 2) "\n" else " ") + (if (days == listOf(0) && f.now != null) " Right now it's ${f.t(f.now)}." else "") + if (wantsAdvice(text)) " I'd wear ${wear(f, days.first().coerceAtMost(f.days.lastIndex), text)}." else ""
     }
     fun answer(f: Forecast, days: List<Int>, said: Msg): String = Prompts.turn("system", "You are Sema, texting with a friend. You just checked the weather for them. Write one to three short sentences, warm and plain, no lists. Say the temperature and the sky first, in your own words. Use only the numbers from the forecast and never mention rain, snow or wind that isn't in it." +
         if (wantsAdvice(said.text)) " Then give them one clear outfit, piece by piece, that fits those numbers. A good pick here: ${wear(f, days.first().coerceAtMost(f.days.lastIndex), said.text)}. Don't ask what they own." else "") +
-        Prompts.turn("user", "${facts(f, days, said.text)}\n\nMy question: ${Prompts.plain(said.text, 400)}") + Prompts.ANSWER
+        Prompts.turn("user", "${facts(f, days, said.text)}\n\nMy question: ${Prompts.plain(said.text, 400)}" + (verdict(f, days, said.text)?.let { "\nThe answer to it: $it Say that first, in your own words." } ?: "")) + Prompts.ANSWER
 
     private val wet = Regex("\\b(rain\\w*|umbrella|showers?|wet|drizzl\\w*|storm\\w*|snow\\w*)\\b", RegexOption.IGNORE_CASE)
     private val dry = Regex("\\b(no|not|won't|without|isn't|zero|skip|leave|dry|don't|unlikely|low|slim|small|little|only|just|barely|hardly)\\b", RegexOption.IGNORE_CASE)
@@ -201,6 +211,8 @@ object Weather {
         if (left.any { it !in there } || tens.any { t -> temps.none { it.length == 2 && it.startsWith(t) } }) return false
         if (left.none { it in temps } && tens.isEmpty() && !Regex("\\bsun(set|rise)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) return false
         if (some.all { (it.rain ?: 0) < 20 && it.code < 51 } && answer.split(Regex("(?<=[.!?])\\s+")).any { wet.containsMatchIn(it) && !dry.containsMatchIn(it.replace('’', '\'')) }) return false
+        val first = verdict(f, days, text)
+        if (first != null && first.startsWith("No") && answer.split(Regex("(?<=[.!?])\\s+")).none { wet.containsMatchIn(it) && dry.containsMatchIn(it.replace('’', '\'')) }) return false
         return !(some.any { (it.rain ?: 0) >= 60 } && !wet.containsMatchIn(answer))
     }
 }

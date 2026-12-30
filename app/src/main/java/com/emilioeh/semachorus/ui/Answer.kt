@@ -35,6 +35,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.emilioeh.semachorus.*
 import com.emilioeh.semachorus.talk.*
@@ -158,10 +159,11 @@ fun NotesList(ui: Ui) {
 
 /**
  * Slides down from the pearl over the talk, and goes back up when you drag it, tap beside it, or go back.
- * It stays where it is inside the conversation, so it never looks like a new page or a pop-up.
+ * It stays where it is inside the conversation, so it never looks like a new page or a pop-up. The bar at the bottom is
+ * [below] high, and the handle ends above it: once it lay behind the tabs, and a tap on it opened the Inbox.
  */
 @Composable
-fun BoxScope.SlideDown(says: String, onClosed: () -> Unit, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
+fun BoxScope.SlideDown(says: String, below: Dp, onClosed: () -> Unit, content: @Composable ColumnScope.(close: () -> Unit) -> Unit) {
     val moves = LocalMotion.current; val scope = rememberCoroutineScope(); val density = LocalDensity.current
     val at = remember { Animatable(if (moves) 0f else 1f) } // how far it is out, from 0 to 1
     var high by remember { mutableIntStateOf(1) }
@@ -179,7 +181,7 @@ fun BoxScope.SlideDown(says: String, onClosed: () -> Unit, content: @Composable 
     Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = .45f * at.value)).clickable(remember { MutableInteractionSource() }, null, onClickLabel = "Close", onClick = close))
     val shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)
     BoxWithConstraints(Modifier.matchParentSize().clipToBounds()) {
-        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().heightIn(max = maxHeight * .9f).onSizeChanged { high = it.height.coerceAtLeast(1) }.offset(y = with(density) { (-(1f - at.value) * high).toDp() })
+        Column(Modifier.align(Alignment.TopCenter).fillMaxWidth().heightIn(max = minOf(maxHeight * .9f, maxHeight - below - 8.dp)).onSizeChanged { high = it.height.coerceAtLeast(1) }.offset(y = with(density) { (-(1f - at.value) * high).toDp() })
             .clip(shape).background(paint.card).border(1.dp, paint.line, shape).nestedScroll(pull).semantics { paneTitle = says }) {
             Column(Modifier.weight(1f, fill = false)) { content(close) }
             Box(Modifier.fillMaxWidth().height(34.dp).draggable(rememberDraggableState { drag(it) }, Orientation.Vertical, onDragStopped = { settle(it) }).clickable(role = Role.Button, onClickLabel = "Close", onClick = close).semantics { contentDescription = "Close the panel" }, contentAlignment = Alignment.Center) { Box(Modifier.size(36.dp, 4.dp).clip(CircleShape).background(paint.edge)) }
@@ -189,7 +191,7 @@ fun BoxScope.SlideDown(says: String, onClosed: () -> Unit, content: @Composable 
 
 /** Every answer of this talk with everything Sema did for it, the newest first. [at] is the one you tapped, or below zero for what goes on right now. */
 @Composable
-fun BoxScope.HowPanel(ui: Ui, all: List<Msg>, at: Int, closed: () -> Unit) = SlideDown("How Sema got there", closed) {
+fun BoxScope.HowPanel(ui: Ui, all: List<Msg>, at: Int, below: Dp, closed: () -> Unit) = SlideDown("How Sema got there", below, closed) {
     val job = ui.running(); val live = ui.busy == Busy.TALKING
     val shown = remember(all) { all.filter { !it.mine && (it.did.isNotEmpty() || it.took != null) }.asReversed() }
     val first = (if (job != null || live) 1 else 0); val list = rememberLazyListState(if (at < 0) 0 else (shown.indexOfFirst { it.id == at }.coerceAtLeast(0) + first))
@@ -228,7 +230,7 @@ fun BoxScope.HowPanel(ui: Ui, all: List<Msg>, at: Int, closed: () -> Unit) = Sli
 
 /** The conversations. The one you are in is on the screen, so the list has the others. */
 @Composable
-fun BoxScope.ChatsPanel(ui: Ui, closed: () -> Unit) = SlideDown("Chats", closed) { close ->
+fun BoxScope.ChatsPanel(ui: Ui, below: Dp, closed: () -> Unit) = SlideDown("Chats", below, closed) { close ->
     val still = ui.world.chat.none { it.waiting }
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(start = 22.dp, end = 10.dp, top = 18.dp, bottom = 6.dp)) {
         item { Row(Modifier.padding(end = 10.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {

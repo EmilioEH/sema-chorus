@@ -13,6 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,6 +68,10 @@ class DoingTest {
         model.director.say("what is the newest fold?"); model.doing.value = listOf(Did(What.READ, ms = 200), Did(What.SEARCH, "newest Galaxy Z Fold")); model.lookingUp.value = "newest Galaxy Z Fold"; rule.waitForIdle()
         rule.onNodeWithContentDescription("Sema's pearl").assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Searching “newest Galaxy Z Fold”")); sees("Looking up “newest Galaxy Z Fold”.")
         rule.onNodeWithContentDescription("Sema's pearl").performClick(); sees("What I'm doing"); sees("Read your message"); sees("0.2 s"); sees("just watched a squirrel"); picture("cover-74-panel-while-it-works")
+        // However long it gets, the handle stays above the bar. It once lay behind the tabs, and a tap on it opened the Inbox.
+        model.doing.value = List(16) { Did(What.SEARCH, "newest fold $it", ms = 400) }; rule.waitForIdle(); picture("cover-74b-long-panel")
+        fun edge(what: String) = rule.onNodeWithContentDescription(what).fetchSemanticsNode().boundsInRoot
+        assertTrue("${edge("Close the panel")} and ${edge("Ask Sema or start something")}", edge("Close the panel").bottom <= edge("Ask Sema or start something").top)
         rule.onNodeWithContentDescription("Close the panel").performClick(); rule.waitForIdle(); not("What I'm doing")
     }
 

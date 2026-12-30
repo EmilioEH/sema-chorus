@@ -232,7 +232,7 @@ fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp, tigh
                 Box(Modifier.fillMaxWidth().height(20.dp).background(Brush.verticalGradient(listOf(back, back.copy(alpha = 0f)))))
             }
         }
-        if (ui.model.chats) ChatsPanel(ui) { ui.model.chats = false } else behind?.let { id -> HowPanel(ui, all, id) { behind = null } }
+        if (ui.model.chats) ChatsPanel(ui, below) { ui.model.chats = false } else behind?.let { id -> HowPanel(ui, all, id, below) { behind = null } }
     }
 }
 
@@ -246,7 +246,8 @@ private fun Messages(ui: Ui, all: List<Msg>, project: String?, back: Color, abov
     // An answer that is longer than the screen starts at its first line, not at its last.
     LaunchedEffect(all.last().id) {
         list.scrollToItem(0)
-        if (!last.mine) list.layoutInfo.let { i -> val room = i.viewportSize.height - i.beforeContentPadding - i.afterContentPadding; i.visibleItemsInfo.firstOrNull { it.key == last.id }?.let { if (it.size > room) list.scrollBy((it.size - room).toFloat()) } }
+        // What it asks you to tap has to be there, also above the keyboard. "Look it up" once stood below the edge.
+        if (!last.mine && last.chips.isEmpty()) list.layoutInfo.let { i -> val room = i.viewportSize.height - i.beforeContentPadding - i.afterContentPadding; i.visibleItemsInfo.firstOrNull { it.key == last.id }?.let { if (it.size > room) list.scrollBy((it.size - room).toFloat()) } }
     }
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(start = 14.dp, end = 14.dp, top = above, bottom = 10.dp + below), reverseLayout = true) {
         // The answer grows in its own bubble. When it is done, the real message takes its place.

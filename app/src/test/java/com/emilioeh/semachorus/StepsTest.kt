@@ -102,6 +102,15 @@ class StepsTest {
         for (t in listOf("Bake it at 350 degrees for an hour.", "75 people came.", "It was a nice day.")) assertFalse(t, Weather.madeUp(t, Msg(1, true, "hi", start), world)); assertFalse(Weather.madeUp("70 degrees outside is perfect.", Msg(1, true, "it's 70 out today, too hot?", start), world))
     }
 
+    @Test fun `asked if it snows, the answer is yes or no`() {
+        fun f(code: Int, rain: Int) = Forecast(austin, 52, 50, sky(code, rain = rain), true)
+        val snow = "is it gonna snow today"
+        assertEquals("No snow in the forecast.", Weather.verdict(f(3, 5), listOf(0), snow)); assertTrue(Weather.verdict(f(73, 70), listOf(0), snow)!!.startsWith("Yes")); assertTrue(Weather.verdict(f(63, 80), listOf(0), snow)!!.startsWith("It doesn't say snow"))
+        assertEquals("Yes, it looks like rain.", Weather.verdict(f(63, 80), listOf(0), "will it rain today")); assertEquals("No rain in the forecast.", Weather.verdict(f(0, 0), listOf(0), "do i need an umbrella")); assertTrue(Weather.verdict(f(3, 30), listOf(0), "any chance of rain")!!.startsWith("Maybe"))
+        assertNull(Weather.verdict(f(0, 0), listOf(0), "whats the weather today")); val high = f(3, 5).days[0].high
+        assertFalse(Weather.holds("Cloudy with a high of $high°F.", f(3, 5), listOf(0), snow)); assertTrue(Weather.holds("No snow today, just clouds and $high°F.", f(3, 5), listOf(0), snow)); assertTrue(Weather.plainly(f(3, 5), listOf(0), snow).startsWith("No snow in the forecast. Today"))
+    }
+
     @Test fun `it never says weather that isn't in the forecast`() {
         val f = Forecast(austin, 52, 50, sky(), true); fun ok(t: String, days: List<Int> = listOf(0), g: Forecast = f) = Weather.holds(t, g, days, outfit)
         assertTrue(ok("61° and mostly sunny. Jeans and a jacket.")); assertTrue(ok("Low 60s and sunny, no umbrella needed.")); assertTrue(ok("It's 52° right now."))
