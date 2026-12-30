@@ -1,5 +1,6 @@
 """Plain code that tries the whole app, as it was and as it is now, and tells only what went differently.
 No model needed: it presses every button, picks and drags every thing, folds, unfolds and reopens, in both versions."""
+import pathlib
 import re
 
 from . import app
@@ -25,11 +26,20 @@ def _things(shot):
 _before = {}  # what each way did in the old app, by its exact code
 
 
+NO_AI = "The test phone has no AI model on it: whatever the app's own AI would write or choose never comes there, in both apps. That alone is no mistake, the rest has to be right."
+
+
+def _limits(work):
+    """What this way of trying an app can't show, said out loud when it matters for this app."""
+    text = "\n".join(f.read_text(errors="ignore") for f in pathlib.Path(work).glob("app/build.gradle*"))
+    return NO_AI if re.search(r"litertlm|tasks-genai|mlkit:genai|aicore|generativeai", text) else ""
+
+
 class Tour:
     """Runs the same steps in both versions and keeps where they part."""
 
     def __init__(self, new, old):
-        self.was = app.source(old)
+        self.was, self.limits = app.source(old), _limits(new)
         self.new, self.old, self.seen, self.rows, self.count, self.raw = new, old, set(), [], 0, []
 
     def go(self, scripts):
@@ -148,13 +158,14 @@ def _way(steps, new, i):
             else:
                 got = _names(was, now)
         elif way and same:
-            got = "this is the way back, everything is as it was at the start"
             if s == steps[i - 1] and s["do"] == "tap":
-                got += f'. That works, but the button always reads "{s["target"]}", whichever of the two it will do'
+                got = f'the second tap works as the way back, all looks as it did before the first tap. But the button reads "{s["target"]}" before both taps'
+            else:
+                got = f"this works as the way back, it undoes {first}"
         else:
             got = app._step(was, now)
             got = " | ".join([l for l in got if not l.startswith("moved: ")] or got)
-        if not (way and (way[-1].endswith(back) or "the way back" in way[-1]) and got in (STAYS, "it stays like that")):  # nothing new after all is back
+        if not (way and (way[-1].endswith(back) or "as the way back" in way[-1]) and got in (STAYS, "it stays like that")):  # nothing new after all is back
             way.append(f"{said}: {got}")
         j += 1
     return way
@@ -360,7 +371,7 @@ def words(t, limit=6500):
     """The differences as short text, each kind of difference once."""
     if not t.rows:
         return f"Code tried {t.count} ways to use the app, pressing every button and dragging every thing. In all of them the app did exactly the same as before the change."
-    out, said = [f"Code tried {t.count} ways to use the app, each one in the OLD app (before the change) and in the NEW app (after the change). Everything went the same except the differences below." + "\n" * bool(_board_line(t)) + _board_line(t)], {}
+    out, said = [f"Code tried {t.count} ways to use the app, each one in the OLD app (before the change) and in the NEW app (after the change). Everything went the same except the differences below." + "\n" * bool(_board_line(t)) + _board_line(t) + "\n" * bool(getattr(t, "limits", "")) + getattr(t, "limits", "")], {}
     known, ways_new = set(), {}
     for steps, now, before in t.rows:
         if before == [CANT]:
