@@ -1,0 +1,44 @@
+# The night shift: how small models change a real app
+
+Emilio asks for one change to Cudo in a sentence. A series of small models and plain code works on it alone until it holds.
+This page says how it works, what it scored, and how it moves into the Sema Chorus app. Code: `trial/night/`.
+
+## Who does what
+
+| Step | Who | Why |
+|---|---|---|
+| Find code, show whole functions, fix imports, refuse broken edits | code (`repo.py`, `kt.py`) | always the same answer |
+| Look up how this app was changed before | code (`examples.py`), over the app's own git history | facts |
+| Read, plan, edit | Spark X2.6 4B, thinking on (`coder.py`) | judgment |
+| Compile, old tests | code | always the same answer |
+| Use the app: press every button, drag everything, write in every box, unfold, close and open again, in the app before and after the change | code (`tour.py`, `android/NightHandsTest.kt`) | always the same answer |
+| Say what went differently in plain words ("it does NOT stay like that") | code (`tour.py`) | a small model gets this wrong from raw screens |
+| Is each of his sentences there now? Is anything lost? | Qwen3.5 9B, no thinking, one small question at a time, most of three answers (`tester.py`) | judgment |
+| Send complaints back, start over fresh, keep the best try | code (`series.py`) | always the same answer |
+
+The checker never sees the code or the hidden tests, and the coder never sees the hidden tests.
+
+## What we learned
+
+- The first tries failed because nothing told the model that a button was missing. All old tests passed either way. The tour fixes that.
+- Letting a small model drive the app costs hours and it gets lost. Code does it in 3 to 5 minutes and misses nothing it was told to press.
+- A small model judges well when the question is small and the facts are already worded. "It gets wider (150 -> 190), letters stay 22" works, "w: 150 -> 190" doesn't.
+- Free GitHub computers read about 100 times slower than the Fold's AI chip did with Qwen. 100 minutes there are roughly 10 on the phone (an estimate: Spark was never run on the Fold).
+- On the phone the model file has to be Q4_0. The same file is also the fastest on a computer.
+
+## Scores
+
+Hidden tests that no model sees. Tuning jobs are the ones we improve on, so only the unseen jobs are a fair score.
+Kept unseen until the end: `cudo-frame-fill`, `cudo-font-search`, `cudo-double-line`.
+
+See the notes on the `results` branch under `night/`.
+
+## Moving it into the app
+
+The phone thinks, GitHub builds. The phone can't compile an Android app.
+
+1. A workflow in the app's own repository takes a branch, compiles it, runs its tests and the tour against the branch's starting point, and leaves the result as one JSON file.
+2. In Sema Chorus the coder's tools (`Grep`, `Read`, `Edit`, `Check`, `Finish`, `Past`) work on the copy of the code on the phone. `Check` pushes the branch and waits for that file.
+3. The series keeps its place on disk after every step, so it can go on after a pause, a call or a hot phone.
+4. Spark (2.4 GB) and Qwen 9B (5.4 GB) take turns in memory. The checker is needed once per finished try.
+5. He gets one message when a change holds, with the build to install, and nothing is merged without his word.
