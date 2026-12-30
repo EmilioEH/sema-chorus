@@ -116,7 +116,7 @@ On December 29 he tried build 17 on his Fold 8 and said "Lgtm".
 4. **One agent is the default** for new jobs, because it beat the team in the trial. Settings can switch to a team.
 5. **When Sema is busy,** the chat says why there is no answer yet and offers "Answer now".
 6. **Undo** shows for ten seconds after a decision. Finished items can be reopened.
-7. **Settings:** dark, light or match the phone (dark at first), who does the work, and switches that show the hot, low battery, offline and stuck screens.
+7. **Settings:** dark, light or match the phone (dark at first), who does the work, whether Sema may search the web, and switches that show the hot, low battery, offline and stuck screens.
 8. **First start:** look around with samples, or start empty.
 9. **The bar's arrow** opens the chat while the box is empty, and sends once you type.
 
@@ -154,3 +154,11 @@ Since December 29, 2026 the builds for Emilio's phone are signed with one perman
 **Antigravity:** a build that you sign with another key can't install over his. Android will say that the app is not installed, and removing the old one to make room deletes his data and the 3.3 GB model. For a build he should try, push your branch and leave a note in [docs/HANDOFF.md](../docs/HANDOFF.md). To test your own next to his, change `applicationId`.
 
 The app installs as `com.emilioeh.semachorus.preview`. The font is Inter, under the Open Font License (`INTER-LICENSE.txt`).
+
+## Looking things up
+
+Sema searches the web when a question needs it (`talk/Lookup.kt`). It asks you once before the first search, and there is a switch in Settings.
+
+- **What leaves the phone:** only the search words. The app checks them first, in code, and holds back mail addresses, phone and card numbers, plates, street addresses, names of people you mentioned, and the names of your projects. When in doubt it doesn't search. You see the words under the answer.
+- **Where they go:** to [Parallel](https://parallel.ai), a free search service without an account, which may keep them. Questions about Android code go to Google's own docs.
+- **What comes back** is text from strangers. The model on the phone reads it and writes the answer. Every number in the answer has to stand on a page, and the model checks its answer against the pages. If that fails, Sema says that it found nothing clear.
