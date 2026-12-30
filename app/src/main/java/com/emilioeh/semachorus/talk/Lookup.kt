@@ -114,13 +114,16 @@ object Lookup {
     const val BUSY = "The search service has had enough of my questions for now. Try me again in a few minutes."
     const val OFFLINE = "I'd have to look that up, and I can't get online right now."
 
-    private val howTo = Regex("(^|[,.;!:] ?)((so|ok|hey|and|but)[, ]+)*how (do|can|would) (i|you|we|people)\\b(?!.*\\b(apps?|buttons?|screens?|pages?|widgets?|design|name|call)\\b)", RegexOption.IGNORE_CASE)
+    private val howTo = Regex("(^|[,.;!:] ?)((so|ok|hey|and|but|what about|google|look up)[, ]+)*how (to(?! say| tell| ask)|(do|can|would) (i|you|we|people))\\b(?!.*\\b(apps?|buttons?|screens?|pages?|widgets?|design|name|call)\\b)", RegexOption.IGNORE_CASE)
     // A question about the world that has one answer. A small model says one with the same calm when it's wrong, like ten minutes for a runny egg.
     private val fact = Regex("^((so|ok|okay|hey|and|but|well|wait|sema|do you know|any idea|quick question)[, ]+)*(who|when (did|does|do|is|are|was|were|will)|where|why (do|does|are|is|did|was|were) (?!(you|u|i|we|it|this|that|my|your|our|there|he|she|they|everything|nothing)\\b)|how (long|many|much|old|tall|far|big|hot|high|deep|fast|often|late|early|cold|heavy)|what('s| is| are| was| were| does| do| did) (the |a |an )?(?!(up|new|your|my|our|you|we|i|it|this|that|next|wrong|going|happening|good|best|worst|point|deal|plan|matter|biggest)\\b)|what (year|day|time|country|city|temperature|kind|language|color|size)|which(?! (one|of|project|app|build)\\b)|is (it|there) (safe|true|legal|ok|bad|good|possible)|(is|are|was|were|does|do|did|can) (?!(the (first|other|same|rest)|one|both|all|some|another|a|an|not|gone|everything|anything|anybody|anyone|nothing|you|u|i|we|it|this|that|these|those|my|your|our|sema|there|they|he|she)\\b)\\w+)", RegexOption.IGNORE_CASE)
     private val pointing = Regex("\\b(you|your|u|sema|we|our|this app|i (should|do|say|tell|make|build)|should i|do i (tell|say))\\b", RegexOption.IGNORE_CASE)
     fun isFact(text: String) = text.replace('’', '\'').trim().let { t -> (isHowTo(t) || fact.containsMatchIn(t) && !pointing.containsMatchIn(t) && !isYours(t)) && Gist.hasSubject(t) && !Gist.isSum(t) }
     // "How do I ask for a raise?" is for a friend, and "do the icons first" is work.
     private val people = Regex("\\bhow (do|can|would|should) (i|you|we|people) (even |ever |just )?(ask|tell|talk|say|deal|get over|stop (feeling|being|thinking)|make (him|her|them|it up)|convince|break up|feel|forgive|apologi[sz]e|cope|move on)\\b", RegexOption.IGNORE_CASE)
+    private val knowing = Regex("\\b(how|why|what|which|when|where|who|is it|are they|does|should i|explain|tell me about)\\b", RegexOption.IGNORE_CASE)
+    /** It wants to know something, so a long answer to it is full of facts. */
+    fun asksToKnow(text: String) = knowing.containsMatchIn(text) && Gist.hasSubject(text)
     fun isHowTo(text: String) = howTo.containsMatchIn(text.trim()) && !people.containsMatchIn(text)
     private val coding = Regex("\\b(jetpack|compose|gradle|android (studio|sdk|api|manifest|app|code|permission\\w*|developer)|predictive back|composable|viewmodel|workmanager|foreground service|firebase|play console|material (3|components))\\b", RegexOption.IGNORE_CASE)
     fun isCoding(words: String) = coding.containsMatchIn(words)
@@ -161,6 +164,10 @@ object Lookup {
         for ((i, s) in answer.split(Regex("(?<=[.!?])\\s+(?=[A-Z])")).map { it.trim() }.withIndex()) { was = (i == 0 || was || !leaning.containsMatchIn(s)) && holds(s); if (was) out += s }
         return out.joinToString(" ")
     }
+    private val off = Regex("\\b((pages?|sources?|sites?|articles?|results?|information|text)( (i|you) (looked at|found|read|gave me|have|provided))?( here)? (don't|do not|doesn't|does not|didn't|did not) (actually |really |clearly |specifically |directly )?(contain|say|mention|answer|have|give|include|cover|talk about|tell|provide|discuss|address)|(couldn't|could not|didn't|did not|can't) find (any|anything|the|that|an answer|information|details))\\b", RegexOption.IGNORE_CASE)
+    /** The answer is that there is no answer, and nothing else in it helps. */
+    fun offPage(text: String) = text.replace('’', '\'').split(Regex("(?<=[.!?])\\s+")).let { s -> s.isNotEmpty() && off.containsMatchIn(s[0]) }
+    fun otherWords(question: String, words: String) = Prompts.turn("user", "Question: ${Prompts.plain(question, 300)}\nA web search for “$words” found nothing that answers it. Write other words for a new search, 3 to 8 of them, the way somebody would type them. Only the words. Leave out names of private people, places they live, numbers and codes.") + Prompts.ANSWER
     fun helps(question: String, part: String) = Prompts.turn("user", "A friend asked: ${Prompts.plain(question, 400)}\n\nThe reply: “${Prompts.plain(part, 500)}”\n\nDoes that tell them at least a part of what they wanted to know?\nA. Yes.\nB. No, it's beside the question.\nAnswer with one letter.") + Prompts.ANSWER
 
     const val MEMORY = "from memory, not checked"; const val MY_NOTES = "the notes I made"; const val YOUR_NOTES = "your notes"

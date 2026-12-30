@@ -62,13 +62,13 @@ class GistTest {
 
     @Test fun `real questions still search`() {
         assertEquals("", real.filter { !Gist.hasSubject(it) }.joinToString("\n"))
-        for (t in real.filter { "workout" !in it }) { val (r, sent) = ask(t, mind = Eager("eiffel tower height")); assertTrue("$t: ${r.text}", sent.size == 1) }
+        for (t in real.filter { "workout" !in it }) { val (r, sent) = ask(t, mind = Eager("eiffel tower height")); assertTrue("$t: ${r.text}", sent.size in 1..2) } // the second one in other words
         // Search words that lost what it was about are not worth a search.
         assertEquals(emptyList<String>(), ask("why do cats purr", mind = Eager("What is the situation")).second)
         // "When was that?" right after a search is about what was found.
         val after = empty.with(true to "who built the eiffel tower", false to "Gustave Eiffel's company.", searched = true)
-        assertEquals(1, ask("when was that", after, Eager("eiffel tower built year")).second.size); assertEquals(0, ask("what's the deal?", after).second.size)
-        assertEquals(1, ask("look it up", empty.with(true to "how old is the eiffel tower", false to "I don't know that one."), Eager("eiffel tower age")).second.size)
+        assertTrue(ask("when was that", after, Eager("eiffel tower built year")).second.size in 1..2); assertEquals(0, ask("what's the deal?", after).second.size)
+        assertTrue(ask("look it up", empty.with(true to "how old is the eiffel tower", false to "I don't know that one."), Eager("eiffel tower age")).second.size in 1..2)
         assertEquals(Gist.ASK_BACK, ask("look it up").first.text)
     }
 

@@ -5,6 +5,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -242,7 +243,11 @@ private fun Messages(ui: Ui, all: List<Msg>, project: String?, back: Color, abov
     val answering = ui.busy == Busy.TALKING && !ui.world.trouble.hot && (last.mine || all.any { it.waiting })
     val thinking = answering || last.mine && !last.waiting && ui.busy == Busy.WORKING && ui.world.jobs.any { it.phase == Phase.PLANNING && !it.paused && it.projectId == last.projectId }
     val list = rememberLazyListState()
-    LaunchedEffect(all.last().id) { list.scrollToItem(0) }
+    // An answer that is longer than the screen starts at its first line, not at its last.
+    LaunchedEffect(all.last().id) {
+        list.scrollToItem(0)
+        if (!last.mine) list.layoutInfo.let { i -> val room = i.viewportSize.height - i.beforeContentPadding - i.afterContentPadding; i.visibleItemsInfo.firstOrNull { it.key == last.id }?.let { if (it.size > room) list.scrollBy((it.size - room).toFloat()) } }
+    }
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(start = 14.dp, end = 14.dp, top = above, bottom = 10.dp + below), reverseLayout = true) {
         // The answer grows in its own bubble. When it is done, the real message takes its place.
         val saying = ui.saying?.takeIf { answering && ui.looking == null }

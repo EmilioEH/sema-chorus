@@ -103,7 +103,7 @@ class DoingTest {
 
     @Test fun `the buttons under an answer do what they say`() {
         val brain = Slow(); val model = open(brain, world = looked)
-        fun last(what: String) = rule.onAllNodes(hasClickAction() and hasAnyDescendant(hasContentDescription(what))).onLast()
+        fun last(what: String) = rule.onAllNodes(hasClickAction() and hasContentDescription(what)).onLast()
         last("Bad answer").performClick(); rule.waitForIdle(); sees("What was off?"); picture("cover-79-what-was-off"); rule.onNodeWithText("Too long").performClick(); rule.waitForIdle()
         org.junit.Assert.assertEquals("Too long", model.world.value.chat.last().off); sees("Noted: too long.")
         last("Good answer").performClick(); rule.waitForIdle(); org.junit.Assert.assertEquals(true, model.world.value.chat.last().good); not("Noted: too long.")

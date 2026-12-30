@@ -317,4 +317,15 @@ class LookupTest {
         assertTrue("f1.example" in Lookup.stands("How sure are you?", pages)!!); assertTrue("your own memory" in Lookup.stands("is that true", head)!!); assertNull(Lookup.stands("how do you know her", null)); assertNull(Lookup.stands("ok cool", pages)); assertNull(Lookup.stands("you sure?", Msg(1, false, "Ha.", start)))
         assertEquals("You write down what it is and the date.", Prompts.clean("You write down what it is and the date.")); assertEquals("It's blue.", Prompts.clean("It is blue."))
     }
+
+    @Test fun `pages that miss the question mean another search, in other words`() {
+        val mind = object : Talker by Mind(says = mutableListOf("x")) {
+            val inner = Mind(says = mutableListOf("The pages don't contain anything about that.", "It costs \$1,899."))
+            override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = if ("Write other words for a new search" in prompt) "galaxy fold 8 price" else inner.say(prompt, most, heat, seed)
+        }
+        val asked = mutableListOf<String>(); val m = said("how much is the fold 8")
+        val r = runBlocking { GemmaBrain(mind, SampleBrain(), { true }, { start }, look = { w -> asked += w; if (asked.size == 1) listOf(Found("Apps", "https://a.example/x", "How to build an app in five steps with your team.")) else listOf(Found("Fold", "https://b.example/y", "The Fold 8 costs \$1,899.")) }).reply(m, world().let { it.copy(chat = it.chat + m) }) }
+        assertEquals("It costs \$1,899.", r.text); assertEquals(listOf("Fold 8 release date", "galaxy fold 8 price"), asked); assertEquals("1 page", r.from); assertEquals("https://b.example/y", r.pages.single().address)
+        assertTrue(Lookup.offPage("I'm sorry, but the pages I looked at don't contain any information about the Switch 2. They discuss apps.")); assertFalse(Lookup.offPage("It costs \$5. The pages don't say where."))
+    }
 }

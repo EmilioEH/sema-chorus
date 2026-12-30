@@ -51,7 +51,7 @@ class GemmaBrain(
     override suspend fun reply(said: Msg, world: World): Reply {
         clock = Clock(); steps = Steps(show = doing); clock.woke = { steps.woke(it) }; saying(null)
         val r = try { answer(said, world) } catch (e: TalkFailed) { Reply(e.message!!) }
-        return if (!clocks || r.text.isBlank()) r else r.copy(took = clock.says(r.searched != null).let { if (steps.done().any { d -> d.what == What.WEATHER }) it.replace("what the pages say", "the forecast") else it }, did = steps.done())
+        return if (!clocks || r.text.isBlank()) r else r.copy(took = clock.says(r.from?.first()?.isDigit() == true || r.searched != null && steps.done().any { d -> d.what == What.WEATHER }).let { if (steps.done().any { d -> d.what == What.WEATHER }) it.replace("what the pages say", "the forecast") else it }, did = steps.done())
     }
 
     // Only when that is all you say. "Wait, what does step 2 do?" is a question.
@@ -234,7 +234,7 @@ class GemmaBrain(
             }
             if (!about && !sad && !asIs && !asked && said.projectId == null && world.item(said.aboutItem) == null && Interview.hasSubject(said.text) && Agreed.offersToMake(text) && Limits.asked(said.text, null) == null)
                 return Reply(text, listOf(Fixed.BUILD_IT, Fixed.JUST_TALKING), Does.AskBuild)
-            return Reply(text, light = !about && world.item(said.aboutItem) == null, does = if (sad) Does.Listen else Does.Nothing, from = if (noted) Lookup.MY_NOTES else if (isFact && !about && !asIs && !sad && !Moods.admits(text)) Lookup.MEMORY else null)
+            return Reply(text, light = !about && world.item(said.aboutItem) == null, does = if (sad) Does.Listen else Does.Nothing, from = if (noted) Lookup.MY_NOTES else if ((isFact || text.length > 140 && Lookup.asksToKnow(said.text)) && !about && !asIs && !sad && !Moods.admits(text)) Lookup.MEMORY else null)
         }
         return null
     }
@@ -358,42 +358,55 @@ class GemmaBrain(
         // "Should I cover the grill", right after "is it gonna rain tomorrow", once got the weather in Amsterdam.
         if (Lookup.needsPlace(words)) return if (must) Reply(Lookup.WHERE) else null
         if (!Gist.hasSubject(words)) { note("[nothing to search for: $words]"); return if (must) Reply(Gist.ASK_BACK) else null }
-        note("[looked up: $words]")
-        looking(words); steps.begin(What.SEARCH, words)
+        val asked = said.copy(text = question); val pages = mutableListOf<WebPage>(); val tried = mutableListOf<String>()
         try {
-            val found = try { searched(look, words).filter { Lookup.site(it.address).isNotEmpty() } } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work"); return if (must) Reply(if ("too many" in e.message.orEmpty()) Lookup.BUSY else Lookup.OFFLINE) else null }
-            val asked = said.copy(text = question)
-            val read = Lookup.best(found, asked, words)
-            val pages = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) }
-            steps.end(if (read.isEmpty()) "Nothing useful came back" else "Read ${if (read.size == 1) "one page" else "${read.size} pages"}", pages = pages)
-            if (read.isEmpty()) return if (must) byHeart(said, world, question) ?: Reply(Lookup.NOTHING, searched = words) else null
-            repeat(2) { n ->
-                steps.begin(What.WRITE)
-                val text = Manners.tidy(Prompts.clean(talker.say(Lookup.answer(asked, read, Lookup.day(now()), said.text + (said.again?.let { a -> " (They asked for another try. Last time you said: ${Prompts.plain(a, 300)})" } ?: "")), 220, .2f, said.seed + n * 31)))
-                val usable = text.isNotBlank() && Manners.broken(text) == null && text.length <= 700 && !Manners.sticks(text)
-                val holds = when {
-                    !usable -> 0f
-                    Moods.admits(text) && Lookup.alone(text).size < 2 -> 0f
-                    !Lookup.numbersHold(text, asked, read) -> { note("[a number that isn't on the pages: $text]"); 0f }
-                    else -> { steps.begin(What.COMPARE); talker.choose(Lookup.holds(asked, read, text), "AB")[0].also { note("[holds %.2f]".format(it)) } }
-                }
-                if (holds >= Lookup.HOLDS) { if (steps.last() == What.COMPARE) steps.end("The pages say so, ${sure(holds)}"); return Reply(text, searched = words, pages = pages, from = Lookup.from(pages.size)) }
-                // One sentence that says too much once threw out the right one next to it. So each is asked about by itself, and what holds stays.
-                if (usable) {
-                    if (steps.last() != What.COMPARE) steps.begin(What.COMPARE)
-                    val kept = Lookup.held(text) { one -> (if (!Lookup.numbersHold(one, asked, read)) 0f else talker.choose(Lookup.holds(asked, read, one), "AB")[0]).also { note("[alone %.2f".format(it) + ": $one]") } >= Lookup.HOLDS }
-                    if (kept.isNotEmpty() && (kept.length > text.length * .6 || talker.choose(Lookup.helps(question, kept), "AB")[0] >= .5f)) { steps.end("I left out what the pages don't say", text); return Reply(kept, searched = words, pages = pages, from = Lookup.from(pages.size)) }
-                }
-                steps.end("Not sent: the pages don't say that", text.ifBlank { null }); note("[again: $text]")
+            var next: String? = words
+            // Pages that miss the question once ended it. A person would just search again in other words.
+            while (next != null) {
+                val now = next; next = null; tried += now
+                note("[looked up: $now]"); looking(now); steps.begin(What.SEARCH, now)
+                val found = try { searched(look, now).filter { f -> Lookup.site(f.address).isNotEmpty() && pages.none { it.address == f.address } } } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work")
+                    if (pages.isEmpty()) return if (must) Reply(if ("too many" in e.message.orEmpty()) Lookup.BUSY else Lookup.OFFLINE) else null else break }
+                val read = Lookup.best(found, asked, now)
+                val here = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) }; pages += here
+                steps.end(if (read.isEmpty()) "Nothing useful came back" else "Read ${if (read.size == 1) "one page" else "${read.size} pages"}", pages = here)
+                if (read.isNotEmpty()) fromPages(said, asked, read, here, now)?.let { return it.copy(searched = tried.joinToString("”, “")) }
+                if (tried.size == 1) { steps.begin(What.WORDS); next = Private.safe(Prompts.clean(talker.say(Lookup.otherWords(question, now), 40, .5f, said.seed)).lines().first(), said, world)?.takeIf { !it.equals(now, ignoreCase = true) && Gist.hasSubject(it) && !Lookup.needsPlace(it) } }
             }
-            val quotes = Lookup.quotes(asked, words, read)
-            if (quotes.isNotEmpty() && !Lookup.isFresh(said.text)) { steps.begin(What.QUOTE); talker.choose(Lookup.pickQuote(asked, quotes), "ABCDEF".take(quotes.size + 1)).let { l ->
-                val best = l.indices.maxBy { l[it] }; note("[quote ${"ABCDEF"[best]} %.2f]".format(l[best]))
-                if (best < quotes.size && l[best] >= .8f && talker.choose(Lookup.settles(asked, quotes[best].second), "AB")[0] >= Lookup.ALONE) { steps.end("Found one that answers it"); return Reply(Lookup.quoted(quotes[best]), searched = words, pages = pages.filter { it.address == quotes[best].first.address }, from = Lookup.from(1)) }
-                steps.end("None of them answers it")
-            } }
-            return byHeart(said, world, question)?.copy(searched = words, pages = pages) ?: Reply(Lookup.nothing(pages), searched = words, pages = pages)
+            val all = tried.joinToString("”, “")
+            return byHeart(said, world, question)?.copy(searched = all, pages = pages.takeLast(3)) ?: if (pages.isEmpty() && !must) null else Reply(Lookup.nothing(pages), searched = all, pages = pages.takeLast(3))
         } finally { looking(null) }
+    }
+
+    /** The answer that these pages give, or the part of it that holds. Null when they don't answer it. */
+    private suspend fun fromPages(said: Msg, asked: Msg, read: List<Found>, pages: List<WebPage>, words: String): Reply? {
+        repeat(2) { n ->
+            steps.begin(What.WRITE)
+            val text = Manners.tidy(Prompts.clean(talker.say(Lookup.answer(asked, read, Lookup.day(now()), said.text + (said.again?.let { a -> " (They asked for another try. Last time you said: ${Prompts.plain(a, 300)})" } ?: "")), 220, .2f, said.seed + n * 31)))
+            val usable = text.isNotBlank() && Manners.broken(text) == null && text.length <= 700 && !Manners.sticks(text)
+            // Nothing in them, it says. Then asking the same pages again is a waste of your time.
+            if (Lookup.offPage(text)) { steps.end("These pages don't answer it", text); note("[off the page: $text]"); return null }
+            val holds = when {
+                !usable -> 0f
+                !Lookup.numbersHold(text, asked, read) -> { note("[a number that isn't on the pages: $text]"); 0f }
+                else -> { steps.begin(What.COMPARE); talker.choose(Lookup.holds(asked, read, text), "AB")[0].also { note("[holds %.2f]".format(it)) } }
+            }
+            if (holds >= Lookup.HOLDS) { if (steps.last() == What.COMPARE) steps.end("The pages say so, ${sure(holds)}"); return Reply(text, searched = words, pages = pages, from = Lookup.from(pages.size)) }
+            // One sentence that says too much once threw out the right one next to it. So each is asked about by itself, and what holds stays.
+            if (usable) {
+                if (steps.last() != What.COMPARE) steps.begin(What.COMPARE)
+                val kept = Lookup.held(text) { one -> (if (!Lookup.numbersHold(one, asked, read)) 0f else talker.choose(Lookup.holds(asked, read, one), "AB")[0]).also { note("[alone %.2f".format(it) + ": $one]") } >= Lookup.HOLDS }
+                if (kept.isNotEmpty() && talker.choose(Lookup.helps(asked.text, kept), "AB")[0] >= .5f) { steps.end("I left out what the pages don't say", text); return Reply(kept, searched = words, pages = pages, from = Lookup.from(pages.size)) }
+            }
+            steps.end("Not sent: the pages don't say that", text.ifBlank { null }); note("[again: $text]")
+        }
+        val quotes = Lookup.quotes(asked, words, read)
+        if (quotes.isNotEmpty() && !Lookup.isFresh(said.text)) { steps.begin(What.QUOTE); talker.choose(Lookup.pickQuote(asked, quotes), "ABCDEF".take(quotes.size + 1)).let { l ->
+            val best = l.indices.maxBy { l[it] }; note("[quote ${"ABCDEF"[best]} %.2f]".format(l[best]))
+            if (best < quotes.size && l[best] >= .8f && talker.choose(Lookup.settles(asked, quotes[best].second), "AB")[0] >= Lookup.ALONE) { steps.end("Found one that answers it"); return Reply(Lookup.quoted(quotes[best]), searched = words, pages = pages.filter { it.address == quotes[best].first.address }, from = Lookup.from(1)) }
+            steps.end("None of them answers it")
+        } }
+        return null
     }
 
     /** The pages didn't settle it. What Sema knows without them is better than nothing, as long as it says so. Null when it doesn't know, or when only today's news would do. */

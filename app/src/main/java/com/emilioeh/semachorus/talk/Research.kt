@@ -50,12 +50,12 @@ object Research {
         return before.joinToString("") { (if (it.mine) "They: " else "Sema: ") + Prompts.plain(it.text, if (it.mine) 400 else 260).replace("\n", " ") + "\n" } + (said.quotes?.let { q -> world.chat.firstOrNull { it.id == q } }?.let { "The last message is about this one from Sema: “${Prompts.plain(it.text, 400).replace("\n", " ")}”\n" } ?: "") + "They: " + Prompts.plain(said.text, 700).replace("\n", " ") + "   <- the last message"
     }
     private const val KEEP_OUT = "In the search words, leave out everything about the user and the people in their life: no names, places they live, numbers or codes."
-    private const val MEANT = "You read a chat and work out what the user wants to find out right now. The last message counts most. When it corrects something, narrows it down or goes on with it, put it together with what was said before, so that somebody who never saw the chat understands the question. Words about how to search, like \"look at a few sources\", are not the question."
+    private const val MEANT = "You read a chat and work out what the user wants to find out right now. The last message counts most. When it corrects something, narrows it down or goes on with it, put it together with what was said before, so that somebody who never saw the chat understands the question. The thing they are talking about has to be in it by its name, and so does what they said they need it for. Words about how to search, like \"look at a few sources\", are not the question."
 
     /** One question and one search. */
     fun meant(said: Msg, world: World) = Prompts.turn("system", "$MEANT\nWrite exactly two lines:\nQUESTION: what they want to know, in one full sentence\nSEARCH: 3 to 8 words for a web search\n$KEEP_OUT") +
         Prompts.turn("user", "They: my basil keeps dying\nSema: Drama queen of the herb world. Sun or water?\nThey: no i mean the one outside. can you look it up   <- the last message") + Prompts.turn("model", "QUESTION: Why does basil that grows outside keep dying, and what helps?\nSEARCH: why outdoor basil plants die care") +
-        Prompts.turn("user", "They: does the new pixel fold have a pen?   <- the last message") + Prompts.turn("model", "QUESTION: Does the newest Pixel Fold work with a pen?\nSEARCH: newest Pixel Fold stylus support") +
+        Prompts.turn("user", "They: thinking about the new kindle\nSema: Ooh, treating yourself?\nThey: no it's for my grandma, she's 80\nSema: Lucky grandma. Does she read a lot?\nThey: look up if the letters get big enough   <- the last message") + Prompts.turn("model", "QUESTION: Can the newest Kindle make its letters big enough for somebody who is 80?\nSEARCH: newest Kindle largest font size older readers") +
         Prompts.turn("user", heard(said, world)) + Prompts.ANSWER
 
     /** One big question, in parts that each get their own search. */
