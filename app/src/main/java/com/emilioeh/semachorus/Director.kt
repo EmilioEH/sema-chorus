@@ -277,7 +277,9 @@ class Director(
     private fun enough(job: Job) {
         val project = w.project(job.projectId)
         job(job.id) { copy(phase = Phase.PLANNING) }
-        sema((if (job.newProject && project?.unnamed == false && project.name == w.job(job.id)?.title) "That's enough to start. I'm calling it ${project.name}, and the plan" else (if (job.asked.isEmpty()) "That's clear enough to start." else "That's enough to start.") + " The plan") + " goes to your Inbox. You can change anything in it.", job.projectId)
+        // After "Should I write the plan?" the same words again would sound like a machine.
+        val start = if (w.chat.lastOrNull { !it.mine }?.let { it.awaitJob == job.id && it.aim == Interview.Aim.GO.name } == true) "On it." else if (job.asked.isEmpty()) "That's clear enough to start." else "That's enough to start."
+        sema((if (job.newProject && project?.unnamed == false && project.name == w.job(job.id)?.title) "$start I'm calling it ${project.name}, and the plan" else "$start The plan") + " goes to your Inbox. You can change anything in it.", job.projectId)
     }
 
     private fun sema(text: String, projectId: String?, chips: List<String> = emptyList(), await: Await? = null, job: Int? = null, item: Int? = null, said: String? = null, replyTo: Int? = null, opens: Int? = null, asks: String? = null, aim: String? = null, light: Boolean = false, searched: String? = null, pages: List<WebPage> = emptyList(), took: String? = null) =
