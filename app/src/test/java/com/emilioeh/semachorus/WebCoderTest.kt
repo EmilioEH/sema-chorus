@@ -209,4 +209,10 @@ class LifeTest {
         assertNull(Life.wrongOrder(listOf("Put the oldest ones at the top"), right)); assertNull(Life.wrongOrder(listOf("Put the oldest ones at the top"), PageReport()))
         assertTrue("it has to be Zebra, Mango, Apple" in Life.wrongOrder(listOf("Put the oldest ones at the top"), turned)!!)
     }
+
+    /** The freezer list of December 30, 2026 would have said the 31st, from six in the evening on. */
+    @Test fun `today is the day on this phone`() {
+        for (t in listOf("new Date().toISOString().split('T')[0]", "new Date().toISOString().slice(0, 10)", "new Date().toISOString().substring(0,10)", "new Date().toISOString().split(\"T\")[0]")) assertEquals("const today = new Date().toLocaleDateString('sv');", WebCoder.ownDay("const today = $t;"))
+        for (t in listOf("item.at = new Date().toISOString();", "new Date(item.date).toISOString().slice(0, 10)", "Date.now()")) assertEquals(t, WebCoder.ownDay(t))
+    }
 }

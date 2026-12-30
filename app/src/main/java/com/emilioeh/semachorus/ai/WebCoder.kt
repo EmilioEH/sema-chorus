@@ -64,6 +64,7 @@ internal class WebCoder(
                 if (a is Action.Write || a is Action.Edit || a is Action.Delete) { emit(Work.Line(said.take(110))); if (!said.startsWith("ERROR:") && !said.startsWith("Already")) { wrote = true; changed = true } }
             }
             notes += (if (parsed.whole.isNotEmpty()) emptyList() else parsed.problems).map { "$it Your reply may have been too long. Write one file at a time, and shorter." }
+            if (changed) ownDay(ws)
             val wrong = problems(ws)
             if (changed) fault1 = wrong.firstOrNull().orEmpty()
             if (wrong.isNotEmpty() && changed) { notes += "This is wrong now:\n" + wrong.joinToString("\n") { "- $it" }; emit(Work.Line("Not right yet: ${wrong.first().take(90)}")) }
@@ -159,6 +160,7 @@ internal class WebCoder(
             if (did.none { !it.startsWith("ERROR:") }) continue
             if (problems(ws).any { "no page" in it } || ws.webRoot() == null) { restore(ws, files); continue }
             if (keptRoot == null || best.wide > 8) fit(ws)
+            ownDay(ws)
             now = opener.check(ws.webRoot()!!)
             // Worse than before: go back, and try from there.
             if (bad(now) <= bad(best)) { best = now; files = snapshot(ws) } else { restore(ws, files); now = best }
@@ -202,6 +204,11 @@ internal class WebCoder(
             val made = all.values.flatMap { t -> Regex("\\bid\\s*[=:]\\s*\\\\?['\"`]([\\w-]+)").findAll(t).map { it.groupValues[1] } + Regex("setAttribute\\(\\s*['\"]id['\"]\\s*,\\s*['\"]([\\w-]+)").findAll(t).map { it.groupValues[1] } }.toSet()
             return all.flatMap { (name, t) -> used.findAll(t).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }.filter { it !in made }.distinct().map { "$name uses the id “$it”, and no element has it." } }
         }
+        private val worldDay = Regex("new Date\\(\\)\\.toISOString\\(\\)\\.(split\\(\\s*['\"`]T['\"`]\\s*\\)\\[0\\]|(slice|substring|substr)\\(\\s*0\\s*,\\s*10\\s*\\))")
+        /** "Today", the way small models write it, is the day in London: in the evening it's already tomorrow. The app puts the phone's own day there. */
+        fun ownDay(code: String) = worldDay.replace(code, "new Date().toLocaleDateString('sv')")
+        fun ownDay(ws: Workspace) = ws.list(limit = 40).filter { it.endsWith(".js") || it.endsWith(".html") }.forEach { name -> val was = File(ws.workDir, name).readText(); val now = ownDay(was); if (now != was) ws.write(name, now) }
+
         /** The usual reason a page is a bit too wide: the space inside a box is added to its width. One line ends that, so the app writes it. */
         fun fit(ws: Workspace): Boolean {
             val css = File(ws.workDir, "style.css"); val page = File(ws.workDir, "index.html")
