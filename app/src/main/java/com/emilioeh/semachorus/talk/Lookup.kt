@@ -132,12 +132,17 @@ object Lookup {
     fun agrees(text: String) = text.length < 40 && "?" !in text && agreeing.containsMatchIn(text.trim().replace('’', '\''))
     fun day(at: Long): String = java.text.SimpleDateFormat("EEEE, MMMM d, yyyy", java.util.Locale.US).format(java.util.Date(at))
 
+    private val solid = Regex("(\\.(gov|edu|mil)(\\.[a-z]{2})?|\\.ac\\.[a-z]{2}|\\.nhs\\.uk|(^|\\.)(wikipedia\\.org|britannica\\.com|mayoclinic\\.org|clevelandclinic\\.org|healthychildren\\.org|kidshealth\\.org|who\\.int|nhs\\.uk|redcross\\.org|consumerreports\\.org|nngroup\\.com|developer\\.(android|mozilla|apple)\\.(com|org)|kotlinlang\\.org|reuters\\.com|apnews\\.com|bbc\\.(com|co\\.uk)|npr\\.org|pbs\\.org|nytimes\\.com|theguardian\\.com|nationalgeographic\\.com|smithsonianmag\\.com|nature\\.com|sciencedirect\\.com|rhs\\.org\\.uk|epicurious\\.com|seriouseats\\.com|rtings\\.com|theverge\\.com|wirecutter\\.com))$", RegexOption.IGNORE_CASE)
+    fun isSolid(address: String) = solid.containsMatchIn(site(address))
+    /** The search puts what fits best first, and doesn't mind who wrote it. A page by somebody who stands for it moves up a little. */
+    fun order(found: List<Found>) = found.withIndex().sortedBy { (i, f) -> if (isSolid(f.address)) i - 3.5 else i.toDouble() }.map { it.value }
+
     private val small = setOf("the", "and", "for", "what", "when", "where", "which", "does", "did", "how", "are", "was", "is", "with", "that", "this", "can", "you", "look")
     private fun wordsOf(s: String) = Regex("[\\p{L}\\d]{3,}").findAll(s.lowercase()).map { it.value }.toSet() - small
     /** A page can be long, and the model reads only so much. So it gets the parts that share the most words with the question. */
     fun best(found: List<Found>, said: Msg, words: String, most: Int = 1800): List<Found> {
         val want = wordsOf(said.text) + wordsOf(words)
-        return found.take(4).mapNotNull { f ->
+        return order(found).take(4).mapNotNull { f ->
             val parts = f.text.split(Regex("\\n+|(?<=[.!?])\\s+(?=[A-Z])")).map { it.trim() }.filter { it.length > 5 }
             var left = most
             val kept = parts.indices.sortedByDescending { i -> wordsOf(parts[i]).count { it in want } * 10 - i / 10 }.filter { i -> (parts[i].length + 1 <= left).also { if (it) left -= parts[i].length + 1 } }.sorted()
@@ -161,7 +166,7 @@ object Lookup {
     /** The sentences that hold. One that leans on the sentence before it only stays with that one. */
     suspend fun held(answer: String, holds: suspend (String) -> Boolean): String {
         val out = mutableListOf<String>(); var was = false
-        for ((i, s) in answer.split(Regex("(?<=[.!?])\\s+(?=[A-Z])")).map { it.trim() }.withIndex()) { was = (i == 0 || was || !leaning.containsMatchIn(s)) && holds(s); if (was) out += s }
+        for ((i, s) in answer.split(Regex("(?<=[.!?])(?<!\\b(Bros|Mr|Mrs|Ms|Dr|St|vs|No|Inc|Jr|Sr|U\\.S)\\.)\\s+(?=[A-Z])")).map { it.trim() }.withIndex()) { was = (i == 0 || was || !leaning.containsMatchIn(s)) && holds(s); if (was) out += s }
         return out.joinToString(" ")
     }
     private val off = Regex("\\b((pages?|sources?|sites?|articles?|results?|information|text)( (i|you) (looked at|found|read|gave me|have|provided))?( here)? (don't|do not|doesn't|does not|didn't|did not) (actually |really |clearly |specifically |directly )?(contain|say|mention|answer|have|give|include|cover|talk about|tell|provide|discuss|address)|(couldn't|could not|didn't|did not|can't) find (any|anything|the|that|an answer|information|details))\\b", RegexOption.IGNORE_CASE)

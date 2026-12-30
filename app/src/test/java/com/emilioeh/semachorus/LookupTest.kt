@@ -315,7 +315,10 @@ class LookupTest {
     @Test fun `how sure it is depends on where the answer came from`() {
         val pages = Msg(1, false, "Kimi won it.", start, from = "1 page", pages = listOf(WebPage("F1", "https://www.f1.example/x"))); val head = Msg(1, false, "Old beans.", start, from = Lookup.MEMORY)
         assertTrue("f1.example" in Lookup.stands("How sure are you?", pages)!!); assertTrue("your own memory" in Lookup.stands("is that true", head)!!); assertNull(Lookup.stands("how do you know her", null)); assertNull(Lookup.stands("ok cool", pages)); assertNull(Lookup.stands("you sure?", Msg(1, false, "Ha.", start)))
-        assertEquals("You write down what it is and the date.", Prompts.clean("You write down what it is and the date.")); assertEquals("It's blue.", Prompts.clean("It is blue."))
+        assertEquals("You write down what it is and the date.", Prompts.clean("You write down what it is and the date.")); assertEquals("It's blue.", Prompts.clean("It is blue.")); assertEquals("It depends on where you are in the state.", Prompts.clean("It depends on where you are in the state."))
+        val found = listOf("a.com", "b.com", "c.com", "energy.gov", "d.com", "e.com", "f.com", "g.com", "www.bbc.com").map { Found(it, "https://" + it + "/x", "x") }
+        assertEquals(listOf("energy.gov", "a.com", "b.com", "c.com", "d.com"), Lookup.order(found).take(5).map { it.title })
+        assertFalse(Lookup.isSolid("https://notnytimes.com.evil.io/x")); assertFalse(Lookup.isSolid("https://mygov.com")); assertTrue(Lookup.isSolid("https://www.nhs.uk/x"))
     }
 
     @Test fun `pages that miss the question mean another search, in other words`() {
@@ -327,5 +330,11 @@ class LookupTest {
         val r = runBlocking { GemmaBrain(mind, SampleBrain(), { true }, { start }, look = { w -> asked += w; if (asked.size == 1) listOf(Found("Apps", "https://a.example/x", "How to build an app in five steps with your team.")) else listOf(Found("Fold", "https://b.example/y", "The Fold 8 costs \$1,899.")) }).reply(m, world().let { it.copy(chat = it.chat + m) }) }
         assertEquals("It costs \$1,899.", r.text); assertEquals(listOf("Fold 8 release date", "galaxy fold 8 price"), asked); assertEquals("1 page", r.from); assertEquals("https://b.example/y", r.pages.single().address)
         assertTrue(Lookup.offPage("I'm sorry, but the pages I looked at don't contain any information about the Switch 2. They discuss apps.")); assertFalse(Lookup.offPage("It costs \$5. The pages don't say where."))
+    }
+
+    @Test fun `how sure are you isn't searched again`() {
+        val web = Web(); val w = world().let { x -> x.copy(nextId = x.nextId + 2, chat = x.chat + Msg(x.nextId, true, "when did the fold 8 come out", start) + Msg(x.nextId + 1, false, "On July 22, 2026.", start, from = "1 page", pages = listOf(WebPage("Fold news", "https://www.example.com/fold")))) }
+        val mind = Mind(alone = "It's what example.com says, and I checked it against that."); val r = ask("How sure are you?", web, mind, w)
+        assertEquals("It's what example.com says, and I checked it against that.", r.text); assertTrue(web.asked.isEmpty()); assertTrue(mind.prompts.any { "it came from example.com" in it })
     }
 }

@@ -29,8 +29,8 @@ class ResearchTest {
     private val pages = mapOf("plan" to Found("Planning", "https://plan.example.com/a", "First you write down who the app is for and what it has to do. Teams draw every screen on paper before they write code."), "ship" to Found("Shipping", "https://ship.example.com/b", "Google Play takes a one-time fee of $25. Google keeps 15% of what an app earns. Every app needs a privacy policy before it can go live."))
     private inner class Mind(val lines: String, val notes: (String) -> String = { if ("plan.example" in it) "- Write down who the app is for before any code.\n- Draw every screen on paper before writing code.\n- It takes 14 weeks to plan an app well." else "- Google Play takes a one-time fee of \$25.\n- Google keeps 15% of what an app earns, from the first sale on." }) : Talker {
         val prompts = mutableListOf<String>()
-        override suspend fun choose(prompt: String, letters: String): List<Float> { prompts += prompt; return if ("Does the page say that?" in prompt) listOf(.9f, .1f) else if ("Is that line right" in prompt) (if ("made up" in prompt.substringAfter("A line of the answer: ")) listOf(.1f, .9f) else listOf(.9f, .1f)) else letters.indices.map { if (it == 0) .1f else .9f / (letters.length - 1) } }
-        override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { prompts += prompt; return when { "Write exactly four lines" in prompt -> "QUESTION: How do you build a big Android app?\n1. planning it | plan big android app\n2. releasing it | ship android app google play"; "Write down what this page says" in prompt -> notes(prompt); "Your notes from the web" in prompt -> lines; else -> "Hm." } }
+        override suspend fun choose(prompt: String, letters: String): List<Float> { prompts += prompt; return if ("Does the page say that?" in prompt || "something new?" in prompt || "Does that tell them at least a part" in prompt) listOf(.9f, .1f) else if ("Is that line right" in prompt) (if ("made up" in prompt.substringAfter("A line of the answer: ")) listOf(.1f, .9f) else listOf(.9f, .1f)) else letters.indices.map { if (it == 0) .1f else .9f / (letters.length - 1) } }
+        override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { prompts += prompt; return when { "Write exactly four lines" in prompt -> "QUESTION: How do you build a big Android app?\n1. planning it | plan big android app\n2. releasing it | ship android app google play"; "Write exactly two lines" in prompt -> "QUESTION: Why do you plan an app first?\nSEARCH: plan app first why"; "What the pages say" in prompt -> "All of the pages together say a lot."; "Write down what this page says" in prompt -> notes(prompt); "Your notes from the web" in prompt -> lines; else -> "Hm." } }
     }
     private fun go(mind: Mind, w: World, steps: MutableList<Did> = mutableListOf()) = runBlocking { GemmaBrain(mind, SampleBrain(), { true }, { start }, look = { words -> listOf(pages.getValue(if ("plan" in words) "plan" else "ship")) }, doing = { steps.clear(); steps += it }).reply(w.chat.last(), w) }
 
@@ -73,5 +73,11 @@ class ResearchTest {
     @Test fun `sentences that hold stay`() = runBlocking {
         assertEquals("It costs 5. It is blue.", Lookup.held("It costs 5. It is blue. Shops sell it for 3. They are cheap.") { "3" !in it })
         assertEquals("", Lookup.held("One. It two.") { false })
+    }
+
+    @Test fun `when all pages together are too much, each is read by itself`() {
+        val steps = mutableListOf<Did>(); val r = go(Mind("Write down who it's for first. This part is made up. It's fun."), chat("look up why teams draw an android app on paper first"), steps)
+        assertEquals("$steps", "Write down who it's for first.", r.text); assertEquals("1 page", r.from); assertTrue(What.PAGE in steps.map { it.what }); assertTrue(r.study!!.points.isNotEmpty())
+        runBlocking { val said = mutableListOf<String>(); Lookup.held("Play Super Mario Bros. Wonder with them. It's easy.") { said += it; true }; assertEquals(listOf("Play Super Mario Bros. Wonder with them.", "It's easy."), said) }
     }
 }

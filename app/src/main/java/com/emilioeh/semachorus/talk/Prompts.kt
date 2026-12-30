@@ -263,7 +263,7 @@ object Prompts {
 
     private val inside = Regex("\\b((the|app|app's|saved|any) facts|facts (about|i have|that i|saved)|only (use|work with|see) (the|what) (facts|information|projects)|information (i have )?saved in the app)\\b", RegexOption.IGNORE_CASE)
     private val stiff = listOf("I am" to "I'm", "I will" to "I'll", "I have not" to "I haven't", "It is" to "It's", "it is" to "it's", "That is" to "That's", "You are" to "You're", "you are" to "you're", "do not" to "don't", "Do not" to "Don't",
-        "does not" to "doesn't", "did not" to "didn't", "is not" to "isn't", "are not" to "aren't", "cannot" to "can't", "will not" to "won't").map { (a, b) -> Regex((if (a == "it is") "(?<!\\b(for|of|with|to|in|on|about|from|behind|after|before) )" else "") + "\\b$a\\b(?= (?!(and|or|but|when|if|because)\\b)[a-z])") to b }
+        "does not" to "doesn't", "did not" to "didn't", "is not" to "isn't", "are not" to "aren't", "cannot" to "can't", "will not" to "won't").map { (a, b) -> Regex("(?<!\\b(" + (if (a == "it is") "for|of|with|to|in|on|about|from|behind|after|before|" else "") + "where|what|who|how|which|than|as|wherever|whatever|whoever) )" + "\\b$a\\b(?= (?!(and|or|but|when|if|because)\\b)[a-z])") to b }
     /** The model writes like a letter. This makes it a text message. "It is." at the end of a sentence stays. */
     private fun casual(text: String) = stiff.fold(text) { t, (long, short) -> t.replace(long, short) }
 }
