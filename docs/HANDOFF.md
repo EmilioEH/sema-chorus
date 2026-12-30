@@ -2,6 +2,14 @@
 
 Newest state first. Keep this short, and move finished detail into the topic files.
 
+## Ownership split (December 30, 2026)
+
+Set by Emilio:
+- **Claude** owns `app/` and the test builds for the phone.
+- **Antigravity** owns `trial/` and `speedtest/`.
+- If Antigravity finds a problem in `app/`, write it under **Files that need a fix** below and don't change `app/`.
+- Each agent works on its own branch, and pulls `main` before starting and before merging.
+
 ## Now (December 30, 2026)
 
 - **Unified `main` (December 29):** merged PR #8 (`antigravity/gemma-tools-and-memory`), PR #9 (`claude/voice-models`), and Claude's latest app commit `79e9384` (PR #7 `claude/gemma-talk` + `claude/voice-b` `1f2892e` + AI-chip `Gemma 4 E4B` voice, keeping `.github/workflows/talk.yml`). Emilio asked Antigravity to continue the app while Claude is usage blocked.
@@ -73,6 +81,8 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 | Model test: can 30 fresh tries get one real change right (`cudo-map-pill`, Qwen3.5 9B, one agent, 15 as before and 15 with tests it can run) (`trial/`) | Claude, while Antigravity is out of usage. **Antigravity: if you were given the same note, it is taken** | `claude/many-tries`, from `antigravity/trial-build-helpers` | December 30 |
 | Night shift: a series of small models with code around them, until it gets real Cudo changes fully right (`trial/night/`, `.github/workflows/night*.yml`) | Claude, a second session beside `claude/many-tries` | `claude/night-shift` | December 30 |
 | Model tests (real jobs) | Antigravity (PR #6 merged) | `antigravity/real-jobs` | December 28 |
+| PR #10: `trial/` build helpers + 2-job `cudo-map-pill` comparison (`trial/runs/current.json` stays off `main`) | Antigravity (open for Claude to review) | `antigravity/trial-build-helpers` | December 30 |
+| Skills test: 8 example skills, Gemma 4 E4B (Unsloth) skill picking (40 practice + 20 holdout run once), and interview-to-skill-page sorting (`trial/skills/`) | Antigravity | `antigravity/skills-test` | December 30 |
 
 ## Set aside, not to be tuned on
 
@@ -83,6 +93,8 @@ Night shift picked these by a hash of their names on December 30, before anyone 
 - `docs/sema-chorus-design-v2.md` still says the AI chip's answers are unproven. The later results in `docs/fold8-test-results.md` replace that.
 
 ## Log
+
+- **Dec 30, Antigravity:** recorded Emilio's ownership split (`Claude` owns `app/` and phone test builds; `Antigravity` owns `trial/` and `speedtest/`; report `app/` issues under Files that need a fix without editing `app/`; pull `main` before starting and merging). Claimed PR #10 (`antigravity/trial-build-helpers`) and `trial/skills/` (`antigravity/skills-test`).
 
 - **Dec 30, Antigravity:** picked up after Claude hit usage limits. (1) PR #10 (`antigravity/trial-build-helpers`, `0d17cfa`) passed `Checks` (`52683671591`) and launched the 2-job `cudo-map-pill` `Trial` rerun (`52684274158`: `solo` 1, `chorus` 1; `trial/runs/current.json` stays off `main`). (2) On `antigravity/finish-app-github-status` (from `claude/finish-app` `4ae2418`), added read-only GitHub status lookup (`GitHubClient.openPullRequests`/`recentRuns`, `talk/GitHubLookup.kt`, wired in `GemmaBrain` & `ChorusModel`) and a gentle Settings scroll drag in `app/talk-on-emulator.sh` before `"Delete it"`. Offline Gradle tests + debug/release Kotlin compile passed; `App` (`52684924237`) and `Lookups` (`52684924134`) passed, merged to `main`.
 - **Dec 30, Claude:** finished the review of Phases 2 and 3 and fixed what it found (list above). Voice B was read through the app again, and every wrong answer became a test. Web search and Google's coding docs are in, behind a privacy filter written in code (`talk/Lookup.kt`, `work/Mcp.kt`, check: `lookups.yml`). An answer has to stand on the pages, down to every number. **Next:** GitHub status and notes search, so Phase 4 is taken too.
