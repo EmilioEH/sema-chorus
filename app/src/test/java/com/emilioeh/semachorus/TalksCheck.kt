@@ -47,7 +47,7 @@ class TalksCheck {
         val b = ComputerTalker(model!!, System.getenv("ENGINE")); val a = System.getenv("CODER")?.let { ComputerTalker(it, System.getenv("ENGINE")) }
         val notes = mutableListOf<String>(); var had = 0; fun reads() = (b.read + (a?.read ?: 0)).let { n -> (n - had).also { had = n } }
         val can = Able(code = true, github = true, online = true)
-        val brain = GemmaBrain(b, SampleBrain(), { true }, { now }, { notes += it }, { can }, look = if (System.getenv("WEB") != null) Looks() else Looker { throw java.io.IOException("no web here") }, duo = a?.let { TestDuo(it) })
+        val brain = GemmaBrain(b, SampleBrain(), { true }, { now }, { notes += it }, { can }, look = if (System.getenv("WEB") != null) Looks() else Looker { throw java.io.IOException("no web here") }, duo = a?.let { TestDuo(it) }, clocks = true)
         val only = System.getenv("ONLY")?.split(',')
         val all = Json.parseToJsonElement(javaClass.getResource("/talks.json")!!.readText()).jsonArray.map { it.jsonObject }
         runBlocking { for (c in all) { val id = c.getValue("id").jsonPrimitive.content; if (only != null && id !in only || System.getenv("PART")?.let { val (n, of) = it.split("of").map(String::toInt); all.indexOf(c) % of != n - 1 } == true) continue
@@ -59,6 +59,7 @@ class TalksCheck {
                 val r = brain.reply(msg, w); val took = (System.nanoTime() - s) / 1e9
                 val shown = r.text + when (val d = r.does) { Does.Nothing, Does.Listen -> ""; else -> " {$d${r.idea?.let { i -> ": $i" } ?: ""}}" }
                 log("THEY  ${msg.text}\nSEMA  ${shown.replace("\n", " / ")}   (" + "%.1f s, %d read)".format(took, reads()))
+                r.took?.let { log("        $it") }
                 notes.filter { !it.startsWith("[Look") }.forEach { log("        ${it.replace("\n", " / ")}") }
                 // As the app would go on: what was settled gets asked or started, and that is where this talk ends.
                 w = w.copy(nextId = w.nextId + 1, aboutYou = if (r.does is Does.Remember) w.aboutYou + Note(w.nextId, "You", (r.does as Does.Remember).what) else w.aboutYou, chat = w.chat + Msg(w.nextId, false, r.text.ifBlank { "On it. First question: when do you use it most?" }, now, searched = r.searched))
