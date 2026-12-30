@@ -53,7 +53,7 @@ class CoderCheck {
         val good = open(hidden + "<button>Reset</button>", "go.onclick=()=>{out.style.display='block';out.innerHTML='<b>'+bill.value/4+'</b>'}")
         assertTrue("$good", good.quiet.isEmpty() && good.broken.isEmpty() && good.pressed == 2)
         val odd = open(hidden, "go.onclick=()=>{out.style.display='block';out.textContent=Number('x')}"); assertTrue("$odd", odd.odd == listOf("NaN") && odd.broken.isNotEmpty())
-        val timer = open("<button id=go>Start</button><p id=out>03:00</p>", "let n=180;go.onclick=()=>setInterval(()=>{n--;out.textContent='02:'+(n-120)},1000)"); assertTrue("$timer", timer.quiet.isEmpty() && timer.broken.isEmpty())
+        val timer = open("<button id=go>Start</button><p id=out>03:00</p>", "let n=180;go.onclick=()=>setInterval(()=>{n--;out.textContent='02:'+(n-120)},1000)"); assertTrue("$timer", timer.quiet.isEmpty() && timer.broken.single().let { "while the app is closed" in it })
         val never = open("<button id=go>Start</button><p id=out hidden>03:00</p><p id=count>0</p>", "let n=0;go.onclick=()=>{n++;out.textContent='02:59';count.textContent=n}"); assertTrue("$never", never.unseen == listOf("out") && never.broken.isNotEmpty())
         val opens = open("<button id=go>Add</button><div id=box style='display:none'><b id=name></b><button id=no>Cancel</button></div>", "go.onclick=()=>{name2.textContent='New';box.style.display='block'};no.onclick=()=>{box.style.display='none';name2.textContent=''}".replace("name2", "document.getElementById('name')")); assertTrue("$opens", opens.unseen.isEmpty() && opens.quiet.isEmpty())
         val saves = open("<button id=go>Save</button>", "go.onclick=()=>localStorage.setItem('a',1)"); assertTrue("$saves", saves.quiet.isEmpty())
