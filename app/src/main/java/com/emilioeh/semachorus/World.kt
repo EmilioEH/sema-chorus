@@ -13,6 +13,8 @@ data class World(
     val trouble: Trouble = Trouble(),
     val nextId: Int = 100,
     val welcomed: Boolean = false,
+    /** What you asked Sema to remember about you. You can read and remove every line in Settings. */
+    val aboutYou: List<Note> = emptyList(),
 )
 
 @Serializable

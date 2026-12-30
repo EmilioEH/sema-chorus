@@ -49,6 +49,7 @@ class GemmaBrain(
         return try {
             if (question == null && Moods.isHard(said.text)) return talk(said, world, null)
             if (running(world) == null || question != null) SmallTalk.line(said, world)?.let { return Reply(it + ((if (question == null && !hello.matches(said.text.trim())) null else pickUp(said, world, question, Mood.PLAY))?.let { p -> "\n\n$p" } ?: ""), light = true) }
+            if (question == null) Recall.toKeep(said.text)?.let { return Reply(Recall.kept(it), does = Does.Remember(it)) }
             if (question == null) SmallTalk.accepted(said, world)?.let { return Reply("", does = Does.StartIdea(it)) }
             Prompts.count(said.text, world)?.let { return Reply(it) }
             world.item(said.aboutItem)?.takeIf { it.open }?.let { Prompts.stuck(said.text, it) }?.let { return Reply(it) }
@@ -60,7 +61,8 @@ class GemmaBrain(
             if (question == null && Prompts.isScolded(said.text)) return Reply(if (said.id % 2 == 0) "That's on me. Tell me what you wanted, and I'll start from there." else "Fair. What did I miss? Say it your way, and I'll go from that.")
             if (Prompts.wantsToInstall(said.text)) return Reply((if (Truth.jobs(said, world).orEmpty().let { it.isNotEmpty() && it.all(world::madeUp) }) "That one is a sample, made up to look around in, so there's nothing to install. " else "") + Prompts.install(can().code))
             if (calm && Prompts.isDisputed(said.text)) return Prompts.disputed(said.text, world)?.let { Reply(it) } ?: aboutWork(said, world)
-            if (calm && Prompts.isLongAgo(said.text)) return Reply(Prompts.NO_MEMORY)
+            // What you told Sema before gets looked up and quoted. A model would rather make something up.
+            if (calm && (Prompts.isLongAgo(said.text) || Prompts.isQuestion(said.text) && Recall.aboutYou(said.text) && !Truth.aboutTheWork(said.text) && Recall.find(said, world) != null)) return Reply(Recall.find(said, world)?.let { Recall.answer(it) } ?: Recall.NOTHING)
             // "Look up how tall it is" and "who won last night?" need no guessing about what you mean.
             if (calm && !aboutTheApp(said, world) && (Lookup.wants(said.text) || Prompts.isQuestion(said.text) && Lookup.isFresh(said.text) && !Moods.isOpinion(said.text) && !Moods.isIdea(said.text))) lookUp(said, world, must = true)?.let { return it }
             if (question?.await == Await.CLARIFY && !Prompts.isQuestion(said.text) && world.projects.none { it.id != question.projectId && said.text.contains(it.name, ignoreCase = true) }) {

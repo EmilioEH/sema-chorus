@@ -203,6 +203,19 @@ fun OptionsPage(ui: Ui) {
                 Say("Sema searches when it doesn't know something for sure. Only the search words leave your phone, and you see which ones. They go to Parallel, a free search service that may keep them, or to Google for questions about Android code. The app checks them first and holds back things like phone numbers, addresses and the names of your people and projects.", Type.small, paint.muted, Modifier.padding(top = 10.dp))
             }
 
+            part("What Sema knows about you")
+            Say(if (ui.world.aboutYou.isEmpty()) "Nothing yet. Say “remember that…” in the chat, or add it here." else "Only what you asked it to remember. It stays on this phone.", Type.small, paint.muted, Modifier.padding(bottom = 6.dp))
+            ui.world.aboutYou.forEach { n ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Say(n.text, modifier = Modifier.weight(1f))
+                    IconButton(Mark.CLOSE, "Forget this", { ui.model.act("Forgotten") { d.forgetAboutYou(n.id) } }, color = paint.faint)
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BoxedField(ui.model.draft("about.you"), { ui.model.type("about.you", it) }, "Something to remember", Modifier.weight(1f))
+                Pill("Add", { d.noteAboutYou(ui.model.draft("about.you")); ui.model.type("about.you", "") }, Modifier.padding(start = 10.dp), enabled = ui.model.draft("about.you").isNotBlank())
+            }
+
             part("See what happens when")
             Toggle("The phone gets too hot", t.hot) { d.trouble { copy(hot = it) } }
             Toggle("The battery is low", t.lowBattery) { d.trouble { copy(lowBattery = it) } }

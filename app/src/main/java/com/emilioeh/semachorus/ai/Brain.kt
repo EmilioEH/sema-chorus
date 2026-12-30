@@ -44,6 +44,8 @@ sealed interface Does {
     data object AskBuild : Does
     /** Sema has to look something up, and may do that only after you said so once. */
     data object AskOnline : Does
+    /** Writes something down in your words: with the project you are in, or with what Sema knows about you. */
+    data class Remember(val what: String) : Does
     /** You said yes to an idea that Sema gave. */
     data class StartIdea(val idea: String) : Does
     data class Pause(val on: Boolean) : Does

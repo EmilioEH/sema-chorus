@@ -383,7 +383,7 @@ class GemmaBrainTest {
         assertEquals("I see 3 saved: Habit App, Recipe Box and Sema Chorus. Which one shouldn't be there?", d.w.chat.last().text)
         d.say("you told me the recipe app was done"); testScheduler.advanceTimeBy(100)
         assertTrue(d.w.chat.last().text, "Pick an icon size" in d.w.chat.last().text)
-        d.say("what did we talk about yesterday"); testScheduler.advanceTimeBy(100); assertEquals(Prompts.NO_MEMORY, d.w.chat.last().text)
+        d.say("what did we talk about yesterday"); testScheduler.advanceTimeBy(100); assertEquals(Recall.NOTHING, d.w.chat.last().text)
         assertEquals("The plan for it is ready. It's short.", Prompts.clean("The plan for it is ready. It is short."))
         assertEquals("That's in my notes.", Prompts.clean("That is in the app's saved facts."))
         d.say("how many apps have we made"); testScheduler.advanceTimeBy(100)

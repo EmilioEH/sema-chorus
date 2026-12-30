@@ -123,6 +123,7 @@ class Director(
             Does.JustBuild -> if (question != null) { settled(question); question.awaitJob?.let { w.job(it) }?.let { enough(it) } }
             Does.AskWhere -> sema(reply.text, null, reply.chips, Await.WHERE, said = said.text, replyTo = said.id)
             Does.AskBuild -> sema(reply.text, said.projectId, reply.chips, Await.BUILD, said = said.text, replyTo = said.id)
+            is Does.Remember -> { val p = w.project(said.projectId); if (p != null) note(p.id, does.what) else noteAboutYou(does.what); sema(reply.text, said.projectId) }
             Does.AskOnline -> sema(reply.text, said.projectId, reply.chips, Await.LOOKUP, said = said.text, replyTo = said.id)
             is Does.Start -> begin(does.projectId, said.text, listOf(said.id))
             is Does.StartIdea -> begin(makeProject(null, does.idea), "${does.idea}\n${said.text}", listOf(said.id))
@@ -512,6 +513,8 @@ class Director(
         return id
     }
 
+    fun noteAboutYou(text: String) { if (text.isNotBlank()) set { copy(nextId = nextId + 1, aboutYou = aboutYou + Note(nextId, "You", text.trim())) } }
+    fun forgetAboutYou(noteId: Int) = set { copy(aboutYou = aboutYou.filterNot { it.id == noteId }) }
     fun note(projectId: String, text: String) {
         if (text.isBlank()) return
         set { copy(nextId = nextId + 1, projects = projects.map { if (it.id == projectId) it.copy(notes = it.notes + Note(nextId, "You", text.trim())) else it }) }

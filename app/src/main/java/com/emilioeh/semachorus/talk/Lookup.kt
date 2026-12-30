@@ -65,7 +65,7 @@ object Private {
     // "My wife Clara", "Clara, my wife": a name you said about someone of yours.
     private val called = Regex("\\b(?:my|our) (?:\\w+ )?(?:wife|husband|son|daughter|kid|mom|mum|dad|brother|sister|friend|boss|doctor|girlfriend|boyfriend|partner|dog|cat),? (?:is |named |called )?([A-Z][a-z]+)|\\b([A-Z][a-z]+),? (?:is )?my (?:wife|husband|son|daughter|kid|mom|mum|dad|brother|sister|friend|boss|doctor|girlfriend|boyfriend|partner|dog|cat)")
 
-    fun names(world: World, said: Msg): Set<String> = (world.chat.filter { it.mine }.takeLast(60).map { it.text } + world.projects.flatMap { p -> p.notes.map { it.text } } + said.text)
+    fun names(world: World, said: Msg): Set<String> = (world.chat.filter { it.mine }.takeLast(60).map { it.text } + world.projects.flatMap { p -> p.notes.map { it.text } } + world.aboutYou.map { it.text } + said.text)
         .flatMap { t -> called.findAll(t).flatMap { m -> m.groupValues.drop(1).filter { it.isNotEmpty() } } }.toSet() + world.projects.mapNotNull { it.repo?.substringBefore('/') }
 
     /** "How long do I boil an egg? My sister Ana is visiting." The search words can do without the private part. */
