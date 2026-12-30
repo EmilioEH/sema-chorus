@@ -75,6 +75,23 @@ def _board(shot):
     return []
 
 
+def about(shot):
+    """What lies on the board, in one line, and what belongs together."""
+    for path, text in (shot.get("saved") or {}).items():
+        if path.endswith("board.json"):
+            try:
+                items = json.loads(text).get("items", [])
+            except json.JSONDecodeError:
+                continue
+            groups = {}
+            for it in items:
+                if it.get("group"):
+                    groups.setdefault(it["group"], []).append(str(it.get("id"))[:6])
+            names = ", ".join(f"{str(it.get('id'))[:6]} is a {str(it.get('kind')).lower()}" for it in items[:12])
+            return f"On the board: {names}." + "".join(f" {' and '.join(g)} are a group." for g in groups.values() if len(g) > 1)
+    return ""
+
+
 def _rects(shot):
     """The same as numbers: (id, left, top, right, bottom)."""
     out = []
@@ -309,7 +326,7 @@ def _step(prev, shot):
         words = [n["text"] or n["desc"] or n["value"] or n["kind"] for n in gone]
         left = [w for w in words if not any(f'"{w}"' in l for l in new)]
         if left:
-            out.append("No longer there: " + ", ".join(left[:30]))
+            out.append("No longer there: " + ", ".join(f'"{l}"' for l in left[:30]))
     else:
         out.append("No buttons or words changed" + ("." if shot["ok"] else ", because the step did not work."))
     if not shot["ok"]:

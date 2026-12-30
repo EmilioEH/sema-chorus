@@ -105,19 +105,22 @@ PARTS_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["t
 ONE = """Emilio asked for a change to his app. He wrote:
 {request}
 
-A programmer made the change. The same steps were done in the old app and in the new app. In one way they went differently:
+A programmer made the change. The same steps were done in the old app and in the new app. {board}
+In one way they went differently:
 {row}
 
 "-" in front of something means it is gone, "+" means it came. Everything that isn't named here is the same in both apps.
-What is this difference?
-- "asked": the new app does here what he asked for.
-- "wrong": he asked for this place, but the new app does it wrongly or only half.
-- "lost": he didn't ask for this, and something useful from the old app no longer works or is gone.
-- "harmless": anything else, like something that comes along with what he asked for.
-First "why" in one or two sentences: what the old app did, what the new app does, and how that fits his words. Then "kind"."""
+Fill in, in this order, short:
+"wants": what he wants to see at this point, going by his words alone. Write "nothing special" if his words say nothing about this point.
+"shows": what the new app shows here now, only facts from above. What is in both apps is in the new one too.
+"kind":
+- "asked": his words are about this point, and the new app shows exactly what he wants.
+- "wrong": his words are about this point, but the new app doesn't show what he wants, or only half of it.
+- "lost": his words are not about this point, and something from the old app is missing in the new app.
+- "harmless": his words are not about this point, and nothing is missing."""
 
-ONE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["why", "kind"], "properties": {
-    "why": {"type": "string", "minLength": 20, "maxLength": 500}, "kind": {"type": "string", "enum": ["asked", "wrong", "lost", "harmless"]}}}
+ONE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["wants", "shows", "kind"], "properties": {
+    "wants": {"type": "string", "minLength": 10, "maxLength": 250}, "shows": {"type": "string", "minLength": 10, "maxLength": 250}, "kind": {"type": "string", "enum": ["asked", "wrong", "lost", "harmless"]}}}
 
 
 def rows_of(told):
@@ -127,11 +130,11 @@ def rows_of(told):
 
 def judge_each(task, told, llm, most=10, think=0):
     """The same verdict in small steps: every difference is looked at alone."""
-    said = []
+    said, board = [], next((l for l in told.splitlines() if l.startswith("On the board: ")), "")
     for row in rows_of(told)[:most]:
-        r = llm.chat([{"role": "user", "content": ONE.format(request=task["request"], row=re.sub(r"^\d+\. ", "", row))}], think=think, max_tokens=400, schema=ONE_SCHEMA, role="judge", temperature=0.3, effort="low")
+        r = llm.chat([{"role": "user", "content": ONE.format(request=task["request"], board=board, row=re.sub(r"^\d+\. ", "", row))}], think=think, max_tokens=400, schema=ONE_SCHEMA, role="judge", temperature=0.3, effort="low")
         d = M.load(r["content"]) or {}
-        said.append((row, d.get("kind"), d.get("why", "")))
+        said.append((row, d.get("kind"), f"He wants: {d.get('wants', '')} The app shows: {d.get('shows', '')}"))
     bad = [f"{why} (seen here: {row.splitlines()[0][3:]})" for row, kind, why in said if kind in ("wrong", "lost")]
     return {"works": not bad and any(kind == "asked" for _, kind, _ in said), "problems": bad, "wanted": [{"thing": row.splitlines()[0], "shown": kind, "proof": why} for row, kind, why in said]}
 

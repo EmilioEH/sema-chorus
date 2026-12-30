@@ -208,6 +208,8 @@ def _items(lines):
     for l in lines:
         if l.startswith("Saved on the phone: "):
             out += ["saved " + re.sub(r"^[\w.-]+: ", "", i) for i in l[20:].split("; ")]
+        elif l.startswith("No longer there: "):
+            out += [f'gone: "{n}"' for n in re.findall(r'"([^"]*)"', l)]
         elif not l.startswith("On the board now: "):
             out.append(l)
     return out
@@ -219,7 +221,7 @@ def _pair(now, before):
     both = [l for l in a if l in b]
     a, b = [l for l in a if l not in both], [l for l in b if l not in both]
     if any(l.startswith("saved ") for l in a + b):  # numbers say more than a rough report of the drawing
-        a, b = [l for l in a if not l.startswith("The drawing")], [l for l in b if not l.startswith("The drawing")]
+        a, b = ([l for l in k if not l.startswith("The drawing") or "box" in l] for k in (a, b))
     for x, y in ((a, b), (b, a)):
         for l in x:
             m = re.match(r"saved (.+?): (.+) -> ", l)
@@ -228,20 +230,57 @@ def _pair(now, before):
     return a, b, [l for l in both if l.startswith(("saved ", "Drawn in both"))]
 
 
+PLACE = re.compile(r" at -?\d+,-?\d+ \(\d+x\d+\)")
+ENTRY = re.compile(r'^(?:\+ )?\[(?:button|text|input)\] |^gone: ')
+
+
+def _short(a, b, known):
+    """Without what is only a little further along or was told before. known: names that one side has more, moved ones."""
+    p, q = [PLACE.sub("", l) for l in a], [PLACE.sub("", l) for l in b]
+    moved = [l for l in p if l in q and ENTRY.search(l)]
+    a, b = [l for l in p if l not in moved], [l for l in q if l not in moved]
+    out = []
+    for side, k in (("new", a), ("old", b)):
+        keep = []
+        for l in k:
+            key = (side, ENTRY.sub("", l))
+            if ENTRY.search(l) and key in known and not l.startswith("[input]"):
+                continue
+            keep.append(l)
+        out.append(keep)
+    news = [ENTRY.sub("", m) for m in moved if ("moved", ENTRY.sub("", m)) not in known]
+    known.update(("moved", n) for n in news)
+    return out[0], out[1], news
+
+
+def _board_line(t):
+    """What lies on the board at the start."""
+    return next((l for l in (app.about(k[0]) for _, x, y in getattr(t, "raw", []) for k in (y, x) if k and not k[0].get("crash")) if l), "")
+
+
 def words(t, limit=6500):
     """The differences as short text, each kind of difference once."""
     if not t.rows:
         return f"Code tried {t.count} ways to use the app, pressing every button and dragging every thing. In all of them the app did exactly the same as before the change."
-    out, said = [f"Code tried {t.count} ways to use the app, each one in the OLD app (before the change) and in the NEW app (after the change). Everything went the same except this:"], {}
+    out, said = [f"Code tried {t.count} ways to use the app, each one in the OLD app (before the change) and in the NEW app (after the change). Everything went the same except the differences below." + "\n" * bool(_board_line(t)) + _board_line(t)], {}
+    known = set()
     ways_new = [now for _, now, before in t.rows if before == [CANT]]
     for steps, now, before in t.rows:
         if before == [CANT]:
             if any(len(w) > len(now) and w[:len(now)] == now for w in ways_new):
                 continue  # a longer way tells this too
+            now = [PLACE.sub("", l) for l in now]
             cut = [l if len(l) <= 420 else l[:420] + "..." for l in now]
             what = "\n   OLD app: " + CANT + "\n   NEW app: " + "\n     then ".join(cut)
         else:
             a, b, both = _pair(now, before)
+            a, b, moved = _short(a, b, known)
+            if not steps:  # what is always there more or less is told once, not again on every way
+                known.update((side, ENTRY.sub("", l)) for side, k in (("new", a), ("old", b)) for l in k if ENTRY.search(l))
+            if not a and not b:
+                if not moved:
+                    continue
+                a = ["moved or resized: " + ", ".join(moved)[:200]]
             what = "\n   OLD app: " + ("; ".join(b)[:600] or "nothing of what the new app did") + "\n   NEW app: " + ("; ".join(a)[:600] or "nothing of what the old app did")
             if both:
                 what += "\n   in both: " + "; ".join(l.removeprefix("Drawn in both: ") for l in both)[:300]
