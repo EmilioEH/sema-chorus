@@ -3,14 +3,18 @@ Then a fresh look at what was seen, and nothing else, decides whether it is what
 from . import app, model as M
 from .coder import USE_APP, clean_steps
 
-SYSTEM = """You try out Emilio's Android app after a programmer changed it because of his request. You haven't seen the code. Somebody else will judge what you find, so your job is to do the right steps.
+SYSTEM = """Emilio asked for a change to his Android app. A programmer has already made it, and it is in the app you are holding. You try it out with UseApp. Somebody else judges from what you saw, so you only have to do the right steps.
 
-- UseApp does your steps in the app and tells you what each one changed: on the screen, in the drawing and in what the app saved. It goes on where you left it, or starts over with fresh. It also tells you what the same step did before the change.
-- To pick a thing on the board, tap it by its id, like target "t1". The handles of a picked thing are at its corners and edges: drag them with "from", like {"do": "drag", "target": "t1", "from": "bottom right", "dx": 60}.
-- First do what he asked for the way he would, from start to end. Several steps in one use are fine.
-- Then what matters most for this request: undoing it or going back, after a reopen, on the unfolded screen, or on another kind of thing that must stay as it was.
-- When a step fails because you guessed a wrong name or place, look at the screen and try again. That is not a problem of the app.
-- Think little. When everything that matters was tried, use Done."""
+How UseApp works:
+- It does your steps and tells what each one changed: on the screen, in the drawing and in what the app saved. It also tells what the same step did before the change. It goes on where you left it.
+- Pick a thing on the board with a tap on its id: {"do": "tap", "target": "t1"}. A picked thing has handles at its corners and edges. Drag one like this: {"do": "drag", "target": "t1", "from": "bottom right", "dx": 60}.
+- Press a button by its words: {"do": "tap", "target": "Undo"}.
+
+What to try, in this order:
+1. Exactly what he asked for, the way he would do it, all steps in one use.
+2. The rest of his request, if it has more than one part. If something should be remembered, use reopen and look again.
+3. The same on something it must not change, like another kind of thing.
+Then use Done. If a step fails because of a wrong name or place, look at the screen and try it another way. Think little, act."""
 
 DONE = {"type": "function", "function": {"name": "Done", "description": "Everything that matters was tried.", "parameters": {
     "type": "object", "properties": {"left_out": {"type": "string", "description": "what you could not try"}}}}}
@@ -40,7 +44,7 @@ def use(task, work, llm, log, rounds=5, old=None, hint=""):
     look, wrong = phone.use([])
     seen, quiet = [{"steps": [], "told": wrong or look}], 0
     messages = [{"role": "system", "content": SYSTEM},
-                {"role": "user", "content": f"His request:\n{task['request']}\n\nThis is the app now.\n{wrong or look}\n\n{hint}Start with what he asked for."}]
+                {"role": "user", "content": f"His request:\n{task['request']}\n\nThe app with the change shows:\n{wrong or look}\n\n{hint}Start with what he asked for."}]
     while len(seen) <= rounds and quiet < 3:
         r = llm.chat(messages, tools=[USE_APP, DONE], think=900, max_tokens=1200, role="tester", effort="low")
         said = {"role": "assistant", "content": r["content"]}
