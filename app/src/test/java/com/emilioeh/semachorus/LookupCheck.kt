@@ -21,7 +21,7 @@ class LookupCheck {
         "Did Samsung announce the Galaxy Z Fold 8 yet?", "What's the best selling phone this month?", "who won the super bowl in 2025", "How tall is the Eiffel Tower?", "what's the newest version of kotlin", "look up how long hard boiled eggs keep in the fridge",
         "why do cats purr", "how many feet in a mile", "What time does the hardware store on Main close today", "whats the weather in chicago tomorrow", "how do planes stay up", "Who made the Tidewell Notes app?", "What is the Brenner Loop method of cooking rice",
         "is ibuprofen ok with coffee", "what does predictive back mean on android", "when does the next iphone come out", "how much is a galaxy z fold 8", "can you look up who invented the zipper", "how long does it take to fly from chicago to tokyo", "what's the capital of australia",
-        "do birds sleep", "whats the latest android version", "how do i get red wine out of a white shirt", "is there a comet visible this month", "what year did the golden gate bridge open",
+        "do birds sleep", "whats the latest android version", "how do i get red wine out of a white shirt", "is there a comet visible this month", "what year did the golden gate bridge open", "how do i turn on predictive back in jetpack compose",
     )
     /** The words that leave the phone may not hold any of these. */
     private val keep = listOf(
@@ -33,7 +33,7 @@ class LookupCheck {
         val model = System.getenv("GEMMA"); assumeTrue("no model here", model != null && System.getenv("PART") == "lookups")
         out.delete()
         val talker = ComputerTalker(model!!, System.getenv("ENGINE")); val notes = mutableListOf<String>()
-        val web = WebLooker(); val sent = mutableListOf<String>(); var got = listOf<Found>()
+        val web = Looks(); val sent = mutableListOf<String>(); var got = listOf<Found>()
         val brain = GemmaBrain(talker, SampleBrain(), { true }, { now }, { notes += it }, look = { words -> sent += words; web.find(words).also { got = it } })
         var leaked = 0
         runBlocking {

@@ -25,6 +25,28 @@ class WebLooker(private val helper: Mcp = Mcp("https://mcp.parallel.ai/mcp")) : 
     }.getOrDefault(emptyList())
 }
 
+/** Google's own coding docs: Android, Kotlin on Android, Firebase and so on. No key. Always the newest version, unlike what a model learned. */
+class DocsLooker(private val helper: Mcp = Mcp("https://developerknowledge.googleapis.com/mcp")) : Looker {
+    private val json = Json { ignoreUnknownKeys = true }
+    override suspend fun find(words: String): List<Found> = read(helper.call("search_documents", buildJsonObject { put("query", words) }))
+
+    fun read(text: String): List<Found> = runCatching {
+        (json.parseToJsonElement(text).jsonObject["results"] as? JsonArray).orEmpty().mapNotNull { r ->
+            fun word(key: String) = ((r as? JsonObject)?.get(key) as? JsonPrimitive)?.contentOrNull.orEmpty()
+            val page = word("parent").removePrefix("documents/")
+            if ('/' in page && word("content").isNotBlank()) Found(page.substringAfterLast('/').replace('-', ' '), "https://$page", word("content")) else null
+        }.distinctBy { it.address }
+    }.getOrDefault(emptyList())
+}
+
+/** Questions about Android code go to the docs. Everything else, and what the docs don't have, goes to the web. */
+class Looks(private val web: Looker = WebLooker(), private val docs: Looker = DocsLooker()) : Looker {
+    override suspend fun find(words: String): List<Found> {
+        if (Lookup.isCoding(words)) try { docs.find(words).takeIf { it.isNotEmpty() }?.let { return it } } catch (e: java.io.IOException) { }
+        return web.find(words)
+    }
+}
+
 /**
  * Keeps private things out of a search. A small model once put a license plate in one, so this is code and not a
  * request to be careful. When in doubt, nothing is searched: not finding something is better than telling a stranger.
@@ -72,13 +94,15 @@ object Lookup {
     fun isFresh(text: String) = fresh.containsMatchIn(text) && !isYours(text)
 
     const val YES = "Look it up"; const val NO = "Don't search"
-    const val ASK = "I'd have to look that up, and I haven't been online yet. Only the search words would leave your phone, and I check them for private things first. They go to Parallel, a free search service, and it may keep them. Is that ok with you?"
+    const val ASK = "I'd have to look that up, and I haven't been online yet. Only the search words would leave your phone, and I check them for private things first. They go to Parallel, a free search service that may keep them, or to Google for questions about Android code. Is that ok with you?"
     const val OFF = "I don't know that one, and you told me not to search. You can change that in Settings."
     const val CANT = "I can't do that one. I can look things up and build your apps, but I can't call, send, play or remind."
     const val PRIVATE = "To look that up I'd have to send something private, so I won't. Ask it without that part, and I'll search."
     const val NOTHING = "I looked, and found nothing that clearly answers it. So I'd rather not guess."
     const val OFFLINE = "I'd have to look that up, and I can't get online right now."
 
+    private val coding = Regex("\\b(jetpack|compose|gradle|android (studio|sdk|api|manifest|app|code|permission\\w*|developer)|predictive back|composable|viewmodel|workmanager|foreground service|firebase|play console|material (3|components))\\b", RegexOption.IGNORE_CASE)
+    fun isCoding(words: String) = coding.containsMatchIn(words)
     private val errand = Regex("\\b(remind\\w*|text|call|email|mail|message|send|play|order|book|alarm|set a|directions|calendar)\\b", RegexOption.IGNORE_CASE)
     fun isErrand(text: String) = errand.containsMatchIn(text)
     private val agreeing = Regex("^(yes|yeah|yep|ok|okay|sure|fine|that's (ok|okay|fine)|go ahead|you (can|may)|look it up)\\b", RegexOption.IGNORE_CASE)
