@@ -200,7 +200,7 @@ fun OptionsPage(ui: Ui) {
             if (ui.talks != null) {
                 part("Looking things up")
                 Toggle("Search the web", s.online == true) { d.settings { copy(online = it) } }
-                Say("Sema searches when it doesn't know something for sure. Only the search words leave your phone, and you see which ones. They go to Parallel, a free search service that may keep them. Names, numbers, addresses and your projects stay here.", Type.small, paint.muted, Modifier.padding(top = 10.dp))
+                Say("Sema searches when it doesn't know something for sure. Only the search words leave your phone, and you see which ones. They go to Parallel, a free search service that may keep them. The app checks them first and holds back things like phone numbers, addresses and the names of your people and projects.", Type.small, paint.muted, Modifier.padding(top = 10.dp))
             }
 
             part("See what happens when")
