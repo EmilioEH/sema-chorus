@@ -87,7 +87,7 @@ class Try:
         self.good = None         # the last files that compiled and passed
         self.used_app = None     # (text of the change, what was seen)
         self.refused = self.same_said = 0
-        self.reads, self.toured = [], None
+        self.reads, self.toured, self.idle = [], None, 0
         self.phone = app.Phone(ws.work, old)
         self.stats = {"edits": 0, "refused_edits": 0, "checks": 0, "broken_builds": 0, "app": 0, "restarts": 0, "reviews": []}
 
@@ -138,16 +138,29 @@ class Try:
                     told = self.do(name, args)
                 if told is True:
                     return "finished"
+                told += self.nudge(name)
                 messages.append({"role": "tool", "tool_call_id": c.get("id", ""), "content": told})
                 self.log.append({"tool": name, "args": args, "told": told[:6000]})
             if r["used"] > self.limit:
                 messages = self.restart(messages)
         return "used all its turns"
 
+    def nudge(self, name):
+        """Small models like to keep reading. After a while without an edit, code says so."""
+        if name in ("Edit", "Write", "Check", "UseApp", "Finish"):
+            self.idle = 0
+            return ""
+        self.idle += 1
+        enough = 14 if not self.stats["restarts"] else 6
+        if self.idle >= enough and (self.idle - enough) % 4 == 0:
+            return f"\n\n(That was look number {self.idle} without an edit. If you know enough for one part of the change, make that edit now. You can look at more later.)"
+        return ""
+
     def restart(self, messages):
         """The conversation got too long for the phone's memory. The model says which code matters and what comes next; then it
         starts over with exactly that code in front of it, so nothing has to be read twice."""
         self.stats["restarts"] += 1
+        self.idle = 0
         note = ""
         ask = "Pause. Your memory is nearly full, so everything above will be cleared. Don't use a tool now. Write a note to yourself in this form:\n" + NOTE
         try:
@@ -165,7 +178,7 @@ class Try:
         note = re.sub(r"</?\w[^>]*>", "", note)[:3500]
         diff = self.change()
         extra = "\n\nYou already worked on this.\nYour note:\n" + (note or "(none)")
-        extra += f"\n\nYour change so far:\n{diff[:9000]}" if diff else "\n\nNothing is changed yet."
+        extra += f"\n\nYour change so far:\n{diff[:9000]}" if diff else "\n\nNothing is changed yet. You have read enough to begin: start with the first edit of your plan."
         code = self.shown(note)
         if code:
             extra += "\n\nThe code you need, as it is now. Don't read it again:\n" + code
