@@ -160,6 +160,7 @@ internal class WebCoder(
         val seed = job.id + 500 + 1_000 * shake++
         if (keptRoot == null) fit(ws)
         var best = opener.check(ws.webRoot()!!); if (best.wide > 8 && fit(ws)) best = opener.check(ws.webRoot()!!)
+        if (best.bare.isNotEmpty() && dress(ws)) best = opener.check(ws.webRoot()!!)
         var files = snapshot(ws); var now = best; first = best; var unfit = ""
         for (round in 1..5) {
             val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now) + (if (same(now)) listOf(SAME) else emptyList()) + pushed(now)
@@ -186,7 +187,7 @@ internal class WebCoder(
             if (problems(ws).any { "no page" in it } || ws.webRoot() == null) { restore(ws, files); continue }
             if (keptRoot == null || best.wide > 8) fit(ws)
             ownDay(ws)
-            now = opener.check(ws.webRoot()!!)
+            now = opener.check(ws.webRoot()!!); if (now.bare.isNotEmpty() && dress(ws)) now = opener.check(ws.webRoot()!!)
             // Worse than before: go back, and try from there.
             if (bad(now) <= bad(best)) { best = now; files = snapshot(ws) } else { restore(ws, files); now = best }
         }
@@ -300,6 +301,14 @@ internal class WebCoder(
             val html = page.readText(); val at = Regex("<style[^>]*>").find(html) ?: return false
             ws.write("index.html", html.substring(0, at.range.last + 1) + "\n" + line + html.substring(at.range.last + 1)); return true
         }
+
+        /** A button without a style gets a plain one. It stands first, so whatever style.css says about a button still wins. A gift list spent 24 minutes on this. */
+        fun dress(ws: Workspace): Boolean {
+            val css = File(ws.workDir, "style.css"); val page = File(ws.workDir, "index.html")
+            if (!css.isFile || !page.isFile || "style.css" !in page.readText() || PLAIN in css.readText()) return false
+            ws.write("style.css", PLAIN + css.readText()); return true
+        }
+        private const val PLAIN = "button { min-height: 44px; padding: 8px 16px; font: inherit; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 10px; }\n"
 
         fun problems(ws: Workspace) = ws.staticSyntaxCheck() + missing(ws)
 

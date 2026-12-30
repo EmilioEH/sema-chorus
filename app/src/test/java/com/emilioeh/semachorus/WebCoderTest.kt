@@ -105,6 +105,14 @@ class WebCoderTest {
         assertNull(built.fix); assertEquals("no model needed", turns, shop.coder.prompts.size); assertFalse(WebCoder.fit(shop.ws))
     }
 
+    @Test fun `the app itself gives a forgotten button a style`() {
+        val check = PageCheck { root -> PageReport(shows = 20, buttons = 1, pressed = 1, names = listOf("Split"), bare = if (File(root, "style.css").readText().startsWith("button {")) emptyList() else listOf("Split")) }
+        val linked = page.replace("<h1>", "<link rel=\"stylesheet\" href=\"style.css\"><h1>")
+        val shop = Shop(tmp.newFolder(), Coder(write("index.html", linked) + write("app.js", good) + write("style.css", ".x { color: red }") + "<done/>"), check)
+        shop.run(shop.writes); shop.ws.write("style.css", ".x { color: red }\n"); val built = shop.run(shop.build).last() as Work.Built
+        assertEquals("no model for that", 1, shop.coder.prompts.size); assertNull(built.fix); assertTrue(".x { color: red }" in shop.file("style.css"))
+    }
+
     @Test fun `what is known about time and days comes only when it's about that`() {
         assertEquals(0, WebCoder.knowHow("an app that splits the dinner bill").size); assertEquals(1, WebCoder.knowHow("a timer for my tea").size); assertEquals(2, WebCoder.knowHow("I want to count my pushups every day").size); assertEquals(1, WebCoder.knowHow("Let me check off a gift I already bought").size)
         assertTrue(WebCoder.knowHow("so I know which plant needs water today. I forget which one I watered").any { it.startsWith("Things that come back") }); assertTrue(WebCoder.knowHow("something to track my water").none { it.startsWith("Things that come back") })
