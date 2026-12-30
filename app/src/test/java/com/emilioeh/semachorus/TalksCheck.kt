@@ -87,7 +87,10 @@ class TalksCheck {
                 r.did.forEach { log("        · ${it.says(false)} ${it.ms} ms${it.end?.let { e -> ": ${e.replace("\n", " / ")}" } ?: ""}${it.thought?.let { t -> " «${t.replace("\n", " / ")}»" } ?: ""}") }
                 notes.filter { !it.startsWith("[Look") }.forEach { log("        ${it.replace("\n", " / ")}") }
                 // As the app would go on: what was settled gets asked or started, and that is where this talk ends.
-                w = w.copy(nextId = w.nextId + 1, aboutYou = if (r.does is Does.KnowTown) w.aboutYou + Note(w.nextId, "Sema", Weather.note((r.does as Does.KnowTown).town)) else if (r.does is Does.Remember) w.aboutYou + Note(w.nextId, "You", (r.does as Does.Remember).what) else w.aboutYou, chat = w.chat + Msg(w.nextId, false, r.text.ifBlank { "On it. First question: when do you use it most?" }, now, searched = r.searched, pages = r.pages, study = r.study?.let { st -> val at = if (st.id != 0) st.id else 9000 + w.nextId; w = w.copy(studies = w.studies.filter { it.id != at } + st.copy(id = at)); at }))
+                // Kept first, and by itself: inside the copy below it got lost, and "any more info?" started from nothing.
+                val noted = r.study?.let { st -> st.copy(id = if (st.id != 0) st.id else 9000 + w.nextId) }
+                noted?.let { st -> w = w.copy(studies = w.studies.filter { it.id != st.id } + st) }
+                w = w.copy(nextId = w.nextId + 1, aboutYou = if (r.does is Does.KnowTown) w.aboutYou + Note(w.nextId, "Sema", Weather.note((r.does as Does.KnowTown).town)) else if (r.does is Does.Remember) w.aboutYou + Note(w.nextId, "You", (r.does as Does.Remember).what) else w.aboutYou, chat = w.chat + Msg(w.nextId, false, r.text.ifBlank { "On it. First question: when do you use it most?" }, now, searched = r.searched, pages = r.pages, study = noted?.id))
                 r.study?.points?.forEach { log("        NOTE ${it.text}  (${Lookup.site(it.page.address)})") }
             } }
             if (kept.all.isNotEmpty()) kept.packed().chunked(3000).forEach { log("KEPT $it") } }

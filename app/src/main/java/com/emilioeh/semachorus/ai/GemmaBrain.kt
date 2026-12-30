@@ -369,11 +369,12 @@ class GemmaBrain(
                 note("[looked up: $now]"); looking(now); steps.begin(What.SEARCH, now)
                 val found = try { searched(look, now).filter { f -> Lookup.site(f.address).isNotEmpty() && pages.none { it.address == f.address } } } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work")
                     if (pages.isEmpty()) return if (must) Reply(if ("too many" in e.message.orEmpty()) Lookup.BUSY else Lookup.OFFLINE) else null else break }
-                val read = Lookup.best(found, asked, now)
-                val here = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) }; pages += here
-                steps.end(if (read.isEmpty()) "Nothing useful came back" else "Read ${if (read.size == 1) "one page" else "${read.size} pages"}", pages = here)
-                if (read.isNotEmpty()) (fromPages(said, asked, read, here, now) ?: if (steps.last() == What.WRITE) null else fromNotes(said, asked, found, now))?.let { return it.copy(searched = tried.joinToString("”, “")) }
-                if (tried.size == 1) { steps.begin(What.WORDS); next = Private.safe(Prompts.clean(talker.say(Lookup.otherWords(question, now), 40, .5f, said.seed)).lines().first(), said, world)?.takeIf { !it.equals(now, ignoreCase = true) && Gist.hasSubject(it) && !Lookup.needsPlace(it) } }
+                val fitting = Lookup.about(found, question); val read = Lookup.best(fitting, asked, now)
+                val here = read.ifEmpty { found.take(3) }.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) }; pages += here
+                if (fitting.size < found.size) note("[another thing with nearly the same name: ${(found - fitting.toSet()).joinToString { Lookup.site(it.address) }}]")
+                steps.end(if (read.isEmpty() && found.isNotEmpty()) "These pages are about something else" else if (read.isEmpty()) "Nothing useful came back" else "Read ${if (read.size == 1) "one page" else "${read.size} pages"}", pages = here)
+                if (read.isNotEmpty()) (fromPages(said, asked, read, here, now) ?: if (steps.last() == What.WRITE) null else fromNotes(said, asked, fitting, now))?.let { return it.copy(searched = tried.joinToString("”, “")) }
+                if (tried.size == 1) { steps.begin(What.WORDS); next = Private.safe(Prompts.clean(talker.say(Lookup.otherWords(question, now), 40, .5f, said.seed)).lines().first().let { w -> Lookup.names(question).firstOrNull()?.takeIf { n -> n.split(' ').none { it.lowercase() in w.lowercase() } }?.let { "$it $w" } ?: w }, said, world)?.takeIf { !it.equals(now, ignoreCase = true) && Gist.hasSubject(it) && !Lookup.needsPlace(it) } }
             }
             val all = tried.joinToString("”, “")
             return byHeart(said, world, question)?.copy(searched = all, pages = pages.takeLast(3)) ?: if (pages.isEmpty() && !must) null else Reply(Lookup.nothing(pages), searched = all, pages = pages.takeLast(3))
@@ -472,7 +473,7 @@ class GemmaBrain(
                 looking(p.words); steps.begin(What.SEARCH, p.words); note("[looked up: ${p.words}]")
                 val found = try { searched(look, p.words) } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work"); gone = e; continue }
                 val asked = said.copy(text = "$question ${p.what}")
-                val read = Lookup.order(found).filter { Lookup.site(it.address).isNotEmpty() && it.address !in seen }.distinctBy { Lookup.site(it.address) }.take(4)
+                val read = Lookup.about(Lookup.order(found), question).filter { Lookup.site(it.address).isNotEmpty() && it.address !in seen }.distinctBy { Lookup.site(it.address) }.take(4)
                 steps.end(if (read.isEmpty()) "Nothing new came back" else "Found ${read.size} to read", pages = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) })
                 var good = 0
                 for (f in Lookup.best(read, asked, p.words, Research.PER_PAGE)) {

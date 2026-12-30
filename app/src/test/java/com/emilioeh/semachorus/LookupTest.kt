@@ -43,6 +43,17 @@ class LookupTest {
         val m = said(text, w); GemmaBrain(mind, SampleBrain(), { true }, { start }, look = web, looking = { moves += it }).reply(m, w.copy(chat = w.chat + m))
     }
 
+    @Test fun `a page about another thing with nearly the same name can't answer`() {
+        fun page(text: String, title: String = "") = Found(title, "https://a.com/x", text)
+        val tidewell = "Who makes the Tidewell Notes app?"
+        assertEquals(listOf("Tidewell Notes"), Lookup.names(tidewell)); assertEquals(emptyList<Found>(), Lookup.about(listOf(page("The Tidewell App is developed and published by Deniz.")), tidewell))
+        assertEquals(1, Lookup.about(listOf(page("Small notes on coastal walks.", "Tidewell Notes")), tidewell).size)
+        assertEquals(emptyList<String>(), Lookup.names("Is a heat pump better than a gas furnace in Texas?")); assertEquals(emptyList<String>(), Lookup.names("What are good games for the Nintendo Switch 2?")); assertEquals(emptyList<String>(), Lookup.names("How do I keep basil alive?"))
+        val fold = "What does the Samsung Galaxy Z Fold 8 cost?"
+        assertEquals(1, Lookup.about(listOf(page("The Galaxy Z Fold8 starts at a high price.")), fold).size); assertEquals(0, Lookup.about(listOf(page("The Samsung Galaxy Z Fold 7 starts lower.")), fold).size)
+        assertEquals(1, Lookup.about(listOf(page("In fm synthesis one wave bends another.")), "How does FM synthesis make bell sounds?").size)
+    }
+
     @Test fun `an answer comes from the pages, with the words and the pages next to it`() {
         val web = Web(); val moves = mutableListOf<String?>(); val r = ask("when did the fold 8 come out", web, moves = moves)
         assertEquals("It came out on July 22, 2026.", r.text); assertEquals(listOf("Fold 8 release date"), web.asked); assertEquals("Fold 8 release date", r.searched)

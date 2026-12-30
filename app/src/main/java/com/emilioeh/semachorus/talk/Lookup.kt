@@ -137,6 +137,18 @@ object Lookup {
     /** The search puts what fits best first, and doesn't mind who wrote it. A page by somebody who stands for it moves up a little. */
     fun order(found: List<Found>) = found.withIndex().sortedBy { (i, f) -> if (isSolid(f.address)) i - 3.5 else i.toDouble() }.map { it.value }
 
+    private val naming = Regex("(?<![.!?“\"])(?<=\\s)(?!(?:I|I'm|I'd|AI|OK|TV|US|USA|UK|A|AM|PM|Mon|Tues|Wednes|Thurs|Fri|Satur|Sun|January|February|March|April|May|June|July|August|September|October|November|December|Christmas|Easter|American|English)(?:day)?\\b)\\p{Lu}[\\p{L}\\d'’&+-]*(?: (?:\\p{Lu}[\\p{L}\\d'’&+-]*|\\d+))*")
+    private val setting = Regex("\\b(in|at|near|from|for|on|around|to|of|with|by|like|using) (the |a |an |my |your )?$", RegexOption.IGNORE_CASE)
+    /** What the question is about, when that has a name. "In Texas" and "for the Switch 2" only say where or what for, and one word like "Android" is too wide to go by. */
+    fun names(question: String): List<String> = naming.findAll(question.replace('’', '\'')).filter { !setting.containsMatchIn(question.substring(0, it.range.first)) }.map { it.value.removeSuffix("'s") }.filter { ' ' in it }.toList()
+    private fun saysIt(page: String, name: String): Boolean {
+        val w = name.split(' '); fun there(l: List<String>) = Regex("(?<![\\p{L}\\d])" + l.joinToString("[\\s\\W]{0,3}") { Regex.escape(it) } + "(?!\\d)", RegexOption.IGNORE_CASE).containsMatchIn(page)
+        // A long name is often cut a little. Its number has to stay: a Fold 7 is no Fold 8.
+        return there(w) || (w.size > 2 && listOf(w.drop(1), w.dropLast(1)).any { l -> w.filter { it.any(Char::isDigit) }.all { it in l } && there(l) })
+    }
+    /** Asked who makes Tidewell Notes, Sema once named the maker of another app called Tidewell. A page that never says the name can't answer. */
+    fun about(found: List<Found>, question: String): List<Found> { val n = names(question); return if (n.isEmpty()) found else found.filter { f -> n.any { saysIt(f.title + "\n" + f.text, it) } } }
+
     private val small = setOf("the", "and", "for", "what", "when", "where", "which", "does", "did", "how", "are", "was", "is", "with", "that", "this", "can", "you", "look")
     private fun wordsOf(s: String) = Regex("[\\p{L}\\d]{3,}").findAll(s.lowercase()).map { it.value }.toSet() - small
     /** A page can be long, and the model reads only so much. So it gets the parts that share the most words with the question. */
@@ -172,7 +184,7 @@ object Lookup {
     private val off = Regex("\\b((pages?|sources?|sites?|articles?|results?|information|text)( (i|you) (looked at|found|read|gave me|have|provided))?( here)? (don't|do not|doesn't|does not|didn't|did not) (actually |really |clearly |specifically |directly )?(contain|say|mention|answer|have|give|include|cover|talk about|tell|provide|discuss|address)|(couldn't|could not|didn't|did not|can't) find (any|anything|the|that|an answer|information|details))\\b", RegexOption.IGNORE_CASE)
     /** The answer is that there is no answer, and nothing else in it helps. */
     fun offPage(text: String) = text.replace('’', '\'').split(Regex("(?<=[.!?])\\s+")).let { s -> s.isNotEmpty() && off.containsMatchIn(s[0]) }
-    fun otherWords(question: String, words: String) = Prompts.turn("user", "Question: ${Prompts.plain(question, 300)}\nA web search for “$words” found nothing that answers it. Write other words for a new search, 3 to 8 of them, the way somebody would type them. Only the words. Leave out names of private people, places they live, numbers and codes.") + Prompts.ANSWER
+    fun otherWords(question: String, words: String) = Prompts.turn("user", "Question: ${Prompts.plain(question, 300)}\nA web search for “$words” found nothing that answers it. Write other words for a new search, 3 to 8 of them, the way somebody would type them. Only the words. Keep the name of the thing that it is about. Leave out names of private people, places they live, numbers and codes.") + Prompts.ANSWER
     fun helps(question: String, part: String) = Prompts.turn("user", "A friend asked: ${Prompts.plain(question, 400)}\n\nThe reply: “${Prompts.plain(part, 500)}”\n\nDoes that tell them at least a part of what they wanted to know?\nA. Yes.\nB. No, it's beside the question.\nAnswer with one letter.") + Prompts.ANSWER
 
     const val MEMORY = "from memory, not checked"; const val MY_NOTES = "the notes I made"; const val YOUR_NOTES = "your notes"
