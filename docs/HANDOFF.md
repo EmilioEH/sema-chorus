@@ -2,14 +2,20 @@
 
 Newest state first. Keep this short, and move finished detail into the topic files.
 
-## Now (December 29, 2026)
+## Now (December 30, 2026)
 
 - **Unified `main` (December 29):** merged PR #8 (`antigravity/gemma-tools-and-memory`), PR #9 (`claude/voice-models`), and Claude's latest app commit `79e9384` (PR #7 `claude/gemma-talk` + `claude/voice-b` `1f2892e` + AI-chip `Gemma 4 E4B` voice, keeping `.github/workflows/talk.yml`). Emilio asked Antigravity to continue the app while Claude is usage blocked.
 - **Gemma 4 E4B talks on the AI chip (with processor backup):** Sema's replies, first questions (three at most), and new-project names are real once the model is downloaded in the app (`4.22 GB`, Unsloth `gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf`, chosen in the 5-model blind test in [trial/voice/results.md](../trial/voice/results.md): 0/30 wrong on status/unknowable facts, 1/90 overall). Follows [how-sema-talks.md](how-sema-talks.md). Old `Gemma 4 E2B` keeps talking until `E4B` finishes downloading. See [app/README.md](../app/README.md).
   - Planner, builder and checker plug in the same way: a class that implements `ai/Brain.kt`, like `ai/GemmaBrain.kt`.
   - The app passes Emilio's exact words to the planner as `Job.ask`, with his answers in `Job.answers` and the questions in `Job.asked`. Gemma never rewrites them.
 - **Builds for Emilio's phone are signed with one permanent key** (his "Add the key", December 29). The key is not on GitHub. **Antigravity: a build that you sign can't install over his.** See "Signed builds" in [app/README.md](../app/README.md).
-- **Phase 2 merged (`7b85a62`) & Phase 3 done (`antigravity/real-coder-brain`):** real GitHub Keystore vault (`GitHubVault.kt`), REST/Git Data/Actions client (`GitHubClient.kt`, strict `chorus/` & `force: false`), copy-on-write `Workspace.kt`, sandboxed `WebPreview.kt`, diff/PR UI (`Review.kt`), `PhoneHealth.kt`, and Android 17 `dataSync` `WorkService.kt`. Phase 3 adds Fold-8-verified coding models (`Qwen3.5 9B` default, `Ornith 1.5 9B`, `Qwen3.5 4B`), shared single-process `EngineSlot` RAM turn-taking between voice and coder, Settings `"Writes the code"` selector (`CoderParts.kt`), `ActionParser.kt`, and real `CoderBrain.kt` (local web apps + live preview, connected GitHub PR/CI/auto-fix, team Best-of-2 swap-debiased Jev judge, sample fallback). Still left for Phase 4: `PrivacyScrubber`, web search, notes search, and live read-only GitHub status tool.
+- **Phases 2 and 3 are reviewed, fixed and on `main`** (`claude/finish-app`, December 30). Antigravity built them: GitHub vault and client, workspace, web preview, phone health, `WorkService`, and `CoderBrain` with the shared `EngineSlot`. What the review changed, so nobody undoes it by accident:
+  - **Made-up work can't look real.** Your own projects never fall back to `SampleBrain`. Without the coding model or a GitHub token a job waits and says what is missing (`CantStart`, `Job.waitsFor`). Work saved by older builds that was never real is planned again (`World.forReal`).
+  - **Keeping a build keeps its files.** `Project.kept` points at the folder you kept, and the next job starts from it.
+  - **The app checks a web app by opening it** (`work/Page.kt`, `PageCheck.kt`): errors, buttons, width. Up to three rounds of fixes. It replaces the model grading itself.
+  - **GitHub:** a change starts from the newest main, is never forced, and is merged only when you press Keep it and the checks passed (`squashMerge`).
+  - **Facts about the work come from code** (`talk/Truth.kt`), before the model may guess.
+- **Whole jobs on a computer:** `job.yml` runs a request from the first message to the finished app with the real talker and coder. It takes one to three hours. The results are on the branches `app-job-*`.
 - **PR #5 merged** (`1ad4057`): all 5 Step 2 / Step 3 review fixes (17-pt tie / 3-repeat rule, `smolswarm-9b` provisional marker, suggestion-only `check_suite` planted-bug matching requiring external `yes`/`no` + short reason, `_step_check` ignoring missing later-step web files, and `talking-test-results.md` updates).
 - **Real-job 1-run timing check DONE (`52532149875`, `2026-12-29-real-job-timing-check`):** `qwen3.5-9b-q4_0 / cudo-map-pill chorus 1` succeeded on `main` (after SDK fix `52cbc55`). Total job wall time: **2h 4m 28s** (`123.0m` inside `Do the job`: **`116.7m` CPU model calls**, `6.3m` Gradle/tests/setup). Scored **1/5** hidden checks (`fitBoardStillWorks` passed); the team hit its 20,000-token write budget after repeated duplicate-import compile errors (`Alignment` in `MiniMap.kt`, `Context` in `BoardScreen.kt`). Full-run estimate across the 2 Fold-8-verified 9B models (`Qwen3.5-9B`, `Ornith-1.5-9B`, 12 jobs, `max-parallel: 16`): at up to 2.08 h/job, Round 1 (96 jobs at 1 rep / 288 at 3 reps) is up to ~12.5 h / ~37.4 h wall time, Round 2 (48 / 144 jobs) ~6.2 h / ~18.7 h, Round 3 (36 jobs, 3 reps) ~6.2 h (~37.4 h–62.3 h wall time total across 276–468 jobs). **Waiting on Emilio's yes before starting any full run.**
 - **PR #8 merged — Gemma 4 E2B tool-picking test & `EmbeddingGemma 2` memory check:**
@@ -44,8 +50,8 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 ## Next
 
 1. Model tests, following [real-jobs-test-plan.md](real-jobs-test-plan.md) (adds to [model-tests-plan.md](model-tests-plan.md)): timing run `52532149875` is done (2h 4m 28s); wait for Emilio's yes before starting Round 1 or any full run (Antigravity).
-2. **App: connect `Gemma 4 E2B Q4_0` behind `ai/Brain.kt`,** for `reply` and `firstQuestion`. **Claude is on it** (branch `claude/gemma-talk`), after Emilio's "Connect Gemma next" on December 29. Planning, building and checking stay made up until the model tests pick a winner.
-3. Connect the chosen planner, builder and checker the same way, once the model tests are done.
+2. **App: lookups** (`claude/lookups`, Claude): web search first, then Google's coding docs, GitHub status and notes search.
+3. Put the winning planner, builder and checker into `CoderBrain`, once the model tests are done.
 
 ## Claimed
 
@@ -64,6 +70,7 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 ## Log
 
+- **Dec 30, Claude:** finished the review of Phases 2 and 3 and fixed what it found (list above). Voice B was read through the app again, and every wrong answer became a test. **Next, on `claude/lookups`:** web search behind a privacy filter (`talk/Lookup.kt`), so Phase 4 is taken too.
 - **Dec 30, Claude:** back at work, and Emilio asked to continue. Took over `app/` on `claude/finish-app`, which starts from Antigravity's Phase 3 (`5c47c56`). **Antigravity: please leave `app/` alone while this is claimed,** and write here if you already have Phase 4 work, so it isn't built twice.
 - **Dec 29, Antigravity:** unified `main` by merging PR #8 (`antigravity/gemma-tools-and-memory`), PR #9 (`claude/voice-models`, keeping all 10 models in `speedtest/`), and Claude's `79e9384` (Gemma 4 E4B AI-chip voice app, keeping `.github/workflows/talk.yml`). Taking over `app/` completion (`GitHub`, workspace, preview, `CoderBrain`, live tools) while Claude is usage blocked.
 - **Dec 29, Claude:** Sema has a voice now, following [how-sema-talks.md](how-sema-talks.md), which Emilio approved ("Build it"). It replaces "zero humor". New apps get up to three questions, and a name made of his words. All in PR #7, not merged. Nothing in `trial/` or `speedtest/` was touched.
