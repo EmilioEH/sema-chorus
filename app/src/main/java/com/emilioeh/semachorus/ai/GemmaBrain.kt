@@ -132,6 +132,7 @@ class GemmaBrain(
         val free = question == null && world.item(said.aboutItem)?.open != true
         if (free && Gist.isMissed(said.text) && world.chat.any { it.id < said.id && !it.mine }) return Reply(Gist.own(said, world), light = true)
         if (free && Gist.isCatchingUp(said.text)) return Reply(Gist.catchUp(said, world), light = true)
+        if (free) Lookup.withPlace(said, world)?.let { asked -> try { lookUp(said.copy(text = asked), world, must = true)?.let { return it } } catch (e: TalkFailed) { return Reply(e.message!!) } }
         if (question == null && Prompts.isOverview(said.text)) return Reply(world.report(said.projectId))
         if (question == null) Gist.clock(said.text, now())?.let { return Reply(it) }
         return try {
@@ -284,6 +285,8 @@ class GemmaBrain(
             val before = world.chat.lastOrNull { it.id < said.id && it.mine }
             if (!Lookup.wants(said.text) || before == null || !Gist.hasSubject(before.text)) return if (must) Reply(Gist.ASK_BACK) else null
         }
+        // Sema can't see where you are. The first shop with that name is somebody else's.
+        if (Lookup.needsPlace(said.text)) return Reply(Lookup.WHERE)
         if (world.settings.online == false) return if (must) Reply(Lookup.OFF) else null
         if (Private.safe(said.text, said, world) == null && !Private.canLeaveOut(said, world)) return if (must) Reply(Lookup.PRIVATE) else null
         if (world.settings.online == null) return Reply(Lookup.ASK, listOf(Lookup.YES, Lookup.NO), Does.AskOnline)
@@ -307,6 +310,12 @@ class GemmaBrain(
                 }
                 if (holds >= Lookup.HOLDS) return Reply(text, searched = words, pages = pages)
                 note("[again: $text]")
+                // One sentence that says too much threw out the right one next to it, like a price with a coupon that had ended.
+                if (n == 1 && holds > 0f) for (one in Lookup.alone(text)) {
+                    val sure = if (!Lookup.numbersHold(one, said, read)) 0f else talker.choose(Lookup.holds(said, read, one), "AB")[0]
+                    note("[alone %.2f: $one]".format(sure))
+                    if (sure >= Lookup.ALONE) return Reply(one, searched = words, pages = pages)
+                }
             }
             return Reply(Lookup.NOTHING, searched = words, pages = pages)
         } finally { looking(null) }
