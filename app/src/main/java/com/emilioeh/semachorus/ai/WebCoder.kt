@@ -171,7 +171,7 @@ internal class WebCoder(
                 wrong.take(5).forEach { appendLine("- $it"); excerpt(ws, it)?.let { e -> appendLine(e) } }
                 if (unfit.isNotEmpty()) appendLine(unfit)
                 appendLine("Find the cause. Look at the ids, at what starts hidden, and at whether the result is written where it can be seen. Fix all of these.")
-                append(if (round <= 2) "Fix it with <edit>, or write a file whole with <write>. Then write <done/>." else "Small fixes didn't work. Write app.js whole again with <write>, simple and short, for the page that is there. Keep everything the app can do now: every button, list and check box. Then write <done/>.")
+                append(if (round <= 2) "Fix it with <edit>: in each a <find> with a few lines of old text copied exactly from the files above, and a <replace> with the new text. Leave out every file and every line that stays the same. Then write <done/>." else "Small fixes didn't work. Write app.js whole again with <write>, simple and short, for the page that is there. Keep everything the app can do now: every button, list and check box. Then write <done/>.")
             }
             val parsed = ActionParser.parse(say(SYSTEM, ask, if (round <= 2) 2500 else 4500, if (round <= 1) .15f else .5f, seed + round * 31, "") { complete(it, emptyList()) })
             // A right repair once came as an edit with the whole file in it. It was thrown away, and seven minutes with it.
