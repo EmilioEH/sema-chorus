@@ -510,7 +510,7 @@ class GemmaBrainTest {
     }
 
     @Test fun `what can only mean one thing never waits for the model's guess`() {
-        for ((text, item, want) in listOf(Triple("so nothing is building right now?", null, "Nothing is running"), Triple("what would happen to my habits if i dont keep it", 20, "stays as it was"), Triple("is the recipe box stuck", null, "Pick an icon size"), Triple("whats holding up the recipe icons", null, "Pick an icon size"))) {
+        for ((text, item, want) in listOf(Triple("so nothing is building right now?", null, "Nothing is running"), Triple("what would happen to my habits if i dont keep it", 20, "stays as it was"), Triple("is the recipe box stuck", null, "Pick an icon size"), Triple("did the streak thing get fixed", null, "hard to see in dim light"), Triple("whats holding up the recipe icons", null, "Pick an icon size"))) {
             val w = SampleWorld.make(start); val said = Msg(w.nextId, true, text, start, projectId = item?.let { w.item(it)!!.projectId }, aboutItem = item)
             val answer = kotlinx.coroutines.runBlocking { GemmaBrain(Script(picks = "just talks", mood = Mood.KNOW, says = "I don't know."), SampleBrain(), { true }).reply(said, w.copy(chat = w.chat + said)).text }
             assertTrue("$text: $answer", want in answer)
