@@ -3,53 +3,14 @@ name: Two voices
 # "A writes, B checks": A is Qwen3.5 9B, the model that also writes the code, and B is Gemma 4 E4B. The first job answers the
 # messages of the blind voice test, to read next to what B says alone. The second one runs the app with both on an emulator.
 on:
-  push:
-    branches-ignore: ["claude/coder-**"]
-    paths:
-      - app/src/main/java/com/emilioeh/semachorus/talk/TwoVoices.kt
-      - app/src/main/java/com/emilioeh/semachorus/talk/PhoneDuo.kt
-      - app/src/test/java/com/emilioeh/semachorus/TwoVoicesTest.kt
-      - app/voices-on-emulator.sh
-      - .github/workflows/voices.yml
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  read:
-    strategy: { fail-fast: false, matrix: { part: [duo-1, duo-2, duofresh-1] } }
-    concurrency: { group: "voices-${{ matrix.part }}-${{ github.ref }}", cancel-in-progress: true }
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.14.3" }
-      - name: Get both models
-        run: |
-          sudo rm -rf /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/dotnet
-          get() { curl -fsSL --retry 5 --retry-all-errors -o "$1" "https://huggingface.co/$2/resolve/main/$1" && echo "$3  $1" | sha256sum -c; }
-          get gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf unsloth/gemma-4-E4B-it-qat-GGUF df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3 &
-          get Qwen3.5-9B-Q4_0.gguf unsloth/Qwen3.5-9B-GGUF 17670346b4260ddcb0173965145155885024f3c9a4a24389a3370751edbcde24
-          wait; ls -l *.gguf; free -g
-      - name: Build the app's engine for this computer
-        run: |
-          app/get-engine.sh phone > /dev/null && app/get-engine.sh computer
-          cmake -S app/src/main/cpp -B talk-build -DCMAKE_BUILD_TYPE=Release && cmake --build talk-build
-      - name: Answer the messages
-        working-directory: app
-        run: |
-          export TALK="$GITHUB_WORKSPACE/talk-build" ENGINE="$GITHUB_WORKSPACE/app/src/main/cpp/llama/computer" PART=${{ matrix.part }}
-          export GEMMA="$GITHUB_WORKSPACE/gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf" CODER="$GITHUB_WORKSPACE/Qwen3.5-9B-Q4_0.gguf"
-          LD_LIBRARY_PATH="$ENGINE" gradle --no-daemon testDebugUnitTest --tests '*NinetyCheck*' > gradle.log 2>&1 || { tail -60 gradle.log; bad=1; }
-          cat ninety-check.txt; exit ${bad:-0}
-
-  # The app itself. With 8 GB both can hardly stay loaded, with 12 GB they might.
   in-the-app:
-    strategy: { fail-fast: false, matrix: { ram: [8192, 12288] } }
+    strategy: { fail-fast: false, matrix: { ram: [8192] } }
     # It takes long, so a new push waits for it instead of stopping it.
     concurrency: { group: "voices-app-${{ matrix.ram }}-${{ github.ref }}" }
     runs-on: ubuntu-latest

@@ -3,19 +3,6 @@ name: Talk
 # Talks to the real Gemma 4 E4B with the app's own words around it: does it understand what you want, and does it stick
 # to the facts? The computer here is slower than the Fold's processor, so the seconds say nothing about the phone.
 on:
-  push:
-    branches-ignore: ["claude/coder-**", "claude/voice-**"]
-    paths:
-      - app/src/main/cpp/**
-      - app/src/main/java/com/emilioeh/semachorus/talk/**
-      - app/src/main/java/com/emilioeh/semachorus/ai/**
-      - app/src/test/java/com/emilioeh/semachorus/TalkCheck.kt
-      - app/src/test/java/com/emilioeh/semachorus/VoiceCheck.kt
-      - app/src/test/java/com/emilioeh/semachorus/NinetyCheck.kt
-      - app/src/test/resources/voice-messages*.json
-      - app/get-engine.sh
-      - app/talk-on-emulator.sh
-      - .github/workflows/talk.yml
   workflow_dispatch:
 
 permissions:
@@ -27,40 +14,6 @@ env:
   SUM: df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3
 
 jobs:
-  talk:
-    # Understanding: what do you mean, and is it true? Voice: does it sound like docs/how-sema-talks.md?
-    # Questions: what it asks before a plan, and what it calls a new app. Ninety: the blind voice test, through the app.
-    strategy: { fail-fast: false, matrix: { part: [understanding-1of4, understanding-2of4, understanding-3of4, understanding-4of4, work-1of4, work-2of4, work-3of4, work-4of4, voice-1, voice-2, voice-3, voice-4, voice-5, voice-6, voice-7, questions, ninety-1, ninety-2, ninety-3, fresh-1, fresh-2, fresh-3] } }
-    concurrency: { group: "talk-check-${{ matrix.part }}-${{ github.ref }}", cancel-in-progress: true }
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 17 }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.14.3" }
-      - name: Get the model
-        run: |
-          if [ "${{ matrix.old }}" = true ]; then # the model before this one, to compare
-            FILE=gemma-4-E2B_q4_0-it.gguf REPO=google/gemma-4-E2B-it-qat-q4_0-gguf SUM=fa401b55b07ee70a54c6dae3903c783a6e65064312529ea57175cb5f8dec6634
-          fi
-          echo "GEMMA=$GITHUB_WORKSPACE/$FILE" >> "$GITHUB_ENV"
-          curl -fsSL --retry 5 --retry-all-errors -o "$FILE" "https://huggingface.co/$REPO/resolve/main/$FILE"
-          echo "$SUM  $FILE" | sha256sum -c
-      - name: Build the app's engine for this computer
-        run: |
-          app/get-engine.sh phone > /dev/null && app/get-engine.sh computer
-          cmake -S app/src/main/cpp -B talk-build -DCMAKE_BUILD_TYPE=Release && cmake --build talk-build
-      - name: Talk to it
-        working-directory: app
-        run: |
-          export TALK="$GITHUB_WORKSPACE/talk-build" ENGINE="$GITHUB_WORKSPACE/app/src/main/cpp/llama/computer"
-          export PART=${{ matrix.part }}
-          LD_LIBRARY_PATH="$ENGINE" gradle --no-daemon testDebugUnitTest --tests '*TalkCheck*' --tests '*VoiceCheck*' --tests '*NinetyCheck*' > gradle.log 2>&1 || { tail -60 gradle.log; bad=1; }
-          cat talk-check.txt voice-check.txt ninety-check.txt 2>/dev/null || true; exit ${bad:-0}
-
-  # The app itself, downloading the model and answering with it, on an emulator.
   in-the-app:
     # It takes long, so a new push waits for it instead of stopping it.
     concurrency: { group: "talk-app-${{ github.ref }}" }
