@@ -173,7 +173,7 @@ private fun PearlSpot(pearl: PearlState, tight: Boolean, back: Color, about: Str
     val size by androidx.compose.animation.core.animateDpAsState(if (tight) 46.dp else 62.dp, if (LocalMotion.current) androidx.compose.animation.core.tween(220) else androidx.compose.animation.core.snap(), label = "pearl")
     val fill = if (back == paint.card) paint.back else paint.card
     Column(
-        Modifier.clip(RoundedCornerShape(30.dp)).clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.Button, onClickLabel = "See what Sema does", onClick = open)
+        Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.Button, onClickLabel = "See what Sema does", onClick = open)
             .clearAndSetSemantics { contentDescription = if (about == null) "Sema's pearl" else "Sema's pearl, about $about"; stateDescription = step ?: doing; heading(); role = Role.Button; onClick("See what Sema does") { open(); true } },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

@@ -14,7 +14,7 @@ class Steps(private val clock: () -> Long = System::nanoTime, private val show: 
     private var open = false
 
     /** The step before this one is over. The words of an answer arrive on another thread. */
-    @Synchronized fun begin(what: What, about: String? = null) { close(); all += Did(what, about?.take(160)); from = clock(); open = true; show(all.toList()) }
+    @Synchronized fun begin(what: What, about: String? = null) { close(); all += Did(what, about?.take(160) ?: AGAIN.takeIf { what == What.READ && all.any { it.thought != null } }); from = clock(); open = true; show(all.toList()) }
     /** Only when this isn't what it is doing already. */
     @Synchronized fun now(what: What) { if (all.lastOrNull()?.what != what || !open) begin(what) }
     /** How the last step went. It takes no more time after this. */
@@ -33,12 +33,15 @@ class Steps(private val clock: () -> Long = System::nanoTime, private val show: 
     private fun close() { if (open) { val i = all.lastIndex; all[i] = all[i].copy(ms = all[i].ms + (clock() - from) / 1_000_000) }; open = false }
 }
 
+/** The model reads your message once more, because the last try wasn't good enough. */
+const val AGAIN = "again"
+
 /** How a step reads: short and exact under the pearl, and in the list behind it. */
 fun Did.says(now: Boolean): String {
     val it = about?.let { a -> " “$a”" } ?: ""
     return when (what) {
         What.WAKE -> if (now) "Loading the model" else "Loaded the model"
-        What.READ -> if (now) "Reading your message" else "Read your message"
+        What.READ -> if (about == AGAIN) (if (now) "Starting over" else "Started over") else if (now) "Reading your message" else "Read your message"
         What.SORT -> if (now) "Working out what you want" else "Worked out what you want"
         What.NOTES -> if (now) "Looking in my notes" else "Looked in my notes"
         What.WORDS -> if (now) "Picking the search words" else "Picked the search words"

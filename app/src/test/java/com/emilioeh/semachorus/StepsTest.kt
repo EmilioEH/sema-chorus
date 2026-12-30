@@ -45,6 +45,7 @@ class StepsTest {
         val live = mutableListOf<List<Did>>(); val r = ask("my coffee went cold again", Voice("I'm working on it right now.", "Cold coffee is just impatient iced coffee.")) { live += it }
         assertEquals("Cold coffee is just impatient iced coffee.", r.text)
         val first = r.did.first { it.thought != null }; assertEquals("I'm working on it right now.", first.thought); assertTrue(first.end!!, first.end!!.startsWith("Not sent: it said I'm working on something"))
+        assertEquals(listOf("Read your message", "Started over"), r.did.filter { it.what == What.READ }.map { it.says(false) })
         assertEquals(What.READ, live.first().last().what); assertTrue(r.did.any { it.what == What.CHECK || it.what == What.READ })
     }
 
@@ -146,6 +147,7 @@ class StepsTest {
         // With other projects around, "build" is still only a word in a question.
         val patches = Voice(good); ask("walk me through how you'd build an app that tracks my synth patches", patches, SampleWorld.make(start).let { it.copy(settings = it.settings.copy(online = true)) }); assertTrue(patches.prompts.any { "They want this explained" in it })
         val after = world.with(true to clothes, false to "Parts:\n• The weather: numbers.\n• The closet: a list."); assertTrue(Explain.goesOn(Msg(9, true, "what's the hardest part of that?", start), after)); assertFalse(Explain.goesOn(Msg(9, true, "who won the lakers game", start), after)); assertFalse(Explain.goesOn(Msg(1, true, "what's the hardest part of that?", start), world))
+        assertTrue(ask("what's the hardest part of that?", Voice("The closet list."), after).did.none { it.what == What.WORDS || it.what == What.NEED })
         // A plan that the model starts by itself doesn't start.
         assertEquals(Does.Nothing, ask(clothes, Voice("$good [build: a clothes app]")).does)
     }

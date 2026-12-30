@@ -89,7 +89,7 @@ fun Behind(ui: Ui, all: List<Msg>, msg: Msg?, close: () -> Unit) {
     val live = msg == null && ui.busy == Busy.TALKING
     val about = msg ?: if (live || job != null) null else lastShown(all)
     Dialog(close) {
-        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(paint.card).border(1.dp, paint.line, RoundedCornerShape(22.dp))) {
+        Column(Modifier.padding(horizontal = 10.dp, vertical = 16.dp).widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(paint.card).border(1.dp, paint.line, RoundedCornerShape(22.dp))) {
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 22.dp)) {
                 Say(if (job != null) "What I'm working on" else if (live) "What I'm doing" else "How I got there", Type.title, modifier = Modifier.semantics { heading() })
                 when {

@@ -81,6 +81,9 @@ class DoingTest {
     @Test fun `a job shows its step there too`() {
         val job = Job(5, "habit", "Bigger bars", ask = "bigger bars", phase = Phase.WORKING, steps = listOf(Step(6, "Bars", "Make the bars bigger", group = 1), Step(7, "Check", "Open it and press every button", group = 2)))
         val model = open(Slow(), world = SampleWorld.make(System.currentTimeMillis()).let { w -> w.copy(chat = w.chat + before.chat.map { it.copy(id = it.id + 900) }, nextId = 950, jobs = w.jobs.map { it.copy(phase = Phase.DONE) } + job) })
-        sees("What I"); rule.waitForIdle(); model.hashCode()
+        rule.waitUntil(5000) { model.world.value.jobs.last().steps[0].log.isNotEmpty() }; rule.waitForIdle()
+        rule.onNodeWithContentDescription("Sema's pearl").assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Changed 2 files")).performClick()
+        for (t in listOf("What I'm working on", "Bigger bars", "Make the bars bigger", "Changed 2 files", "Comes next")) sees(t)
+        rule.onNode(isDialog()).captureRoboImage("build/pictures/cover-74-steps-of-a-job.png")
     }
 }
