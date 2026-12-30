@@ -54,14 +54,15 @@ TOOLS = [
 USE_APP = {"type": "function", "function": {
     "name": "UseApp",
     "description": "Does steps in the real app, one after the other, and shows what each one changed. The app opens on a sample board. The next use goes on where the last one stopped. "
-                   "Use the words of a button or of a thing on the board as target, or x and y for a place. An empty list just shows the screen.",
+                   "Name a button by its words, or a thing on the board by its id or text, as target; or give x and y. It also tells you what was different before the change.",
     "parameters": {"type": "object", "required": ["steps"], "properties": {"fresh": {"type": "boolean", "description": "true starts over with a new sample board"}, "steps": {"type": "array", "items": {"type": "object", "required": ["do"], "properties": {
         "do": {"type": "string", "enum": ["tap", "double_tap", "long_press", "drag", "type", "scroll", "back", "reopen", "fold", "unfold", "wait"],
                "description": "reopen closes the app and opens it again, on the list of boards. fold and unfold change the phone's screen."},
         "target": {"type": "string", "description": "words on the button, field or thing"},
         "x": {"type": "number"}, "y": {"type": "number"},
         "dx": {"type": "number", "description": "drag: how far to the right"}, "dy": {"type": "number", "description": "drag: how far down"},
-        "text": {"type": "string", "description": "type: the text"}, "direction": {"type": "string", "enum": ["up", "down", "left", "right"]}}}}}}}}
+        "text": {"type": "string", "description": "type: the text"}, "direction": {"type": "string", "enum": ["up", "down", "left", "right"]},
+        "from": {"type": "string", "enum": ["middle", "left", "right", "top", "bottom", "top left", "top right", "bottom left", "bottom right"], "description": "drag or tap: which edge or corner of the target. Handles of a picked thing sit there"}}}}}}}}
 
 
 PAST = {"type": "function", "function": {
@@ -78,16 +79,16 @@ def tools(with_app=True, past=False):
 
 
 class Try:
-    def __init__(self, task, ws, llm, log, spec="", notes="", limit=26_000, max_turns=90, tests=None, reviewer=None, past=None):
+    def __init__(self, task, ws, llm, log, spec="", notes="", limit=26_000, max_turns=90, tests=None, reviewer=None, past=None, old=None):
         self.task, self.ws, self.llm, self.log, self.spec, self.notes = task, ws, llm, log, spec, notes
         self.limit, self.max_turns, self.tests, self.reviewer = limit, max_turns, tests, reviewer
         self.repo, self.past = Project(ws), past
         self.checked = None      # (text of the change, passed, report)
         self.good = None         # the last files that compiled and passed
         self.used_app = None     # (text of the change, what was seen)
-        self.refused = 0
+        self.refused = self.same_said = 0
         self.reads = []
-        self.phone = app.Phone(ws.work)
+        self.phone = app.Phone(ws.work, old)
         self.stats = {"edits": 0, "refused_edits": 0, "checks": 0, "broken_builds": 0, "app": 0, "restarts": 0, "reviews": []}
 
     # ---- the conversation ----
@@ -357,6 +358,10 @@ class Try:
             if self.refused < 4:
                 self.refused += 1
                 return "Not done yet: you haven't used the app since your last change. Use UseApp to do what he asked for, step by step, and look at what it shows."
+        if self.phone.differs is False and self.same_said < 2:
+            self.same_said += 1
+            return ("Not done yet: in everything you did, the app behaves exactly as it did before your change. Do the steps where he would notice the difference. "
+                    "If there is none, the change doesn't work yet.")
         if self.reviewer and len(self.stats["reviews"]) < 3:
             missing = self.reviewer(self, summary)
             self.stats["reviews"].append(missing)

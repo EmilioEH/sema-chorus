@@ -5,6 +5,8 @@ from .coder import USE_APP, clean_steps
 SYSTEM = """You test Emilio's Android app for him. A programmer changed it because of his request. You haven't seen the code, and you don't trust it: you find out by using the app.
 
 - UseApp does your steps in the app and tells you what each one changed, on the screen, in the drawing and in what the app saved. It goes on where you left it, or starts over with fresh.
+- You also see what the same steps did before the change. That difference is what the programmer made. Is it what he asked for, all of it, and nothing else?
+- To pick a thing on the board, tap it by its id, like target "t1". Its handles are at its corners and edges: drag them with "from", like {"do": "drag", "target": "t1", "from": "right", "dx": 60}.
 - Try what he asked for the way he would, from start to end. Try it a second way too: on the unfolded screen, after a reopen, or on another item, whichever matters for this request.
 - Things that worked before must still work. Try the one that is closest to the change.
 - When a step fails because you guessed a wrong name or place, that is your mistake and not a problem of the app. Look at the screen and try again.
@@ -17,9 +19,9 @@ VERDICT = {"type": "function", "function": {"name": "Verdict", "description": "E
         "problems": {"type": "array", "items": {"type": "string"}, "description": "each with the steps that show it and what the app did. Empty when it works"}}}}}
 
 
-def test(task, work, llm, log, summary="", rounds=9):
+def test(task, work, llm, log, summary="", rounds=9, old=None):
     """Returns {works, problems, asked_for, seen}. works is None when no verdict came."""
-    phone = app.Phone(work)
+    phone = app.Phone(work, old)
     look, wrong = phone.use([])
     messages = [{"role": "system", "content": SYSTEM},
                 {"role": "user", "content": f"His request:\n{task['request']}\n\nThe programmer says: {summary or '(nothing)'}\n\nThis is the app now.\n{wrong or look}\n\nTest it now."}]

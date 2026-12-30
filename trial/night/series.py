@@ -74,7 +74,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
             said += "Earlier tries at this did not work. Don't make the same mistakes:\n" + "\n".join(failed[-3:]) + "\n"
         rec = {"maker": maker, "checker": checker, "n": n + 1, "at": round(time.time() - t0)}
         me = llm(maker, minutes=options.get("try_minutes", 120))
-        t = coder.Try(task, ws, me, log, spec=spec, notes=said, limit=options.get("limit", 26_000), past=past)
+        t = coder.Try(task, ws, me, log, spec=spec, notes=said, limit=options.get("limit", 26_000), past=past, old=options.get("old"))
         try:
             rec["end"] = t.run()
         except M.OutOfTime:
@@ -90,13 +90,13 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
             # Somebody else tests it. What they find goes back once or twice, while the change is still fresh.
             for round_ in range(options.get("rounds", 3)):
                 try:
-                    v = tester.test({**task, "request": task["request"] + ("\n\n" + spec if spec else "")}, ws.work, llm(checker), log, rec["summary"])
+                    v = tester.test({**task, "request": task["request"] + ("\n\n" + spec if spec else "")}, ws.work, llm(checker), log, rec["summary"], old=options.get("old"))
                 except M.OutOfTime:
                     break
                 rec["verdicts"].append({k: v[k] for k in ("works", "problems", "asked_for")} | {"by": checker, "round": round_})
                 if v["works"] or stop - time.time() < 20 * 60 or round_ + 1 >= options.get("rounds", 3) or not v["problems"]:
                     break
-                fix = coder.Try(task, ws, llm(maker, minutes=60), log, spec=spec, limit=options.get("limit", 26_000), past=past, max_turns=45,
+                fix = coder.Try(task, ws, llm(maker, minutes=60), log, spec=spec, limit=options.get("limit", 26_000), past=past, old=options.get("old"), max_turns=45,
                                 notes=said + f"You already made this change:\n{ws.diff()[:9000]}\n\nSomeone used the app and found:\n" + "\n".join("- " + p for p in v["problems"]) + "\nFix that. Look for the real cause first.\n")
                 before = ws.snapshot()
                 try:
@@ -114,7 +114,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
         if good and len(names) >= 1 and stop - time.time() > 15 * 60:
             # A second look by the other pair of eyes, because one yes is easily wrong.
             try:
-                v = tester.test({**task, "request": task["request"] + ("\n\n" + spec if spec else "")}, ws.work, llm(maker if maker != checker else names[0], 5), log, rec["summary"])
+                v = tester.test({**task, "request": task["request"] + ("\n\n" + spec if spec else "")}, ws.work, llm(maker if maker != checker else names[0], 5), log, rec["summary"], old=options.get("old"))
                 rec["verdicts"].append({k: v[k] for k in ("works", "problems", "asked_for")} | {"by": maker, "round": "second look"})
             except M.OutOfTime:
                 pass

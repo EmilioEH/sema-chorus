@@ -14,6 +14,7 @@ USES = [
     [{"do": "tap", "target": "Hello Cudo board"}, {"do": "tap", "target": "No such button"}],
     [{"do": "tap", "target": "Hello Cudo board"}],
     [{"do": "back"}, {"do": "tap", "target": "Frame 1"}],
+    [{"do": "tap", "target": "t1"}, {"do": "drag", "target": "t1", "from": "bottom right", "dx": 50, "dy": 0}],
 ]
 # Names are typed into a small window with a blinking cursor. The test tools never call that one "still", which once looked like a crash.
 NAMES = {
@@ -22,13 +23,17 @@ NAMES = {
 }
 
 
-def main(name):
+def main(name, change=""):
     task = trial.load_task(name)
     work = pathlib.Path("work").resolve() / name
     android_repo.prepare_android_workspace(task, work)
-    t0 = time.time()
+    old = None
+    if change:  # the real change beside the app before it
+        old = work.with_name(name + "-old")
+        work.rename(old) if not old.exists() else None
+        android_repo.prepare_android_workspace(task, work, commit_override=task["real_commit"])
     try:
-        phone, bad = app.Phone(work), 0
+        phone, bad = app.Phone(work, old), 0
         for steps, fresh in [(u, i == 2) for i, u in enumerate(USES if name not in NAMES else USES[:2])] + ([(NAMES[name], True)] if name in NAMES else []):
             t0 = time.time()
             told, wrong = phone.use(steps, fresh=fresh)
@@ -40,4 +45,4 @@ def main(name):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(*sys.argv[1:]))

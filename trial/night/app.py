@@ -108,17 +108,28 @@ def _r(v):
     return f"{v:.1f}".rstrip("0").rstrip(".") if isinstance(v, float) else json.dumps(v)
 
 
+PLAIN = ("kind", "text", "title", "x", "y", "w", "h", "fontSize", "group")
+
+
 def saved_changes(a, b):
     x, y = _facts(a), _facts(b)
-    out = []
+    out, whole = [], {}
     for k in sorted(set(x) | set(y)):
-        if k not in x:
+        m = re.match(r"(.*)\[([^\[\]]+)\]\.([^\[\]]+)$", k)
+        thing = m and m.group(1) + "[" + m.group(2)
+        if thing and (k in x) != (k in y) and not any(o.startswith(thing + "]") for o in (x if k in y else y)):
+            whole.setdefault((thing, k in y), {})[m.group(3)] = (y if k in y else x)[k]
+        elif k not in x:
             out.append(f"{k} = {_r(y[k])} (new)")
         elif k not in y:
             out.append(f"{k} is gone")
         elif x[k] != y[k]:
             out.append(f"{k}: {_r(x[k])} -> {_r(y[k])}")
-    return out
+    for (thing, new), facts in whole.items():
+        name = re.sub(r"([0-9a-f]{6})[0-9a-f]{2}-[0-9a-f-]{20,}$", r"\1", thing) + "]"
+        told = ", ".join(f"{k}={_r(facts[k])}" for k in PLAIN if facts.get(k) not in (None, "", 0)) or ", ".join(f"{k}={_r(v)}" for k, v in list(facts.items())[:4])
+        out.append(f"{name} is new: {told}" if new else f"{name} is gone")
+    return [re.sub(r"\[([0-9a-f]{6})[0-9a-f]{2}-[0-9a-f-]{20,}\]", r"[\1]", o) for o in out]
 
 
 def step_words(s):
@@ -194,68 +205,115 @@ def _lines(count, length, words):
 HOW = "Each line: kind, words, the x,y of its middle, (width x height)."
 
 
-def tell(steps, shots, limit=9000, start=True, skip=0):
-    """What happened, in words: the first screen whole, then only what each step changed. The first [skip] steps were told before."""
+def _start(first):
+    board = _board(first)
+    return [f"{first['note']} Screen {first['width']}x{first['height']}. {HOW}"] + [_line(n) for n in first["screen"]] + (["Things on the board:"] + board if board else [])
+
+
+def _step(prev, shot):
+    """What one step changed, line by line."""
+    out = []
+    if not shot["ok"]:
+        out.append("FAILED: " + shot["note"])
+    if shot.get("crash"):
+        return out
+    a, b = [_line(n) for n in prev["screen"]], [_line(n) for n in shot["screen"]]
+    new, gone = [l for l in b if l not in a], [n for n in prev["screen"] if _line(n) not in b]
+    if len(new) > 25 or shot["width"] != prev["width"]:
+        out += ["The screen now:"] + b[:60]
+    elif new or gone:
+        out += ["+ " + l for l in new]
+        words = [n["text"] or n["desc"] or n["value"] or n["kind"] for n in gone]
+        left = [w for w in words if not any(f'"{w}"' in l for l in new)]
+        if left:
+            out.append("No longer there: " + ", ".join(left[:30]))
+    else:
+        out.append("No buttons or words changed" + ("." if shot["ok"] else ", because the step did not work."))
+    if not shot["ok"]:
+        out.append("On the screen: " + ", ".join(dict.fromkeys(f'"{n["desc"] or n["text"]}"' for n in shot["screen"] if n["desc"] or n["text"]))[:900])
+    kept = saved_changes(prev, shot)
+    if kept:
+        out.append("Saved on the phone: " + "; ".join(kept[:14]) + (f"; and {len(kept) - 14} more" if len(kept) > 14 else ""))
+        was = _board(prev)
+        moved = [l.strip() for l in _board(shot) if l not in was]
+        if moved:
+            out.append("On the board now: " + "; ".join(moved[:6]))
+    drawn = drawn_changes(prev, shot, most=3 if kept else 5)
+    if drawn:
+        out.append("The drawing changed: " + "; ".join(drawn))
+    return out
+
+
+def tell(steps, shots, limit=9000, start=True, skip=0, old=None):
+    """What happened, in words: the first screen whole, then only what each step changed. The first [skip] steps were told before.
+    With [old], the same steps in the app before the change, it also says where the two differ."""
     if not shots:
         return "Nothing came back."
     first = shots[0]
     if first.get("crash"):
         return first["note"]
-    out = []
-    if start:
-        out += [f"{first['note']} Screen {first['width']}x{first['height']}. {HOW}"] + [_line(n) for n in first["screen"]]
-        board = _board(first)
-        if board:
-            out += ["Things on the board:"] + board
-    prev = first
+    out = _start(first) if start else []
+    before = old[0] if old and not old[0].get("crash") else None
+    if before and start:
+        a, b = _start(before), _start(first)
+        if a != b:
+            out += ["Different before the change: " + "; ".join(["there was " + l.strip() for l in a if l not in b][:8] + ["there was no " + l.strip() for l in b if l not in a][:8])]
+    same = bool(before) and _start(before) == _start(first)
+    prev, prev_old = first, before
     for i, shot in enumerate(shots[1:]):
-        old = i < skip
-        if old and shot["ok"]:
-            prev = shot
-            continue
-        out.append(f"\n{'An earlier step' if old else 'Step ' + str(i - skip + 1)}: {step_words(steps[i]) if i < len(steps) else ''}")
-        if not shot["ok"]:
-            out.append("FAILED: " + shot["note"])
+        lines = _step(prev, shot) if i >= skip or not shot["ok"] else []
+        was = old[i + 1] if before and i + 1 < len(old) else None
+        if i >= skip or not shot["ok"]:
+            out.append(f"\n{'An earlier step' if i < skip else 'Step ' + str(i - skip + 1)}: {step_words(steps[i]) if i < len(steps) else ''}")
+            out += lines
+            if was and prev_old:
+                then = _step(prev_old, was)
+                if _plain(then) != _plain(lines):
+                    same = False
+                    out.append("BEFORE THE CHANGE this step did: " + ("; ".join(l for l in then if l not in lines) or "less: not " + "; ".join(l for l in lines if l not in then))[:900])
+        elif before and not was:
+            same = False
         if shot.get("crash"):
             break
-        a, b = [_line(n) for n in prev["screen"]], [_line(n) for n in shot["screen"]]
-        new, gone = [l for l in b if l not in a], [n for n in prev["screen"] if _line(n) not in b]
-        if len(new) > 25 or shot["width"] != prev["width"]:
-            out += ["The screen now:"] + b[:60]
-        elif new or gone:
-            out += ["+ " + l for l in new]
-            words = [n["text"] or n["desc"] or n["value"] or n["kind"] for n in gone]
-            left = [w for w in words if not any(f'"{w}"' in l for l in new)]
-            if left:
-                out.append("No longer there: " + ", ".join(left[:30]))
-        else:
-            out.append("No buttons or words changed" + ("." if shot["ok"] else ", because the step did not work."))
-        if not shot["ok"]:
-            out.append("On the screen: " + ", ".join(dict.fromkeys(f'"{n["desc"] or n["text"]}"' for n in shot["screen"] if n["desc"] or n["text"]))[:900])
-        drawn = drawn_changes(prev, shot)
-        if drawn:
-            out.append("The drawing changed: " + "; ".join(drawn))
-        kept = saved_changes(prev, shot)
-        if kept:
-            out.append("Saved on the phone: " + "; ".join(kept[:14]) + (f"; and {len(kept) - 14} more" if len(kept) > 14 else ""))
-        prev = shot
+        prev, prev_old = shot, was if was and not was.get("crash") else None
+    if before and len(shots) > 1 + skip:
+        if same and len(old) == len(shots):
+            out.append("\nBefore the change, the app did exactly the same in all of these steps.")
+        elif prev_old is None:
+            out.append("\nBefore the change, the app could not do these steps up to the end.")
     text = "\n".join(out).strip()
     return text if len(text) <= limit else text[:limit - 200] + "\n... (cut)"
 
 
+def _plain(lines):
+    """Without made-up ids, so that two runs of the same steps can be compared."""
+    return [re.sub(r"\[[0-9a-f]{6}\]|\b[0-9a-f]{8}-[0-9a-f-]{20,}\b", "[id]", l) for l in lines]
+
+
 class Phone:
     """The app in someone's hand: every use goes on where the last one stopped, until the app is changed or closed.
-    Behind it the app starts fresh each time and does the earlier steps again."""
+    Behind it the app starts fresh each time and does the earlier steps again. With [old], the app as it was before the
+    change, every step is done there too and the differences are told."""
 
-    def __init__(self, work):
-        self.work, self.done, self.version, self.start = work, [], None, None
+    past = {}  # what the old app did, by its folder and steps: it never changes
+
+    def __init__(self, work, old=None):
+        self.work, self.old, self.done, self.version, self.start = work, old, [], None, None
+        self.differs = None  # did anything ever go differently than before the change, in this version?
+
+    def _old(self, steps):
+        key = (str(self.old), json.dumps(steps))
+        if key not in self.past:
+            got, wrong = play(self.old, [steps])
+            self.past[key] = None if wrong or not got else got[0]
+        return self.past[key]
 
     def use(self, steps, version="", fresh=False, limit=9000):
         """Returns (words, build error or None)."""
         words = ""
         if version != self.version:
             words = "This is the app with your last change, freshly opened.\n" if self.version is not None and self.done else ""
-            self.done, self.version = [], version
+            self.done, self.version, self.differs = [], version, None
         elif fresh:
             self.done, words = [], "Freshly opened.\n"
         before = list(self.done)
@@ -263,6 +321,7 @@ class Phone:
         if wrong:
             return "", wrong
         shots = got[0] if got else []
+        old = self._old(before + steps) if self.old and shots else None
         now = [_line(n) for n in shots[0]["screen"]] if shots and not shots[0].get("crash") else None
         show = not before and now != self.start
         if not before and now is not None:
@@ -275,4 +334,7 @@ class Phone:
                 self.done.append(step)
         if shots and shots[-1].get("crash"):
             self.done = []
-        return (words + "\n" + tell(before + steps, shots, limit, start=show, skip=len(before))).strip(), None
+        told = tell(before + steps, shots, limit, start=show, skip=len(before), old=old)
+        if old:
+            self.differs = bool(self.differs) or "before the change" in told.lower().replace("before the change, the app did exactly the same", "")
+        return (words + "\n" + told).strip(), None

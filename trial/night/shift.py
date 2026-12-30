@@ -66,6 +66,8 @@ def series_job(job, server):
     folder.mkdir(exist_ok=True)
     path = folder / f"series-{job['model'].replace('+', '-')}__{job['task']}__{job['seed']}.json"
 
+    if job["options"].get("compare", True):
+        job["options"]["old"] = str(fresh)
     job["options"]["live"] = str(folder / f"live-{path.name}")
 
     def keep(out):

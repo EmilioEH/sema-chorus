@@ -17,9 +17,10 @@ def main(job, server):
     cases = [("real change", task["real_commit"], None, True), ("old app", None, None, False)]
     cases += [(b["id"].split("__")[-1], task["real_commit"], b, False) for b in broken]
     root = pathlib.Path("work").resolve()
-    fresh, work = root / "fresh", root / "work"
+    fresh, work, old = root / "fresh", root / "work", root / "old"
     android_repo.prepare_android_workspace(task, fresh)
     shutil.copytree(fresh, work, dirs_exist_ok=True)
+    shutil.copytree(fresh, old, dirs_exist_ok=True)
     folder = pathlib.Path("results")
     folder.mkdir(exist_ok=True)
     path = folder / f"tester-{job['model']}__{job['task']}__{job['seed']}.json"
@@ -41,7 +42,7 @@ def main(job, server):
                     f.write_text(f.read_text(encoding="utf-8").replace(edit["find"], edit["replace"], 1), encoding="utf-8")
                 t0 = time.time()
                 try:
-                    v = tester.test({**task, "request": task["request"] + ("\n\n" + spec if spec else "")}, work, llm(100 * r + i + 1), log, "The change is done.")
+                    v = tester.test({**task, "request": task["request"] + ("\n\n" + spec if spec else "")}, work, llm(100 * r + i + 1), log, "The change is done.", old=old if job["options"].get("compare", True) else None)
                 except M.OutOfTime:
                     return 0
                 rows.append({"case": title, "should": should, "said": v["works"], "problems": v["problems"], "asked_for": v["asked_for"], "seconds": round(time.time() - t0),

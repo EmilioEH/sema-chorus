@@ -102,6 +102,12 @@ class NightHandsTest {
             last = now
             if (same >= 3) break
         }
+        // Many apps save a moment after the last touch: let that moment pass.
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(1500, java.util.concurrent.TimeUnit.MILLISECONDS)
+        compose.mainClock.advanceTimeBy(1504)
+        Thread.sleep(120)
+        org.robolectric.shadows.ShadowLooper.idleMainLooper(32, java.util.concurrent.TimeUnit.MILLISECONDS)
+        compose.mainClock.advanceTimeBy(32)
     }
 
     private fun SemanticsNode.words(): Triple<String, String, String> {
@@ -186,8 +192,8 @@ class NightHandsTest {
             ?: error("nothing on the screen is called \"$target\"")
     }
 
-    /** The middle of a thing on the board, by its id, title or text. A frame is taken by its edge, because things lie on it. */
-    private fun thing(target: String): Offset? {
+    /** Where a thing on the board is, by its id, title or text. A frame is taken by its edge, because things lie on it. */
+    private fun thing(target: String, from: String): Offset? {
         val file = File(app.filesDir, "boards").walkTopDown().firstOrNull { it.name == "board.json" } ?: return null
         val board = JSONObject(file.readText())
         val cam = board.optJSONObject("camera") ?: JSONObject()
@@ -201,12 +207,25 @@ class NightHandsTest {
         val h = if (folded) 657 else 942
         val x = (item.optDouble("x", 0.0) - cam.optDouble("centerX", 0.0)) * zoom + w / 2
         val y = (item.optDouble("y", 0.0) - cam.optDouble("centerY", 0.0)) * zoom + h / 2
-        val edge = if (item.optString("kind") == "Frame") item.optDouble("w", 0.0) * zoom / 2 - 3 else 0.0
-        return Offset((x - edge).toFloat() * density, y.toFloat() * density)
+        val w2 = item.optDouble("w", 0.0) * zoom / 2
+        val h2 = item.optDouble("h", 0.0) * zoom / 2
+        if (from.isBlank() && item.optString("kind") == "Frame") return Offset((x - w2 + 3).toFloat() * density, y.toFloat() * density)
+        return Offset((x + side(from, "left", "right") * w2).toFloat() * density, (y + side(from, "top", "bottom") * h2).toFloat() * density)
     }
 
-    /** A button or word on the screen first, and else a thing on the board. */
-    private fun place(target: String): Any = runCatching { find(target, false) }.getOrElse { thing(target) ?: throw it }
+    private fun side(from: String, low: String, high: String) = if (from.contains(low)) -1.0 else if (from.contains(high)) 1.0 else 0.0
+
+    /** A button or word on the screen first, and else a thing on the board. With "from", that edge or corner of it. */
+    private fun place(s: JSONObject): Any {
+        val target = s.optString("target")
+        val from = s.optString("from").lowercase()
+        if (target.isBlank()) return s.at("x", "y")
+        val exact = target.lowercase().split(Regex("[^a-z0-9]+")).any { it.matches(Regex("[a-z][0-9]{1,2}")) }
+        val n = (if (exact) thing(target, from) else null) ?: runCatching { find(target, false) }.getOrElse { thing(target, from) ?: throw it }
+        if (n !is SemanticsNode || from.isBlank()) return n
+        val b = n.boundsInRoot
+        return Offset(b.center.x + (side(from, "left", "right") * b.width / 2).toFloat(), b.center.y + (side(from, "top", "bottom") * b.height / 2).toFloat())
+    }
 
     private fun on(n: SemanticsNode) = compose.onNode(SemanticsMatcher("that one") { it.id == n.id })
 
@@ -231,18 +250,17 @@ class NightHandsTest {
 
     private fun act(s: JSONObject) {
         val target = s.optString("target")
-        val byPlace = target.isBlank() && s.has("x") && s.has("y")
         when (val what = s.optString("do").lowercase()) {
             "look", "wait" -> compose.mainClock.advanceTimeBy(1000)
-            "tap" -> when (val p = if (byPlace) s.at("x", "y") else place(target)) {
+            "tap" -> when (val p = place(s)) {
                 is Offset -> quietly { compose.onRoot().performTouchInput { click(p) } }
                 else -> press(p as SemanticsNode)
             }
-            "double_tap" -> when (val p = if (byPlace) s.at("x", "y") else place(target)) {
+            "double_tap" -> when (val p = place(s)) {
                 is Offset -> compose.onRoot().performTouchInput { doubleClick(p) }
                 else -> on(p as SemanticsNode).performTouchInput { doubleClick() }
             }
-            "long_press" -> when (val p = if (byPlace) s.at("x", "y") else place(target)) {
+            "long_press" -> when (val p = place(s)) {
                 is Offset -> compose.onRoot().performTouchInput { longClick(p) }
                 else -> on(p as SemanticsNode).performTouchInput { longClick() }
             }
@@ -252,7 +270,7 @@ class NightHandsTest {
                 if (!done) on(field).performTextReplacement(s.optString("text"))
             }
             "drag" -> {
-                val from = if (target.isBlank()) s.at("x", "y") else place(target).let { p -> if (p is Offset) p else (p as SemanticsNode).boundsInRoot.center }
+                val from = place(s).let { p -> if (p is Offset) p else (p as SemanticsNode).boundsInRoot.center }
                 val to = from + Offset(s.optDouble("dx", 0.0).toFloat() * density, s.optDouble("dy", 0.0).toFloat() * density)
                 compose.onRoot().performTouchInput { swipe(from, to, durationMillis = 400) }
             }
