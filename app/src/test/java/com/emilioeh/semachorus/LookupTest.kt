@@ -125,6 +125,11 @@ class LookupTest {
         assertEquals(emptyList<Found>(), DocsLooker().read("oops"))
     }
 
+    @Test fun `how to do something is a question for a fact`() {
+        for (t in listOf("how do i get red wine out of a white shirt", "how do you descale a kettle?")) assertTrue(t, Lookup.isHowTo(t))
+        for (t in listOf("how do I name my app", "how would you lay out this screen", "how is it going")) assertFalse(t, Lookup.isHowTo(t))
+    }
+
     @Test fun `a long page gives the part that matters`() {
         val long = (1..200).joinToString("\n") { "Line $it talks about nothing much at all." } + "\nThe bridge opened in 1937 and is 2737 meters long."
         val best = Lookup.best(listOf(Found("Bridge", "https://b.example/", long)), said("how long is the golden gate bridge"), "Golden Gate Bridge length meters").single()

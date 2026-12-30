@@ -101,6 +101,8 @@ object Lookup {
     const val NOTHING = "I looked, and found nothing that clearly answers it. So I'd rather not guess."
     const val OFFLINE = "I'd have to look that up, and I can't get online right now."
 
+    private val howTo = Regex("^((so|ok|hey|and)[, ]+)*how (do|can|would) (i|you|we|people)\\b(?!.*\\b(apps?|buttons?|screens?|pages?|widgets?|design|name|call)\\b)", RegexOption.IGNORE_CASE)
+    fun isHowTo(text: String) = howTo.containsMatchIn(text.trim())
     private val coding = Regex("\\b(jetpack|compose|gradle|android (studio|sdk|api|manifest|app|code|permission\\w*|developer)|predictive back|composable|viewmodel|workmanager|foreground service|firebase|play console|material (3|components))\\b", RegexOption.IGNORE_CASE)
     fun isCoding(words: String) = coding.containsMatchIn(words)
     private val errand = Regex("\\b(remind\\w*|text|call|email|mail|message|send|play|order|book|alarm|set a|directions|calendar)\\b", RegexOption.IGNORE_CASE)

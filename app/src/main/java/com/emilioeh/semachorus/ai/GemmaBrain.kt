@@ -154,7 +154,8 @@ class GemmaBrain(
 
     private suspend fun talk(said: Msg, world: World, question: Msg?): Reply {
         Moods.yesAnd(said.text)?.let { return Reply(it) }
-        val mood = Moods.decide(said, talker.choose(Moods.pick(said, world), Moods.letters()))
+        // "How do I get wine out of a shirt?" can look like a wish for an idea. It wants to know something.
+        val mood = Moods.decide(said, talker.choose(Moods.pick(said, world), Moods.letters())).let { if (it == Mood.IDEA && Lookup.isHowTo(said.text)) Mood.KNOW else it }
         if (mood == Mood.CANT) return Reply(cant())
         if (mood == Mood.KNOW && aboutSema.containsMatchIn(said.text)) return aboutWork(said, world)
         if (mood == Mood.KNOW && question == null && nearWork.containsMatchIn(said.text)) known(said, world, sure = false)?.let { return it }
