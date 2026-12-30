@@ -116,8 +116,18 @@ class Workspace(private val rootDir: File) {
             if (count > 1) break
             from = hit + oldText.length
         }
+        if (count == 0) loosely(current, oldText, newText)?.let { write(rel, it, allowedPaths); return }
         require(count == 1) { "Expected exactly 1 match in $rel, found $count" }
         write(rel, current.replace(oldText, newText), allowedPaths)
+    }
+
+    /** The right lines with other spaces in front still count, when they stand in the file only once. */
+    private fun loosely(text: String, old: String, new: String): String? {
+        fun flat(s: String) = s.trim().replace(Regex("\\s+"), " ")
+        val want = old.trim('\n').lines().map(::flat); if (want.all { it.isEmpty() }) return null
+        val lines = text.lines()
+        val at = (0..lines.size - want.size).filter { i -> want.indices.all { flat(lines[i + it]) == want[it] } }.singleOrNull() ?: return null
+        return (lines.take(at) + new.trim('\n').lines() + lines.drop(at + want.size)).joinToString("\n")
     }
 
     fun delete(path: String, allowedPaths: Set<String>? = null) {

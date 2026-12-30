@@ -6,6 +6,7 @@ on:
   push:
     paths:
       - app/src/main/java/com/emilioeh/semachorus/ai/CoderBrain.kt
+      - app/src/main/java/com/emilioeh/semachorus/ai/WebCoder.kt
       - app/src/main/java/com/emilioeh/semachorus/work/Page.kt
       - app/src/main/java/com/emilioeh/semachorus/work/ActionParser.kt
       - app/src/test/java/com/emilioeh/semachorus/CoderCheck.kt
@@ -18,10 +19,10 @@ permissions:
 
 jobs:
   job:
-    strategy: { fail-fast: false, matrix: { part: [bill, plants, laundry] } }
+    strategy: { fail-fast: false, matrix: { part: [bill, plants, laundry, tea, pushups, gifts] } }
     concurrency: { group: "job-${{ matrix.part }}-${{ github.ref }}", cancel-in-progress: true }
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 200
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +48,7 @@ jobs:
         run: |
           export TALK="$GITHUB_WORKSPACE/talk-build" ENGINE="$GITHUB_WORKSPACE/app/src/main/cpp/llama/computer" PART=${{ matrix.part }}
           export GEMMA="$GITHUB_WORKSPACE/gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf" CODER="$GITHUB_WORKSPACE/Qwen3.5-9B-Q4_0.gguf"
-          LD_LIBRARY_PATH="$ENGINE" timeout 280m gradle --no-daemon testDebugUnitTest --tests '*CoderCheck*' > gradle.log 2>&1 || { tail -60 gradle.log; bad=1; }
+          LD_LIBRARY_PATH="$ENGINE" timeout 180m gradle --no-daemon testDebugUnitTest --tests '*CoderCheck.job' > gradle.log 2>&1 || { tail -60 gradle.log; bad=1; }
           cat job-check/job.txt; rm -rf job-check/work; exit ${bad:-0}
       - name: Keep what it made on the app-job-${{ matrix.part }} branch
         if: always()

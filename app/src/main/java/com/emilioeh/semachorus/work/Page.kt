@@ -14,12 +14,19 @@ data class PageReport(
     val buttons: Int = 0,
     val pressed: Int = 0,
     val froze: Boolean = false,
+    /** The words on its buttons. */
+    val names: List<String> = emptyList(),
+    /** Buttons that did nothing you could see. */
+    val quiet: List<String> = emptyList(),
+    /** Slips that ended up on the page, like NaN. */
+    val odd: List<String> = emptyList(),
 ) {
     /** What is certainly wrong. Whether it looks good or does what you meant can't be seen from here. */
     val broken: List<String> get() = buildList {
         if (froze) add("The page freezes and stops answering.")
         else if (errors.isEmpty() && shows == 0) add("The page is empty.")
         addAll(errors.distinct().take(4))
+        odd.forEach { add("The page shows “$it” where a real value should be.") }
         if (wide > 8) add("The page is $wide px too wide for a $NARROW px screen, so it scrolls sideways.")
     }
 
@@ -43,17 +50,26 @@ object Page {
     const val PROBE = """(function(){
   var seen=function(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>1&&r.height>1&&s.visibility!='hidden'};
   var all=function(q){return Array.prototype.slice.call(document.querySelectorAll(q))};
-  var out={shows:(document.body?document.body.innerText.trim().length:0)+all('canvas,img,svg').filter(seen).length,wide:Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth),buttons:0,pressed:0,done:false};
+  var out={shows:(document.body?document.body.innerText.trim().length:0)+all('canvas,img,svg').filter(seen).length,wide:Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth),buttons:0,pressed:0,names:[],quiet:[],odd:[],done:false};
   window.__sema=out;
   var fill=function(){all('input,textarea').filter(seen).forEach(function(e){
     if(e.value||/^(checkbox|radio|button|submit|range|color|file|hidden)$/.test(e.type))return;
     e.value={number:'12',date:'2026-06-15',time:'08:30',month:'2026-06',email:'a@b.co',tel:'5550100'}[e.type]||'Test';
     ['input','change'].forEach(function(n){e.dispatchEvent(new Event(n,{bubbles:true}))})})};
+  var talked=0;['alert','confirm','prompt'].forEach(function(n){var was=window[n];window[n]=function(){talked++;return was.apply(window,arguments)}});
+  var label=function(e){return (e.innerText||e.value||e.getAttribute('aria-label')||e.title||'').trim().replace(/\s+/g,' ').slice(0,40)};
+  var look=function(){var s='';try{s=JSON.stringify(localStorage)}catch(x){}
+    return [talked,document.body.innerText,all('input,textarea,select').map(function(e){return e.type=='checkbox'||e.type=='radio'?e.checked:e.value}).join('~'),all('body,body *').map(function(e){return (seen(e)?1:0)+e.className+(e.getAttribute('style')||'')}).join('~'),s].join('|')};
+  var slips=function(){(document.body.innerText.match(/\b(NaN|undefined|Infinity)\b|\[object Object\]/g)||[]).forEach(function(w){if(out.odd.indexOf(w)<0)out.odd.push(w)})};
+  // Some buttons may do nothing: there is nothing to clear, or it only makes a sound or draws.
+  var mayRest=/^(reset|clear|cancel|close|delete|remove|undo|stop|pause|back|ok|x|×|play|sound)\b/i;
+  var last=null,was='',after=function(){if(last){if(look()==was&&label(last)&&!mayRest.test(label(last))&&!all('canvas,audio,video').length&&out.quiet.indexOf(label(last))<0)out.quiet.push(label(last));last=null}slips()};
   var used=[],next=function(){
+    after();
     var todo=all('button,[role=button],input[type=submit],input[type=button]').filter(function(e){return seen(e)&&!e.disabled&&used.indexOf(e)<0});
     if(!out.pressed)out.buttons=todo.length;
     if(!todo.length||out.pressed>=14){out.done=true;return}
-    used.push(todo[0]);out.pressed++;fill();
-    try{todo[0].click()}finally{setTimeout(next,90)}};
+    var b=todo[0];used.push(b);out.pressed++;fill();if(label(b)&&out.names.indexOf(label(b))<0)out.names.push(label(b));last=b;was=look();
+    try{b.click()}finally{setTimeout(next,120)}};
   setTimeout(next,60)})()"""
 }

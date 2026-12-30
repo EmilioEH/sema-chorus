@@ -33,10 +33,28 @@ class CoderCheck {
         "bill" to Case("I want an app that splits the dinner bill with friends, with the tip", listOf("When we eat out, everybody pays the same share", "Quick, right at the table"), "Make the amount per person much bigger"),
         "plants" to Case("Make me a plant watering list, so I know which plant needs water today", listOf("I forget which one I watered", "About ten plants at home"), "Let me delete a plant"),
         "laundry" to Case("something that tells me how long the laundry still needs", listOf("The washer takes 55 minutes and the dryer 70", "I forget it in the machine"), "Add a button for a 30 minute quick wash"),
+        // Never used to change anything in how the coder works.
+        "tea" to Case("a timer for my tea", listOf("I make green tea and black tea, and I always let it sit too long", "3 minutes for green, 5 for black"), "Add white tea, 2 minutes"),
+        "pushups" to Case("I want to count my pushups every day", listOf("I do them in sets, and lose count over the day", "Seeing today's total big"), "Show yesterday's total too"),
+        "gifts" to Case("somewhere to keep gift ideas for people", listOf("I hear something in a chat and forget it", "By person"), "Let me check off a gift I already bought"),
     )
     private val out = File("job-check").apply { deleteRecursively(); mkdirs() }
     private val t0 = System.nanoTime()
     private fun log(s: String) { val line = "%6.1f min  %s".format((System.nanoTime() - t0) / 6e10, s); println(line); File(out, "job.txt").appendText(line + "\n") }
+
+    /** Does the check see what is wrong? The first one is what a real job made: it never showed its result again. */
+    @Test fun `the check sees buttons that do nothing`() {
+        assumeTrue("no Chrome here", listOf("google-chrome", "node").all { p -> System.getenv("PATH").split(':').any { File(it, p).canExecute() } })
+        fun open(html: String, js: String): PageReport { val root = java.nio.file.Files.createTempDirectory("page").toFile(); File(root, "index.html").writeText("<!doctype html><meta name=viewport content='width=device-width'><body>$html<script src=app.js></script>"); File(root, "app.js").writeText(js); return runBlocking { ChromeCheck(root).check(root) } }
+        val hidden = "<input type=number id=bill><button id=go>Split Bill</button><div id=out style='display:none'></div>"
+        val bad = open(hidden, "go.onclick=()=>{out.innerHTML='<b>'+bill.value/4+'</b>'}")
+        assertTrue("$bad", bad.quiet == listOf("Split Bill") && bad.names == listOf("Split Bill") && bad.errors.isEmpty())
+        val good = open(hidden + "<button>Reset</button>", "go.onclick=()=>{out.style.display='block';out.innerHTML='<b>'+bill.value/4+'</b>'}")
+        assertTrue("$good", good.quiet.isEmpty() && good.broken.isEmpty() && good.pressed == 2)
+        val odd = open(hidden, "go.onclick=()=>{out.style.display='block';out.textContent=Number('x')}"); assertTrue("$odd", odd.odd == listOf("NaN") && odd.broken.isNotEmpty())
+        val saves = open("<button id=go>Save</button>", "go.onclick=()=>localStorage.setItem('a',1)"); assertTrue("$saves", saves.quiet.isEmpty())
+        val says = open("<button id=go>Hello</button>", "go.onclick=()=>alert('hi')"); assertTrue("$says", says.quiet.isEmpty() && says.pressed == 1)
+    }
 
     @Test fun job() {
         val voice = System.getenv("GEMMA"); val coder = System.getenv("CODER"); val case = cases[System.getenv("PART")]
@@ -70,7 +88,7 @@ class CoderCheck {
                 }
             }
             suspend fun toBuild(first: String, answers: List<String>): Item {
-                val before = d.world.value.items.maxOfOrNull { it.id } ?: 0; val left = answers.toMutableList()
+                var stuck = 0; val before = d.world.value.items.maxOfOrNull { it.id } ?: 0; val left = answers.toMutableList()
                 d.say(first, d.world.value.projects.firstOrNull()?.id)
                 while (true) {
                     until(90) { w -> w.chat.none { it.waiting } && (w.chat.last { !it.mine }.await != null || w.items.any { it.id > before && it.open } || w.jobs.any { it.paused }) }
@@ -81,7 +99,7 @@ class CoderCheck {
                         w.job(item.jobId)!!.let { j -> log("PLAN  ${j.title}: ${j.plan}"); j.steps.forEach { log("      ${it.title} ${it.ownedPaths}: ${it.instructions}") } }
                         d.approve(item.id); until(1) { it.item(item.id)!!.outcome != null }; until(150) { x -> x.items.any { it.id > item.id && it.open } }; continue
                     }
-                    if (item?.kind == Kind.STUCK) { log("STUCK ${item.body}"); d.decide(item.id, item.options[0].label); until(150) { x -> x.items.any { it.id > item.id && it.open } }; continue }
+                    if (item?.kind == Kind.STUCK) { log("STUCK ${item.title}. ${item.body}"); if (++stuck > 2) error("It gave up: ${item.title}"); d.decide(item.id, item.options[0].label); until(150) { x -> x.items.any { it.id > item.id && it.open } }; continue }
                     val asked = w.chat.last { !it.mine }
                     d.say(if (asked.await == Await.BUILD) Fixed.BUILD_IT else left.removeFirstOrNull() ?: Fixed.JUST_BUILD, asked.projectId, replyTo = asked.id)
                     delay(300)

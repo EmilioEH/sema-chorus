@@ -53,5 +53,7 @@ for (let i = 0; i < 40; i++) {
   const now = JSON.parse(said.result?.value ?? 'null'); if (!now) break
   const { done: over, ...rest } = now; last = rest; if (over) break
 }
-await wait(200); await shot('-used'); await size(800, 760); await wait(300); await shot('-open')
+await wait(200); await shot('-used')
+const text = await send('Runtime.evaluate', { expression: 'document.body.innerText' }); if (picture) writeFileSync(`${picture}-text.txt`, String(text?.result?.value ?? ''))
+await size(800, 760); await wait(300); await shot('-open')
 await done(last)

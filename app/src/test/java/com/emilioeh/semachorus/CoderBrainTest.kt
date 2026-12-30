@@ -168,14 +168,10 @@ class CoderBrainTest {
         val talker = ScriptedCoderTalker(sayFn = { n, prompt ->
             when {
                 "Return ONLY JSON with this shape" in prompt -> """
-                    {"title":"Tip Split","youGet":["Splits bill cleanly"],"notNow":["Online sync"],"watchFor":"Rounding","steps":[{"short":"Write","title":"Add tip calculator UI","ownedPaths":["index.html","app.js"],"instructions":"Implement calculator","doneWhen":["Calculates tip"]}]}
+                    {"title":"Tip Split","youGet":["Splits bill cleanly"],"notNow":["Online sync"],"watchFor":"Rounding","screen":"a box for the bill","does":"works out the tip","example":"100 and 20 make 120"}
                 """.trimIndent()
-                else -> """
-                    <write path="app.js">
-                    function total(a, b) { return a + (a * b / 100); }
-                    </write>
-                    <done/>
-                """.trimIndent()
+                "Your step: Write the page" in prompt -> "<write path=\"index.html\">\n<!doctype html><title>Tip</title><input id=\"bill\"><script src=\"app.js\"></script>\n</write>\n<write path=\"app.js\">\nfunction total(a, b) { return a + (a * b / 100); }\n</write>\n<done/>"
+                else -> "<write path=\"style.css\">\nbody { font-size: 20px; }\n</write>\n<done/>"
             }
         })
         val brain = CoderBrain(talker, wsDir, github, hasGitHubToken = { false }, ready = { true }, ciPollIntervalMs = 1L)
@@ -185,13 +181,16 @@ class CoderBrainTest {
 
         val plan = brain.plan(job, world)
         assertEquals("Tip Split", plan.title)
-        assertEquals(3, plan.steps.size) // Plan (DONE), Write, Build
+        assertEquals(listOf("Plan", "Write", "Look", "Build"), plan.steps.map { it.short })
+        assertTrue("100 and 20 make 120" in plan.steps[1].instructions)
         val plannedJob = job.copy(steps = plan.steps, plan = plan.doc, workspaceId = plan.workspaceId)
 
         val writeEvents = brain.work(plan.steps[1], plannedJob, world).toList()
         assertTrue(writeEvents.any { it == Work.Done })
+        assertEquals(Work.Done, brain.work(plan.steps[2], plannedJob, world).toList().last())
+        assertTrue("the second step sees what the first one wrote", "id=\"bill\"" in talker.prompts.last())
 
-        val buildEvents = brain.work(plan.steps[2], plannedJob, world).toList()
+        val buildEvents = brain.work(plan.steps[3], plannedJob, world).toList()
         val built = buildEvents.filterIsInstance<Work.Built>().single()
         assertTrue(built.realBuild)
         assertNotNull(built.webPreviewPath)
@@ -251,8 +250,8 @@ class CoderBrainTest {
         val wsDir = tmp.newFolder("ws-team")
         val talker = ScriptedCoderTalker(
             sayFn = { n, _ ->
-                if (n == 1) """{"title":"Plan A","youGet":["A"],"notNow":["X"],"watchFor":"W","steps":[{"short":"Write","title":"Step A","ownedPaths":["app.js"],"instructions":"Do A","doneWhen":["Done A"]}]}"""
-                else """{"title":"Plan B","youGet":["B"],"notNow":["X"],"watchFor":"W","steps":[{"short":"Write","title":"Step B","ownedPaths":["app.js"],"instructions":"Do B","doneWhen":["Done B"]}]}"""
+                if (n == 1) """{"title":"Plan A","youGet":["A"],"notNow":["X"],"watchFor":"W","screen":"a","does":"Do A"}"""
+                else """{"title":"Plan B","youGet":["B"],"notNow":["X"],"watchFor":"W","screen":"b","does":"Do B"}"""
             },
             chooseFn = { call, _, _ -> if (call == 1) listOf(0.2f, 0.8f) else listOf(0.9f, 0.1f) }, // prefers B in both orders
         )
@@ -305,7 +304,7 @@ class CoderBrainTest {
         assertNull(samplePlan.workspaceId)
     }
 
-    private val planned = """{"title":"Tip Split","youGet":["Splits a bill"],"notNow":[],"watchFor":"Rounding","steps":[{"short":"Write","title":"Write it","ownedPaths":["app.js"],"instructions":"Do it","doneWhen":["Works"]}]}"""
+    private val planned = """{"title":"Tip Split","youGet":["Splits a bill"],"notNow":[],"watchFor":"Rounding","screen":"one box","does":"adds the tip"}"""
 
     @Test fun ownProjectsNeverGetMadeUpWork() = runBlocking {
         val none = ScriptedCoderTalker(sayFn = { _, _ -> error("no model") })
@@ -323,7 +322,7 @@ class CoderBrainTest {
             when {
                 "Return ONLY JSON with this shape" in prompt -> planned
                 "This went wrong" in prompt -> { fixes++; assertTrue("total is not defined" in prompt); "<write path=\"app.js\">\nfunction total() { return 1; }\n</write><done/>" }
-                else -> "<write path=\"app.js\">\ntotal();\n</write><done/>"
+                else -> "<write path=\"index.html\">\n<p>Tips</p><script src=\"app.js\"></script>\n</write><write path=\"app.js\">\ntotal();\n</write><done/>"
             }
         })
         val check = PageCheck { root -> if ("function total" in File(root, "app.js").readText()) PageReport(shows = 40, buttons = 3, pressed = 3) else PageReport(listOf("app.js, line 1: Uncaught ReferenceError: total is not defined"), shows = 9) }
@@ -331,11 +330,11 @@ class CoderBrainTest {
         val job = Job(5, "p5", "Tips", "a tip app", newProject = true); val world = World(projects = listOf(Project("p5", "Tips", "tips")), jobs = listOf(job))
         val plan = brain.plan(job, world); val ready = job.copy(steps = plan.steps, plan = plan.doc, workspaceId = plan.workspaceId)
         brain.work(plan.steps[1], ready, world).toList()
-        val built = brain.work(plan.steps[2], ready, world).toList().last() as Work.Built
+        val build = plan.steps.last(); val built = brain.work(build, ready, world).toList().last() as Work.Built
         assertEquals(1, fixes); assertNull(built.fix); assertEquals("It opens without errors", built.findings[0].text); assertEquals("I pressed all 3 buttons, and nothing broke", built.findings[1].text)
         // What can't be fixed is said, and not covered up.
-        val stubborn = CoderBrain(talker, dir, github, { false }, ready = { true }, pageCheck = { PageReport(listOf("total is not defined")) })
-        val bad = stubborn.work(plan.steps[2], ready, world).toList().last() as Work.Built
+        val stubborn = CoderBrain(talker, dir, github, { false }, ready = { true }, pageCheck = { PageReport(listOf("app.js, line 1: Uncaught ReferenceError: total is not defined")) })
+        val bad = stubborn.work(build, ready, world).toList().last() as Work.Built
         assertEquals("Fix it", bad.fix); assertTrue(bad.findings.all { it.problem })
         // The next job starts from the version you kept, and only its own change counts as one.
         val kept = world.copy(projects = world.projects.map { it.copy(kept = plan.workspaceId) })

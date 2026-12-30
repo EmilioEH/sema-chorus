@@ -1,0 +1,184 @@
+package com.emilioeh.semachorus.ai
+
+import com.emilioeh.semachorus.*
+import com.emilioeh.semachorus.work.*
+import kotlinx.coroutines.flow.FlowCollector
+import java.io.File
+
+/**
+ * Small web apps, written by a small model. It writes well what it can see, and it guesses the rest. So the app does
+ * the parts that are always the same: it picks the steps, shows every file every time, notices when a try went wrong
+ * the same way twice, opens the page, and goes back to the best version when a fix made it worse.
+ */
+internal class WebCoder(
+    /** System words, what is asked, the most words, heat, seed. */
+    private val say: suspend (String, String, Int, Float, Int) -> String,
+    private val apply: (Workspace, Action, Set<String>?) -> String,
+    private val check: PageCheck?,
+) {
+    /** A new try has to be a different try, or the model writes the same thing again. */
+    private var shake = 0
+
+    // ---- the plan ----
+
+    fun steps(change: Boolean, screen: String, does: String, example: String): List<Step> {
+        val more = if (example.isBlank()) "" else "\nWorked example that has to come out right: $example"
+        fun step(short: String, title: String, files: List<String>, what: String) = Step(0, short, title, Hat.BUILDER, 0, ownedPaths = files, instructions = what)
+        return if (change) listOf(step("Change", "Make the change", emptyList(), "$does$more"))
+        else listOf(
+            step("Write", "Write the page and what it does", listOf("index.html", "app.js"), "On the page, from top to bottom: $screen\nWhat it does: $does$more"),
+            step("Look", "Make it look good and easy to tap", listOf("style.css"), "Style the page that is there: $screen"),
+        )
+    }
+
+    // ---- one step ----
+
+    /** True when the step is done. Otherwise it said why not. */
+    suspend fun FlowCollector<Work>.edit(ws: Workspace, step: Step, job: Job, project: Project, change: Boolean) {
+        val seed = job.id + 1_000 * shake++
+        val owned = step.ownedPaths.toSet().ifEmpty { null }
+        val begin = snapshot(ws)
+        var told = ""; var lastReply = ""; var lastProblem = ""; var same = 0; var rewrite = !change; var changed = false; var askedAgain = false; var fault1 = ""
+        for (turn in 1..8) {
+            val ask = buildString {
+                appendLine(request(job, project))
+                appendLine("The files right now:\n${files(ws)}")
+                appendLine("Your step: ${step.title}\n${step.instructions}")
+                appendLine(when {
+                    change -> "Change only what the request needs. Everything else in the app has to stay and keep working. Use <edit> with old text copied exactly from the files above."
+                    "app.js" in step.ownedPaths -> "Write index.html and app.js, both whole, in one reply. First index.html, then app.js. Every id that app.js uses has to be in index.html. Show results on the page and not with alert(). What starts hidden, app.js has to show again. Keep it short: only what the request needs. style.css comes in the next step."
+                    else -> "Write ${step.ownedPaths.joinToString()} whole. Use the ids and classes from the files above, and don't change those files. Large text and buttons, clear results, dark text on a light page or the other way round."
+                })
+                if (told.isNotEmpty()) appendLine("\nYour last try, and what came of it:\n$told")
+                append("Do it now, then write <done/>.")
+            }
+            val reply = say(SYSTEM, ask, if (change) 3000 else 5000, if (same > 0) .6f else .15f, seed + turn * 17)
+            val parsed = ActionParser.parse(reply); val notes = mutableListOf<String>(); var wrote = false
+            for (a in parsed.actions) {
+                val file = (a as? Action.Write)?.path
+                val said = if (file != null && !rewrite && File(ws.workDir, file).let { it.isFile && it.readLines().size > 15 }) "ERROR: $file is already there and has to stay as it is, apart from your change. Use <edit> for it." else apply(ws, a, owned)
+                notes += said
+                if (a is Action.Write || a is Action.Edit || a is Action.Delete) { emit(Work.Line(said.take(110))); if (!said.startsWith("ERROR:")) { wrote = true; changed = true } }
+            }
+            notes += parsed.problems.map { "$it Your reply may have been too long. Write one file at a time, and shorter." }
+            val wrong = problems(ws)
+            if (changed) fault1 = wrong.firstOrNull().orEmpty()
+            if (wrong.isNotEmpty() && changed) { notes += "This is wrong now:\n" + wrong.joinToString("\n") { "- $it" }; emit(Work.Line("Not right yet: ${wrong.first().take(90)}")) }
+            val todo = if (change || !changed) emptyList() else snapshot(ws).let { now -> step.ownedPaths.filter { now[it] == begin[it] } }
+            if (todo.isNotEmpty()) notes += "Still to write in this step: ${todo.joinToString()}."
+            val failed = notes.any { it.startsWith("ERROR:") } || parsed.problems.isNotEmpty()
+            if (changed && wrong.isEmpty() && !failed && todo.isEmpty() && (parsed.done || wrote)) { emit(Work.Line("Finished ${step.title.replaceFirstChar { it.lowercase() }}")); emit(Work.Done); return }
+            if (!changed && parsed.done && !failed) {
+                if (askedAgain && !change) { emit(Work.Line("Nothing was left to change here")); emit(Work.Done); return }
+                askedAgain = true; notes += "No file was changed. Make the change now, with the file tags."
+            }
+            // The same words, or the same fault again: from here on it goes in circles. So it starts this step over, warmer.
+            val fault = (wrong + notes.filter { it.startsWith("ERROR:") }).joinToString()
+            if (reply == lastReply || fault.isNotEmpty() && fault == lastProblem) {
+                same++; rewrite = true
+                if (same >= 2) { restore(ws, begin); changed = false; notes.clear(); notes += "That went wrong the same way several times, so the files are back to how they were before this step. Do it in another way. You may write a file whole with <write>."; emit(Work.Line("That went in circles, so I'm starting this step over")); same = 1 }
+            }
+            lastReply = reply; lastProblem = fault
+            told = notes.joinToString("\n").take(3_000)
+        }
+        if (changed && problems(ws).isEmpty()) { emit(Work.Line("The files read fine, and the check comes next")); emit(Work.Done); return }
+        restore(ws, begin)
+        emit(if (fault1.isEmpty()) Work.Stuck("Stuck on “${step.title}”", "I tried 8 times and changed nothing.", "The model kept answering without writing a change that fits the files. That mostly happens when a step is too big or too vague for it.", "Try another way starts it over. A smaller ask, or one exact thing to change, helps more.")
+            else Work.Stuck("Stuck on “${step.title}”", plain(fault1), "Each of my 8 tries left the files broken, so I put them back to how they were.", "Try another way starts it over. A smaller ask helps more."))
+    }
+
+    // ---- opening it ----
+
+    class Outcome(val report: PageReport?, val before: PageReport?) {
+        val lost = before?.names.orEmpty().filter { it !in report?.names.orEmpty() }
+        /** Something broke that worked before this change. */
+        val brokeIt = before != null && report != null && weight(report) > weight(before)
+    }
+
+    /** Opens the page and presses its buttons. What breaks goes back to the model. The best version stays. */
+    suspend fun FlowCollector<Work>.openAndFix(ws: Workspace, job: Job, project: Project, keptRoot: File?): Outcome {
+        val opener = check ?: return Outcome(null, null)
+        val before = keptRoot?.let { opener.check(it) }
+        val removing = Regex("\\b(remove|delete|drop|get rid|without|replace|hide|rename|call it|instead)\\b", RegexOption.IGNORE_CASE).containsMatchIn(job.ask)
+        fun gone(r: PageReport) = if (before == null || removing) emptyList() else before.names.filter { it !in r.names }
+        fun bad(r: PageReport) = weight(r) + 4 * gone(r).size
+        emit(Work.Line("Opening it and pressing every button"))
+        val seed = job.id + 500 + 1_000 * shake++
+        var best = opener.check(ws.webRoot()!!); var files = snapshot(ws); var now = best
+        for (round in 1..5) {
+            val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now).map { "The button “$it” was there before this change, and now it's gone." }
+            if (wrong.isEmpty()) break
+            emit(Work.Line("${plain(wrong.first()).take(120)} Fixing that, try $round of 5"))
+            val ask = buildString {
+                appendLine(request(job, project)); appendLine("The files right now:\n${files(ws)}")
+                appendLine("The page was opened in a browser at ${PageReport.NARROW} px wide. Every empty box was filled in (12 in number boxes, “Test” in text boxes), and ${now.pressed} buttons were pressed. This went wrong:")
+                wrong.take(5).forEach { appendLine("- $it"); excerpt(ws, it)?.let { e -> appendLine(e) } }
+                appendLine("Find the cause. Look at the ids, at what starts hidden, and at whether the result is written where it can be seen.")
+                append(if (round <= 2) "Fix it with <edit>, or write a file whole with <write>. Then write <done/>." else "Small fixes didn't work. Write app.js whole again with <write>, simple and short, for the page that is there. Then write <done/>.")
+            }
+            val parsed = ActionParser.parse(say(SYSTEM, ask, 4500, if (round <= 1) .15f else .5f, seed + round * 31))
+            val did = parsed.actions.filter { it is Action.Write || it is Action.Edit || it is Action.Delete }.map { apply(ws, it, null) }
+            if (did.none { !it.startsWith("ERROR:") }) continue
+            if (problems(ws).any { "no page" in it } || ws.webRoot() == null) { restore(ws, files); continue }
+            now = opener.check(ws.webRoot()!!)
+            // Worse than before: go back, and try from there.
+            if (bad(now) <= bad(best)) { best = now; files = snapshot(ws) } else { restore(ws, files); now = best }
+        }
+        return Outcome(best, before)
+    }
+
+    // ---- what it needs for that ----
+
+    private fun request(job: Job, project: Project) = buildString {
+        appendLine("The user's request, word for word: ${job.ask}")
+        job.asked.zip(job.answers).forEach { (q, a) -> appendLine("Asked: ${q.take(200)}\nAnswer: $a") }
+        if (project.notes.size > 1) appendLine("Notes:\n" + project.notes.drop(1).takeLast(6).joinToString("\n") { "- ${it.text}" })
+    }
+
+    companion object {
+        val SYSTEM = "You are a careful web developer. You write a small web app for a phone, for someone who can't code.\n${CoderBrain.WEB_APP}\n${ActionParser.EDIT_HELP}\nWrite no explanations outside the tags."
+
+        /** All files, whole. A small model invents names for what it can't see. */
+        fun files(ws: Workspace, most: Int = 26_000): String {
+            var left = most
+            return ws.list(limit = 40).filter { it.substringAfterLast('.') in setOf("html", "js", "css", "json", "svg") }.sortedBy { listOf("html", "js", "css").indexOf(it.substringAfterLast('.')).let { i -> if (i < 0) 9 else i } }.joinToString("\n") { name ->
+                val text = File(ws.workDir, name).readText(); val part = text.take(left); left -= part.length
+                "===== $name =====\n$part${if (part.length < text.length) "\n(the rest is left out)" else ""}"
+            }
+        }
+
+        private val used = Regex("getElementById\\(\\s*['\"]([\\w-]+)['\"]\\s*\\)|querySelector(?:All)?\\(\\s*['\"]#([\\w-]+)['\"]\\s*\\)")
+        /** Names that app.js looks for and that nothing ever makes. That is how most small apps break. */
+        fun missing(ws: Workspace): List<String> {
+            val root = ws.webRoot() ?: return listOf("There is no page: index.html is missing.")
+            val all = root.walkTopDown().filter { it.isFile && it.extension in setOf("html", "js") }.associate { it.name to it.readText() }
+            val made = all.values.flatMap { t -> Regex("\\bid\\s*[=:]\\s*\\\\?['\"`]([\\w-]+)").findAll(t).map { it.groupValues[1] } + Regex("setAttribute\\(\\s*['\"]id['\"]\\s*,\\s*['\"]([\\w-]+)").findAll(t).map { it.groupValues[1] } }.toSet()
+            return all.flatMap { (name, t) -> used.findAll(t).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }.filter { it !in made }.distinct().map { "$name uses the id “$it”, and no element has it." } }
+        }
+        fun problems(ws: Workspace) = ws.staticSyntaxCheck() + missing(ws)
+
+        fun snapshot(ws: Workspace): Map<String, String> = ws.list(limit = 200).filter { it.substringAfterLast('.') in setOf("html", "js", "css", "json", "svg", "txt", "md") }.associateWith { File(ws.workDir, it).readText() }
+        fun restore(ws: Workspace, files: Map<String, String>) {
+            snapshot(ws).keys.filter { it !in files }.forEach { ws.delete(it) }
+            files.forEach { (name, text) -> if (File(ws.workDir, name).let { !it.isFile || it.readText() != text }) ws.write(name, text) }
+        }
+
+        /** The lines around "app.js, line 57". */
+        fun excerpt(ws: Workspace, wrong: String): String? {
+            val (name, at) = Regex("^([\\w./-]+), line (\\d+)").find(wrong)?.destructured ?: return null
+            val lines = ws.webRoot()?.let { File(it, name) }?.takeIf { it.isFile }?.readLines() ?: return null; val n = at.toInt()
+            if (n !in 1..lines.size) return null
+            return (maxOf(1, n - 3)..minOf(lines.size, n + 3)).joinToString("\n") { "  ${if (it == n) ">>" else "  "} $it: ${lines[it - 1]}" }
+        }
+
+        fun weight(r: PageReport) = if (r.froze) 100 else (if (r.shows == 0) 50 else 0) + r.errors.distinct().size.coerceAtMost(4) * 10 + r.odd.size * 5 + r.quiet.size * 4 + (if (r.wide > 8) 2 else 0)
+
+        /** The same fault in words for someone who doesn't code. */
+        fun plain(wrong: String) = when {
+            Regex("SyntaxError|unmatched|unclosed").containsMatchIn(wrong) -> "The code has a typing mistake, so the app can't start."
+            Regex("null|undefined|not defined|not a function").containsMatchIn(wrong) && "Error" in wrong || "no element has it" in wrong -> "The code looks for something that isn't on the page."
+            Regex("^[\\w./-]+, line \\d+").containsMatchIn(wrong) -> "Something breaks while the app runs."
+            else -> wrong
+        }
+    }
+}
