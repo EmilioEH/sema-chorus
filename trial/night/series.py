@@ -86,7 +86,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
                         note = coder.note_text(M.load(l["said"]))
                 rec["end"] = "went on from " + options["resume"]
                 if options.get("go_on"):
-                    t.extra = "\n\nYou already worked on this.\nYour note:\n" + note + "\n\nYour change so far:\n" + t.change() + "\n\n" + t.builds() + t.changed_code()
+                    t.extra = "\n\nYou already worked on this.\nYour note:\n" + note + "\n\nYour change so far:\n" + t.change() + "\n\nThe last check said: " + t.t_check() + t.changed_code()
                     t.stats["restarts"] += 1
                     rec["end"] = t.run()
             else:
