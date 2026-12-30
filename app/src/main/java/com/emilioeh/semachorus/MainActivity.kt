@@ -12,6 +12,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.emilioeh.semachorus.work.Endings.listen(this)
         enableEdgeToEdge()
         setContent { App(model) }
     }

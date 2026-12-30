@@ -17,9 +17,11 @@ object Interview {
         TROUBLE("what made that annoying or hard"),
         FIRST("one choice about the first screen that changes what gets built. Before you ask, say in one or two sentences what you'd build from the user's answers"),
         CHANGE("the one thing about this change that isn't clear"),
+        /** Not a question for the model: whether to start. */
+        GO("whether to start"),
     }
 
-    private val filler = ("a an the i i'd i'm im id me my we us you your it its this that ok okay so hey hi yo well um then now please just really can could would will help want wanna need like let lets let's to for of on in with and or some something anything thing stuff " +
+    private val filler = ("a an the i i'd i'm im id me my we us you your it its this that ok okay so hey hi yo well um then now please just really can could would will help want wanna need like let lets let's to for of on in with and or some something demo demos example examples sample prototype test anything thing stuff " +
         "build make create start do get have app apps application project tool program idea new small simple cool nice little android phone fold one sema whatever about maybe think thinking i've got").split(" ").toSet()
     private fun content(text: String) = Regex("[\\p{L}\\p{N}']+").findAll(text.lowercase().replace('’', '\'')).map { it.value }.filter { it !in filler }.toList()
     /** "Ok help me build an app then" says nothing about what it is for. */
@@ -121,17 +123,29 @@ object Interview {
         Triple("lending books to friends\nTell me about the last book you lent out. Did it come back?", "lol my phone just fell in the sink", "B"),
         Triple("racing my brother\nShould you see the gap while you run, or at the end?", "we both hate looking at the phone", "A"),
         Triple("racing my brother\nShould you see the gap while you run, or at the end?", "why do you want to know", "C"),
+        Triple("racing my brother\nShould you see the gap while you run, or at the end?", "can you find me a good podcast", "B"),
         Triple("racing my brother\nShould you see the gap while you run, or at the end?", "man this week is long", "B"),
         Triple("which plants need water\nHow do the two of you keep track now?", "we dont", "A"),
+        Triple("which plants need water\nHow do the two of you keep track now?", "it should also say when I watered last", "A"),
         Triple("which plants need water\nHow do the two of you keep track now?", "can you text my mom", "B"),
+        Triple("which plants need water\nHow do the two of you keep track now?", "I need to know when the hardware store closes", "B"),
     )
     fun heard(question: String, said: Msg, job: Job?): String {
-        fun case(about: String, asked: String, words: String) = "The user wants: $about\nSema asked: $asked\nThe user said: $words\n\nA. The user answers, or says something about what they want.\nB. The user talks about something else.\nC. The user doesn't understand the question, or asks something back.\nAnswer with one letter."
+        fun case(about: String, asked: String, words: String) = "The user wants an app for: $about\nSema asked: $asked\nThe user said: $words\n\nA. The user answers the question, or says something about that app.\nB. The user talks about something else, or asks Sema for something else.\nC. The user doesn't understand the question, or asks something back.\nAnswer with one letter."
         return heardBefore.joinToString("") { (q, w, l) -> Prompts.turn("user", case(q.substringBefore("\n"), q.substringAfter("\n"), w)) + Prompts.turn("model", l) } +
             Prompts.turn("user", case(Prompts.plain(job?.let { (listOf(it.ask) + it.answers).joinToString(", ") }.orEmpty(), 400), Prompts.plain(question, 300), Prompts.plain(said.text, 800))) + Prompts.ANSWER
     }
-    /** Losing an answer is worse than asking again, so "something else" has to be clear. */
-    fun heard(likely: List<Float>) = when { likely[1] > .85f -> Heard.ASIDE; likely[2] > .5f -> Heard.ASKS_BACK; else -> Heard.ANSWER }
+    /**
+     * Only a clear answer goes to the planner. "Can you look up something on the Internet for me" was once taken as one,
+     * and Sema began to design a search app. Asking again costs a moment, a wrong app costs half an hour.
+     */
+    const val ANSWERS = .6f
+    /** The question was a few messages ago, so the words have to fit it even better. */
+    const val ANSWERS_LATER = .9f
+
+    private val asksSema = Regex("^((ok|okay|so|hey|hi|sema|btw|by the way|wait|oh|also|and|but|actually|first|quick question)[, ]+)*(please |(can|could|will|would) (you|u) )(please |just |maybe )?(?!(make|add|show|put|let|have|include|build|use|keep|sort|save|count|give it|group|list|color|start with) )[a-z]", RegexOption.IGNORE_CASE)
+    /** Words that surely ask for something else. Nobody has to think about them. */
+    fun isAside(text: String) = text.trim().replace('’', '\'').let { t -> Lookup.wants(t) || asksSema.containsMatchIn(t) || Gist.isFun(t) || GitHubAsk.wants(t) || Recall.toKeep(t) != null || Gist.isCatchingUp(t) || Lookup.isFresh(t) && Prompts.isQuestion(t) }
 
     /** Reads the question and its choices. Null when there is no real question in it. */
     fun question(wrote: String, aim: Aim): Question? {
@@ -159,7 +173,7 @@ object Interview {
         Aim.MOMENT -> Question("Tell me about the last time you needed this. What happened?")
         Aim.TROUBLE -> Question("What was the annoying part?")
         Aim.FIRST -> Question("What do you want to see the second you open it?")
-        Aim.CHANGE -> null
+        Aim.CHANGE, Aim.GO -> null
     }
 
     // ---- a name ----

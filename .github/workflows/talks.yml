@@ -8,6 +8,7 @@ on:
       - app/src/main/java/com/emilioeh/semachorus/talk/Conversation.kt
       - app/src/test/java/com/emilioeh/semachorus/TalksCheck.kt
       - app/src/test/resources/talks.json
+      - app/src/test/resources/interviews.json
       - .github/workflows/talks.yml
   workflow_dispatch:
 
@@ -45,4 +46,4 @@ jobs:
           case $PART in A*) export CODER="$GITHUB_WORKSPACE/Qwen3.5-9B-Q4_0.gguf" ;; esac
           export PART="${PART#*-}"
           LD_LIBRARY_PATH="$ENGINE" gradle --no-daemon testDebugUnitTest --tests '*TalksCheck*' > gradle.log 2>&1 || { tail -60 gradle.log; bad=1; }
-          cat talks.txt; exit ${bad:-0}
+          cat talks.txt; cat talks-interviews.txt 2>/dev/null; exit ${bad:-0}

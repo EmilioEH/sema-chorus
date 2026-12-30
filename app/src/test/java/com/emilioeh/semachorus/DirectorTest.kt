@@ -51,6 +51,26 @@ class DirectorTest {
         assertTrue(d.w.waitingItems().none { it.jobId == job.id })
     }
 
+    /** On December 30, 2026, the app closed when "Just build it" was tapped. An Error isn't an Exception, and nothing caught it. */
+    @Test fun `nothing that breaks inside the work closes the app`() = runTest {
+        val sample = SampleBrain()
+        for (what in listOf("plan", "work", "question", "reply")) {
+            val brain = object : com.emilioeh.semachorus.ai.Brain by sample {
+                override suspend fun plan(job: Job, world: World) = if (what == "plan") throw NoClassDefFoundError("x") else sample.plan(job, world)
+                override suspend fun nextQuestion(job: Job, world: World) = if (what == "question") throw StackOverflowError() else sample.nextQuestion(job, world)
+                override suspend fun reply(said: Msg, world: World) = if (what == "reply") throw LinkageError("x") else sample.reply(said, world)
+                override fun work(step: Step, job: Job, world: World): kotlinx.coroutines.flow.Flow<com.emilioeh.semachorus.ai.Work> = if (what == "work") throw OutOfMemoryError("x") else sample.work(step, job, world)
+            }
+            val broke = mutableListOf<Throwable>()
+            val d = Director(backgroundScope, brain, World(welcomed = true), { start + testScheduler.currentTime }); d.onBroken = { broke += it }
+            runCurrent(); d.say("Build me a pantry tracker that warns me before food goes bad"); advanceTimeBy(5_000)
+            d.w.chat.lastOrNull { it.await == Await.CLARIFY }?.let { d.say("Just build it", replyTo = it.id) }; advanceTimeBy(20_000)
+            d.w.items.lastOrNull { it.kind == Kind.PLAN }?.let { d.approve(it.id) }; advanceTimeBy(20_000)
+            assertTrue(what, broke.size in 1..2) // A question gets a second try.
+            assertTrue(what, "Something broke" in d.last().text)
+        }
+    }
+
     @Test fun `asks where work belongs when the words don't say`() = play { d ->
         d.say("Add a share button")
         advanceTimeBy(3_000)

@@ -36,9 +36,9 @@ Text like a person. One or two short sentences, sometimes three. React first, th
 
     private fun able(can: Able) = """TRUE ABOUT YOU, for when they ask:
 - You run on this phone, on an open model. You aren't ChatGPT or Claude. Chats and projects stay here${if (can.online) ", only search words leave" else ""}.
-- You can talk ideas through${if (can.online) ", look things up online" else ""}, write down what they want remembered${if (can.github) ", check their projects on GitHub" else ""}, ${if (can.code) "and make small apps that open inside this app, like a timer, a list or a tracker. That's new and shaky: 15 to 30 minutes each, and often a second try." else "and plan small apps. Making one needs the model that writes code first. They get it in Settings, under \"Writes the code\"."}
+- You can talk ideas through${if (can.online) ", look things up online" else ""}, write down what they want remembered${if (can.github) ", check their projects on GitHub" else ""}, ${if (can.code) "and make small apps, like a timer, a list or a tracker. That's new and shaky: 15 to 30 minutes each, and often a second try." else "and plan small apps. Making one needs the model that writes code first. They get it in Settings, under \"Writes the code\"."}
 - You can't do big apps yet, or home screen, Play Store, accounts, sharing, reminders, notifications, sound, photos, mail, calendar, location, calls, texts or payments.
-- An app you make is a page inside this app. It works only while it's open, and it can't lock, block or change the phone or other apps.
+- A small app you make opens from Projects, the button at the bottom right, here inside Sema Chorus. Not in the chat, and not on the home screen. It works while it's open. Call it a small app, never a page.
 - To make an app: they say what, you ask three questions at most and write a plan, they press Start in the Inbox, and later they try the build there and press Keep it, or throw it away. Only what they keep stays in the project. While you build, you can't chat.
 - "Sample" projects came with the app and are made up. "Sema" is Greek for signal, and "Sema Chorus" is several agents working on one app.
 Only when they really ask what you can do, name three or four of these in your own words, and don't hide that making apps is still shaky. "What's up" and "what's the deal" are just hello. Don't know something? Say so. Never make up a name, a number or a date, and never say you did or will do something.
@@ -205,7 +205,7 @@ object Agreed {
     fun yourWords(world: World, before: Int): List<String> {
         val all = mutableListOf<String>()
         for (m in world.chat.filter { it.mine && it.id < before && it.projectId == null }.takeLast(8).reversed()) {
-            if (Prompts.isQuestion(m.text) || m.text.trim().endsWith("?")) continue
+            if (Prompts.isQuestion(m.text) || m.text.trim().endsWith("?") || Truth.askedWhere(m.text, m.text) != null || Regex("\\bconfus(ed|ing)\\b|\\bdon'?t (get|understand)\\b", RegexOption.IGNORE_CASE).containsMatchIn(m.text)) continue
             val says = Interview.hasSubject(m.text)
             if (says) all.add(0, m.text.trim())
             if (all.size == 4 || !says && all.isNotEmpty() && opens.containsMatchIn(m.text)) break // "I have an idea for an app" is where it began

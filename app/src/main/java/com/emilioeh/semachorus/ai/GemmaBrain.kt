@@ -66,7 +66,22 @@ class GemmaBrain(
         if (question?.await == Await.CLARIFY && Fixed.justBuild(said.text)) return Reply("", does = Does.JustBuild)
         if (question != null && said.text in question.chips) return Reply("", does = Does.TakeAsAnswer)
         Fixed.rename(said, world)?.let { return it }
-        if (question?.await == Await.CLARIFY && Interview.unsure(said.text)) return Reply("", does = Does.TakeAsAnswer)
+        // Sema is asking about an app. The conversation goes on around it: only a clear answer is one, everything else is
+        // simply the next thing you say, and the question waits without coming back every time.
+        val waits = question?.takeIf { it.await == Await.CLARIFY } ?: if (question == null && screen == null) world.waitingQuestion(said) else null
+        if (waits != null) {
+            if (Fixed.drops(said.text)) return Reply("OK, I dropped it.", does = Does.Drop)
+            if (question == null && Fixed.justBuild(said.text)) return Reply("", does = Does.JustBuild)
+            if (waits.aim == Interview.Aim.GO.name && question != null) Fixed.yesOrNo(said.text)?.let { return if (it) Reply("", does = Does.JustBuild) else Reply("OK, it can wait. Say “${Fixed.JUST_BUILD}” when you want it.") }
+            if (question != null && Interview.unsure(said.text)) return Reply("", does = Does.TakeAsAnswer)
+            val other = Interview.isAside(said.text) || Prompts.isQuestion(said.text) || said.text.trim().endsWith("?") || fact || Drafts.soundsHard(said.text) || Agreed.saysNew(said.text) || world.projects.any { it.id != waits.projectId && said.text.contains(it.name, ignoreCase = true) }
+            if (!other) {
+                val likely = talker.choose(Interview.heard(waits.asks ?: waits.text, said, world.job(waits.awaitJob)), "ABC")
+                note("[answer %.2f aside %.2f asks %.2f]".format(likely[0], likely[1], likely[2]))
+                if (likely[0] >= (if (question != null) Interview.ANSWERS else Interview.ANSWERS_LATER)) return Reply("", does = if (question != null) Does.TakeAsAnswer else Does.Answers(waits.id))
+            }
+            if (question != null) return answer(said.copy(replyTo = null, projectId = null), world.copy(chat = world.chat.map { if (it.id == waits.id) it.copy(await = null) else it }))
+        }
         if (pause.matches(said.text)) return Fixed.paused
         if (goOn.matches(said.text)) return Fixed.goingOn
 
@@ -78,6 +93,8 @@ class GemmaBrain(
         if (hit != null || question == null && screen == null && Prompts.isLongAgo(said.text))
             return converse(said, world, hit?.let { "You looked in your notes. " + Recall.answer(it) } ?: Recall.NONE)?.takeIf { hit != null && Recall.says(it.text, hit.text) } ?: Reply(hit?.let { Recall.answer(it) } ?: Recall.NOTHING)
         if (question == null && screen == null) {
+            if (Lookup.saysNotWhat(said.text)) return Reply(Lookup.WHAT)
+            if (world.chat.lastOrNull { it.id < said.id && !it.mine }?.text == Lookup.WHAT && Gist.hasSubject(said.text) && !Agreed.saysNew(said.text) && !Moods.isHard(said.text) && Fixed.drops(said.text).not()) lookUp(said.copy(text = if (Lookup.wants(said.text) || Prompts.isQuestion(said.text)) said.text else "Look up ${said.text}"), world, must = true)?.let { return it }
             Lookup.withPlace(said, world)?.let { asked -> lookUp(said.copy(text = asked), world, must = true)?.let { return it } }
             val must = Lookup.wants(said.text) || asks && Lookup.isFresh(said.text)
             if ((if (fact) !world.names(said.text) && !inHere.containsMatchIn(said.text) && (Lookup.isHowTo(said.text) || !Truth.names(said, world)) else !aboutTheApp(said, world) && !Truth.asksForNews(said.text)) && !Moods.isOpinion(said.text) && !Moods.isIdea(said.text) && (must || asks && world.settings.online != false && fact))
@@ -91,19 +108,11 @@ class GemmaBrain(
         }
         // "I want an app that tells me when my plants need water" says it all. The questions come next, one at a time.
         if (question == null && screen == null && said.projectId == null && Agreed.saysNew(said.text) && Limits.asked(said.text, null) == null) return Reply("", does = Does.StartNewProject)
-        var aside = false
-        // Your answer to a question before a plan goes to the planner word for word, so first the app finds out if it is one.
-        if (question?.await == Await.CLARIFY && !Prompts.isQuestion(said.text) && world.projects.none { it.id != question.projectId && said.text.contains(it.name, ignoreCase = true) }) {
-            val likely = talker.choose(Interview.heard(question.asks ?: question.text, said, world.job(question.awaitJob)), "ABC")
-            note("[answer %.2f aside %.2f asks %.2f]".format(likely[0], likely[1], likely[2]))
-            aside = Interview.heard(likely) == Interview.Heard.ASIDE
-            if (Interview.heard(likely) == Interview.Heard.ANSWER) return Reply("", does = Does.TakeAsAnswer)
-        } else if ((!asks || Prompts.asksToChange(said.text)) && (question?.await == Await.WHERE || question?.await == Await.CLARIFY || screen != null || Prompts.isOrder(said.text) && Interview.hasSubject(said.text)))
+        if ((!asks || Prompts.asksToChange(said.text)) && (question?.await == Await.WHERE || screen != null || Prompts.isOrder(said.text) && Interview.hasSubject(said.text)))
             ordered(said, world)?.let { return it }
 
         val r = converse(said, world, question?.let { "You asked them: “${it.asks ?: it.text}” They haven't answered that yet. Answer what they say now. The question comes back by itself." })
             ?: Reply("Sorry, that came out as nonsense. Say it once more?")
-        if (question != null && r.does == Does.Nothing) return r.copy(text = r.text + (if (!aside) "" else back(question, world)?.let { "\n\n$it" } ?: ""))
         return r
     }
 
@@ -140,7 +149,7 @@ class GemmaBrain(
         val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.text
         // "What's going on with my stuff?" once got "Not much", with four things waiting in the Inbox.
         val news = !asIs && world.jobs.isNotEmpty() && Truth.asksForNews(said.text)
-        var told = listOfNotNull(extra, if (asIs) null else Gist.clock(said.text, now()) ?: Gist.sum(said.text) ?: Truth.askedAboutPrivacy(said.text, can()) ?: Truth.askedOfALife(said.text), if (asIs) null else Limits.asked(said.text, before), if (news) "Saved about the work right now: ${world.report(said.projectId)} Tell them that, in your own words." else null,
+        var told = listOfNotNull(extra, if (asIs) null else Gist.clock(said.text, now()) ?: Gist.sum(said.text) ?: Truth.askedAboutPrivacy(said.text, can()) ?: Truth.askedOfALife(said.text) ?: Truth.askedWhere(said.text, before), if (asIs) null else Limits.asked(said.text, before), if (news) "Saved about the work right now: ${world.report(said.projectId)} Tell them that, in your own words." else null,
             if (!asIs && Truth.asksWhatWasDone(said.text)) Truth.here(said, world).ifEmpty { world.jobs.filter { j -> j.live && j.steps.any { it.state == StepState.DONE } } }.ifEmpty { null }?.let(Truth::done) else null).joinToString(" ").ifEmpty { null }
         val seen = Conversation.lines + world.chat.filter { !it.mine && it.id < said.id }.takeLast(8).map { it.text }
         val sad = Drafts.soundsHard(said.text) && !Moods.isIdea(said.text) && !Moods.isOpinion(said.text) // "I'm worried I'd swipe it by accident" is about a button
@@ -158,6 +167,7 @@ class GemmaBrain(
                 else if (a is Conversation.Act.Build && world.items.any { i -> i.open && a.what.contains(i.title.trimEnd('?', '.'), ignoreCase = true) } && !Agreed.toThat(said.text, before)) h.copy(act = null) // what already waits in the Inbox
                 else if (a is Conversation.Act.Build && world.projects.any { p -> a.what.trim().equals(p.name, ignoreCase = true) }) h.copy(act = null) else h }; if (raw.trimStart().startsWith("(")) note(raw.substringBefore(")") + ")")
             if (heard.act == null && !asIs && n < 2 && world.chat.lastOrNull { it.id < said.id && !it.mine }.let { it != null && Agreed.toThat(said.text, it.text) }) { note("[a yes without a line: ${heard.text}]"); saying(null); told = "They just said yes. Write the line in square brackets that starts it: [build: ...] or [change NAME: ...], with what you two settled on. If there is nothing to start, just answer."; continue }
+            if (!asIs && n < 2 && Truth.misplaces(heard.text)) { note("[not in the chat: ${heard.text}]"); saying(null); told = listOfNotNull(extra, Truth.WHERE).joinToString(" "); continue }
             // It promised something that no app here can do. Better one more try than a plan that can't work.
             (if (asIs) null else Limits.offered(heard.text + " " + ((heard.act as? Conversation.Act.Build)?.what?.let { "The app: $it" } ?: ""), before))?.takeIf { n < 2 && !Limits.ordered(said.text) }?.let { cant ->
                 note("[can't be done: ${heard.text} ${heard.act ?: ""}]"); saying(null); told = listOfNotNull(extra, if (Limits.isMaking(said.text) || !talking && !about) cant else cant.substringBefore(" Say that plainly") + " Leave that out, and only answer what they said, in a sentence or two.").joinToString(" "); return@let true }?.let { continue }
@@ -167,6 +177,7 @@ class GemmaBrain(
             val bad = when {
                 text.isBlank() -> "nothing"; Manners.broken(text) != null -> "a broken word"; Manners.sticks(text) -> "sticky"; Conversation.scolds(text) -> "tells you how to feel"; sad && !about && (Conversation.pitches(text) || text.lowercase().split(Regex("\\W+")).any { it in work || it.trimEnd('s') in work }) -> "sells something on a rough day"
                 news && world.waitingItems(said.projectId).isNotEmpty() && world.projects.none { text.contains(it.name, ignoreCase = true) } && !Regex("\\b(inbox|waiting|waits?|needs? you)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "leaves out what waits"
+                Truth.misplaces(text) -> "says that an app is in the chat"
                 Claims.claimsWork(text, world) -> "says it is working on something"
                 Manners.copied(text, seen) -> "said before"; text.length > 600 -> "too long"; else -> null
             }
@@ -223,10 +234,6 @@ class GemmaBrain(
             }
         }
     }
-
-    /** You wandered off in the middle of a question. The app remembers it. Once, not every time. */
-    private fun back(question: Msg, world: World): String? = if (question.asks != null) null else
-        "Back to ${world.project(question.projectId)?.takeIf { !it.unnamed }?.name ?: "your app"}: ${Regex("(?<=[.!?])\\s+").split(question.text).last()}"
 
     /**
      * Looks something up online and answers from what the pages say. Null when Sema should answer without it: there is

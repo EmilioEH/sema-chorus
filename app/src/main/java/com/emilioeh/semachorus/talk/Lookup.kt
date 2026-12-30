@@ -90,6 +90,11 @@ object Lookup {
     private val yours = Regex("\\b(did|have|had) (i|we|you)\\b|\\bdo (i|we) (have|own|know|like)\\b|\\b(i|we) (told|said|mentioned|saved|wrote|asked)\\b|\\b(when|what|where|who|which|how old|how tall)('s|s| is| are| was| were)? (my|our)\\b(?! (area|city|town|phone))|\\b(my|our) (\\w+ )?(birthday|appointment|meeting|schedule|address|password|calendar|account)\\b|\\bmy (stuff|things|apps?|projects?|builds?|work|plans?)\\b|\\bremember\\b|\\b(you|your|sema)\\b(?! (know|think|look|tell))", RegexOption.IGNORE_CASE)
 
     fun wants(text: String) = asked.containsMatchIn(text.trim())
+    private val nothingYet = Regex("^((hey|hi|ok|okay|so|and|please|sema|actually|wait|oh|btw)[, ]+)*((can|could|will|would) (you|u) |i (want|need) (you )?to |i'd like you to |let's )?(please |just |maybe )?(look|search|google|find|check|do a search)( up| for| out)? ?(something|some things?|some stuff|stuff|a thing|things)?( up)?(( (on|in|from|through))? (the )?(internet|web|net|google)| online)?( for me)?( please| real quick| quickly)?[.?! ]*$", RegexOption.IGNORE_CASE)
+    /** "Can you look up something on the Internet for me" doesn't say what. */
+    fun saysNotWhat(text: String) = text.trim().replace('’', '\'').let { nothingYet.matches(it) && Regex("\\b(something|things?|stuff|internet|web|net|online|google|search|look up)\\b", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+    const val WHAT = "Sure, what should I look up?"
+
     fun isYours(text: String) = !wants(text) && (yours.containsMatchIn(text.replace('’', '\'')) || Gist.isWork(text))
     // Your own words to work on, or an idea to give: a page has neither.
     private val writing = Regex("^((hey|ok|please|can you|could you|sema)[, ]+)*(rewrite|rephrase|reword|translate|shorten|summari[sz]e|proofread|fix (this|my)|make (this|it)|write|help me (write|say|word))\\b|\\bwhat('s|s| is) (a|an|some|something) (easy|good|fun|nice|quick|cheap|simple)\\b", RegexOption.IGNORE_CASE)

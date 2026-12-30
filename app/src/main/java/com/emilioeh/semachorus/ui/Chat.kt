@@ -191,7 +191,7 @@ fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp, tigh
     val all = ui.world.chat.filter { project == null || it.projectId == project }
     LaunchedEffect(all.size, project) { ui.director.seen(project) }
     val move = when {
-        ui.world.trouble.stops -> Move.REST
+        ui.world.trouble.hot -> Move.REST
         ui.busy == Busy.WORKING -> Move.WORK
         ui.looking != null -> Move.SPLIT
         ui.busy == Busy.TALKING || all.any { it.waiting } -> Move.LEAP
@@ -327,7 +327,7 @@ private fun Waiting(ui: Ui, all: List<Msg>, thinking: Boolean) {
                 ui.waking && ui.busy == Busy.TALKING -> Say("Sema is waking up. The first answer takes a bit longer", Type.small, paint.muted)
                 ui.looking != null -> Say("Looking up “${ui.looking}”", Type.small, paint.muted)
                 thinking -> Say("Sema is thinking", Type.small, paint.muted)
-                ui.world.trouble.stops -> Say("Your message is saved. I'll answer when the phone is ready again.", Type.small, paint.muted)
+                ui.world.trouble.hot -> Say("Your message is saved. I'll answer when the phone is ready again.", Type.small, paint.muted)
                 ui.busy == Busy.WORKING && job != null -> {
                     Say("I'm in the middle of “${job.title}”. I can work or talk, not both at once. I'll answer after this step.", Type.small, paint.muted)
                     Pill("Answer now", { ui.director.answerNow() }, fill = Fill.OUTLINE)

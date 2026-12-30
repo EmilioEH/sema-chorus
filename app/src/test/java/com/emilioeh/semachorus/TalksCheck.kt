@@ -67,4 +67,29 @@ class TalksCheck {
                 w = w.copy(nextId = w.nextId + 1, aboutYou = if (r.does is Does.Remember) w.aboutYou + Note(w.nextId, "You", (r.does as Does.Remember).what) else w.aboutYou, chat = w.chat + Msg(w.nextId, false, r.text.ifBlank { "On it. First question: when do you use it most?" }, now, searched = r.searched))
             } } }
     }
+    /**
+     * The same, but through the whole app: what you say in the middle of Sema's questions about an app. Emilio, December
+     * 30, 2026, was asked about his demo, wrote "Can you look up something on the Internet for me", and that was his answer.
+     */
+    @Test fun interviews() {
+        val model = System.getenv("MODEL"); assumeTrue("no model here", model != null && System.getenv("PART").let { it == null || it.startsWith("1of") })
+        val file = File(out.path.removeSuffix(".txt") + "-interviews.txt"); file.delete(); fun log(s: String) { println(s); file.appendText(s + "\n") }
+        val b = ComputerTalker(model!!, System.getenv("ENGINE")); val notes = java.util.Collections.synchronizedList(mutableListOf<String>()); val can = Able(code = true, github = true, online = true)
+        val only = System.getenv("ONLY")?.split(',')
+        for (c in Json.parseToJsonElement(javaClass.getResource("/interviews.json")!!.readText()).jsonArray.map { it.jsonObject }) { val id = c.getValue("id").jsonPrimitive.content; if (only != null && id !in only) continue
+            log("\n## $id")
+            runBlocking {
+                val scope = kotlinx.coroutines.CoroutineScope(coroutineContext + kotlinx.coroutines.Job())
+                val brain = GemmaBrain(b, SampleBrain(), { true }, { now }, { notes += it }, { can }, look = if (System.getenv("WEB") != null) Looks() else Looker { throw java.io.IOException("no web here") })
+                val d = Director(scope, brain, World(welcomed = true, settings = sample.settings.copy(online = true)), { now })
+                for (line in c.getValue("they").jsonArray) {
+                    val from = d.world.value.nextId; notes.clear(); d.say(line.jsonPrimitive.content)
+                    do kotlinx.coroutines.delay(100) while (d.world.value.chat.any { it.waiting } || d.busy.value == Busy.TALKING)
+                    val w = d.world.value
+                    log("THEY  ${line.jsonPrimitive.content}"); w.chat.filter { !it.mine && it.id > from }.forEach { log("SEMA  ${it.text.replace("\n", " / ")}  ${it.chips.ifEmpty { "" }}${it.await?.let { a -> " waits:$a" } ?: ""}") }
+                    log("        projects ${w.projects.map { it.name }}, " + w.jobs.joinToString { "${it.phase}: ask=${it.ask.replace("\n", " / ")} answers=${it.answers}" }); notes.filter { !it.startsWith("[Look") }.forEach { log("        ${it.replace("\n", " / ")}") }
+                }
+                scope.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
+            } }
+    }
 }
