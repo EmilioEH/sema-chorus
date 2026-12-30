@@ -148,7 +148,7 @@ class CoderCheck {
                         w.job(item.jobId)!!.let { j -> log("PLAN  ${j.title}: ${j.plan}"); j.steps.forEach { log("      ${it.title} ${it.ownedPaths}: ${it.instructions}") } }
                         d.approve(item.id); until(1) { it.item(item.id)!!.outcome != null }; until(150) { x -> x.items.any { it.id > item.id && it.open } }; continue
                     }
-                    if (item?.kind == Kind.STUCK) { log("STUCK ${item.title}. ${item.body}"); if (++stuck > 2) error("It gave up: ${item.title}"); d.decide(item.id, item.options[0].label); until(150) { x -> x.items.any { it.id > item.id && it.open } }; continue }
+                    if (item?.kind == Kind.STUCK) { log("STUCK ${item.title}. ${item.body}"); if (item.title == "It already does that") return item; if (++stuck > 2) error("It gave up: ${item.title}"); d.decide(item.id, item.options[0].label); until(150) { x -> x.items.any { it.id > item.id && it.open } }; continue }
                     val asked = w.chat.last { !it.mine }
                     d.say(if (asked.await == Await.BUILD) Fixed.BUILD_IT else left.removeFirstOrNull() ?: Fixed.JUST_BUILD, asked.projectId, replyTo = asked.id)
                     delay(300)
@@ -159,6 +159,7 @@ class CoderCheck {
                 log("BUILD ${first.sub} ${first.findings.map { it.text }}")
                 File(first.webPreviewPath!!).copyRecursively(File(out, "app-first")); d.tried(first.id); d.keep(first.id)
                 val second = toBuild(case.change, emptyList())
+                if (second.kind == Kind.STUCK) return@runBlocking
                 log("BUILD ${second.sub} ${second.findings.map { it.text }}"); File(out, "change.diff").writeText(second.diff)
                 File(second.webPreviewPath!!).copyRecursively(File(out, "app-changed"))
             } finally { scope.cancel() }

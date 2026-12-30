@@ -174,6 +174,9 @@ class CoderBrain(
                 runBuildStep(ws, wsId, step, job, world, project, connectedRepo)
             } else if (connectedRepo == null) {
                 val shown = project.kept?.let { Workspace(File(workspacesDir, it)).webRoot() }?.let { web.shown(it) }.orEmpty()
+                // Asked for the order that is there already, it turned the list around and needed eight minutes to turn it back.
+                val order = Life.orderAsked(listOf(job.ask))?.takeIf { step.short == "Change" && job.ask.length < 60 && !Regex("\\b(and|also|but|plus)\\b", RegexOption.IGNORE_CASE).containsMatchIn(job.ask) }
+                if (order != null && project.kept?.let { Workspace(File(workspacesDir, it)).webRoot() }?.let { runCatching { web.look(it) }.getOrNull() }?.let { it.order.size == 3 && Life.wrongOrder(listOf(job.ask), it) == null } == true) { emit(alreadyDoes(order)); return@flow }
                 with(web) { edit(ws, step, job, project, change = project.kept != null || step.short.equals("Fix", ignoreCase = true), shown = shown) }
             } else {
                 runEditStep(ws, step, job, project, connectedRepo != null)
@@ -378,7 +381,7 @@ class CoderBrain(
             // "Put the oldest ones at the top" of a list that has them there already.
             val order = Life.orderAsked(listOf(job.ask))
             if (keptRoot != null && order != null && ws.unifiedDiff().isBlank() && seen.before?.let { Life.wrongOrder(listOf(job.ask), it) == null && it.order.size == 3 } == true) {
-                emit(Work.Stuck("It already does that", "I entered three things into the app you kept, and it showed ${order.say}.", "So there was nothing to change, and I left it alone.", "If you see something else, tell me what is at the top and what should be."))
+                emit(alreadyDoes(order))
                 return
             }
             val findings = findings(seen.report, seen.lost)
@@ -647,6 +650,8 @@ class CoderBrain(
             """.trimIndent(),
         )
     }
+
+    private fun alreadyDoes(order: Life.Order) = Work.Stuck("It already does that", "I entered three things into the app you kept, and it showed ${order.say}.", "So there was nothing to change, and I left it alone.", "If you see something else, tell me what is at the top and what should be.")
 
     /** What the plan puts off although the request names it, and it stands nowhere else in the plan. "History of past splits" is only about the splitting that the whole app is for. */
     private fun leftOut(job: Job, plan: Plan): List<String>? {

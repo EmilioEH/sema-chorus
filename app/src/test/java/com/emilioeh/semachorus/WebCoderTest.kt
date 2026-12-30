@@ -107,6 +107,7 @@ class WebCoderTest {
 
     @Test fun `what is known about time and days comes only when it's about that`() {
         assertEquals(0, WebCoder.knowHow("an app that splits the dinner bill").size); assertEquals(1, WebCoder.knowHow("a timer for my tea").size); assertEquals(2, WebCoder.knowHow("I want to count my pushups every day").size); assertEquals(1, WebCoder.knowHow("Let me check off a gift I already bought").size)
+        assertTrue(WebCoder.knowHow("so I know which plant needs water today. I forget which one I watered").any { it.startsWith("Things that come back") }); assertTrue(WebCoder.knowHow("something to track my water").none { it.startsWith("Things that come back") })
     }
 
     @Test fun `a change that breaks the app is no build`() {
@@ -204,6 +205,13 @@ class WebCoderTest {
         val shop = Shop(tmp.newFolder(), Coder("<edit path=\"style.css\">\n.out p { font-size: 48px; }\n</edit>\n<done/>", "<edit path=\"style.css\">\n#out { font-size: 48px; }\n</edit>\n<done/>"), check, mapOf("index.html" to page, "app.js" to good, "style.css" to "body { margin: 0 }\nbutton { padding: 9px }\n"))
         shop.run(shop.change); assertTrue("it sees the page", "div#out.out, letters 18 px" in shop.coder.prompts[0])
         val built = shop.run(shop.build).last() as Work.Built; assertTrue("made no difference" in shop.coder.prompts[1]); assertNull(built.fix); assertTrue("#out" in shop.file("style.css"))
+    }
+
+    @Test fun `asked for what is there already, it says so at once`() {
+        val sorted = PageReport(shows = 20, buttons = 1, pressed = 1, names = listOf("Split"), order = listOf("Zebra", "Mango", "Apple"), dated = true, looks = listOf("p#out"))
+        fun ask(order: List<String>): List<Work> { val shop = Shop(tmp.newFolder(), Coder("<done/>"), PageCheck { sorted.copy(order = order) }, mapOf("index.html" to page, "app.js" to good)); val job = shop.job.copy(ask = "Put the oldest ones at the top")
+            return runBlocking { shop.brain.work(shop.change, job, shop.world.copy(jobs = listOf(job))).toList() } }
+        assertEquals("It already does that", (ask(listOf("Zebra", "Mango", "Apple")).single() as Work.Stuck).title); assertTrue(ask(listOf("Apple", "Mango", "Zebra")).size > 1)
     }
 
     @Test fun `a bigger amount stays on the first screen`() {
