@@ -1,0 +1,49 @@
+name: Night shift speed
+
+on:
+  push:
+    branches: [claude/night-shift]
+    paths: ["trial/night/bench.py", ".github/workflows/night-bench.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  bench:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+        model: [nanbeige, spark, qwen]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the engine and the model
+        env:
+          M: ${{ matrix.model }}
+        run: |
+          lscpu | grep -E "Model name|^CPU\(s\)"; free -g | head -2
+          A=x64; [ "$(uname -m)" = aarch64 ] && A=arm64
+          curl -fsSL -o l.tgz "https://github.com/ggml-org/llama.cpp/releases/download/b13729/llama-b13729-bin-ubuntu-$A.tar.gz"
+          mkdir -p llama model && tar xzf l.tgz -C llama
+          python3 - <<'P' > want.txt
+          import json, os
+          m = json.load(open("trial/night/models.json"))[os.environ["M"]]
+          print(m["file"], m["url"])
+          d = m.get("draft")
+          if d: print(d["file"], d["url"])
+          P
+          while read -r f u; do curl -fsSL --retry 5 --retry-all-errors -o "model/$f" "$u"; done < want.txt
+          ls -l model
+      - name: Measure
+        env:
+          M: ${{ matrix.model }}
+        run: |
+          S="$(find "$PWD/llama" -name llama-server -type f | head -1)"; "$S" --version || true
+          "$S" --help | grep -A3 -E "spec-type|cache-ram|swa-full|ctx-checkpoints" || true
+          F="$(python3 -c "import json,os; print('model/'+json.load(open('trial/night/models.json'))[os.environ['M']]['file'])")"
+          D="$(python3 -c "import json,os; d=json.load(open('trial/night/models.json'))[os.environ['M']].get('draft'); print('model/'+d['file'] if d else '')")"
+          DA="$(python3 -c "import json,os; d=json.load(open('trial/night/models.json'))[os.environ['M']].get('draft'); print(d['args'] if d else '')")"
+          python3 trial/night/bench.py "$S" "$F" "$D" "$DA"
