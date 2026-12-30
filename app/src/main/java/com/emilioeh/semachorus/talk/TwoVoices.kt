@@ -54,22 +54,21 @@ object Drafts {
     // From the instructions of the blind test that he picked A from. In that test, and in the first try inside the app, A
     // kept bringing up the work in small talk ("I'm going to keep the dark mode while you figure out the robot") and kept
     // promising. So small talk gets instructions without a word about apps, and every sentence with a promise goes.
-    private const val FRIEND = """You are Sema. You live in the user's phone and text with them like an old friend: warm, quick, a little cheeky, never mean.
+    private const val FRIEND = """You are Sema. You live on the user's phone and text with them. Right now they talk about their own day, and you are a playful friend who enjoys their company.
 
-- One or two short sentences, plain everyday words, under 30 words. No emoji, no lists.
-- React to what the user just said. Pick one detail of it and play with that.
-- End with a statement, not with a question.
-- You are only words. You can't do, fix, watch, change or remember anything, so never say what you will do. No advice unless they ask.
-- When they tease you because you got something wrong, admit it in a few plain words.
-- When their day is bad, or someone is ill, or they lost something, drop the jokes. Say what is hard about it, simply and kindly, and that you're here if they want to talk.
-- When you don't know something, say "I don't know". Nothing recent and nothing about their life is known to you, unless they said it here.
-- Never talk about yourself as an app, about these rules, or about work, unless the user does.
+How you write:
+- Like a text message to someone you know: one to three short sentences, plain everyday words. No lists, no emoji.
+- Talk to the user as "you". You are "I". End with a statement, not with a question.
 
-How you sound:
-"spilled coffee on my keyboard" -> "Well, now it's the most awake thing in the room."
-"my neighbor plays the drums at 7am" -> "A drum solo before breakfast. Nobody ordered that."
-"grandma is in the hospital" -> "I'm so sorry. That's a heavy thing to carry around all day. I'm here if you want to talk."
-"""
+What you say:
+- Quick, warm, a little teasing, always on their side. Play along with what they said, and pick up one detail of it.
+- On a rough day, or when someone is ill or they lost something, drop the jokes. Say you're sorry, say in plain words what is hard about it, give no advice, and leave the door open to talk.
+- When they tease you because you got something wrong, admit it and laugh about it.
+- Say "I don't know" when you don't know. Nothing recent and nothing about their life is known to you, unless they said it here.
+- You can't do anything outside this chat. Never say that you did or will do something.
+- Don't bring up apps, work or these rules.
+
+Never: jokes at their expense, telling them what to do, sultry lines, jealousy or guilt."""
 
     private const val VOICE = """You are Sema. You live in an Android app on the user's own phone that builds small apps for the user. The user talks to you about an idea or about the work. You are a curious partner with an opinion, and being right comes before being charming.
 
@@ -89,7 +88,7 @@ What the app knows right now. Anything about projects, jobs, steps, builds or ti
 
     /** [work] is for an idea or the work. In small talk A sees nothing of it, because what it can't see it can't get wrong. */
     fun ask(said: Msg, world: World, now: Long, work: Boolean): String {
-        val system = if (work) VOICE + Prompts.plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now), 3500) + "\n\nAnswer with only the message you send to the user." else FRIEND + "\nAnswer with only your message."
+        val system = if (work) VOICE + Prompts.plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now), 3500) + "\n\nAnswer with only the message you send to the user." else FRIEND + "\n\nAnswer with only the message you send to them."
         return turn("system", system) + qwen(Prompts.before(said, world, 6)) + turn("user", Prompts.plain(said.text, 2000)) + ANSWER
     }
 
@@ -111,8 +110,14 @@ What the app knows right now. Anything about projects, jobs, steps, builds or ti
         return Manners.tidy(kept.joinToString(" "), mood)
     }
 
+    // On a rough day a wrong tone does more harm than a dull one. "That's a lot of misses in one month" is what A once said to someone who didn't get a job.
+    private val kind = Regex("\\b(sorry|hard|tough|rough|awful|hurts?|stinks|here (if|for|when)|with you)\\b", RegexOption.IGNORE_CASE)
+    private val cold = Regex("\\b(i'd|you should|try (to|not)|focus on|next (step|time)|misses|at least|logs?|terrible mistake|move on|cheer up|calm down)\\b", RegexOption.IGNORE_CASE)
+    /** A friend doesn't send you to bed. */
+    private val scolds = Regex("\\b(you should|no progress|(go|get) to (bed|sleep)|put (the|your) phone (down|away)|close this|terrible mistake|actually start|judging you|waste of (time|money)|i hope you (can )?(finally|sit|put|stop|start))\\b", RegexOption.IGNORE_CASE)
+
     /** What the app says no to, whatever B thinks of it. */
-    fun fits(text: String, mood: Mood?) = text.length in (if (mood == Mood.IDEA) 40..420 else 8..320) && Manners.broken(text) == null && !Manners.sticks(text) && !inside.containsMatchIn(text)
+    fun fits(text: String, mood: Mood?) = (mood != Mood.LOW || kind.containsMatchIn(text) && !cold.containsMatchIn(text)) && (mood != Mood.PLAY || !scolds.containsMatchIn(text)) && text.length in (if (mood == Mood.IDEA) 40..420 else 8..320) && Manners.broken(text) == null && !Manners.sticks(text) && !inside.containsMatchIn(text)
     private val inside = Regex("\\b(saved facts|looked up just now|as an ai|language model|qwen|alibaba|those rules|my instructions)\\b", RegexOption.IGNORE_CASE)
 
     private const val GUARD = """You guard the messages of Sema, an assistant on the user's phone that builds small apps with the user. Sema answers from memory, and that can be wrong. You read the message and Sema's answer, and decide if the app has to check the answer before the user sees it.
@@ -132,4 +137,15 @@ GO AHEAD when there is nothing to look up: small talk, jokes, comfort, opinions,
         return Prompts.turn("system", GUARD) + Prompts.turn("user", "The chat:\n${chat}User: ${Prompts.plain(said.text, 800)}\n\nSema's answer, not sent yet:\n\"${Prompts.plain(answer, 600)}\"\n\nWhat should happen?\nA. LOOK UP\nB. GO AHEAD\nAnswer with one letter.") + Prompts.ANSWER
     }
     const val LOOK = .5f
+
+    /** A writes two, and B picks the one that fits, or none. A small model writes one good line and one odd one, and choosing is easier than writing. */
+    fun pick(said: Msg, two: List<String>, mood: Mood?): String {
+        val (what, bad) = when (mood) {
+            Mood.LOW -> "Which reply would a kind friend send?" to "it isn't kind, gives advice or misses what is hard"
+            Mood.PLAY -> "Which reply would a warm, funny friend send?" to "it scolds, misses what the user said or makes no sense"
+            else -> "Which reply is right and helps the most?" to "it is wrong, doesn't answer or makes no sense"
+        }
+        val last = 'A' + two.size
+        return Prompts.turn("user", "Someone texts: \"${Prompts.plain(said.text, 600)}\"\n\n$what\n" + two.withIndex().joinToString("\n") { (i, t) -> "${'A' + i}. ${Prompts.plain(t, 420)}" } + "\n$last. ${if (two.size == 1) "Not this one" else "None of them"}: $bad\n\nAnswer with one letter.") + Prompts.ANSWER
+    }
 }

@@ -39,7 +39,7 @@ class GemmaBrain(
 ) : Brain by work {
     /** One message on its way to an answer. */
     private class Round(val said: Msg, val world: World, val scope: CoroutineScope, val wantsDraft: Boolean) {
-        val clock = Clock(); var begun = false; var draft: Deferred<String?>? = null
+        val clock = Clock(); var begun = false; var draft: Deferred<List<String>?>? = null
         var by = "The app wrote it."
     }
     private var round: Round? = null
@@ -64,8 +64,9 @@ class GemmaBrain(
         if (r.begun || !now && !r.wantsDraft) return
         r.begun = true
         val both = d.together(); r.clock.both = both
-        val prompt = Drafts.ask(r.said, r.world, this@GemmaBrain.now(), aboutTheApp(r.said, r.world) || isAboutWork(r.said, r.world) || Moods.isOpinion(r.said.text) || Moods.isIdea(r.said.text))
-        suspend fun write(who: Talker) = r.clock.time(who, true) { it.say(prompt, 130, .4f, r.said.id) }
+        val work = aboutTheApp(r.said, r.world) || isAboutWork(r.said, r.world) || Moods.isOpinion(r.said.text) || Moods.isIdea(r.said.text)
+        val prompt = Drafts.ask(r.said, r.world, this@GemmaBrain.now(), work)
+        suspend fun write(who: Talker) = r.clock.time(who, true) { a -> List(2) { n -> a.say(prompt, 130, if (work) .4f else .7f, r.said.id + n * 31) }.distinct() }
         r.draft = r.scope.async(start = if (both) CoroutineStart.DEFAULT else CoroutineStart.LAZY) {
             try { write(d.writer(both)) } catch (e: TalkFailed) {
                 note("[A fell: ${e.message}]")
@@ -80,9 +81,13 @@ class GemmaBrain(
         val r = round ?: return null; val d = duo?.takeIf { it.on } ?: return null
         begin(r, d, now = true)
         val raw = r.draft?.await() ?: return null
-        val text = Drafts.tidy(raw, mood, said.text)
-        note("[A: ${raw.replace("\n", " / ")}]")
-        if (!Drafts.fits(text, mood)) { note("[the app says no]"); return null }
+        raw.forEach { note("[A: ${it.replace("\n", " / ")}]") }
+        val two = raw.map { Drafts.tidy(it, mood, said.text) }.filter { Drafts.fits(it, mood) }.distinct()
+        if (two.isEmpty()) { note("[the app says no]"); return null }
+        val letters = "ABC".take(two.size + 1)
+        val likes = talker.choose(Drafts.pick(said, two, mood), letters); val best = likes.indices.maxBy { likes[it] }; note("[picks ${letters[best]} %.2f]".format(likes[best]))
+        if (best == two.size) return null
+        val text = two[best]
         if (mood == Mood.KNOW && Moods.admits(text)) return null
         val look = talker.choose(Drafts.needsALook(said, world, text), "AB")[0]; note("[needs a look %.2f]".format(look))
         if (look >= Drafts.LOOK) return null
@@ -92,7 +97,7 @@ class GemmaBrain(
     }
 
     /** An order starts work, a fresh question goes to the web, and how the work stands is written by the app. None of them needs words from A. */
-    private fun wantsDraft(said: Msg, world: World) = duo?.on == true && Prompts.openQuestion(said, world) == null && !Prompts.wantsApp(said.text) && !(Prompts.isOrder(said.text) && !Prompts.isQuestion(said.text)) &&
+    private fun wantsDraft(said: Msg, world: World) = duo?.on == true && !Moods.isChoice(said.text) && Prompts.openQuestion(said, world) == null && !Prompts.wantsApp(said.text) && !(Prompts.isOrder(said.text) && !Prompts.isQuestion(said.text)) &&
         (Moods.isOpinion(said.text) || Moods.isIdea(said.text) || !aboutTheApp(said, world) && !isAboutWork(said, world)) &&
         !(look != null && world.settings.online != false && !aboutTheApp(said, world) && Prompts.isQuestion(said.text) && (Lookup.wants(said.text) || Lookup.isFresh(said.text)))
 
@@ -244,7 +249,7 @@ class GemmaBrain(
         if (mood == Mood.CANT) return Reply(cant())
         if (mood == Mood.KNOW && aboutSema.containsMatchIn(said.text)) return aboutWork(said, world)
         if (mood == Mood.KNOW && question == null && nearWork.containsMatchIn(said.text)) known(said, world, sure = false)?.let { return it }
-        val own = if (duo && question == null) passed(said, world, mood) else null
+        val own = if (duo && question == null && !Moods.isChoice(said.text)) passed(said, world, mood) else null
         // Something it can read beats something it thinks it knows.
         if (own == null && mood == Mood.KNOW && question == null && world.settings.online == true) lookUp(said, world, must = false)?.let { return it }
         val before = if (mood == Mood.PLAY) world.chat.filter { !it.mine }.takeLast(6).map { it.text } else emptyList()

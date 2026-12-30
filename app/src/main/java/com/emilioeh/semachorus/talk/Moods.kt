@@ -167,6 +167,8 @@ object Moods {
     /** Asked after an answer to a question for a fact. The model knows better whether something is true than when to stay quiet. */
     fun sure(said: Msg, answer: String) = Prompts.turn("user", "Question: ${Prompts.plain(said.text, 400)}\nAnswer: ${Prompts.plain(answer, 400)}\n\nIs this answer a well-known fact that is surely right?\nA. Yes, surely right.\nB. No, or it can't be known.\nAnswer with one letter.") + Prompts.ANSWER
 
+    /** "Top or bottom?" B weighs both sides one by one, which a single answer from A does not. */
+    fun isChoice(text: String) = isOpinion(text) && eitherOr(text) || isIdea(text) && eitherOr(text)
     fun eitherOr(text: String) = Regex("\\bor\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
     val lines = (examples.values.flatten() + opinions).map { it.second }
 
