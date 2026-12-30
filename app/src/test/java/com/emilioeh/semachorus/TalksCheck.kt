@@ -58,7 +58,7 @@ class TalksCheck {
                 val s = System.nanoTime(); var first = 0L; notes.clear(); reads()
                 val r = brain.reply(msg, w); val took = (System.nanoTime() - s) / 1e9
                 val shown = r.text + when (val d = r.does) { Does.Nothing, Does.Listen -> ""; else -> " {$d${r.idea?.let { i -> ": $i" } ?: ""}}" }
-                log("THEY  ${msg.text}\nSEMA  ${shown.replace("\n", " / ")}   (%.1f s, %d read)".format(took, reads()))
+                log("THEY  ${msg.text}\nSEMA  ${shown.replace("\n", " / ")}   (" + "%.1f s, %d read)".format(took, reads()))
                 notes.filter { !it.startsWith("[Look") }.forEach { log("        ${it.replace("\n", " / ")}") }
                 // As the app would go on: what was settled gets asked or started, and that is where this talk ends.
                 w = w.copy(nextId = w.nextId + 1, aboutYou = if (r.does is Does.Remember) w.aboutYou + Note(w.nextId, "You", (r.does as Does.Remember).what) else w.aboutYou, chat = w.chat + Msg(w.nextId, false, r.text.ifBlank { "On it. First question: when do you use it most?" }, now, searched = r.searched))

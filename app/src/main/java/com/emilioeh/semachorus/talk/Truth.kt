@@ -6,6 +6,8 @@ import com.emilioeh.semachorus.*
 object Truth {
     private val real = Regex("\\b(is|are|was|were) (any of |all of |some of )?(this|that|these|those|it|they|them|my projects?|the projects?|the habit app|the recipe box) (stuff |work |projects? |apps? |builds? |things? |all |even |actually |really )*(real|fake|made up|pretend|a sample|samples)\\b", RegexOption.IGNORE_CASE)
     private val madeUp = Regex("\\b(samples?|made up|made-up|fake|pretend|not real|aren't real|isn't real|nothing in them)\\b", RegexOption.IGNORE_CASE)
+    private val news = Regex("\\bwhat('s| is| are)? (going on|happening|new|the status|left|waiting|cooking) (with|on|in|for) (my|the|our|me|all)\\b|\\bhow('s| is| are)? (my|our|the) (stuff|things|projects?|apps?|work|builds?)\\b|\\bany (news|updates?|progress)\\b|\\bwhat('s| is)? (the )?status\\b|\\bwhat (should|do|can) i (work on|do|look at) (next|first|now)\\b|\\bwhat('s| is) waiting\\b|\\bcatch me up\\b|\\bwhat did i miss\\b", RegexOption.IGNORE_CASE)
+    fun asksForNews(text: String) = news.containsMatchIn(text.replace('’', '\''))
     fun asksIfReal(text: String) = real.containsMatchIn(text)
     fun saysMadeUp(text: String) = madeUp.containsMatchIn(text.replace('’', '\''))
 

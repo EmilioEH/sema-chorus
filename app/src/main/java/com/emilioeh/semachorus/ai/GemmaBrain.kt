@@ -134,7 +134,9 @@ class GemmaBrain(
      */
     private suspend fun converse(said: Msg, world: World, extra: String? = null, asIs: Boolean = false): Reply? {
         val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.text
-        var told = listOfNotNull(extra, if (asIs) null else Gist.clock(said.text, now()), if (asIs) null else Limits.asked(said.text, before)).joinToString(" ").ifEmpty { null }
+        // "What's going on with my stuff?" once got "Not much", with four things waiting in the Inbox.
+        val news = !asIs && world.jobs.isNotEmpty() && Truth.asksForNews(said.text)
+        var told = listOfNotNull(extra, if (asIs) null else Gist.clock(said.text, now()), if (asIs) null else Limits.asked(said.text, before), if (news) "Saved about the work right now: ${world.report(said.projectId)} Tell them that, in your own words." else null).joinToString(" ").ifEmpty { null }
         val seen = Conversation.lines + world.chat.filter { !it.mine && it.id < said.id }.takeLast(8).map { it.text }
         val sad = Drafts.soundsHard(said.text)
         val about = aboutTheApp(said, world)
@@ -152,6 +154,7 @@ class GemmaBrain(
             val text = Conversation.tidy(heard.text, asked = world.chat.lastOrNull { !it.mine && it.id < said.id }?.text?.trim()?.endsWith("?") == true && !sad)
             val bad = when {
                 text.isBlank() -> "nothing"; Manners.broken(text) != null -> "a broken word"; Manners.sticks(text) -> "sticky"; Conversation.scolds(text) -> "tells you how to feel"; sad && !about && Conversation.pitches(text) -> "sells something on a rough day"
+                news && world.waitingItems(said.projectId).isNotEmpty() && world.projects.none { text.contains(it.name, ignoreCase = true) } && !Regex("\\b(inbox|waiting|waits?|needs? you)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "leaves out what waits"
                 Manners.copied(text, seen) -> "said before"; text.length > 600 -> "too long"; else -> null
             }
             if (bad != null) { note("[again, $bad: $text]"); saying(null); if ("rough day" in bad) told = listOfNotNull(extra, "They are having a hard time. Only be there for them: no apps, no projects, no offers to make something.").joinToString(" "); continue }
@@ -168,7 +171,7 @@ class GemmaBrain(
             }
             // A fact from its own head can be wrong. Something it can read beats something it thinks it knows.
             if (n < 2 && !asIs && !about && world.item(said.aboutItem) == null && (look != null && world.settings.online != false || !Moods.admits(text)) && Claims.isFact(text, said)) {
-                val look = talker.choose(Drafts.needsALook(said, world, text), "AB")[0]; note("[needs a look %.2f: $text]".format(look))
+                val look = talker.choose(Drafts.needsALook(said, world, text), "AB")[0]; note("[needs a look %.2f".format(look) + ": $text]")
                 if (look >= Drafts.LOOK) {
                     saying(null); lookUp(said, world, must = false)?.let { return it }
                     told = listOfNotNull(extra, "You aren't sure of the facts for this, and you couldn't look them up. Say that you don't know them for sure, or answer without them.").joinToString(" "); continue
@@ -250,7 +253,7 @@ class GemmaBrain(
                 // One sentence that says too much threw out the right one next to it, like a price with a coupon that had ended.
                 if (n == 1 && holds > 0f) for (one in Lookup.alone(text)) {
                     val sure = if (!Lookup.numbersHold(one, said, read)) 0f else talker.choose(Lookup.holds(said, read, one), "AB")[0]
-                    note("[alone %.2f: $one]".format(sure))
+                    note("[alone %.2f".format(sure) + ": $one]")
                     if (sure >= Lookup.ALONE) return Reply(one, searched = words, pages = pages)
                 }
             }

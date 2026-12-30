@@ -114,4 +114,9 @@ class GistTest {
         assertTrue("camera" in com.emilioeh.semachorus.talk.Limits.asked("Would a photo work?", app)!!)
         assertNull(com.emilioeh.semachorus.talk.Limits.asked("I took a photo of my dog", "Hey!"))
     }
+
+    @Test fun `asking for news is heard`() {
+        for (q in listOf("hey what's going on with my stuff", "what should I work on next", "any news?", "how are my projects", "What's waiting on me?", "what did I miss")) assertTrue(q, com.emilioeh.semachorus.talk.Truth.asksForNews(q))
+        for (q in listOf("What's up with you", "what's going on tonight in Denver", "What's the deal?", "How's it going")) assertFalse(q, com.emilioeh.semachorus.talk.Truth.asksForNews(q))
+    }
 }
