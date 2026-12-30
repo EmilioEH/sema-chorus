@@ -325,6 +325,37 @@ class Project:
                             return d["sig"][:400]
         return ""
 
+    def loose_ends(self, diff):
+        """New things that nothing uses yet: the usual reason why a change compiles and does nothing."""
+        path, new = "", []
+        for l in diff.split("\n"):
+            if l.startswith("+++ "):
+                path = l[4:].strip().removeprefix("b/")
+            m = re.match(r"\+\s*(?:private |internal |override |const |suspend )*(val|var|fun)\s+(\w+)", l) or re.match(r"\+\s+()(\w+): [^=]+ = [^=].*,?\s*$", l)
+            if m and path.endswith(".kt") and "/test/" not in path and "override" not in l:
+                new.append((path, m.group(1), m.group(2)))
+        whole = {f: kt.blank(self.ws.read(f)) for f in self.kotlin(True)}
+        out = []
+        for path, kind, name in dict.fromkeys(new):
+            if kind:
+                if sum(len(re.findall(r"\b" + name + r"\b", t)) for t in whole.values()) <= 1:
+                    out.append(f"{name} (in {path}) is not used anywhere yet")
+            else:
+                owner = next((d["name"] for d in self.decls(path) if d["kind"] in ("fun", "class") and re.search(r"\b" + name + r":", d["sig"])), "")
+                calls = [self._inside(t, m.end()) for t in whole.values() for m in re.finditer(r"(?<!fun )(?<!class )\b" + owner + r"\(", t)] if owner else []
+                if calls and not any(re.search(r"\b" + name + r"\s*=(?!=)", c) for c in calls):
+                    out.append(f"no place that calls {owner} hands over {name} yet, so it always stays at its default")
+        return out
+
+    @staticmethod
+    def _inside(text, at):
+        """What stands between a call's brackets."""
+        deep, n = 1, at
+        while n < len(text) and deep:
+            deep += {"(": 1, ")": -1}.get(text[n], 0)
+            n += 1
+        return text[at:n]
+
     def _used_as(self, path, name, but):
         """The same name written right somewhere else, in this file first."""
         for f in [path] + [f for f in self.kotlin(True) if f != path]:

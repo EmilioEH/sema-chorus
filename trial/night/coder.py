@@ -408,7 +408,10 @@ class Try:
                 break
         self.built = (self.change(), errors)
         self.log.append({"tool": "builds", "args": {}, "told": errors or "compiles"})
-        return ("Your change so far does not compile yet. What is still missing or wrong:\n" + errors) if errors else "Your change so far compiles. Make the next edit of your plan, or use Check if nothing is left."
+        loose = "" if errors else "; ".join(self.repo.loose_ends(self.change())[:5])
+        if errors:
+            return "Your change so far does not compile yet. What is still missing or wrong:\n" + errors
+        return f"Your change so far compiles, but it is not finished: {loose}." if loose else "Your change so far compiles. Make the next edit of your plan, or use Check if nothing is left."
 
     def check(self):
         """Compiles and runs the old tests, once for each version. Missing imports are added first. Returns (passed, report)."""
@@ -434,6 +437,9 @@ class Try:
 
     def t_check(self, **_):
         passed, report = self.check()
+        loose = self.repo.loose_ends(self.change()) if passed else []
+        if loose:
+            report += "\n\nNot finished: " + "; ".join(loose[:5]) + "."
         if passed and self.phone.old and self.change():
             report += "\n\nWhat he would notice:\n" + self.tour()[0]
         return report
