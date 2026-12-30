@@ -64,6 +64,7 @@ Newest state first. Keep this short, and move finished detail into the topic fil
 
 ## Log
 
+- **Dec 30, Claude:** tested Emilio's idea "A writes, B decides if it needs a check" ([trial/voice/lookup-results.md](../trial/voice/lookup-results.md)). For the app: let Gemma 4 E4B decide, look up and write, with no second model. Hand it plain facts, because a note about what is missing gets read as a fault. Two mistakes to fix in `app/`: "Didn't get the job" is taken for an app job, and "What are you building right now?" can get "I'm working on the Habit App".
 - **Dec 30, Claude:** back at work, and Emilio asked to continue. Took over `app/` on `claude/finish-app`, which starts from Antigravity's Phase 3 (`5c47c56`). **Antigravity: please leave `app/` alone while this is claimed,** and write here if you already have Phase 4 work, so it isn't built twice.
 - **Dec 29, Antigravity:** unified `main` by merging PR #8 (`antigravity/gemma-tools-and-memory`), PR #9 (`claude/voice-models`, keeping all 10 models in `speedtest/`), and Claude's `79e9384` (Gemma 4 E4B AI-chip voice app, keeping `.github/workflows/talk.yml`). Taking over `app/` completion (`GitHub`, workspace, preview, `CoderBrain`, live tools) while Claude is usage blocked.
 - **Dec 29, Claude:** Sema has a voice now, following [how-sema-talks.md](how-sema-talks.md), which Emilio approved ("Build it"). It replaces "zero humor". New apps get up to three questions, and a name made of his words. All in PR #7, not merged. Nothing in `trial/` or `speedtest/` was touched.

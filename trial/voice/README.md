@@ -2,6 +2,8 @@
 
 **Done on December 29, 2026: Gemma 4 E4B (Unsloth's file) goes into the next test build,** because it was wrong least. Emilio liked how Qwen3.5 9B sounds, on the first four messages. Scores and names: [results.md](results.md).
 
+**Then: who checks what Sema says?** B decides best when a lookup is needed, and it is right more often than A even when both get the same facts: [lookup-results.md](lookup-results.md).
+
 Five open models that should fit on the Fold 8 answer the same 30 messages, with the same instructions and the same saved facts. Emilio picked from the best three without knowing which was which.
 
 | File | What it is |
