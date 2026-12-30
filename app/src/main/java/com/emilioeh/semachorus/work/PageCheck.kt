@@ -115,7 +115,7 @@ class PhonePageCheck(private val context: Context) : PageCheck {
             val moments = mutableListOf<String>()
             suspend fun add(text: String?): Boolean { if (text != null) moments += text; return text != null }
             if (add(open(0)) && page.run(Page.USE) != null) {
-                for (i in 0 until 20) { delay(150); if (page.run("!!(window.__used&&__used.done)") != "false") break }
+                for (i in 0 until 40) { delay(150); if (page.run("!!(window.__used&&__used.done)") != "false") break }
                 add(tell(page)) && run { delay(Life.WATCHED * 1000L); add(tell(page)) } && add(open(Life.AWAY * 1000L)) && run { delay(Life.WATCHED * 1000L); val later = tell(page); add(open(86_400_000)) && add(later) }
             }
             if (moments.size == 6 && last.quiet.isNotEmpty() && page.run(Page.again(last.quiet)) != null) {

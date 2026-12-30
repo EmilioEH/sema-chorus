@@ -192,7 +192,7 @@ class GemmaBrain(
             // "Make it" means what you two talked about, so the planner gets that and your words. An order that says it all goes as it is.
             val idea = act.what.takeUnless { !Interview.hasSubject(it) || Interview.hasSubject(said.text) && (Prompts.isOrder(said.text) || Prompts.saysBuild(said.text)) }
             when {
-                !Agreed.toThat(said.text, world.chat.lastOrNull { it.id < said.id && !it.mine }?.text) && !Prompts.isOrder(said.text) && (!Prompts.saysBuild(said.text) || "?" in said.text) ->
+                !Agreed.toThat(said.text, world.chat.lastOrNull { it.id < said.id && !it.mine }?.text) && !Prompts.isOrder(said.text) && !Agreed.saysMake(said.text) ->
                     Reply(listOf(Conversation.tidy(words), "So: ${act.what.trimEnd('.').replaceFirstChar { it.lowercase() }}. Should I make it?").filter { it.isNotBlank() }.joinToString(" "), listOf(Fixed.BUILD_IT, Fixed.JUST_TALKING), Does.AskBuild, idea = act.what)
                 named != null -> Reply("", does = Does.Start(named.id), idea = idea)
                 act.project != null && world.projects.isNotEmpty() -> Fixed.askWhere(world).copy(idea = idea)

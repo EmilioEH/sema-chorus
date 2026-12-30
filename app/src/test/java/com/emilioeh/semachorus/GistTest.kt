@@ -88,4 +88,9 @@ class GistTest {
         for (q in listOf("Is it really cold out", "That's a real problem", "is this done")) assertFalse(q, com.emilioeh.semachorus.talk.Truth.asksIfReal(q))
         assertFalse(com.emilioeh.semachorus.talk.Truth.saysMadeUp("It's all real, in a way."))
     }
+
+    @Test fun `thinking out loud never starts work`() {
+        for (t in listOf("What if the app asked how I'm feeling every morning before it lets me see my habits", "I've got a secret app idea then", "Could you make a timer?", "I need a vacation", "Maybe make a list someday")) assertFalse(t, Agreed.saysMake(t))
+        for (t in listOf("I want an app that splits the dinner bill", "Build me a pushup counter", "make a tea timer")) assertTrue(t, Agreed.saysMake(t))
+    }
 }

@@ -175,6 +175,9 @@ object Agreed {
     private val offer = Regex("\\?|\\b(make|build|start|fix|change|add|i'd)\\b", RegexOption.IGNORE_CASE)
     /** "Ok" after a joke agrees to nothing. "Ok" after an idea does. */
     fun toThat(text: String, before: String?) = makeIt(text) && (!bare.containsMatchIn(text.trim()) || before != null && offer.containsMatchIn(before.replace('’', '\'')))
+    private val order = Regex("\\b(build|make|create|code|start) (me |us )?(a|an|the|another|my|one)\\b|\\b(i|we) want (like )?(a|an|it to)\\b|\\b((i|we) (want|need)|i'd (like|love)) (you to (make|build)|(a|an|another) (\\w+ ){0,4}(app|tracker|timer|counter|list|tool|game|widget))\\b", RegexOption.IGNORE_CASE)
+    /** "What if the app asked how I feel?" is thinking out loud. That gets "Should I make it?" and never starts by itself. */
+    fun saysMake(text: String) = text.replace('’', '\'').let { t -> order.containsMatchIn(t) && "?" !in t && !Moods.isIdea(t) && !Prompts.isQuestion(t) && !Regex("\\b(maybe|might|someday|thinking|wonder|what if|idea)\\b", RegexOption.IGNORE_CASE).containsMatchIn(t) }
     fun writeDown(text: String) = Regex("\\b(remember|note|write|jot|save|keep track|don'?t forget|remind)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
 }
 

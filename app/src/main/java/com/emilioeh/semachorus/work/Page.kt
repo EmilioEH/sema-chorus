@@ -100,13 +100,26 @@ object Life {
         else "“Test” was typed in and saved, and it shows up nowhere on the page. Fix: after saving, draw the whole list again where it can be seen, with everything that was entered."
 
     /** What worked in [was] and doesn't in [now]. A fix once got rid of a lost check mark by getting rid of the check boxes and the list. */
-    fun lost(was: List<String>, now: List<String>): List<String> {
+    fun lost(was: List<String>, now: List<String>, asked: String = ""): List<String> {
         if (was.size < 3 || now.size < 3) return emptyList()
         fun boxes(m: List<String>) = m.any { "[x]" in it || "[ ]" in it }
         return buildList {
             if (was.subList(1, 3).any(::echoes) && now.subList(1, 3).none(::echoes)) add("What the user enters no longer shows up on the page, and it did before. Bring that list back.")
+            otherResult(was[1], now[1], asked)?.let { add(it) }
             if (boxes(was) && !boxes(now)) add("The check boxes are gone, and they were there before. Bring them back.")
         }
+    }
+
+    private val boxed = Regex("\\[box ([^\\]]*)\\]"); private val number = Regex("(?<![\\d:/-])\\d+(?:[.,]\\d+)*(?![\\d:/-])")
+    private val sums = Regex("\\b(calculat\\w*|percent\\w*|%|tip|tax|round\\w*|formula|math|sum|total|numbers?|count\\w*|wrong|price|fee|discount|currency|each|instead|split|average|decimals?|cents?|minutes?|seconds?|hours?|days?|goal|limit)\\b|\\d", RegexOption.IGNORE_CASE)
+    /** Asked for a bigger amount on the screen, the coder once made the letters bigger and the money too: 13.80 became 27.60. */
+    private fun otherResult(was: String, now: String, asked: String): String? {
+        val typed = boxed.findAll(was).map { it.groupValues[1] }.toList()
+        if (asked.isBlank() || sums.containsMatchIn(asked) || typed.none { it.toDoubleOrNull() != null } || typed != boxed.findAll(now).map { it.groupValues[1] }.toList()) return null
+        fun shown(t: String) = number.findAll(date.replace(box.replace(t, ""), "")).map { it.value }.toList()
+        val a = shown(was); val b = shown(now)
+        val i = if (a.size != b.size) return null else a.indices.firstOrNull { a[it] != b[it] } ?: return null
+        return "With the same things typed in, the page showed ${a[i]} before this change, and now it shows ${b[i]}. The user asked for a different look and not for a different result. Fix: put the calculation in app.js back as it was, and change only how it looks."
     }
 
     private fun goneCount(words: String, moments: List<String>): String? {
@@ -144,7 +157,8 @@ object Page {
   var out={shows:(document.body?document.body.innerText.trim().length:0)+all('canvas,img,svg').filter(seen).length,wide:Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth),buttons:0,pressed:0,names:[],quiet:[],odd:[],unseen:[],bare:[],sticks:'',done:false};
   window.__sema=out;
   if(out.wide>8)all('body *').forEach(function(e){if(!out.sticks&&e.getBoundingClientRect().right>document.documentElement.clientWidth+4)out.sticks=e.tagName.toLowerCase()+(e.id?'#'+e.id:typeof e.className=='string'&&e.className?'.'+e.className.split(' ')[0]:'')+', '+Math.round(e.getBoundingClientRect().width)+' px wide'});
-  var fill=function(){all('input,textarea').filter(seen).forEach(function(e){
+  var fill=function(){document.querySelectorAll('select').forEach(function(e){if(!e.value||e.selectedIndex<0){for(var i=0;i<e.options.length;i++)if(e.options[i].value&&!e.options[i].disabled){e.selectedIndex=i;e.dispatchEvent(new Event('change',{bubbles:true}));break}}});
+    all('input,textarea').filter(seen).forEach(function(e){
     if(e.value||/^(checkbox|radio|button|submit|range|color|file|hidden)$/.test(e.type))return;
     e.value={number:'12',date:'2026-06-15',time:'08:30',month:'2026-06',email:'a@b.co',tel:'5550100'}[e.type]||'Test';
     ['input','change'].forEach(function(n){e.dispatchEvent(new Event(n,{bubbles:true}))})})};
@@ -193,14 +207,17 @@ object Page {
     const val USE = """(function(){var out={done:false};window.__used=out;
   var seen=function(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>1&&r.height>1&&s.visibility!='hidden'};
   var all=function(q){return Array.prototype.slice.call(document.querySelectorAll(q)).filter(seen)};
-  var fill=function(){all('input,textarea').forEach(function(e){if(e.value||/^(checkbox|radio|button|submit|range|color|file|hidden)$/.test(e.type))return;
+  var fill=function(){document.querySelectorAll('select').forEach(function(e){if(!e.value||e.selectedIndex<0){for(var i=0;i<e.options.length;i++)if(e.options[i].value&&!e.options[i].disabled){e.selectedIndex=i;e.dispatchEvent(new Event('change',{bubbles:true}));break}}});
+    all('input,textarea').forEach(function(e){if(e.value||/^(checkbox|radio|button|submit|range|color|file|hidden)$/.test(e.type))return;
     e.value={number:'12',date:'2026-06-15',time:'08:30',month:'2026-06',email:'a@b.co',tel:'5550100'}[e.type]||'Test';['input','change'].forEach(function(n){e.dispatchEvent(new Event(n,{bubbles:true}))})})};
   ['alert','confirm','prompt'].forEach(function(n){window[n]=function(){return n=='prompt'?'Test':true}});
   var undoes=/^(x|×|✕|✖|🗑.*)$|\b(reset|clear|cancel|close|delete|remove|undo|stop|pause|back|done|start over|new day)\b/i;
   var label=function(e){return (e.innerText||e.value||e.getAttribute('aria-label')||e.title||'').trim()};
   var used=[],n=0,next=function(){fill();
     var b=all('button,[role=button],input[type=submit],input[type=button]').filter(function(e){return !e.disabled&&used.indexOf(e)<0&&used.indexOf(label(e))<0&&label(e)&&!undoes.test(label(e))})[0];
-    if(!b||n++>=8){var c=all('input[type=checkbox]').filter(function(e){return !e.checked&&!e.disabled})[0];if(c)c.click();setTimeout(function(){out.done=true},120);return}
+    if(!b||n++>=8){var c=all('input[type=checkbox]').filter(function(e){return !e.checked&&!e.disabled})[0];if(c)c.click();
+      // Three teas pressed at once: the clock still showed the first one, and a second later the last. A right app was blamed for running too fast.
+      setTimeout(function(){out.done=true},1300);return}
     used.push(b);used.push(label(b));try{b.click()}finally{setTimeout(next,120)}};next()})()"""
 
     /** The next day, once more: buttons that did nothing the first time. "Watered" has nothing to do on the day it was watered. */

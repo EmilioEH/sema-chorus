@@ -117,6 +117,14 @@ class WebCoderTest {
     }
 
     /** The gift list, December 30: the check mark was lost after closing, and the "fix" took out the check boxes and the whole list. */
+    @Test fun `bigger letters don't make the bill bigger`() {
+        fun page(sum: String) = listOf("Bill\n[box ]", "Bill\n[box 12]\n[box 1]\n[box 15]\nEach Person Pays\n$sum", "Bill\n[box 12]\n[box 1]\n[box 15]\nEach Person Pays\n$sum", "", "")
+        assertTrue(Life.lost(page("13.80"), page("27.60"), "Make the amount per person much bigger").single().startsWith("With the same things typed in, the page showed 13.80"))
+        assertEquals(emptyList<String>(), Life.lost(page("13.80"), page("13.80"), "Make the amount per person much bigger"))
+        assertEquals(emptyList<String>(), Life.lost(page("13.80"), page("14"), "Round the amount up"))
+        assertEquals(emptyList<String>(), Life.lost(page("13.80"), page("14.40"), "Set the tip to 20"))
+    }
+
     @Test fun `the easiest fix for a check box isn't no check box`() {
         val none = List(5) { "Gifts\n[box ]\nSave" }; val lists = listOf("Gifts\n[box ]\nSave", "Gifts\n[box Test]\nSave\nTest", "Gifts\n[box Test]\nSave\nTest", "Gifts\n[box ]\nSave\nTest", "Gifts\n[box ]\nSave\nTest")
         val lost = lists.mapIndexed { i, m -> if (i == 0) m else if (i < 3) "$m\n[x]" else "$m\n[ ]" }; val right = lists.mapIndexed { i, m -> if (i == 0) m else "$m\n[x]" }

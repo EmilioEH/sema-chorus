@@ -117,9 +117,9 @@ internal class WebCoder(
 
     // ---- opening it ----
 
-    class Outcome(val report: PageReport?, val before: PageReport?, removing: Boolean = false) {
+    class Outcome(val report: PageReport?, val before: PageReport?, removing: Boolean = false, asked: String = "") {
         /** What you could do before this change, and can't anymore. */
-        val missing = if (removing) emptyList() else Life.lost(before?.moments.orEmpty(), report?.moments.orEmpty())
+        val missing = if (removing) emptyList() else Life.lost(before?.moments.orEmpty(), report?.moments.orEmpty(), asked)
         val lost = before?.names.orEmpty().filter { it !in report?.names.orEmpty() }
         /** Something broke that worked before this change. */
         val brokeIt = before != null && report != null && (weight(report) > weight(before) || missing.isNotEmpty())
@@ -135,7 +135,7 @@ internal class WebCoder(
         val removing = Regex("\\b(remove|delete|drop|get rid|without|replace|hide|rename|call it|instead)\\b", RegexOption.IGNORE_CASE).containsMatchIn(job.ask)
         // What this change itself brought has to stay too, or the easiest fix for a button is no button.
         var first: PageReport? = null
-        fun gone(r: PageReport): List<String> = ((if (before == null || removing) emptyList() else before.names.filter { it !in r.names }.map { "The button “$it” was there before this change, and now it's gone." } + Life.lost(before.moments, r.moments)) +
+        fun gone(r: PageReport): List<String> = ((if (before == null || removing) emptyList() else before.names.filter { it !in r.names }.map { "The button “$it” was there before this change, and now it's gone." } + Life.lost(before.moments, r.moments, job.ask)) +
             first?.let { f -> f.names.filter { it !in r.names }.map { "The button “$it” was there a moment ago, and now it's gone. Fix what went wrong and keep the button." } + Life.lost(f.moments, r.moments) }.orEmpty()).distinctBy { it.substringBefore(" was there") }
         fun bad(r: PageReport) = weight(r) + 4 * gone(r).size
         emit(Work.Line("Opening it and pressing every button"))
@@ -163,7 +163,7 @@ internal class WebCoder(
             // Worse than before: go back, and try from there.
             if (bad(now) <= bad(best)) { best = now; files = snapshot(ws) } else { restore(ws, files); now = best }
         }
-        return Outcome(best, before, removing)
+        return Outcome(best, before, removing, job.ask)
     }
 
     // ---- what it needs for that ----
