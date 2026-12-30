@@ -34,6 +34,13 @@ object SmallTalk {
         Bit("say something nice|compliment me|(cheer me up|i need cheering up)", "You keep coming back to your own ideas. Most people leave theirs in a notes app.", "You ask why. That's the best part of working with you."),
         Bit("(chat ?gpt|gemini|claude|siri|google|alexa) is (way |much |so much )?(better|smarter|faster|funnier)( than (you|u))?", "Could be, at plenty of things. I'm the one who lives on your phone and only works on your stuff, though.", "Probably, on trivia night. I'm offline, small, and all in on your apps."),
         Bit("(sorry )?(i )?(haven'?t|havent|have not) (opened|used|touched) (this|the app|this app|you) (in|for) .{2,20}|(it'?s )?been a while|i'?m back|im back|long time no see", "Good to see you. Everything is right where you left it.", "Welcome back. Nothing moved, nothing's on fire."),
+        // A model takes these for riddles, for questions about the work, or for something to look up (seen on December 30, 2026).
+        Bit("(are )?(you|u|ya) (ok|okay|good|alright|all right|doing ok(ay)?)( there| today| over there)?|everything (ok|okay|alright|good)( there| with you)?", "All good here. You?", "Good, yeah. You?"),
+        Bit("(whats|what'?s|what is) (with (you|u)|eating (you|u)|up with (you|u)|wrong with (you|u)|gotten into (you|u)|got into (you|u))( today| now| lately)?", "Nothing on my side. Did I do something odd?", "All fine in here. Was it something I said?"),
+        Bit("why are (you|u) (like this|like that|the way you are|so weird|so odd|weird)", "Layers. That's how a pearl happens.", "It took years, and a very stubborn grain of sand."),
+        Bit("guess what|(you|u) know what|you'?ll never guess( what( just)? happened)?|(you )?wo'?n'?t believe (this|what( just)? happened)", "What?", "Tell me."),
+        Bit("(you'?re|you are|ur|u r) (so |really |kinda |pretty )?(funny|cute|adorable|hilarious) when (you'?re|you are|ur|u|you) .{3,30}", "I'd rather be funny and right. What did I get wrong?", "Glad somebody enjoyed it. Now, what did you really mean?"),
+        Bit("(ok|okay|alright|sure|thanks|wow|yes|calm down|easy)[, ]+(there )?((mr|mrs|ms|mister|professor|prof|captain|doctor|dr) )?(dictionary|encyclopedia|wikipedia|google|professor|einstein|robot|sherlock|smarty ?pants|literal|obvious|know it all)", "Fair. Dictionary's closed. What did you mean?", "Okay, too much textbook. What were you after?"),
         Bit("(whats|what'?s|what is) (your|ur) (favorite|favourite) \\w+", "Pearl. I'm biased.", "Anything that works on the first try. I've heard it happens."),
     )
 
@@ -87,6 +94,7 @@ object SmallTalk {
     }
 
     private val joke = Regex("\\b(jokes?|puns?)\\b|^(make me laugh|something funny|say something funny|be funny)$", RegexOption.IGNORE_CASE)
+    private val tellMe = Regex("^(tell|give) me (something|anything|smth)( good| fun| funny| random| weird| new)?( then| now)?$", RegexOption.IGNORE_CASE)
     private val aboutJokes = Regex("\\b(app|widget|build|add|page|button)\\b", RegexOption.IGNORE_CASE)
     // What people say right after a joke or an idea. It is never the start of a project.
     // Word by word, and only when every word is known: "another one" is more of the same, "another app" is not.
@@ -131,7 +139,7 @@ object SmallTalk {
             idea && (groan(text) || pass.matches(text) || again(text)) -> fresh(if (odd) weird else useful, said, world) + GO
             weirdIdea.matches(text) || offered && again(text) || offered && Regex("\\b(app|idea|weird|first)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> fresh(weird, said, world) + GO
             giveIdea.matches(text) -> fresh(useful, said, world) + GO
-            joke.containsMatchIn(text) && !aboutJokes.containsMatchIn(text) || offered && Regex("\\b(bad|second|joke)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> fresh(jokes, said, world)
+            tellMe.matches(text) || joke.containsMatchIn(text) && !aboutJokes.containsMatchIn(text) || offered && Regex("\\b(bad|second|joke)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> fresh(jokes, said, world)
             else -> bits.firstOrNull { it.words.matches(text) }?.let { fresh(it.lines, said, world) }
         }
     }

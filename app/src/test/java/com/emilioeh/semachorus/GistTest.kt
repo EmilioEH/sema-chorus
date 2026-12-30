@@ -48,6 +48,15 @@ class GistTest {
         assertEquals("", wrong.distinct().joinToString("\n"))
     }
 
+    @Test fun `words a friend throws at you get a friend's answer`() {
+        val known = listOf("you good?", "are you ok?", "what's with you today", "what's eating you", "why are you like this", "guess what", "tell me something", "sup with you", "ok mr dictionary", "okay, professor", "you're funny when you're wrong", "what's the craic", "whats the holdup")
+        for (t in known) for (w in listOf(empty, empty.with(true to "what's a situation", false to "The pages say a situation is a combination of things."))) { val (r, sent) = ask(t, w); assertTrue("$t: ${r.text}", sent.isEmpty() && r.does == Does.Nothing && "definition" !in r.text && r.text != Gist.ASK_BACK && "projects" !in r.text) }
+        for (t in listOf("do birds sleep", "do cats dream about mice", "so do fish drink water", "do most people like cilantro")) assertTrue(t, Prompts.isQuestion(t))
+        for (t in listOf("do the icons first", "do pushups next", "do it", "do the dark mode one", "do this one instead", "do both")) assertFalse(t, Prompts.isQuestion(t))
+        for (t in listOf("guess what color it is", "what's with the red button", "you good with dark mode?")) assertNull(t, SmallTalk.line(Msg(1, true, t, start), empty))
+        assertTrue(Lookup.isHowTo("my boss Greg is driving me nuts, how do i ask for a raise")); assertFalse(Lookup.isHowTo("my app is slow, how do i make the app faster"))
+    }
+
     @Test fun `asking how things are gets a friend's answer, or what is going on`() {
         assertEquals("", (howAreThings + others).filter { !Gist.isCatchingUp(it) }.joinToString("\n"))
         assertEquals("", (vague + real).filter { Gist.isCatchingUp(it) }.joinToString("\n"))

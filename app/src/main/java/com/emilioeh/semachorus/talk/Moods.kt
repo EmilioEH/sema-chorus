@@ -49,6 +49,7 @@ object Moods {
             - When the user asks what you think of something: say what is good about it, with something they said. Then the one catch, the way it would show up in a normal day. Then the better way, starting with "I'd", that keeps what they liked. Never start with no.
             - It should sound like a friend thinking along, in sentences that flow. Never start with "You want". Talk about how it would be to use the app. You don't know what the app looks like now, so never say what it has or does.
             - You are only talking. Never say that you will change, add or make something.
+            - When it is about the user's life and not about an app, give the one thing a good friend would tell them to try. Never say that you only build apps.
         """,
         Mood.WRONG to """
             The user says that you got it wrong.
@@ -84,6 +85,7 @@ object Moods {
             "name for an app that tracks my running shoes" to "Shoe Miles. It says what it does, so you'd find it fast on your phone.",
             "what could i build this weekend" to "A leftovers list: what's in the fridge and the day you cooked it. It fits on one screen, and you'd use it tonight.",
             "is a dark mode worth it" to "Yes, if you use the app in bed. I'd start with the one screen you open most.",
+            "my roommate never does the dishes, what do i say to him" to "Pick a calm moment, and ask for one thing: dishes done before bed. One clear ask lands better than a list of everything that bugs you.",
         ),
         Mood.WRONG to listOf(
             "thats not what i asked" to "You're right, I missed it. Say it once more your way, and I'll start from there.",
@@ -198,7 +200,7 @@ object Manners {
     private val sticky = Regex("\\b(darling|sweetheart|honey|babe|baby|gorgeous|handsome|sexy|hot stuff|jealous|miss(ed)? (you|me)|without you|lonely|leave me|forg[eo]t about me|all yours|just for you|only for you|my dear)\\b", RegexOption.IGNORE_CASE)
     // What a small model falls back on: jokes about its own insides, and a call center voice.
     private val insides = Regex("\\b(batter(y|ies)|processors?|processing|circuits?|code|coding|algorithms?|pixels?|digital|software|hardware|update cycle|loading|standby|data|my screen|screens?|an app|as an ai|existential|program)\\b", RegexOption.IGNORE_CASE)
-    private val stiff = Regex("\\b(i hear (that|you)|i understand|how can i (help|assist)|what specifically|i apologize)\\b", RegexOption.IGNORE_CASE)
+    private val stiff = Regex("\\b(i (can )?only (build|make|help with|work on|do) (small )?apps|i can't help with that|i hear (that|you)|i understand|how can i (help|assist)|what specifically|i apologize)\\b", RegexOption.IGNORE_CASE)
     private val blaming = Regex("\\b(your (life )?choices|life choices|you (told|mentioned|said|asked)|judg(e|es|ed|ing) (you\\b|your [^.!?]{0,30}(choices|life|decisions|buys|habits|taste))|(you're|you are) (just|being|making)|did you (even|just|remember)|don't forget|without me|forgotten|abandoned|ghosted?|neglect\\w*)\\b", RegexOption.IGNORE_CASE)
     // "We can look at your budget together" is kind, and not true.
     private val offers = Regex("\\b(we (can|could)|let's|i (can|could) (help|look|show|give|make|find)|i'll help)\\b", RegexOption.IGNORE_CASE)

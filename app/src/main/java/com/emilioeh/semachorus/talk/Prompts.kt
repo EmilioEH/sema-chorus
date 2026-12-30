@@ -81,7 +81,9 @@ object Prompts {
     // Typed in a hurry, without the question mark. Only words that hardly ever start anything else.
     private val askingFast = Regex("^((so|ok|okay|and|but|wait|hey|hm+)[, ]+)*(what(?! a\\b)|what's|whats|which|who|why|how|how's|hows|where's|wheres|when is|when will|do (the|my|your|these|those|they|you|i|we) .*(look|looks|work|fit|seem|need|have|know|think)|is|are|did|does|was|were|can i|should i|found any(thing)?|any(thing)? (broken|wrong|new|left|else|problems?|issues?|bugs?|errors?|news|updates?))\\b.*$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val wishing = Regex("\\b(how about|what about|what if|why not|why don't|will you|is it possible|is there a way|what (i|we) (want|need|mean))\\b", RegexOption.IGNORE_CASE)
-    fun isQuestion(text: String) = text.trim().replace('’', '\'').let { (asking.matches(it) || askingFast.matches(it)) && !wishing.containsMatchIn(it) }
+    // "Do birds sleep" asks for a fact. "Do the icons first" and "do pushups next" don't.
+    private val doThey = Regex("^((so|ok|okay|and|but|wait|hey|hm+)[, ]+)*do (most |all |some |any |many )?(?!this|these|things|its|his|always)([a-z]{2,}s|people|men|women|children|fish|sheep|mice|deer) (?!and\\b|first|next)[a-z]+\\b.*(?<!\\b(first|next|now|again|instead|please|too|later|today|then))$", RegexOption.IGNORE_CASE)
+    fun isQuestion(text: String) = text.trim().replace('’', '\'').let { (asking.matches(it) || askingFast.matches(it) || doThey.matches(it)) && !wishing.containsMatchIn(it) }
 
     // "Show my best streak at the top" is work. "Show me what's waiting" is not.
     private val order = Regex("^(please |just |now |and |also |can you |could you |can u )*(add|show|make|change|fix|remove|put|move|let|use|hide|turn|rename|replace|sort|save|keep|group|write|draw|create|build)\\b(?! (me|it up|sure|sense|going|up)\\b).+", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
