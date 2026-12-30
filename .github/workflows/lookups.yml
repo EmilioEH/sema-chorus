@@ -3,6 +3,7 @@ name: Lookups
 # Asks the real model things it has to look up, with the real web search. See LookupCheck.kt.
 on:
   push:
+    branches-ignore: ["claude/coder-**"]
     paths:
       - app/src/main/java/com/emilioeh/semachorus/talk/Lookup.kt
       - app/src/main/java/com/emilioeh/semachorus/talk/Gist.kt

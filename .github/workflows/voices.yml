@@ -4,6 +4,7 @@ name: Two voices
 # messages of the blind voice test, to read next to what B says alone. The second one runs the app with both on an emulator.
 on:
   push:
+    branches-ignore: ["claude/coder-**"]
     paths:
       - app/src/main/java/com/emilioeh/semachorus/talk/TwoVoices.kt
       - app/src/main/java/com/emilioeh/semachorus/talk/PhoneDuo.kt

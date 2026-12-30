@@ -30,16 +30,18 @@ import kotlin.coroutines.resume
 object WebFiles {
     /** The one way out that [Page.RULES] doesn't cover. */
     private const val NO_CALLS = "<script>delete window.RTCPeerConnection;delete window.webkitRTCPeerConnection</script>"
-    private val head = Regex("<head[^>]*>", RegexOption.IGNORE_CASE)
+    private val heads = listOf("<head[^>]*>", "<html[^>]*>", "<!doctype[^>]*>").map { Regex(it, RegexOption.IGNORE_CASE) }
 
-    fun serve(root: File, host: String, uri: Uri): WebResourceResponse {
+    /** [first] runs before anything of the page itself. */
+    fun serve(root: File, host: String, uri: Uri, first: String = ""): WebResourceResponse {
         if (uri.host?.lowercase() != host) return nothing(403, "Blocked")
         val name = uri.path.orEmpty().trimStart('/').ifEmpty { "index.html" }
         val file = runCatching { File(root, name).canonicalFile }.getOrNull()
         if (file == null || !file.path.startsWith(root.canonicalFile.path + File.separator) || !file.isFile) return nothing(404, "Not found")
         val type = typeOf(file)
         val body = if (type != "text/html") FileInputStream(file) else file.readText().let { page ->
-            ByteArrayInputStream((head.find(page)?.let { page.substring(0, it.range.last + 1) + NO_CALLS + page.substring(it.range.last + 1) } ?: page).toByteArray())
+            val at = heads.firstNotNullOfOrNull { it.find(page) }?.let { it.range.last + 1 } ?: 0
+            ByteArrayInputStream((page.substring(0, at) + NO_CALLS + (if (first.isEmpty()) "" else "<script>$first</script>") + page.substring(at)).toByteArray())
         }
         val words = type.startsWith("text/") || type.contains("javascript") || type.contains("json")
         return WebResourceResponse(type, if (words) "utf-8" else null, 200, "OK", mapOf("Content-Security-Policy" to Page.RULES, "Cache-Control" to "no-store"), body)
@@ -86,7 +88,7 @@ class PhonePageCheck(private val context: Context) : PageCheck {
             }
             page.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.url.host != host
-                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = WebFiles.serve(root, host, request.url)
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = WebFiles.serve(root, host, request.url, Page.CLOCK)
                 override fun onPageFinished(view: WebView, url: String) { loaded = true }
             }
             val dp = context.resources.displayMetrics.density
@@ -97,23 +99,35 @@ class PhonePageCheck(private val context: Context) : PageCheck {
             withTimeoutOrNull(8_000) { while (!loaded) delay(50) } ?: return@withContext PageReport(errors, froze = true)
             delay(900) // what the app does right after it opens
             page.run(Page.PROBE) ?: return@withContext PageReport(errors, froze = true)
-            var last = PageReport(errors)
-            repeat(130) {
+            var last = PageReport(errors); var over = false
+            for (i in 0 until 130) {
                 delay(150)
                 val said = page.run("JSON.stringify(window.__sema||null)") ?: return@withContext last.copy(errors = errors.toList(), froze = true)
                 // The answer is text inside text. After a reload it is gone, and what was seen before still counts.
                 val now = runCatching { json.decodeFromString<Seen>(json.decodeFromString<String>(said)) }.getOrNull() ?: return@withContext last.copy(errors = errors.toList())
-                last = PageReport(errors.toList(), now.shows, now.wide, now.buttons, now.pressed, names = now.names, quiet = now.quiet, odd = now.odd, unseen = now.unseen)
-                if (now.done) { delay(150); return@withContext last.copy(errors = errors.toList()) }
+                last = PageReport(errors.toList(), now.shows, now.wide, now.buttons, now.pressed, names = now.names, quiet = now.quiet, odd = now.odd, unseen = now.unseen, bare = now.bare)
+                if (now.done) { over = true; break }
             }
-            last
+            if (!over) return@withContext last
+            // Once more from the start, and then time goes by.
+            suspend fun open(ms: Long): String? { loaded = false; page.run("window.__jump&&__jump($ms)"); page.reload(); withTimeoutOrNull(8_000) { while (!loaded) delay(50) } ?: return null; delay(900); return tell(page) }
+            page.run("localStorage.clear()")
+            val moments = mutableListOf<String>()
+            suspend fun add(text: String?): Boolean { if (text != null) moments += text; return text != null }
+            if (add(open(0)) && page.run(Page.USE) != null) {
+                for (i in 0 until 20) { delay(150); if (page.run("!!(window.__used&&__used.done)") != "false") break }
+                add(tell(page)) && run { delay(Life.WATCHED * 1000L); add(tell(page)) } && add(open(Life.AWAY * 1000L)) && add(open(86_400_000))
+            }
+            last.copy(errors = errors.toList(), moments = moments)
         } finally {
             page.destroy()
             runCatching { WebStorage.getInstance().deleteOrigin("https://$host") }
         }
     }
 
-    @Serializable private data class Seen(val shows: Int = 0, val wide: Int = 0, val buttons: Int = 0, val pressed: Int = 0, val names: List<String> = emptyList(), val quiet: List<String> = emptyList(), val odd: List<String> = emptyList(), val unseen: List<String> = emptyList(), val done: Boolean = false)
+    @Serializable private data class Seen(val shows: Int = 0, val wide: Int = 0, val buttons: Int = 0, val pressed: Int = 0, val names: List<String> = emptyList(), val quiet: List<String> = emptyList(), val odd: List<String> = emptyList(), val unseen: List<String> = emptyList(), val bare: List<String> = emptyList(), val done: Boolean = false)
+
+    private suspend fun tell(page: WebView): String? = page.run(Page.TELL)?.let { runCatching { json.decodeFromString<String>(it) }.getOrNull() }
 
     /** Null when the page doesn't answer in time. */
     private suspend fun WebView.run(script: String): String? = withTimeoutOrNull(6_000) {

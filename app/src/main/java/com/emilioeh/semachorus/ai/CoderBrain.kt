@@ -519,9 +519,10 @@ class CoderBrain(
         if (report == null) return listOf(Finding("I couldn't open it myself, so nothing is checked yet"))
         val presses = when (report.pressed) { 0 -> null; 1 -> "I pressed its button, and nothing broke"; else -> "I pressed ${if (report.pressed >= report.buttons) "all ${report.pressed}" else "${report.pressed}"} buttons, and nothing broke" }
         val wrong = report.broken.map { WebCoder.plain(it) }.distinct() + report.quiet.map { "Pressing “$it” does nothing that I can see" }
+        val kept = report.moments.size == 5 && "Test" in report.moments[2] && "Test" in report.moments[3]
         val gone = lost.map { Finding("The button “$it” isn't there anymore") }
         return if (wrong.isNotEmpty()) wrong.map { Finding(it.trimEnd('.'), problem = true) } + gone
-        else gone + listOfNotNull(Finding("It opens without errors", good = true), presses?.let { Finding(it, good = true) }, Finding("I can't tell if it looks right or does what you meant. That part is yours"))
+        else gone + listOfNotNull(Finding("It opens without errors", good = true), presses?.let { Finding(it, good = true) }, if (kept) Finding("What you enter is still there after closing the app and the next day", good = true) else null, Finding("I can't tell if it looks right or does what you meant. That part is yours"))
     }
 
     private suspend fun explore(ws: Workspace, job: Job): List<String> {
@@ -636,6 +637,7 @@ class CoderBrain(
         if (project.notes.size > 1) appendLine("Notes:\n" + project.notes.drop(1).takeLast(8).joinToString("\n") { "- ${it.text}" })
         if (change) appendLine("The app is there and works. These are its files:\n${WebCoder.files(ws)}\nPlan the smallest change that does what the request says. Everything else stays as it is.")
         else appendLine("Plan the smallest app that does this well: one screen, few boxes, the result big. Leave out whatever wasn't asked for.")
+        WebCoder.knowHow((job.answers + job.ask).joinToString("\n")).forEach { appendLine(it) }
         appendLine("""
             Return ONLY JSON with this shape:
             {

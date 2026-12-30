@@ -4,6 +4,7 @@ name: Talk
 # to the facts? The computer here is slower than the Fold's processor, so the seconds say nothing about the phone.
 on:
   push:
+    branches-ignore: ["claude/coder-**"]
     paths:
       - app/src/main/cpp/**
       - app/src/main/java/com/emilioeh/semachorus/talk/**

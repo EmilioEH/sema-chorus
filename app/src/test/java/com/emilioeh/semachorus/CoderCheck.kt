@@ -4,7 +4,7 @@ import com.emilioeh.semachorus.ai.*
 import com.emilioeh.semachorus.talk.*
 import com.emilioeh.semachorus.work.*
 import kotlinx.coroutines.*
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.*
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -16,7 +16,8 @@ class ChromeCheck(private val pictures: File) : PageCheck {
     var opened = 0
     override suspend fun check(root: File): PageReport = withContext(Dispatchers.IO) {
         val probe = File.createTempFile("probe", ".js").apply { writeText(Page.PROBE) }; val rules = File.createTempFile("rules", ".txt").apply { writeText(Page.RULES) }
-        val run = ProcessBuilder("node", File("open-page.mjs").absolutePath, root.canonicalPath, probe.path, rules.path, File(pictures, "page-${++opened}").absolutePath).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        val life = File.createTempFile("life", ".json").apply { writeText(buildJsonObject { put("clock", Page.CLOCK); put("use", Page.USE); put("tell", Page.TELL); put("watched", Life.WATCHED); put("away", Life.AWAY) }.toString()) }
+        val run = ProcessBuilder("node", File("open-page.mjs").absolutePath, root.canonicalPath, probe.path, rules.path, File(pictures, "page-${++opened}").absolutePath, life.path).redirectError(ProcessBuilder.Redirect.INHERIT).start()
         val said = run.inputStream.bufferedReader().readText(); run.waitFor(2, TimeUnit.MINUTES)
         Json { ignoreUnknownKeys = true }.decodeFromString<PageReport>(said.trim().lines().last())
     }
@@ -45,7 +46,7 @@ class CoderCheck {
     /** Does the check see what is wrong? The first one is what a real job made: it never showed its result again. */
     @Test fun `the check sees buttons that do nothing`() {
         assumeTrue("no Chrome here", listOf("google-chrome", "node").all { p -> System.getenv("PATH").split(':').any { File(it, p).canExecute() } })
-        fun open(html: String, js: String): PageReport { val root = java.nio.file.Files.createTempDirectory("page").toFile(); File(root, "index.html").writeText("<!doctype html><meta name=viewport content='width=device-width'><body>$html<script src=app.js></script>"); File(root, "app.js").writeText(js); return runBlocking { ChromeCheck(root).check(root) } }
+        fun open(html: String, js: String) = openIt(html, js)
         val hidden = "<input type=number id=bill><button id=go>Split Bill</button><div id=out style='display:none'></div>"
         val bad = open(hidden, "go.onclick=()=>{out.innerHTML='<b>'+bill.value/4+'</b>'}")
         assertTrue("$bad", bad.quiet == listOf("Split Bill") && bad.names == listOf("Split Bill") && bad.errors.isEmpty() && bad.unseen == listOf("out"))
@@ -57,6 +58,28 @@ class CoderCheck {
         val opens = open("<button id=go>Add</button><div id=box style='display:none'><b id=name></b><button id=no>Cancel</button></div>", "go.onclick=()=>{name2.textContent='New';box.style.display='block'};no.onclick=()=>{box.style.display='none';name2.textContent=''}".replace("name2", "document.getElementById('name')")); assertTrue("$opens", opens.unseen.isEmpty() && opens.quiet.isEmpty())
         val saves = open("<button id=go>Save</button>", "go.onclick=()=>localStorage.setItem('a',1)"); assertTrue("$saves", saves.quiet.isEmpty())
         val says = open("<button id=go>Hello</button>", "go.onclick=()=>alert('hi')"); assertTrue("$says", says.quiet.isEmpty() && says.pressed == 1)
+    }
+
+    private fun openIt(html: String, js: String): PageReport { val root = java.nio.file.Files.createTempDirectory("page").toFile(); File(root, "index.html").writeText("<!doctype html><meta name=viewport content='width=device-width'><body>$html<script src=app.js></script>"); File(root, "app.js").writeText(js); return runBlocking { ChromeCheck(root).check(root) } }
+
+    /** The faults that real jobs handed over on December 30, 2026 as "it opens without errors", and the same apps done right. */
+    @Test fun `the check notices what goes wrong over time`() {
+        assumeTrue("no Chrome here", listOf("google-chrome", "node").all { p -> System.getenv("PATH").split(':').any { File(it, p).canExecute() } })
+        val form = "<input id=m><input type=number id=n><button id=add>Add Load</button><div id=list></div>"
+        val clock = "const f=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');let l=JSON.parse(localStorage.l||'[]');const save=()=>localStorage.l=JSON.stringify(l);"
+        val fast = openIt(form, "let l=JSON.parse(localStorage.l||'[]');const f=m=>String(m).padStart(2,'0')+':00',draw=()=>list.innerHTML=l.map(x=>x.name+' '+f(x.left)+'<button class=r>Remove</button>').join('');add.onclick=()=>{l.push({name:m.value,left:+n.value});localStorage.l=JSON.stringify(l);draw()};setInterval(()=>{l.forEach(x=>x.left--);draw()},1000);draw()")
+        assertTrue("$fast", fast.moments.size == 5 && fast.broken.any { "too fast" in it })
+        val waits = openIt(form, clock + "const draw=()=>list.innerHTML=l.map(x=>x.name+' '+f(x.left)).join('');add.onclick=()=>{l.push({name:m.value,left:n.value*60});save();draw()};setInterval(()=>{l.forEach(x=>x.left--);save();draw()},1000);draw()")
+        assertTrue("$waits", waits.broken.single().let { "while the app is closed" in it })
+        val right = openIt(form, clock + "const draw=()=>list.innerHTML=l.map(x=>{const s=Math.max(0,Math.round((x.end-Date.now())/1000));return x.name+' '+(s?f(s):'Done')}).join('');add.onclick=()=>{l.push({name:m.value,end:Date.now()+n.value*60000});save();draw()};setInterval(draw,1000);draw()")
+        assertTrue("$right", right.moments.size == 5 && right.broken.isEmpty() && "Done" in right.moments[4])
+        val day = "const k=(d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate());"
+        val never = openIt("<b id=t>0</b><button id=go>Add Set</button><p id=d></p>", "let c=+(localStorage.c||0);const draw=()=>{t.textContent=c;d.textContent=new Date().toLocaleDateString()};go.onclick=()=>{c++;localStorage.c=c;draw()};draw()")
+        assertTrue("$never", Life.sameNextDay("I want to count my pushups every day", never.moments) != null && never.broken.isEmpty())
+        val daily = openIt("<b id=t>0</b><button id=go>Add Set</button><p id=d></p>", day + "const c=()=>+(localStorage[k(new Date())]||0),draw=()=>{t.textContent=c();d.textContent=new Date().toLocaleDateString()};go.onclick=()=>{localStorage[k(new Date())]=c()+1;draw()};draw()")
+        assertTrue("$daily", Life.sameNextDay("I want to count my pushups every day", daily.moments) == null && daily.moments[4].startsWith("0"))
+        val forgets = openIt("<input id=m><button id=add>Save</button><ul id=l></ul>", "add.onclick=()=>{l.innerHTML+='<li>'+m.value}"); assertTrue("$forgets", forgets.broken.single().let { "is gone after closing" in it })
+        val styled = openIt("<style>#a{background:#123;color:#fff}</style><button id=a>One</button><button id=b>Two</button><p id=o></p>", "a.onclick=()=>o.textContent+='1';b.onclick=()=>o.textContent+='2'"); assertTrue("$styled", styled.bare == listOf("Two"))
     }
 
     @Test fun job() {
