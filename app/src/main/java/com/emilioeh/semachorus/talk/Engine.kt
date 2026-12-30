@@ -37,6 +37,8 @@ interface Talker {
     suspend fun say(prompt: String, most: Int = 170, heat: Float = .2f, seed: Int = 7): String
     /** The same as [say], and [heard] gets everything written so far, a few times a second. */
     suspend fun tell(prompt: String, most: Int, heat: Float, seed: Int, heard: (String) -> Unit): String = say(prompt, most, heat, seed).also(heard)
+    /** The same as [say], but it ends as soon as [enough] is there. A small model that writes code often has what it needs and rambles on for minutes. */
+    suspend fun until(prompt: String, most: Int, heat: Float, seed: Int, enough: (String) -> Boolean): String = say(prompt, most, heat, seed)
     /** Reads this ahead of time, so an answer that starts the same way comes sooner. Nobody waits for it. */
     fun warm(prompt: String) {}
     /** All the time it ever spent on getting loaded, in billionths of a second. */
@@ -182,6 +184,19 @@ class PhoneTalker(
             }
         }
         try { talk.say(call, prompt.toByteArray(), most, heat, seed)?.toString(Charsets.UTF_8) } finally { over.set(true); hearing.join() }
+    }
+
+    override suspend fun until(prompt: String, most: Int, heat: Float, seed: Int, enough: (String) -> Boolean): String = use { talk, call ->
+        val over = java.util.concurrent.atomic.AtomicBoolean(); val cut = java.util.concurrent.atomic.AtomicReference<String?>()
+        val hearing = kotlin.concurrent.thread(name = "hearing") {
+            while (!over.get()) {
+                Thread.sleep(250)
+                val now = runCatching { talk.heard(call) }.getOrNull()?.toString(Charsets.UTF_8) ?: break
+                if (!over.get() && enough(now)) { cut.set(now); runCatching { talk.stop(call) }; break }
+            }
+        }
+        val all = try { talk.say(call, prompt.toByteArray(), most, heat, seed)?.toString(Charsets.UTF_8) } finally { over.set(true); hearing.join() }
+        cut.get() ?: all
     }
 
     /** Loads the model ahead of time, while you type, and lets it read what every answer starts with. */

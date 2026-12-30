@@ -1,0 +1,255 @@
+package com.emilioeh.semachorus.ai
+
+import com.emilioeh.semachorus.*
+import com.emilioeh.semachorus.work.*
+import kotlinx.coroutines.flow.FlowCollector
+import java.io.File
+
+/**
+ * Small web apps, written by a small model. It writes well what it can see, and it guesses the rest. So the app does
+ * the parts that are always the same: it picks the steps, shows every file every time, notices when a try went wrong
+ * the same way twice, opens the page, and goes back to the best version when a fix made it worse.
+ */
+internal class WebCoder(
+    /** System words, what is asked, the most words, heat, seed. */
+    private val say: suspend (String, String, Int, Float, Int) -> String,
+    private val apply: (Workspace, Action, Set<String>?) -> String,
+    private val check: PageCheck?,
+) {
+    /** A new try has to be a different try, or the model writes the same thing again. */
+    private var shake = 0
+
+    // ---- the plan ----
+
+    fun steps(change: Boolean, screen: String, does: String, example: String): List<Step> {
+        val more = if (example.isBlank()) "" else "\nHow it gets used, for example: $example"
+        fun step(short: String, title: String, files: List<String>, what: String) = Step(0, short, title, Hat.BUILDER, 0, ownedPaths = files, instructions = what)
+        return if (change) listOf(step("Change", "Make the change", emptyList(), "$does$more"))
+        else listOf(
+            step("Write", "Write the page and what it does", listOf("index.html", "app.js"), "On the page, from top to bottom: $screen\nWhat it does: $does$more"),
+            step("Look", "Make it look good and easy to tap", listOf("style.css"), "Style the page that is there: $screen"),
+        )
+    }
+
+    // ---- one step ----
+
+    /** True when the step is done. Otherwise it said why not. */
+    suspend fun FlowCollector<Work>.edit(ws: Workspace, step: Step, job: Job, project: Project, change: Boolean) {
+        val seed = job.id + 1_000 * shake++
+        val owned = step.ownedPaths.toSet().ifEmpty { null }
+        val begin = snapshot(ws)
+        var told = ""; var lastReply = ""; var lastProblem = ""; var same = 0; var rewrite = !change; var changed = false; var askedAgain = false; var fault1 = ""
+        for (turn in 1..8) {
+            val ask = buildString {
+                appendLine(request(job, project))
+                appendLine("The files right now:\n${files(ws)}")
+                appendLine("Your step: ${step.title}\n${step.instructions}")
+                appendLine(when {
+                    change -> "Change only what the request needs. Everything else in the app has to stay and keep working. Use <edit> with a <find> and a <replace>: a few lines of old text copied exactly from the files above, and the new text. Leave out every file that stays the same. Add no list, section or button that wasn't asked for."
+                    "app.js" in step.ownedPaths -> "Use <write>, and not <edit>. Write index.html and app.js, both whole, in one reply. First index.html, then app.js. Every id that app.js uses has to be in index.html. Show results on the page and not with alert(). What starts hidden, app.js has to show again. Keep it short: only what the request needs. style.css comes in the next step."
+                    else -> "Use <write path=\"${step.ownedPaths.first()}\"> to write ${step.ownedPaths.joinToString()} whole, once, and no other file. Use the ids and classes from the files above, and don't change those files. Large text and buttons, clear results, dark text on a light page or the other way round."
+                })
+                if (told.isNotEmpty()) appendLine("\nYour last try, and what came of it:\n$told")
+                append("Do it now, then write <done/>.")
+            }
+            val reply = say(SYSTEM, ask, if (change) 3000 else 5000, if (same > 0) .6f else .15f, seed + turn * 17)
+            val parsed = ActionParser.parse(reply); val notes = mutableListOf<String>(); var wrote = false
+            val earlier = mutableListOf<Action.Edit>()
+            // A new file has no old text to find, and an edit without it means the whole file.
+            for (a in parsed.actions + parsed.whole.filter { change || it.path in step.ownedPaths }) {
+                if (a is Action.Delete) { notes += "ERROR: ${a.path} stays. The app needs its files."; continue }
+                val file = (a as? Action.Write)?.path
+                val said = if (file != null && !rewrite && File(ws.workDir, file).let { it.isFile && it.readLines().size > 15 && !carriesOver(it.readText(), a.content) }) "ERROR: $file is already there and has to stay as it is, apart from your change. Use <edit> for it." else put(ws, a, owned, earlier)
+                notes += said
+                if (a is Action.Write || a is Action.Edit || a is Action.Delete) { emit(Work.Line(said.take(110))); if (!said.startsWith("ERROR:") && !said.startsWith("Already")) { wrote = true; changed = true } }
+            }
+            notes += (if (parsed.whole.isNotEmpty()) emptyList() else parsed.problems).map { "$it Your reply may have been too long. Write one file at a time, and shorter." }
+            val wrong = problems(ws)
+            if (changed) fault1 = wrong.firstOrNull().orEmpty()
+            if (wrong.isNotEmpty() && changed) { notes += "This is wrong now:\n" + wrong.joinToString("\n") { "- $it" }; emit(Work.Line("Not right yet: ${wrong.first().take(90)}")) }
+            val todo = if (change || !changed) emptyList() else snapshot(ws).let { now -> step.ownedPaths.filter { now[it] == begin[it] } }
+            if (todo.isNotEmpty()) notes += "Still to write in this step: ${todo.joinToString()}."
+            // It likes to send the other files along. Those stay as they are, and that is no reason to do the step again.
+            val failed = notes.any { it.startsWith("ERROR:") && !(changed && !change && todo.isEmpty() && "outside" in it) } || notes.any { "not closed" in it } && (change || todo.isNotEmpty())
+            if (changed && wrong.isEmpty() && !failed && todo.isEmpty() && (parsed.done || wrote)) { emit(Work.Line("Finished ${step.title.replaceFirstChar { it.lowercase() }}")); emit(Work.Done); return }
+            if (!changed && parsed.done && !failed) {
+                if (askedAgain && !change) { emit(Work.Line("Nothing was left to change here")); emit(Work.Done); return }
+                askedAgain = true; notes += "No file was changed. Make the change now, with the file tags."
+            }
+            // The same words, or the same fault again: from here on it goes in circles. So it starts this step over, warmer.
+            val fault = (wrong + notes.filter { it.startsWith("ERROR:") }).joinToString()
+            if (reply == lastReply || fault.isNotEmpty() && fault == lastProblem) {
+                same++; rewrite = true
+                if (same >= 2) { restore(ws, begin); changed = false; notes.clear(); notes += "That went wrong the same way several times, so the files are back to how they were before this step. Do it in another way. You may write a file whole with <write>."; emit(Work.Line("That went in circles, so I'm starting this step over")); same = 1 }
+            }
+            lastReply = reply; lastProblem = fault
+            told = notes.joinToString("\n").take(3_000)
+        }
+        if (changed && problems(ws).isEmpty()) { emit(Work.Line("The files read fine, and the check comes next")); emit(Work.Done); return }
+        restore(ws, begin)
+        emit(if (fault1.isEmpty()) Work.Stuck("Stuck on “${step.title}”", "I tried 8 times and changed nothing.", "The model kept answering without writing a change that fits the files. That mostly happens when a step is too big or too vague for it.", "Try another way starts it over. A smaller ask, or one exact thing to change, helps more.")
+            else Work.Stuck("Stuck on “${step.title}”", plain(fault1), "Each of my 8 tries left the files broken, so I put them back to how they were.", "Try another way starts it over. A smaller ask helps more."))
+    }
+
+    /**
+     * One change to a file. All edits of a reply were written for the files as they were at its start, so the second one may
+     * look for a line that the first one just changed. That cost a gift list four rounds and 45 minutes. So it
+     * follows the earlier edits, sees what is already there, and finds the one other file that has these lines.
+     */
+    private fun put(ws: Workspace, a: Action, owned: Set<String>?, earlier: MutableList<Action.Edit>): String {
+        val said = apply(ws, a, owned)
+        if (a !is Action.Edit) return said
+        if (!said.startsWith("ERROR:")) { earlier += a; return said }
+        if ("found 0" !in said) return said
+        fun flat(t: String) = t.trim().replace(Regex("\\s+"), " ")
+        val moved = earlier.filter { it.path == a.path && it.find.isNotBlank() }.fold(a) { e, was ->
+            val old = was.find.trim(); val new = was.replace.trim()
+            if (old !in e.find) e else e.copy(find = e.find.replace(old, new), replace = if (new in e.replace) e.replace else e.replace.replace(old, new))
+        }
+        if (moved != a) apply(ws, moved, owned).let { if (!it.startsWith("ERROR:")) { earlier += moved; return it } }
+        val texts = ws.list(limit = 40).filter { it.substringAfterLast('.') in setOf("html", "js", "css") }.associateWith { flat(File(ws.workDir, it).readText()) }
+        val new = flat(a.replace); val old = flat(a.find)
+        if (new.length > 20) texts.entries.firstOrNull { new in it.value }?.let { return "Already in ${it.key}" }
+        // Rows that app.js writes aren't in the page's own file, however much they look like it.
+        texts.filter { (name, t) -> name != a.path && old.length >= 8 && old in t }.keys.singleOrNull()?.takeIf { owned == null || it in owned }?.let { other -> apply(ws, a.copy(path = other), owned).let { if (!it.startsWith("ERROR:")) { earlier += a.copy(path = other); return it } } }
+        return if (a.path.endsWith(".html") && "\${" in a.find) "Already said: ${a.path} doesn't hold these rows, app.js makes them. Change them there." else said
+    }
+
+    // ---- opening it ----
+
+    class Outcome(val report: PageReport?, val before: PageReport?, removing: Boolean = false, asked: String = "") {
+        /** What you could do before this change, and can't anymore. */
+        val missing = if (removing) emptyList() else Life.lost(before?.moments.orEmpty(), report?.moments.orEmpty(), asked)
+        val lost = before?.names.orEmpty().filter { it !in report?.names.orEmpty() }
+        /** Something broke that worked before this change. */
+        val brokeIt = before != null && report != null && (weight(report) > weight(before) || missing.isNotEmpty())
+    }
+
+    /** Opens the page and presses its buttons. What breaks goes back to the model. The best version stays. */
+    suspend fun FlowCollector<Work>.openAndFix(ws: Workspace, job: Job, project: Project, keptRoot: File?): Outcome {
+        val page = check ?: return Outcome(null, null)
+        // What the app was made for, and what you asked now.
+        val words = (project.notes.map { it.text } + project.name + job.ask + job.answers).joinToString("\n")
+        val opener = PageCheck { root -> page.check(root).let { r -> r.copy(unmet = Life.unmet(words, r.moments, r.names) + listOfNotNull(Life.wrongOrder(listOf(job.ask) + job.answers + project.notes.map { it.text }.reversed(), r))) } }
+        val before = keptRoot?.let { opener.check(it) }
+        val removing = Regex("\\b(remove|delete|drop|get rid|without|replace|hide|rename|call it|instead)\\b", RegexOption.IGNORE_CASE).containsMatchIn(job.ask)
+        // What this change itself brought has to stay too, or the easiest fix for a button is no button.
+        var first: PageReport? = null
+        fun gone(r: PageReport): List<String> = ((if (before == null || removing) emptyList() else before.names.filter { it !in r.names }.map { "The button “$it” was there before this change, and now it's gone." } + Life.lost(before.moments, r.moments, job.ask)) +
+            first?.let { f -> f.names.filter { it !in r.names }.map { "The button “$it” was there a moment ago, and now it's gone. Fix what went wrong and keep the button." } + Life.lost(f.moments, r.moments) }.orEmpty()).distinctBy { it.substringBefore(" was there") }
+        fun bad(r: PageReport) = weight(r) + 4 * gone(r).size
+        emit(Work.Line("Opening it and pressing every button"))
+        val seed = job.id + 500 + 1_000 * shake++
+        if (keptRoot == null) fit(ws)
+        var best = opener.check(ws.webRoot()!!); if (best.wide > 8 && fit(ws)) best = opener.check(ws.webRoot()!!)
+        var files = snapshot(ws); var now = best; first = best
+        for (round in 1..5) {
+            val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now)
+            if (wrong.isEmpty()) break
+            emit(Work.Line("${plain(wrong.first()).take(120)} Fixing that, try $round of 5"))
+            val ask = buildString {
+                appendLine(request(job, project)); appendLine("The files right now:\n${files(ws)}")
+                appendLine("The page was opened in a browser at ${PageReport.NARROW} px wide. Every empty box was filled in (12 in number boxes, “Test” in text boxes), and ${now.pressed} buttons were pressed. Then it was closed and opened again, and opened once more the next day. This went wrong:")
+                wrong.take(5).forEach { appendLine("- $it"); excerpt(ws, it)?.let { e -> appendLine(e) } }
+                appendLine("Find the cause. Look at the ids, at what starts hidden, and at whether the result is written where it can be seen. Fix all of these.")
+                append(if (round <= 2) "Fix it with <edit>, or write a file whole with <write>. Then write <done/>." else "Small fixes didn't work. Write app.js whole again with <write>, simple and short, for the page that is there. Keep everything the app can do now: every button, list and check box. Then write <done/>.")
+            }
+            val parsed = ActionParser.parse(say(SYSTEM, ask, 4500, if (round <= 1) .15f else .5f, seed + round * 31))
+            val did = parsed.actions.filter { it is Action.Write || it is Action.Edit || it is Action.Delete }.let { all -> val earlier = mutableListOf<Action.Edit>(); all.map { put(ws, it, null, earlier) } }
+            if (did.none { !it.startsWith("ERROR:") }) continue
+            if (problems(ws).any { "no page" in it } || ws.webRoot() == null) { restore(ws, files); continue }
+            if (keptRoot == null || best.wide > 8) fit(ws)
+            now = opener.check(ws.webRoot()!!)
+            // Worse than before: go back, and try from there.
+            if (bad(now) <= bad(best)) { best = now; files = snapshot(ws) } else { restore(ws, files); now = best }
+        }
+        return Outcome(best, before, removing, job.ask)
+    }
+
+    // ---- what it needs for that ----
+
+    private fun request(job: Job, project: Project) = buildString {
+        appendLine("The user's request, word for word: ${job.ask}")
+        job.asked.zip(job.answers).forEach { (q, a) -> appendLine("Asked: ${q.take(200)}\nAnswer: $a") }
+        if (project.notes.size > 1) appendLine("Notes:\n" + project.notes.drop(1).takeLast(6).joinToString("\n") { "- ${it.text}" })
+        knowHow((job.answers + job.ask + job.title).joinToString("\n")).forEach { appendLine(it) }
+    }
+
+    companion object {
+        /** A file that comes back whole still holds what was in it. A small model often sends all of it for one change. */
+        fun carriesOver(old: String, new: String): Boolean {
+            fun lines(s: String) = s.lines().map { it.trim() }.filter { it.length > 3 }
+            val had = lines(old); val has = lines(new).toSet()
+            return had.isNotEmpty() && had.count { it in has } >= had.size * .75
+        }
+
+        val SYSTEM = "You are a careful web developer. You write a small web app for a phone, for someone who can't code.\n${CoderBrain.WEB_APP}\n${ActionParser.EDIT_HELP}\nWrite no explanations outside the tags."
+
+        /** All files, whole. A small model invents names for what it can't see. */
+        fun files(ws: Workspace, most: Int = 26_000): String {
+            var left = most
+            return ws.list(limit = 40).filter { it.substringAfterLast('.') in setOf("html", "js", "css", "json", "svg") }.sortedBy { listOf("html", "js", "css").indexOf(it.substringAfterLast('.')).let { i -> if (i < 0) 9 else i } }.joinToString("\n") { name ->
+                val text = File(ws.workDir, name).readText(); val part = text.take(left); left -= part.length
+                "===== $name =====\n$part${if (part.length < text.length) "\n(the rest is left out)" else ""}"
+            }
+        }
+
+        private val used = Regex("getElementById\\(\\s*['\"]([\\w-]+)['\"]\\s*\\)|querySelector(?:All)?\\(\\s*['\"]#([\\w-]+)['\"]\\s*\\)")
+        /** Names that app.js looks for and that nothing ever makes. That is how most small apps break. */
+        fun missing(ws: Workspace): List<String> {
+            val root = ws.webRoot() ?: return listOf("There is no page: index.html is missing.")
+            val all = root.walkTopDown().filter { it.isFile && it.extension in setOf("html", "js") }.associate { it.name to it.readText() }
+            val made = all.values.flatMap { t -> Regex("\\bid\\s*[=:]\\s*\\\\?['\"`]([\\w-]+)").findAll(t).map { it.groupValues[1] } + Regex("setAttribute\\(\\s*['\"]id['\"]\\s*,\\s*['\"]([\\w-]+)").findAll(t).map { it.groupValues[1] } }.toSet()
+            return all.flatMap { (name, t) -> used.findAll(t).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }.filter { it !in made }.distinct().map { "$name uses the id “$it”, and no element has it." } }
+        }
+        /** The usual reason a page is a bit too wide: the space inside a box is added to its width. One line ends that, so the app writes it. */
+        fun fit(ws: Workspace): Boolean {
+            val css = File(ws.workDir, "style.css"); val page = File(ws.workDir, "index.html")
+            val has = Regex("(^|[},\\s])\\*[^{}]*\\{[^}]*box-sizing")
+            if (!page.isFile || listOf(css, page).any { it.isFile && has.containsMatchIn(it.readText()) }) return false
+            val line = "*, *::before, *::after { box-sizing: border-box; }\n"
+            if (css.isFile && "style.css" in page.readText()) { ws.write("style.css", line + css.readText()); return true }
+            val html = page.readText(); val at = Regex("<style[^>]*>").find(html) ?: return false
+            ws.write("index.html", html.substring(0, at.range.last + 1) + "\n" + line + html.substring(at.range.last + 1)); return true
+        }
+
+        fun problems(ws: Workspace) = ws.staticSyntaxCheck() + missing(ws)
+
+        fun snapshot(ws: Workspace): Map<String, String> = ws.list(limit = 200).filter { it.substringAfterLast('.') in setOf("html", "js", "css", "json", "svg", "txt", "md") }.associateWith { File(ws.workDir, it).readText() }
+        fun restore(ws: Workspace, files: Map<String, String>) {
+            snapshot(ws).keys.filter { it !in files }.forEach { ws.delete(it) }
+            files.forEach { (name, text) -> if (File(ws.workDir, name).let { !it.isFile || it.readText() != text }) ws.write(name, text) }
+        }
+
+        /** The lines around "app.js, line 57". */
+        fun excerpt(ws: Workspace, wrong: String): String? {
+            val (name, at) = Regex("^([\\w./-]+), line (\\d+)").find(wrong)?.destructured ?: return null
+            val lines = ws.webRoot()?.let { File(it, name) }?.takeIf { it.isFile }?.readLines() ?: return null; val n = at.toInt()
+            if (n !in 1..lines.size) return null
+            return (maxOf(1, n - 3)..minOf(lines.size, n + 3)).joinToString("\n") { "  ${if (it == n) ">>" else "  "} $it: ${lines[it - 1]}" }
+        }
+
+        fun weight(r: PageReport) = if (r.froze) 100 else (Life.faults(r.moments).size + r.unmet.size) * 6 + r.bare.size + (if (r.shows == 0) 50 else 0) + r.errors.distinct().size.coerceAtMost(4) * 10 + r.odd.size * 5 + r.unseen.size * 4 + r.quiet.size * 4 + (if (r.wide > 8) 2 else 0)
+
+        /** The same fault in words for someone who doesn't code. */
+        fun plain(wrong: String) = when {
+            Regex("SyntaxError|unmatched|unclosed").containsMatchIn(wrong) -> "The code has a typing mistake, so the app can't start."
+            Regex("null|undefined|not defined|not a function").containsMatchIn(wrong) && "Error" in wrong || "no element has it" in wrong -> "The code looks for something that isn't on the page."
+            Regex("^[\\w./-]+, line \\d+").containsMatchIn(wrong) -> "Something breaks while the app runs."
+            else -> wrong.substringBefore(" Fix: ")
+        }
+
+        /** What small models get wrong again and again, told only when the request is about it. */
+        fun knowHow(words: String) = KNOW.filter { it.first.containsMatchIn(words) }.map { it.second }
+        private val KNOW = listOf(
+            Regex("\\b(timers?|count ?down|minutes?|hours?|how long|remind(er|s)?|clock|stopwatch)\\b", RegexOption.IGNORE_CASE) to
+                "Time: one minute has 60 seconds. When something starts, save when it ends in localStorage: endsAt = Date.now() + minutes * 60000. Use one setInterval for the whole page, every second, started when the page opens and not by a button, and show endsAt - Date.now() as minutes and seconds. When the app opens again, load endsAt and go on, because the phone closes apps in the background. When it is over, say so in big words and keep it there until the user taps it away.",
+            Regex("\\b(today|days?|daily|every ?day|yesterday|weekly|week|streaks?|habits?)\\b", RegexOption.IGNORE_CASE) to
+                "Days: save numbers under their day, like {\"2026-06-15\": 40}, with a name made from getFullYear(), getMonth() + 1 and getDate(). Work out which day it is each time the page draws itself, not once at the start. Today starts at 0 by itself, and the days before stay saved. What is saved for a day keeps one shape: either always a number, or always a list. Read it back in exactly that shape.",
+            Regex("\\b(lists?|check(ing|ed|s)? .{0,25}\\boff|notes?|ideas?|items?|collect\\w*|remember|entries)\\b", RegexOption.IGNORE_CASE) to
+                "Lists: keep the list in one variable for the whole page (let items = load();) and never load a second copy inside a function. Every add, check and delete changes that one variable, saves it in localStorage and draws the list again. Give every entry its own id and find it by that id, because two entries can have the same name. A check box shows what is saved, and changing it saves.",
+            Regex("\\b(count(er|ing)?|sets|tally|how (many|much))\\b", RegexOption.IGNORE_CASE) to
+                "Counting: count what the user counts. When it comes in groups, like sets of pushups or glasses of water, the user types or taps how many, and that number is added to the total. Let the user take back the last one.",
+        )
+    }
+}

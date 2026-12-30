@@ -20,6 +20,12 @@ class ComputerTalker(model: String, parts: String, context: Int = CONTEXT) : Tal
     private fun sees(prompt: String) = prompt.also { val n = Native.count(at, it.toByteArray()); read += n; longest = maxOf(longest, n) }
     override suspend fun choose(prompt: String, letters: String): List<Float> { Native.ready(at); return Native.choose(at, sees(prompt).toByteArray(), letters.toByteArray())!!.toList().also { likely = it } }
     override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { Native.ready(at); return Native.say(at, sees(prompt).toByteArray(), most, heat, seed + again)!!.toString(Charsets.UTF_8) }
+    override suspend fun until(prompt: String, most: Int, heat: Float, seed: Int, enough: (String) -> Boolean): String {
+        Native.ready(at); val over = java.util.concurrent.atomic.AtomicBoolean(); val cut = java.util.concurrent.atomic.AtomicReference<String?>()
+        val hearing = kotlin.concurrent.thread { while (!over.get()) { Thread.sleep(250); val now = String(Native.heard(at)); if (!over.get() && enough(now)) { cut.set(now); Native.stop(at); break } } }
+        val all = try { Native.say(at, sees(prompt).toByteArray(), most, heat, seed) } finally { over.set(true); hearing.join() }
+        return cut.get() ?: String(all!!)
+    }
 }
 
 /**

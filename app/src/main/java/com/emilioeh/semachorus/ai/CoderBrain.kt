@@ -182,7 +182,7 @@ class CoderBrain(
     }
 
     private var tries = 0
-    private val web = WebCoder({ system, ask, most, heat, seed -> stripThink(timedSay(qwenChat(system, listOf("user" to ask)), most, heat, seed)) }, ::applyAction, pageCheck)
+    private val web = WebCoder({ system, ask, most, heat, seed, begin, enough -> stripThink(timedSay(qwenChat(system, listOf("user" to ask)) + begin, most, heat, seed) { enough(begin + it) }).let { if (Regex("^\\s*<(write|edit|delete|done)\\b").containsMatchIn(it)) it else begin + it } }, ::applyAction, pageCheck)
 
     private suspend fun kotlinx.coroutines.flow.FlowCollector<Work>.runEditStep(
         ws: Workspace,
@@ -586,9 +586,9 @@ class CoderBrain(
         return if (avgA >= avgB) 0 to avgA else 1 to avgB
     }
 
-    private suspend fun timedSay(prompt: String, most: Int, heat: Float, seed: Int): String {
+    private suspend fun timedSay(prompt: String, most: Int, heat: Float, seed: Int, enough: ((String) -> Boolean)? = null): String {
         val t0 = System.nanoTime()
-        return talker.say(prompt, most = most, heat = heat, seed = seed).also {
+        return (if (enough == null) talker.say(prompt, most = most, heat = heat, seed = seed) else talker.until(prompt, most, heat, seed, enough)).also {
             onSpeed((System.nanoTime() - t0) / 1e9)
         }
     }

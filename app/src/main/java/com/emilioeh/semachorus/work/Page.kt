@@ -83,7 +83,7 @@ object Life {
             if (isEmpty() && d != null && same && b.size == c.size && c.size == d.size) b.indices.firstOrNull { i -> a[i].seconds - b[i].seconds in 2..15 && c[i].seconds > 10 && d[i].seconds == c[i].seconds }
                 ?.let { add("After closing the app and opening it again, the clock stands still at ${c[it].words}. Fix: start the setInterval when the page opens too, not only when a button is pressed.") }
             if ("Test" in box.replace(soon, "") && "Test" !in box.replace(back, "")) add("What was entered is gone after closing the app and opening it again. Fix: save it in localStorage at every change, and load it when the app opens.")
-            else if ("[x]" in soon && "[x]" !in back && "[ ]" in back) add("A check mark is gone after closing the app and opening it again. Fix: when it is tapped, change the same list that gets saved, and save it right away. Look for a second copy of the list: one made when the page opened, and another one made later. There may be only one.")
+            else if ("[x]" in soon && "[x]" !in back && "[ ]" in back) add("A check mark is gone after closing the app and opening it again. Fix: when it is tapped, change the same list that gets saved, and save it right away. Look for a second copy of the list: one made when the page opened, and another one made later. There may be only one. And the check box itself often has no id, so e.target.id is empty and nothing is found. Where app.js makes the box, write: checkbox.addEventListener('change', () => { item.done = checkbox.checked; save(); }); with the names this app uses.")
         }
     }
 

@@ -12,7 +12,8 @@ import java.io.File
  */
 internal class WebCoder(
     /** System words, what is asked, the most words, heat, seed. */
-    private val say: suspend (String, String, Int, Float, Int) -> String,
+    /** The system's words, the ask, the most it may write, how freely, a number for chance, how the answer begins, and when it has enough. */
+    private val say: suspend (String, String, Int, Float, Int, String, (String) -> Boolean) -> String,
     private val apply: (Workspace, Action, Set<String>?) -> String,
     private val check: PageCheck?,
 ) {
@@ -52,7 +53,9 @@ internal class WebCoder(
                 if (told.isNotEmpty()) appendLine("\nYour last try, and what came of it:\n$told")
                 append("Do it now, then write <done/>.")
             }
-            val reply = say(SYSTEM, ask, if (change) 3000 else if ("app.js" in step.ownedPaths) 5000 else 2000 /* style.css needs about 1000. Once it rambled on for eleven minutes. */, if (same > 0) .6f else .15f, seed + turn * 17)
+            // A file that isn't there yet: the answer starts with its first line, and ends when the last of them is complete.
+            val left = if (change) emptyList() else snapshot(ws).let { now -> step.ownedPaths.filter { now[it] == begin[it] } }.takeIf { it.isNotEmpty() && "ERROR:" !in told }.orEmpty()
+            val reply = say(SYSTEM, ask, if (change) 3000 else if ("app.js" in step.ownedPaths) 5000 else 2500, if (same > 0) .6f else .15f, seed + turn * 17, left.firstOrNull()?.let { "<write path=\"$it\">\n" }.orEmpty()) { complete(it, left) }
             val parsed = ActionParser.parse(reply); val notes = mutableListOf<String>(); var wrote = false
             val earlier = mutableListOf<Action.Edit>()
             // A new file has no old text to find, and an edit without it means the whole file.
@@ -155,7 +158,7 @@ internal class WebCoder(
                 appendLine("Find the cause. Look at the ids, at what starts hidden, and at whether the result is written where it can be seen. Fix all of these.")
                 append(if (round <= 2) "Fix it with <edit>, or write a file whole with <write>. Then write <done/>." else "Small fixes didn't work. Write app.js whole again with <write>, simple and short, for the page that is there. Keep everything the app can do now: every button, list and check box. Then write <done/>.")
             }
-            val parsed = ActionParser.parse(say(SYSTEM, ask, if (round <= 2) 2500 else 4500, if (round <= 1) .15f else .5f, seed + round * 31))
+            val parsed = ActionParser.parse(say(SYSTEM, ask, if (round <= 2) 2500 else 4500, if (round <= 1) .15f else .5f, seed + round * 31, "") { complete(it, emptyList()) })
             val did = parsed.actions.filter { it is Action.Write || it is Action.Edit || it is Action.Delete }.let { all -> val earlier = mutableListOf<Action.Edit>(); all.map { put(ws, it, null, earlier) } }
             if (did.none { !it.startsWith("ERROR:") }) continue
             if (problems(ws).any { "no page" in it } || ws.webRoot() == null) { restore(ws, files); continue }
@@ -204,6 +207,9 @@ internal class WebCoder(
             val made = all.values.flatMap { t -> Regex("\\bid\\s*[=:]\\s*\\\\?['\"`]([\\w-]+)").findAll(t).map { it.groupValues[1] } + Regex("setAttribute\\(\\s*['\"]id['\"]\\s*,\\s*['\"]([\\w-]+)").findAll(t).map { it.groupValues[1] } }.toSet()
             return all.flatMap { (name, t) -> used.findAll(t).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }.filter { it !in made }.distinct().map { "$name uses the id “$it”, and no element has it." } }
         }
+        /** Everything asked for is there: each of the [files] was written to its end, or it said that it is done. */
+        fun complete(text: String, files: List<String>) = "<done/>" in text || files.isNotEmpty() && files.all { f -> text.indexOf("<write path=\"$f\"").let { it >= 0 && text.indexOf("</write>", it) >= 0 } }
+
         private val worldDay = Regex("new Date\\(\\)\\.toISOString\\(\\)\\.(split\\(\\s*['\"`]T['\"`]\\s*\\)\\[0\\]|(slice|substring|substr)\\(\\s*0\\s*,\\s*10\\s*\\))")
         /** "Today", the way small models write it, is the day in London: in the evening it's already tomorrow. The app puts the phone's own day there. */
         fun ownDay(code: String) = worldDay.replace(code, "new Date().toLocaleDateString('sv')")

@@ -100,10 +100,12 @@ class CoderCheck {
         val engine = System.getenv("ENGINE"); val talks = ComputerTalker(voice!!, engine); val codes = ComputerTalker(coder!!, engine, 16_384)
         val heard = object : Talker by codes {
             var n = 0
-            override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String {
+            override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = noted(prompt, "") { codes.say(prompt, most, heat, seed) }
+            override suspend fun until(prompt: String, most: Int, heat: Float, seed: Int, enough: (String) -> Boolean): String { var cut = false; return noted(prompt, { if (cut) ", cut off" else "" }) { codes.until(prompt, most, heat, seed) { t -> enough(t).also { if (it) cut = true } } } }
+            private suspend fun noted(prompt: String, how: Any, work: suspend () -> String): String {
                 val from = System.nanoTime(); val read = codes.read
-                return codes.say(prompt, most, heat, seed).also {
-                    log("    [coder turn ${++n}: ${codes.read - read} read, ${it.length} letters written, ${(System.nanoTime() - from) / 1_000_000_000} s]")
+                return work().also {
+                    log("    [coder turn ${++n}: ${codes.read - read} read, ${it.length} letters written, ${(System.nanoTime() - from) / 1_000_000_000} s${if (how is Function0<*>) how() else how}]")
                     File(out, "turn-%02d.txt".format(n)).writeText("$prompt\n\n======== the answer ========\n\n$it")
                 }
             }

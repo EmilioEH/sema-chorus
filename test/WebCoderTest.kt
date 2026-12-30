@@ -1,0 +1,212 @@
+package com.emilioeh.semachorus
+
+import com.emilioeh.semachorus.ai.*
+import com.emilioeh.semachorus.talk.Talker
+import com.emilioeh.semachorus.work.*
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/** What went wrong in the first whole jobs with the real model, played back: each of these really happened. */
+class WebCoderTest {
+    @get:Rule val tmp = TemporaryFolder()
+    private val page = "<!doctype html><h1>Bill</h1><input id=\"bill\"><button id=\"go\">Split</button><div id=\"out\"></div><script src=\"app.js\"></script>"
+    private val good = "const out = document.getElementById('out');\ndocument.getElementById('go').onclick = () => { out.textContent = '30.00' };"
+    private fun write(path: String, text: String) = "<write path=\"$path\">\n$text\n</write>\n"
+
+    /** Answers in order, and repeats the last one. */
+    private class Coder(vararg val says: String) : Talker {
+        val prompts = mutableListOf<String>(); val heats = mutableListOf<Float>()
+        override suspend fun choose(prompt: String, letters: String) = letters.map { 1f / letters.length }
+        override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { prompts += prompt; heats += heat; return says[minOf(prompts.size - 1, says.size - 1)] }
+    }
+
+    private class Shop(val dir: File, val coder: Coder, val check: PageCheck?, kept: Map<String, String>? = null) {
+        val project = Project("p", "Bill", "splits a bill", kept = kept?.let { "kept" }); val job = Job(7, "p", "Bill", if (kept == null) "split the bill" else "make the amount bigger", workspaceId = "job-7")
+        val world = World(projects = listOf(project), jobs = listOf(job)); val ws = Workspace(File(dir, "job-7"))
+        val brain = CoderBrain(coder, dir, GitHubClient({ null }), { false }, ready = { true }, pageCheck = check)
+        init { if (kept == null) ws.initWebStarter("Bill") else { val old = Workspace(File(dir, "kept")); kept.forEach { (n, t) -> old.write(n, t) }; ws.startFrom(old.workDir) } }
+        val writes = Step(2, "Write", "Write the page and what it does", group = 2, ownedPaths = listOf("index.html", "app.js"), instructions = "do it")
+        val change = Step(2, "Change", "Make the change", group = 2, instructions = "bigger"); val build = Step(3, "Build", "Open it", group = 3)
+        fun run(step: Step) = runBlocking { brain.work(step, job, world).toList() }
+        fun file(name: String) = File(ws.workDir, name).readText()
+    }
+
+    @Test fun `a name that no element has is caught before the app opens`() {
+        val shop = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", "document.getElementById('total').value = 1") + "<done/>", write("app.js", good) + "<done/>"), null)
+        val said = shop.run(shop.writes)
+        assertEquals(Work.Done, said.last()); assertTrue("uses the id “total”, and no element has it" in shop.coder.prompts[1]); assertTrue("it sees its own page", "<button id=\"go\">" in shop.coder.prompts[1])
+        assertTrue(good in shop.file("app.js"))
+    }
+
+    @Test fun `half of a step isn't a step`() {
+        val shop = Shop(tmp.newFolder(), Coder(write("index.html", page) + "<done/>", write("app.js", good) + "<done/>"), null)
+        assertEquals(Work.Done, shop.run(shop.writes).last()); assertTrue("Still to write in this step: app.js" in shop.coder.prompts[1])
+    }
+
+    @Test fun `the same slip again and again starts the step over, and the files end up whole`() {
+        val slip = write("index.html", page) + write("app.js", "function a() { } }") + "<done/>"
+        val shop = Shop(tmp.newFolder(), Coder(slip, slip, slip, write("index.html", page) + write("app.js", good) + "<done/>"), null)
+        val said = shop.run(shop.writes)
+        assertEquals(Work.Done, said.last()); assertTrue(said.any { it is Work.Line && "in circles" in it.text }); assertTrue(shop.coder.heats[1] > shop.coder.heats[0] || shop.coder.heats[2] > shop.coder.heats[0])
+        val never = Shop(tmp.newFolder(), Coder(slip), null); val start = never.file("app.js")
+        val stuck = never.run(never.writes).last() as Work.Stuck
+        assertEquals("The code has a typing mistake, so the app can't start.", stuck.broke); assertEquals(8, never.coder.prompts.size); assertEquals("nothing broken stays behind", start, never.file("app.js"))
+    }
+
+    @Test fun `a new file sent as an edit, with the page along, is done in one go`() {
+        val css = "body { font-size: 20px; }"
+        for (reply in listOf("<edit path=\"style.css\">\n<replace>$css</replace>\n</edit><done/>", "<edit path=\"style.css\">\n$css\n</edit>" + write("index.html", "<p>other</p>") + "<done/>")) {
+            val shop = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", good) + "<done/>", reply), null); shop.run(shop.writes)
+            assertEquals(Work.Done, shop.run(Step(3, "Look", "Make it look good", group = 3, ownedPaths = listOf("style.css"), instructions = "style")).last())
+            assertEquals(2, shop.coder.prompts.size); assertEquals(css, shop.file("style.css").trim()); assertTrue("id=\"go\"" in shop.file("index.html"))
+        }
+        // A second copy that breaks off at the end takes nothing away from the first one.
+        val cut = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", good) + "<done/>", write("style.css", css) + "<write path=\"style.css\">\nbody { fo"), null); cut.run(cut.writes)
+        assertEquals(Work.Done, cut.run(Step(3, "Look", "Make it look good", group = 3, ownedPaths = listOf("style.css"), instructions = "style")).last()); assertEquals(css, cut.file("style.css").trim())
+        val change = Shop(tmp.newFolder(), Coder("<edit path=\"app.js\">\nalert(1)\n</edit><done/>", edit("16px", "40px")), null, kept)
+        change.run(change.change); assertTrue("a piece never replaces a file that works", good in change.file("app.js"))
+    }
+
+    @Test fun `another try is really another try`() {
+        val seeds = mutableListOf<Int>()
+        val t = object : Talker { override suspend fun choose(prompt: String, letters: String) = letters.map { 1f }; override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { seeds += seed; return "hm" } }
+        val shop = Shop(tmp.newFolder(), Coder("hm"), null); val brain = CoderBrain(t, shop.dir, GitHubClient({ null }), { false }, ready = { true })
+        repeat(2) { runBlocking { brain.work(shop.writes, shop.job, shop.world).toList() } }
+        assertEquals(seeds.size, seeds.toSet().size)
+    }
+
+    private val kept = mapOf("index.html" to page, "app.js" to (good + "\n" + (1..20).joinToString("\n") { "// line $it" }), "style.css" to "#out { font-size: 16px; }")
+    private fun edit(find: String, replace: String, file: String = "style.css") = "<edit path=\"$file\"><find>$find</find><replace>$replace</replace></edit><done/>"
+
+    @Test fun `a change edits the app and doesn't write it again`() {
+        val shop = Shop(tmp.newFolder(), Coder(write("app.js", "alert(1)") + "<done/>", edit("  #out {   font-size: 16px; }", "#out { font-size: 40px; }")), PageCheck { PageReport(shows = 20, buttons = 1, pressed = 1, names = listOf("Split")) }, kept)
+        assertEquals(Work.Done, shop.run(shop.change).last()); assertTrue("has to stay as it is" in shop.coder.prompts[1]); assertTrue(good in shop.file("app.js")); assertTrue("40px" in shop.file("style.css"))
+        val built = shop.run(shop.build).last() as Work.Built; assertNull(built.fix); assertTrue("40px" in built.diff && "app.js" !in built.diff)
+    }
+
+    @Test fun `a file that comes back whole, with the change in it, is a change`() {
+        val whole = kept.getValue("app.js").replace("30.00", "31.00")
+        for (reply in listOf(write("app.js", whole) + "<done/>", "<edit path=\"app.js\">\n$whole\n</edit><done/>")) {
+            val shop = Shop(tmp.newFolder(), Coder(reply), null, kept); assertEquals(Work.Done, shop.run(shop.change).last()); assertTrue("31.00" in shop.file("app.js")); assertEquals(1, shop.coder.prompts.size)
+        }
+        val shop = Shop(tmp.newFolder(), Coder("<delete path=\"index.html\"/><delete path=\"style.css\"/><done/>", edit("16px", "40px")), null, kept)
+        assertEquals(Work.Done, shop.run(shop.change).last()); assertTrue("Split" in shop.file("index.html"))
+    }
+
+    @Test fun `the app itself fixes a page that is a bit too wide`() {
+        val check = PageCheck { root -> if (Regex("^\\*.*border-box").containsMatchIn(File(root, "style.css").readText())) PageReport(shows = 20) else PageReport(shows = 20, wide = 48, sticks = "main#app, 428 px wide") }
+        val shop = Shop(tmp.newFolder(), Coder("I can't."), check, kept); val turns = shop.coder.prompts.size
+        shop.ws.write("index.html", page.replace("<h1>", "<link rel=stylesheet href=style.css><h1>")); val built = shop.run(shop.build).last() as Work.Built
+        assertNull(built.fix); assertEquals("no model needed", turns, shop.coder.prompts.size); assertFalse(WebCoder.fit(shop.ws))
+    }
+
+    @Test fun `what is known about time and days comes only when it's about that`() {
+        assertEquals(0, WebCoder.knowHow("an app that splits the dinner bill").size); assertEquals(1, WebCoder.knowHow("a timer for my tea").size); assertEquals(2, WebCoder.knowHow("I want to count my pushups every day").size); assertEquals(1, WebCoder.knowHow("Let me check off a gift I already bought").size)
+    }
+
+    @Test fun `a change that breaks the app is no build`() {
+        val check = PageCheck { root -> if ("40px" in File(root, "style.css").readText()) PageReport(listOf("app.js, line 9: Uncaught SyntaxError: Identifier 'x' has already been declared"), shows = 20) else PageReport(shows = 20, buttons = 1, pressed = 1, names = listOf("Split")) }
+        val shop = Shop(tmp.newFolder(), Coder(edit("16px", "40px"), "I can't."), check, kept)
+        shop.run(shop.change); val stuck = shop.run(shop.build).last() as Work.Stuck
+        assertEquals("I couldn't make this change without breaking the app", stuck.title); assertTrue("untouched" in stuck.why)
+    }
+
+    /** The gift list, December 30: the check mark was lost after closing, and the "fix" took out the check boxes and the whole list. */
+    @Test fun `bigger letters don't make the bill bigger`() {
+        fun page(sum: String) = listOf("Bill\n[box ]", "Bill\n[box 12]\n[box 1]\n[box 15]\nEach Person Pays\n$sum", "Bill\n[box 12]\n[box 1]\n[box 15]\nEach Person Pays\n$sum", "", "")
+        assertTrue(Life.lost(page("13.80"), page("27.60"), "Make the amount per person much bigger").single().startsWith("With the same things typed in, the page showed 13.80"))
+        assertEquals(emptyList<String>(), Life.lost(page("13.80"), page("13.80"), "Make the amount per person much bigger"))
+        assertEquals(emptyList<String>(), Life.lost(page("13.80"), page("14"), "Round the amount up"))
+        assertEquals(emptyList<String>(), Life.lost(page("13.80"), page("14.40"), "Set the tip to 20"))
+    }
+
+    @Test fun `the easiest fix for a check box isn't no check box`() {
+        val none = List(5) { "Gifts\n[box ]\nSave" }; val lists = listOf("Gifts\n[box ]\nSave", "Gifts\n[box Test]\nSave\nTest", "Gifts\n[box Test]\nSave\nTest", "Gifts\n[box ]\nSave\nTest", "Gifts\n[box ]\nSave\nTest")
+        val lost = lists.mapIndexed { i, m -> if (i == 0) m else if (i < 3) "$m\n[x]" else "$m\n[ ]" }; val right = lists.mapIndexed { i, m -> if (i == 0) m else "$m\n[x]" }
+        val check = PageCheck { root -> File(root, "app.js").readText().let { t -> PageReport(shows = 40, buttons = 1, pressed = 1, names = listOf("Save"), moments = if ("RIGHT" in t) right else if ("GONE" in t) none else if ("LOST" in t) lost else lists) } }
+        val shop = Shop(tmp.newFolder(), Coder(edit("// line 3\n", "// LOST\n", "app.js"), edit("// LOST\n", "// GONE\n", "app.js"), edit("// LOST\n", "// RIGHT\n", "app.js")), check, kept)
+        shop.run(shop.change); val built = shop.run(shop.build).last()
+        assertTrue("$built", built is Work.Built && built.fix == null); assertTrue("RIGHT" in shop.file("app.js"))
+        val never = Shop(tmp.newFolder(), Coder(edit("// line 3\n", "// GONE\n", "app.js"), "I can't."), check, kept); never.run(never.change)
+        val stuck = never.run(never.build).last() as Work.Stuck; assertTrue(stuck.broke, "no longer shows up" in stuck.broke)
+        val ask = "Keep gift ideas for people\nLet me check off a gift I already bought"
+        assertTrue(Life.unmet(ask, lists, listOf("Save")).single().startsWith("There is nothing to check off")); assertEquals(emptyList<String>(), Life.unmet(ask, right, listOf("Save"))); assertEquals(emptyList<String>(), Life.unmet(ask, lists, listOf("Save", "Mark bought")))
+        assertEquals(1, Life.unmet("Keep gift ideas for people", listOf("a", "[box Test]\nSave", "[box Test]\nSave", "", "")).size); assertEquals(emptyList<String>(), Life.unmet("split the bill", listOf("a", "[box Test]\nSave", "[box Test]\nSave", "", "")))
+    }
+
+    /** Really happened: the second edit looked for a line that the first one had just changed, and the step was done four times over. */
+    @Test fun `edits written for the files as they were still fit after each other`() {
+        val js = "const items = [];\nfunction add(name) {\n  items.push({ name: name });\n  draw();\n}\n" + (1..20).joinToString("\n") { "// line $it" }
+        fun e(f: String, find: String, new: String) = "<edit path=\"$f\">\n<find>\n$find\n</find>\n<replace>\n$new\n</replace>\n</edit>\n"
+        val rows = e("index.html", "<li>\${item.name}</li>", "<li>\${item.name} \${item.done}</li>")
+        val reply = rows + e("app.js", "  items.push({ name: name });", "  items.push({ name: name, done: false });") + e("app.js", "function add(name) {\n  items.push({ name: name });\n  draw();\n}", "function add(name) {\n  items.push({ name: name, done: false });\n  draw();\n}\nfunction check(i) { items[i].done = true; }") + e("index.html", "// line 7", "// line 7, changed here now") + "<done/>"
+        val shop = Shop(tmp.newFolder(), Coder(reply), null, kept + ("app.js" to js)); val said = shop.run(shop.change)
+        assertEquals("$said", Work.Done, said.last()); assertEquals("done in one go", 1, shop.coder.prompts.size)
+        shop.file("app.js").let { assertTrue(it, "function check" in it && it.split("done: false").size == 2 && "changed here now" in it) }
+        val twice = Shop(tmp.newFolder(), Coder(e("app.js", "// line 3", "// line 3, and it stays") + e("app.js", "// line 3 was here", "// line 3, and it stays") + "<done/>"), null, kept + ("app.js" to js)); assertEquals(Work.Done, twice.run(twice.change).last())
+        val nowhere = Shop(tmp.newFolder(), Coder(e("app.js", "no such line at all", "x")), null, kept + ("app.js" to js)); assertTrue(nowhere.run(nowhere.change).last() is Work.Stuck)
+    }
+
+    @Test fun `a button that does nothing goes back to be fixed, and a worse fix is thrown away`() {
+        val check = PageCheck { root -> File(root, "app.js").readText().let { if ("30.00" in it) PageReport(shows = 20, buttons = 1, pressed = 1, names = listOf("Split")) else if ("worse" in it) PageReport(listOf("app.js, line 1: Uncaught TypeError: x is null"), shows = 5) else PageReport(shows = 20, buttons = 1, pressed = 1, names = listOf("Split"), quiet = listOf("Split")) } }
+        val quiet = "document.getElementById('go').onclick = () => { };"
+        val shop = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", quiet) + "<done/>", write("app.js", "worse()") + "<done/>", write("app.js", good) + "<done/>"), check)
+        shop.run(shop.writes); val built = shop.run(shop.build).last() as Work.Built
+        assertTrue("Pressing “Split” changed nothing on the page." in shop.coder.prompts[1]); assertTrue("the worse one is gone", quiet in shop.coder.prompts[2] && "worse()" !in shop.coder.prompts[2])
+        assertNull(built.fix)
+        val never = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", quiet) + "<done/>", "no idea"), check)
+        never.run(never.writes); val bad = never.run(never.build).last() as Work.Built
+        assertEquals(listOf("Pressing “Split” does nothing that I can see"), bad.findings.map { it.text }); assertEquals("Fix it", bad.fix)
+    }
+}
+
+/** What only shows when time goes by. The first three are what real jobs made on December 30, 2026. */
+class LifeTest {
+    private fun ok(vararg m: String) = org.junit.Assert.assertEquals(emptyList<String>(), com.emilioeh.semachorus.work.Life.faults(m.toList()))
+    private fun bad(part: String, vararg m: String) { val f = com.emilioeh.semachorus.work.Life.faults(m.toList()); org.junit.Assert.assertTrue("$f", f.size == 1 && part in f[0]) }
+
+    @Test fun `minutes that go by in seconds are caught`() {
+        bad("too fast", "Total Time: 0 min", "Total Time: 42 min\nTest\n12:00\nRemove", "Total Time: 42 min\nTest\n08:00\nRemove", "Total Time: 34 min\nTest\n07:00", "")
+        ok("Total Time: 0 min", "Test\n12:00", "Test\n11:56", "Test\n09:55", "nothing")
+        ok("0 min left", "Test\n12 min", "Test\n11 min", "Test\n9 min", "Done"); ok("Now 10:59 am", "Now 10:59 am", "Now 11:00 am", "Now 11:02 am", "Now 11:02 am")
+    }
+    @Test fun `a countdown that waits while the app is closed is caught`() {
+        bad("while the app is closed", "03:00", "03:00", "02:56", "02:55", "02:55"); bad("while the app is closed", "03:00", "03:00", "02:56", "03:00", "03:00")
+        ok("03:00", "03:00", "02:56", "00:55", "Your tea is ready"); ok("03:00", "01:10", "01:06", "00:00", "00:00"); bad("stands still", "", "03:00", "02:56", "00:56", "Ready", "00:56"); ok("", "03:00", "02:56", "00:56", "Ready", "00:52")
+        ok("Prep 10 min", "Prep 10 min", "Prep 10 min", "Prep 10 min", "Prep 10 min")
+    }
+    @Test fun `what is gone after closing is caught`() {
+        bad("is gone", "No ideas yet", "Test\nBought\n[ ]", "Test\nBought\n[ ]", "No ideas yet\n[box Test]", "No ideas yet"); bad("check mark", "", "Test\n[x]", "Test\n[x]", "Test\n[ ]", "Test\n[ ]")
+        ok("", "Test\n[x]", "Test\n[x]", "Test\n[x]", "Test\n[x]"); ok("[box ]", "[box Test]\n12.00", "[box Test]\n12.00", "[box ]", "[box ]")
+    }
+    @Test fun `what reads back wrong is caught, and a count that is gone`() {
+        bad("[object Object]", "0 pushups", "12 pushups", "12 pushups", "[object Object] pushups", "0 pushups\nYesterday: [object Object]"); bad("The next day", "0", "12", "12", "12", "NaN")
+        val ask = "I want to count my pushups every day"
+        org.junit.Assert.assertTrue("is gone" in com.emilioeh.semachorus.work.Life.unmet(ask, listOf("0", "12", "12", "0", "0")).single()); org.junit.Assert.assertEquals(emptyList<String>(), com.emilioeh.semachorus.work.Life.unmet(ask, listOf("0", "12", "12", "12", "0")))
+        org.junit.Assert.assertEquals(emptyList<String>(), com.emilioeh.semachorus.work.Life.unmet("split the dinner bill", listOf("", "1.12", "1.12", "", "")))
+    }
+
+    @Test fun `a day that never ends is caught, only for what is counted per day`() {
+        val pushups = "I want to count my pushups every day"; val same = listOf("0\nAdd Set\n12/30/2026", "1\nAdd Set\n12/30/2026", "1\nAdd Set\n12/30/2026", "1\nAdd Set\n12/30/2026", "1\nAdd Set\n12/31/2026")
+        fun next(ask: String, m: List<String>) = com.emilioeh.semachorus.work.Life.sameNextDay(ask, m)
+        org.junit.Assert.assertNotNull(next(pushups, same)); org.junit.Assert.assertNull(next("Make me a plant watering list", same)); org.junit.Assert.assertNull(next(pushups, same.dropLast(1) + "0\nAdd Set\nYesterday: 1\n12/31/2026"))
+        org.junit.Assert.assertNull(next(pushups, List(5) { "Goal 40" }))
+    }
+
+    /** December 30, 2026: the freezer list had the oldest at the top. Asked for exactly that, the coder turned it around, and the check saw nothing. */
+    @Test fun `the order you asked for is really looked at`() {
+        for (t in listOf("Put the oldest ones at the top", "The oldest things", "I want to see the oldest first", "what expires first", "show me the oldest", "sort by oldest")) assertEquals(t, Life.Order.OLDEST, Life.orderAsked(listOf(t)))
+        for (t in listOf("newest first please", "put the latest on top", "The last added at the top")) assertEquals(t, Life.Order.NEWEST, Life.orderAsked(listOf(t)))
+        for (t in listOf("sort it alphabetically", "from A to Z")) assertEquals(t, Life.Order.LETTERS, Life.orderAsked(listOf(t)))
+        for (t in listOf("I find a bag in there and have no idea how old it is", "my oldest son gets a list too", "don't put the oldest first", "put the title at the top", "show yesterday's total too")) assertNull(t, Life.orderAsked(listOf(t)))
+        assertEquals("the newest words count", Life.Order.NEWEST, Life.orderAsked(listOf("newest first", "The oldest things")))
+        val right = PageReport(order = listOf("Zebra", "Mango", "Apple"), dated = true); val turned = right.copy(order = listOf("Apple", "Mango", "Zebra"))
+        assertNull(Life.wrongOrder(listOf("Put the oldest ones at the top"), right)); assertNull(Life.wrongOrder(listOf("Put the oldest ones at the top"), PageReport()))
+        assertTrue("it has to be Zebra, Mango, Apple" in Life.wrongOrder(listOf("Put the oldest ones at the top"), turned)!!)
+    }
+}
