@@ -316,6 +316,10 @@ class Project:
             names = {d["name"]: f for f in self.kotlin(True) for d in self.decls(f)}
             near = difflib.get_close_matches(name, names, 4, 0.6)
             return f"nothing here is called {name}." + (f" Close names: {', '.join(near)}" if near else "")
+        if "Mixing named and positional" in msg or "parameter 'content'" in msg:
+            return "the { ... } with what goes inside comes after the closing bracket, like Row(modifier = Modifier.padding(4.dp)) { ... }, not between the brackets"
+        if "@Composable invocations can only happen" in msg:
+            return "this has to stand in a @Composable function or in the { ... } of a Row, Column or Box, not in an onClick or between the brackets of a call"
         m = re.search(r"No parameter with name '(\w+)'|No value passed for parameter '(\w+)'|Too many arguments", msg)
         if m:
             for call in re.findall(r"(\w+)\s*\(", line) or []:
