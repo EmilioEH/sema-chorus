@@ -7,7 +7,7 @@ SYSTEM = """Emilio asked for a change to his Android app. A programmer has alrea
 
 How UseApp works:
 - It does your steps and tells what each one changed: on the screen, in the drawing and in what the app saved. It also tells what the same step did before the change. It goes on where you left it.
-- Pick a thing on the board with a tap on its id: {"do": "tap", "target": "t1"}. A picked thing has handles at its corners and edges. Drag one like this: {"do": "drag", "target": "t1", "from": "bottom right", "dx": 60}.
+- Pick a thing on the board with a tap on its id: {"do": "tap", "target": "t1"}. A picked thing has handles at its corners and edges. Drag one like this: {"do": "drag", "target": "t1", "from": "bottom right", "dx": 60, "dy": 0}. A drag needs dx or dy: how far.
 - Press a button by its words: {"do": "tap", "target": "Undo"}.
 
 What to try, in this order:
@@ -38,14 +38,15 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["wanted"
     "broken": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 300}}}}
 
 
-def use(task, work, llm, log, rounds=5, old=None, hint=""):
+def use(task, work, llm, log, rounds=6, old=None, hint=""):
     """Lets the model use the app. Returns [{steps, told}] and whether anything went differently than before the change."""
     phone = app.Phone(work, old)
     look, wrong = phone.use([])
     seen, quiet = [{"steps": [], "told": wrong or look}], 0
     messages = [{"role": "system", "content": SYSTEM},
                 {"role": "user", "content": f"His request:\n{task['request']}\n\nThe app with the change shows:\n{wrong or look}\n\n{hint}Start with what he asked for."}]
-    while len(seen) <= rounds and quiet < 3:
+    extra = 0  # uses that failed, or while nothing went differently yet, don't count
+    while len(seen) - extra <= rounds and len(seen) < rounds + 6 and quiet < 3:
         r = llm.chat(messages, tools=[USE_APP, DONE], think=900, max_tokens=1200, role="tester", effort="low")
         said = {"role": "assistant", "content": r["content"]}
         if r["thoughts"]:
@@ -61,14 +62,19 @@ def use(task, work, llm, log, rounds=5, old=None, hint=""):
             a = c["function"]["arguments"]
             a = (M.load(a) or {}) if isinstance(a, str) else (a or {})
             if c["function"]["name"] == "Done":
-                if len(seen) > 1:
+                if old and phone.differs is False and len(seen) < rounds + 3 and quiet < 2:
+                    quiet += 1
+                    told = "Everything you did went exactly as it did before the change. Try once more, where he would notice what he asked for."
+                elif len(seen) > 1:
                     return seen, phone.differs
-                told = "You haven't used the app yet. Try it first."
+                else:
+                    told = "You haven't used the app yet. Try it first."
             else:
                 steps = clean_steps(a.get("steps"))
                 told, wrong = phone.use(steps, fresh=str(a.get("fresh")).lower() == "true")
                 told = wrong or told
                 seen.append({"steps": steps, "told": told})
+                extra += "FAILED" in told
             log.append({"tool": "tester " + c["function"]["name"], "args": a, "told": told[:6000]})
             messages.append({"role": "tool", "tool_call_id": c.get("id", ""), "content": told})
     return seen, phone.differs
@@ -85,7 +91,7 @@ def judge(task, seen, llm):
     return {"works": not problems and all(w["shown"] == "yes" for w in d["wanted"]), "problems": problems, "wanted": d["wanted"]}
 
 
-def test(task, work, llm, log, summary="", rounds=5, old=None):
+def test(task, work, llm, log, summary="", rounds=6, old=None):
     """Returns {works, problems, asked_for, seen}. works is None when no verdict came."""
     seen, differs = use(task, work, llm, log, rounds, old)
     if old and differs is False:

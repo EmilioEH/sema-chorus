@@ -203,6 +203,7 @@ class NightHandsTest {
         fun named(i: JSONObject) = listOf(i.optString("title"), i.optString("text")).filter { it.isNotBlank() }
         val item = items.firstOrNull { it.optString("id").lowercase() in words } ?: items.firstOrNull { i -> named(i).any { it.equals(target, true) } }
             ?: items.firstOrNull { i -> named(i).any { target.contains(it, true) || it.contains(target, true) } } ?: return null
+        if (nodes().none { it.words().second == "Board" }) error("no board is open now. Open it first: tap its name")
         val w = if (folded) 416 else 711
         val h = if (folded) 657 else 942
         val x = (item.optDouble("x", 0.0) - cam.optDouble("centerX", 0.0)) * zoom + w / 2
@@ -270,6 +271,7 @@ class NightHandsTest {
                 if (!done) on(field).performTextReplacement(s.optString("text"))
             }
             "drag" -> {
+                if (s.optDouble("dx", 0.0) == 0.0 && s.optDouble("dy", 0.0) == 0.0) error("a drag needs dx or dy: how far to go")
                 val from = place(s).let { p -> if (p is Offset) p else (p as SemanticsNode).boundsInRoot.center }
                 val to = from + Offset(s.optDouble("dx", 0.0).toFloat() * density, s.optDouble("dy", 0.0).toFloat() * density)
                 compose.onRoot().performTouchInput { swipe(from, to, durationMillis = 400) }
