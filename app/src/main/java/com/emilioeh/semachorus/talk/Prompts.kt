@@ -147,7 +147,8 @@ fun install(canCode: Boolean) = "Not yet. What I build opens right here, from th
 
     private val remembering = Regex("\\b(what (did|have) (i|we|you)|do you remember|remember when|did (i|we) (ever )?(tell|told|say|mention|talk))\\b", RegexOption.IGNORE_CASE)
     private val longAgo = Regex("\\b(yesterday|last (time|week|month|year|night)|ago|the other day|back then|this morning|before christmas)\\b", RegexOption.IGNORE_CASE)
-    fun isLongAgo(text: String) = remembering.containsMatchIn(text) && longAgo.containsMatchIn(text) && Regex("\\b(tell|told|say|said|talk|talked|mention|mentioned|ask|asked|discuss|remember)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
+    private val toldYou = Regex("\\b(i|we) (already |ever )?(told|mentioned|said|showed)( to)? (you|u)\\b|\\b(did|have) (i|we) (already |ever )?(tell|told|mention|mentioned|say|said)\\b", RegexOption.IGNORE_CASE)
+    fun isLongAgo(text: String) = isQuestion(text) && toldYou.containsMatchIn(text) || remembering.containsMatchIn(text) && longAgo.containsMatchIn(text) && Regex("\\b(tell|told|say|said|talk|talked|mention|mentioned|ask|asked|discuss|remember)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
     const val NO_MEMORY = "I don't know. I only see the last few messages here and what's saved in your projects. Tell me again, and we'll go from there."
 
     /** Bad news is told the way it was written down by whoever got stuck. */
@@ -308,9 +309,13 @@ fun install(canCode: Boolean) = "Not yet. What I build opens right here, from th
         if (t.length > 350 && t.last() !in ".!?”)") t.indexOfLast { it in ".!?" }.let { if (it > 20) t = t.take(it + 1) }
         // The words for the model aren't words for you.
         t = t.replace(Regex("\\b(the app's |the |my |any )?(saved facts|my notes)\\b", RegexOption.IGNORE_CASE)) { m -> if (m.range.first == 0) "My notes" else if (m.value.startsWith("any", true)) "any notes" else "my notes" }
+        // "I can only work with the facts I have saved" is how Sema works inside. The sentence before it already says what matters.
+        val kept = Regex("(?<=[.!?])\\s+").split(t).filter { !inside.containsMatchIn(it) }
+        if (kept.isNotEmpty() && inside.containsMatchIn(t)) t = kept.joinToString(" ")
         return casual(t.replace(Regex("\n{3,}"), "\n\n"))
     }
 
+    private val inside = Regex("\\b((the|app|app's|saved|any) facts|facts (about|i have|that i|saved)|only (use|work with|see) (the|what) (facts|information|projects)|information (i have )?saved in the app)\\b", RegexOption.IGNORE_CASE)
     private val stiff = listOf("I am" to "I'm", "I will" to "I'll", "I have not" to "I haven't", "It is" to "It's", "it is" to "it's", "That is" to "That's", "You are" to "You're", "you are" to "you're", "do not" to "don't", "Do not" to "Don't",
         "does not" to "doesn't", "did not" to "didn't", "is not" to "isn't", "are not" to "aren't", "cannot" to "can't", "will not" to "won't").map { (a, b) -> Regex((if (a == "it is") "(?<!\\b(for|of|with|to|in|on|about|from|behind|after|before) )" else "") + "\\b$a\\b(?= [a-z])") to b }
     /** The model writes like a letter. This makes it a text message. "It is." at the end of a sentence stays. */

@@ -480,12 +480,39 @@ class GemmaBrainTest {
     }
 
     @Test fun `a lost job is a rough day and not a job for Sema`() {
-        for (t in listOf("Didn't get the job. Third one this month", "didnt get the job", "got rejected again", "My dog is really sick and I can't focus on anything", "I lost my job today", "my uncle just died", "they turned down my offer, so it got rejected again", "I failed my driving test")) assertTrue(t, Moods.isHard(t))
-        for (t in listOf("is the job done?", "the dark mode job didn't finish", "get the icon job going", "i want an app for when my dog is sick", "the test failed again", "this animation is really sick", "make a list for the job", "why did the job stop")) assertFalse(t, Moods.isHard(t))
+        for (t in listOf("Didn't get the job. Third one this month", "didnt get the job", "got rejected again", "My dog is really sick and I can't focus on anything", "I lost my job today", "my uncle just died", "they turned down my offer, so it got rejected again", "I failed my driving test", "they gave my project to someone else", "I didn't get that job either, third one", "they went with someone else for the job", "got passed over for the promotion")) assertTrue(t, Moods.isHard(t))
+        for (t in listOf("is the job done?", "the dark mode job didn't finish", "get the icon job going", "i want an app for when my dog is sick", "the test failed again", "this animation is really sick", "make a list for the job", "why did the job stop", "did the job make it", "send my project to github")) assertFalse(t, Moods.isHard(t))
         play(script = Script(picks = "asks about their work", mood = Mood.PLAY, says = "I'm sorry, that one hurts.")) { d, _ ->
             d.say("Didn't get the job. Third one this month"); testScheduler.advanceTimeBy(100)
             assertEquals("I'm sorry, that one hurts.", d.world.value.chat.last().text)
         }
+    }
+
+    @Test fun `what is being built comes from the app and never from the model`() {
+        val w = SampleWorld.make(start)
+        for (t in listOf("What are you building right now?", "what are you working on", "what are we making today", "What are you doing at the moment?")) {
+            val said = Truth.surely(Msg(901, true, t, 0), w, Able()); assertNotNull(t, said); assertTrue("$t: $said", "Nothing is running" in said!!)
+        }
+        for (t in listOf("what are you making of this idea", "what are you doing tonight")) assertNull(t, Truth.surely(Msg(901, true, t, 0), w, Able()))
+        val builds = Truth.surely(Msg(901, true, "how many builds has the habit app had", 0), w, Able())
+        assertTrue("$builds", "Habit App has had " in builds!! && "Recipe" !in builds)
+    }
+
+    @Test fun `a story from your day is no question about the work, and questions of taste are ideas`() {
+        for (t in listOf("Would you put the settings behind a swipe? It would hide the ugly gear icon", "For the recipe box, one long list or folders?", "Thinking about making the streak number huge on the home screen. Too much?")) assertTrue(t, Moods.isIdea(t))
+        for (t in listOf("for the recipe box, make a list", "is the recipe box finished?", "did the habit app or the recipe box finish?")) assertFalse(t, Moods.isIdea(t))
+        assertTrue(Prompts.isLongAgo("did I already tell you my wife's birthday?")); assertFalse(Prompts.isLongAgo("I told you to stop"))
+        val said = mutableListOf<String>()
+        play(script = Script(picks = "asks about their work", mood = Mood.PLAY, says = "The remotes have formed a union.")) { d, _ ->
+            d.say("we have four remotes and none of them turn on the tv"); testScheduler.advanceTimeBy(100); said += d.world.value.chat.last().text
+        }
+        assertTrue("$said", "The remotes have formed a union." in said.single())
+    }
+
+    @Test fun `how Sema works inside stays inside`() {
+        assertEquals("I don't have that information. You need to tell me the name.", Prompts.clean("I don't have that information. I can only work with the facts I have saved. You need to tell me the name."))
+        assertEquals("I don't know how much battery dark mode will save.", Prompts.clean("I don't know how much battery dark mode will save. The app facts don't track power usage."))
+        assertEquals("Two fun facts to go.", Prompts.clean("Two fun facts to go."))
     }
 
     @Test fun `the AI chip has to pass, and the processor takes over when it doesn't`() {

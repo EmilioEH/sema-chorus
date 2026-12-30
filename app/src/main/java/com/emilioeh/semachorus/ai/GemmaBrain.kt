@@ -113,7 +113,8 @@ class GemmaBrain(
     private val moreOfIt = Regex("\\b(one|ones|another|it|that|this|again|more)\\b", RegexOption.IGNORE_CASE)
     private fun lastWasLight(said: Msg, world: World) = world.chat.lastOrNull { it.id < said.id && !it.mine }?.takeIf { it.light }?.text
 
-    private suspend fun aboutWork(said: Msg, world: World) = known(said, world) ?: Reply(written(said, Prompts.answer(said, world, now(), can().code), null) ?: "I don't have an answer to that.")
+    // "We have four remotes and none of them work" isn't about the work, even when it sounds like a report.
+    private suspend fun aboutWork(said: Msg, world: World): Reply = known(said, world) ?: if (Prompts.openQuestion(said, world) == null && world.item(said.aboutItem)?.open != true && !Prompts.isQuestion(said.text) && "?" !in said.text && !world.names(said.text) && !Truth.names(said, world) && !Prompts.isDisputed(said.text) && !aboutSema.containsMatchIn(said.text)) talk(said, world, null) else Reply(written(said, Prompts.answer(said, world, now(), can().code), null) ?: "I don't have an answer to that.")
 
     /** What the saved work answers completely is written by the app, so nothing gets concluded that isn't there. */
     private suspend fun known(said: Msg, world: World, sure: Boolean = true): Reply? {
@@ -128,8 +129,10 @@ class GemmaBrain(
         if (!sure && asks <= Asks.TIME && jobs.isNullOrEmpty()) return null
         if (jobs == null && asks <= Asks.TIME && !Truth.unknownApp(said, world)) {
             val all = world.jobs.filter { it.phase != Phase.DROPPED && (said.projectId == null || it.projectId == said.projectId) }.sortedBy { it.live }.takeLast(8)
-            if (all.isNotEmpty()) { val which = talker.choose(Truth.pickJob(said, world, all), Truth.letters().take(all.size + 2)); note("[which job %.2f]".format(which.max())); which.indices.maxBy { which[it] }.let { if (it < all.size && which[it] > Truth.SURE) jobs = listOf(all[it]) else if (it <= all.size) jobs = Truth.all(world) } }
+            if (all.isNotEmpty()) { val which = talker.choose(Truth.pickJob(said, world, all), Truth.letters().take(all.size + 2)); note("[which job %.2f]".format(which.max())); which.indices.maxBy { which[it] }.let { if (it < all.size && which[it] > Truth.SURE) jobs = listOf(all[it]) else if (it <= all.size && asks != Asks.TIME) jobs = Truth.all(world) } }
         }
+        // "How long until my battery is dead?" names something that isn't work.
+        if (asks == Asks.TIME && jobs == null && !Truth.unknownApp(said, world)) return null
         return Truth.answer(asks, jobs, said, world, can())?.let { Reply(it) }
     }
 
