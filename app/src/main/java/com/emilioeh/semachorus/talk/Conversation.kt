@@ -200,6 +200,20 @@ object Agreed {
     fun saysNew(text: String) = text.trim().replace('’', '\'').let { t -> fresh.containsMatchIn(t) && Interview.hasSubject(t) && !Moods.isIdea(t) && !Regex("\\b(maybe|might|someday|thinking|wonder|what if|joke|to help|for the (habit|recipe))\\b", RegexOption.IGNORE_CASE).containsMatchIn(t) && t.length < 400 }
     /** "What if the app asked how I feel?" is thinking out loud. That gets "Should I make it?" and never starts by itself. */
     fun saysMake(text: String) = text.replace('’', '\'').let { t -> order.containsMatchIn(t) && "?" !in t && !Moods.isIdea(t) && !Prompts.isQuestion(t) && !Regex("\\b(maybe|might|someday|thinking|wonder|what if|idea)\\b", RegexOption.IGNORE_CASE).containsMatchIn(t) }
+    private val opens = Regex("\\b(idea|apps?|i (want|wanted|need|wish|keep|always|never|forget|can never|hate|lose)|help me|helps? me)\\b", RegexOption.IGNORE_CASE)
+    /** What you said about an idea before "ok make it". Sema's one sentence for it once left out that it was about the freezer. */
+    fun yourWords(world: World, before: Int): List<String> {
+        val all = mutableListOf<String>()
+        for (m in world.chat.filter { it.mine && it.id < before && it.projectId == null }.takeLast(8).reversed()) {
+            if (Prompts.isQuestion(m.text) || m.text.trim().endsWith("?")) continue
+            val says = Interview.hasSubject(m.text)
+            if (says) all.add(0, m.text.trim())
+            if (all.size == 4 || !says && all.isNotEmpty() && opens.containsMatchIn(m.text)) break // "I have an idea for an app" is where it began
+        }
+        val first = all.indexOfLast { opens.containsMatchIn(it) }
+        // Without a beginning, only the last thing you said surely belongs to it.
+        return (if (first < 0) all.takeLast(1) else all.drop(first)).filter { it.length < 400 }
+    }
     fun writeDown(text: String) = !Regex("\\b(should|could|would|must|to|it|app|box|can) remember\\b(?! (that|this|to)\\b)", RegexOption.IGNORE_CASE).containsMatchIn(text) && Regex("\\b(remember|note|write|jot|save|keep track|don'?t forget|remind)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
 }
 

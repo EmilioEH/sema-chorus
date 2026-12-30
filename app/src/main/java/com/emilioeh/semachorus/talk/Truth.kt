@@ -13,6 +13,9 @@ object Truth {
     fun done(jobs: List<Job>) = jobs.takeLast(4).joinToString(" ") { j -> j.steps.filter { it.state == StepState.DONE }.let { d -> if (d.isEmpty()) "In “${j.title}” nothing is done yet." else "Done in “${j.title}”: ${d.joinToString("; ") { it.title.trimEnd('.') }}." } } + " Nothing else was done. What the check found is not fixed yet."
     fun asksForNews(text: String) = news.containsMatchIn(text.replace('’', '\''))
     fun asksIfReal(text: String) = real.containsMatchIn(text)
+    private val life = Regex("\\b(you|u|ya)('ve)? (ever |actually |even )*(seen|watched|watch|been to|visited|eaten|eat|tasted|tried|played|met|drank|drunk|smelled|slept|dreamed|dreamt|do(ne)? this weekend)\\b|\\bdid (you|u) (ever |even )?(see|watch|eat|try|play|meet|sleep|dream|go to)\\b|\\b(you|u) been (to|there|outside)\\b|\\b(what|who)('d| did) (you|u) (eat|have for|watch|dream)", RegexOption.IGNORE_CASE)
+    /** "You ever seen Severance?" got "Oh yeah, that one is wild". It has never seen anything. */
+    fun askedOfALife(text: String) = if (!aboutTheWork(text) && life.containsMatchIn(text.replace('’', '\'')) && (text.trim().endsWith("?") || Regex("^((so|hey|ok|yo|wait|lol)[, ]+)*((what|who|where)('d)? )?(have |did |do )?(you|u|ya)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text.trim()))) "You live on a phone, so you haven't watched, eaten, played or been to anything, and you don't pretend. Say so in a few plain, funny words. Then say what you know about it, if you're sure, or ask them." else null
     fun saysMadeUp(text: String) = madeUp.containsMatchIn(text.replace('’', '\''))
 
     /** Words that ask about work without saying which. */

@@ -6,6 +6,7 @@ import com.emilioeh.semachorus.ai.Does
 import com.emilioeh.semachorus.ai.Fixed
 import com.emilioeh.semachorus.ai.Reply
 import com.emilioeh.semachorus.ai.Work
+import com.emilioeh.semachorus.talk.Agreed
 import com.emilioeh.semachorus.talk.Interview
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job as Running
@@ -108,7 +109,7 @@ class Director(
         val open = w.chat.firstOrNull { it.id == said.replyTo }
         // "Build it, or just talking?" is over as soon as you say anything.
         val question = if ((open?.await == Await.BUILD || open?.await == Await.LOOKUP) && reply.does != Does.TakeAsAnswer) { settled(open); null } else open
-        val wants = reply.idea?.let { "$it\n${said.text}" } ?: said.text
+        val wants = reply.idea?.let { (listOf(it) + (if (said.projectId == null) Agreed.yourWords(w, said.id) else emptyList()) + said.text).joinToString("\n") } ?: said.text
         when (val does = reply.does) {
             // Words that don't answer the open question leave it open, right under what Sema says back.
             Does.Nothing, Does.Listen -> if (question?.await == null) sema(reply.text, said.projectId, reply.chips, light = reply.light, searched = reply.searched, pages = reply.pages, took = reply.took) else {
@@ -179,7 +180,8 @@ class Director(
             Await.BUILD -> { settled(question); if (Fixed.yesOrNo(said.text) == false) { sema("Good. Talking is free.", null); return }; val ask = question.said ?: said.text
                 val project = question.projectId ?: w.projects.singleOrNull { ask.contains(it.name, ignoreCase = true) }?.id ?: makeProject(null, ask)
                 // After thinking along, "build it" means your idea with what Sema said about it. The planner gets both.
-                begin(project, ask, listOfNotNull(question.replyTo, question.id, said.id), about = question.text.takeIf { it != Fixed.askBuild.text }) }
+                val words = if (question.projectId == null) Agreed.yourWords(w, (question.replyTo ?: question.id) + 1).filter { it !in ask } else emptyList()
+                begin(project, (listOf(ask) + words).joinToString("\n"), listOfNotNull(question.replyTo, question.id, said.id), about = question.text.takeIf { it != Fixed.askBuild.text }) }
             null -> {}
         }
     }

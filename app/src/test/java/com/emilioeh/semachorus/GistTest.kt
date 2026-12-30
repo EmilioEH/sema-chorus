@@ -97,6 +97,18 @@ class GistTest {
         assertEquals("Worked out for you: 20 percent of 1500 is 300. That leaves 1200.", Gist.sum("20% off \$1,500?")); assertNull(Gist.sum("I'm 90 percent sure"))
     }
 
+    @Test fun `it has not seen or eaten anything`() {
+        for (t in listOf("you ever seen severance", "have you been to japan?", "did you watch the game", "what did you eat today", "so have you tried sushi?")) assertNotNull(t, Truth.askedOfALife(t))
+        for (t in listOf("can you see my screen", "i ate too much", "what do you do")) assertNull(t, Truth.askedOfALife(t))
+    }
+
+    @Test fun `your own words about the idea reach the planner`() {
+        val w = empty.with(true to "why is my coffee always bitter", false to "The beans, maybe.", true to "hmm ok", false to "So what's next?", true to "i have an idea for an app", false to "Ooh, spill it!", true to "it helps me remember what i put in the freezer", false to "Useful. What should it keep?",
+            true to "like what it is and when i put it in", false to "Got it.", true to "that sounds good, what would you leave out?", false to "The amounts.")
+        assertEquals(listOf("it helps me remember what i put in the freezer", "like what it is and when i put it in"), Agreed.yourWords(w, w.nextId))
+        assertEquals(emptyList<String>(), Agreed.yourWords(empty.with(true to "why is my coffee bitter?"), 99))
+    }
+
     @Test fun `asking to go online stays short, and says where the words go`() {
         assertTrue(Lookup.ASK.split(' ').size < 40); for (w in listOf("Parallel", "Google", "keep", "private", "leave your phone")) assertTrue(w, w in Lookup.ASK)
     }
