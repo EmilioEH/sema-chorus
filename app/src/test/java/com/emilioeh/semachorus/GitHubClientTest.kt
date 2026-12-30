@@ -104,6 +104,12 @@ class GitHubClientTest {
     @Volatile private var patchRefStatus = 404
     @Volatile private var lastPushForce: String? = null
     @Volatile private var deletedRef: String? = null
+    @Volatile private var checks = """{"id":1,"name":"Checks","status":"completed","conclusion":"success"}"""
+    @Volatile private var branchHead = "commit-sha"
+    @Volatile private var updateStatus = 202
+    @Volatile private var mergeBody = ""
+    @Volatile private var treeBody = ""
+    @Volatile private var commitBody = ""
 
     @Before fun setUp() {
         externalSawAuth = null
@@ -139,10 +145,13 @@ class GitHubClientTest {
                     MockRes(302, headers = mapOf("Location" to "${externalServer.baseUrl}/archive.tar.gz"))
                 req.method == "POST" && req.path == "/repos/emilio/demo/git/blobs" ->
                     json(201, """{"sha":"blob-sha"}""")
+                req.method == "GET" && req.path == "/repos/emilio/demo/actions/runs" -> json(200, """{"workflow_runs":[$checks]}""")
+                req.method == "GET" && req.path.startsWith("/repos/emilio/demo/git/ref/heads/chorus/") -> if (branchHead.isEmpty()) json(404, """{"message":"Not Found"}""") else json(200, """{"object":{"sha":"$branchHead"}}""")
+                req.method == "PUT" && req.path == "/repos/emilio/demo/pulls/7/update-branch" -> { if (updateStatus == 202) branchHead = "caught-up"; json(updateStatus, """{"message":"x"}""") }
                 req.method == "POST" && req.path == "/repos/emilio/demo/git/trees" ->
-                    json(201, """{"sha":"tree-sha"}""")
+                    json(201.also { treeBody = req.body }, """{"sha":"tree-sha"}""")
                 req.method == "POST" && req.path == "/repos/emilio/demo/git/commits" ->
-                    json(201, """{"sha":"commit-sha"}""")
+                    json(201.also { commitBody = req.body }, """{"sha":"commit-sha"}""")
                 req.method == "PATCH" && req.path.startsWith("/repos/emilio/demo/git/refs/heads/chorus/") -> {
                     lastPushForce = Regex("\"force\"\\s*:\\s*(true|false)").find(req.body)?.groupValues?.get(1)
                     json(patchRefStatus, if (patchRefStatus == 200) """{"object":{"sha":"commit-sha"}}""" else """{"message":"Not Found"}""")
@@ -156,7 +165,7 @@ class GitHubClientTest {
                 req.method == "POST" && req.path == "/repos/emilio/demo/pulls" ->
                     json(201, """{"number":7,"html_url":"https://github.com/emilio/demo/pull/7","state":"open","head":{"sha":"commit-sha"}}""")
                 req.method == "PUT" && req.path == "/repos/emilio/demo/pulls/7/merge" ->
-                    json(200, """{"sha":"merged-sha"}""")
+                    json(200.also { mergeBody = req.body }, """{"sha":"merged-sha"}""")
                 req.method == "DELETE" && req.path.startsWith("/repos/emilio/demo/git/refs/heads/chorus/") -> {
                     deletedRef = req.path.substringAfter("/heads/")
                     MockRes(204)
@@ -226,13 +235,32 @@ class GitHubClientTest {
         val pr = client.ensurePullRequest("emilio", "demo", "chorus/job-1", "main", "Title", "Body")
         assertEquals(7, pr.number)
 
+        suspend fun merge() = client.squashMerge("emilio", "demo", 7, "base-sha-1", "commit-sha", "main", "chorus/job-1", "Title", waitMs = 1)
+        // Nothing goes into the main version while a check fails or still runs.
+        checks = """{"id":1,"name":"Checks","status":"in_progress","conclusion":null}"""
+        assertEquals(MergeResult.StillChecking, merge())
+        checks = """{"id":1,"name":"Checks","status":"completed","conclusion":"failure"}"""
+        assertEquals(MergeResult.CheckFailed("Checks"), merge())
+        checks = """{"id":1,"name":"Checks","status":"completed","conclusion":"success"}"""
+
+        // The main version moved: bring the change up to date first, and say so when both touched the same lines.
         currentMainSha = "someone-pushed-new-main"
-        assertEquals(MergeResult.MainMoved, client.squashMerge("emilio", "demo", 7, "base-sha-1", "main", "chorus/job-1", "Title"))
+        updateStatus = 422; assertEquals(MergeResult.Clash, merge())
+        updateStatus = 202; assertEquals(MergeResult.CaughtUp("someone-pushed-new-main", "caught-up"), merge())
+        assertEquals("", mergeBody)
 
         currentMainSha = "base-sha-1"
-        val merged = client.squashMerge("emilio", "demo", 7, "base-sha-1", "main", "chorus/job-1", "Title")
-        assertEquals(MergeResult.Merged("merged-sha"), merged)
+        assertEquals(MergeResult.Merged("merged-sha"), merge())
+        assertTrue("Only the version that was checked gets merged", "\"sha\":\"commit-sha\"" in mergeBody)
         assertEquals("chorus/job-1", deletedRef)
+    }
+
+    @Test fun aFixComesAfterTheBuildBeforeIt() = runBlocking {
+        val client = GitHubClient({ secretToken }, apiBase = server.baseUrl)
+        branchHead = ""; assertNull(client.branchSha("emilio", "demo", "chorus/job-1"))
+        branchHead = "first-build"; assertEquals("first-build", client.branchSha("emilio", "demo", "chorus/job-1"))
+        client.pushBranch("emilio", "demo", "chorus/job-1", "first-build", listOf(FileChange("a.txt", "x")), "fix", treeBase = "base-sha-1")
+        assertTrue("first-build" in commitBody); assertTrue("\"base_tree\":\"base-sha-1\"" in treeBody)
     }
 
     @Test fun failedJobLogTrimsAndScrubsTokens() = runBlocking {
@@ -253,6 +281,33 @@ class GitHubClientTest {
             assertEquals(400, e.statusCode)
             assertFalse(e.message.orEmpty().contains(secretToken))
             assertTrue(e.message.orEmpty().contains("[redacted]"))
+        }
+    }
+
+    @Test fun openPullRequestsAndRecentRunsParseTitleHeadRefAndRuns() = runBlocking {
+        val prServer = MiniHttpServer { req ->
+            fun json(text: String) = MockRes(200, text.toByteArray(Charsets.UTF_8), mapOf("Content-Type" to "application/json"))
+            when {
+                req.method == "GET" && req.path == "/repos/emilio/demo/pulls" ->
+                    json("""[{"number":12,"title":"Add map pill","html_url":"https://github.com/emilio/demo/pull/12","state":"open","head":{"sha":"abc123","ref":"chorus/map-pill"}}]""")
+                req.method == "GET" && req.path == "/repos/emilio/demo/actions/runs" ->
+                    json("""{"workflow_runs":[{"id":42,"name":"Checks","status":"completed","conclusion":"failure","html_url":"https://github.com/emilio/demo/actions/runs/42","head_sha":"abc123"}]}""")
+                else -> MockRes(404)
+            }
+        }
+        try {
+            val c = GitHubClient({ secretToken }, apiBase = prServer.baseUrl)
+            val prs = c.openPullRequests("emilio", "demo", limit = 3)
+            assertEquals(1, prs.size)
+            assertEquals(12, prs.single().number)
+            assertEquals("Add map pill", prs.single().title)
+            assertEquals("chorus/map-pill", prs.single().headRef)
+            val runs = c.recentRuns("emilio", "demo", limit = 3)
+            assertEquals(1, runs.size)
+            assertEquals("Checks", runs.single().name)
+            assertTrue(runs.single().failed)
+        } finally {
+            prServer.stop()
         }
     }
 

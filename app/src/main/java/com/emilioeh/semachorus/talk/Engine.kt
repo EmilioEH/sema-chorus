@@ -44,7 +44,7 @@ val THREADS = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 6)
 
 class TalkService : Service() {
     private var at = 0L
-    private var loaded: Pair<String, Boolean>? = null
+    private var loaded: Triple<String, Int, Boolean>? = null
     private val one = Any()
     @Volatile private var now = 0
     @Volatile private var stopped = 0
@@ -59,9 +59,10 @@ class TalkService : Service() {
     private val binder = object : ITalk.Stub() {
         override fun load(path: String, context: Int, threads: Int, chip: Boolean) {
             synchronized(one) {
-                if (at != 0L) { if (loaded == path to chip) return; Native.close(at); at = 0 }
+                val want = Triple(path, context, chip)
+                if (at != 0L) { if (loaded == want) return; Native.close(at); at = 0 }
                 at = try { Native.load(path.toByteArray(), applicationInfo.nativeLibraryDir.toByteArray(), context, threads, chip) } catch (e: LinkageError) { throw IllegalStateException("this phone can't run the engine") }
-                loaded = path to chip
+                loaded = want
             }
         }
         override fun choose(call: Int, prompt: ByteArray, letters: ByteArray) = run(call) { Native.choose(at, prompt, letters) }
@@ -83,17 +84,66 @@ class TalkService : Service() {
 }
 
 /**
- * Talks to the model in the other process. Loads it when it is needed, and lets it go after a few quiet minutes.
- * [model] is the one to talk with right now, and [chipFor] keeps what is known about the AI chip with that model.
+ * Owns the single `:talker` model process so a talking model and a 9B coding model never coexist in RAM.
+ * Switching models unbinds and kills the process before binding a fresh one.
  */
-class PhoneTalker(private val context: Context, private val model: () -> Pair<File, ModelFile>?, private val chipFor: (ModelFile) -> Chip, private val scope: CoroutineScope, private val quiet: Long = 5 * 60_000L) : Talker {
-    private val turn = Mutex()
-    private var link: ServiceConnection? = null
-    private var engine: ITalk? = null
-    private var loaded: String? = null
+class EngineSlot(private val context: Context, private val scope: CoroutineScope) {
+    val turn = Mutex()
+    var link: ServiceConnection? = null
+    var engine: ITalk? = null
+    var loaded: Triple<String, Int, Boolean>? = null
+    var owner: PhoneTalker? = null
+    var leaving: Job? = null
+
+    suspend fun connect(): ITalk {
+        val was = link != null
+        letGo()
+        if (was) delay(350) // the old process needs a moment to exit and return its DSP/native RAM
+        val here = CompletableDeferred<ITalk>()
+        val new = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, service: IBinder) { here.complete(ITalk.Stub.asInterface(service)) }
+            override fun onServiceDisconnected(name: ComponentName) { if (link === this) engine = null }
+        }
+        link = new
+        check(context.bindService(Intent(context, TalkService::class.java), new, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)) { "it would not start" }
+        return withTimeoutOrNull(15_000) { here.await() } ?: error("it took too long to start")
+    }
+
+    fun letGo() {
+        leaving?.cancel()
+        leaving = null
+        link?.let { runCatching { context.unbindService(it) } }
+        link = null
+        engine = null
+        loaded = null
+        owner = null
+    }
+
+    fun scheduleRest(quiet: Long, who: PhoneTalker) {
+        leaving?.cancel()
+        leaving = scope.launch {
+            delay(quiet)
+            turn.withLock { if (owner === who) letGo() }
+        }
+    }
+}
+
+/**
+ * Talks to a model in the `:talker` process. Loads it when needed, and lets it go after a few quiet minutes.
+ * [model] is the one to use right now, and [chipFor] keeps what is known about the AI chip with that model.
+ */
+class PhoneTalker(
+    private val context: Context,
+    private val model: () -> Pair<File, ModelFile>?,
+    private val chipFor: (ModelFile) -> Chip,
+    private val scope: CoroutineScope,
+    private val quiet: Long = 5 * 60_000L,
+    private val slot: EngineSlot = EngineSlot(context, scope),
+    private val chipPatienceMs: Long = 90_000L,
+    private val roleName: String = "talking",
+) : Talker {
     /** Null while the processor does the work. */
     private var chip: Chip? = null
-    private var leaving: Job? = null
     var calls = 0
         private set
     private val wakingNow = MutableStateFlow(false)
@@ -107,22 +157,22 @@ class PhoneTalker(private val context: Context, private val model: () -> Pair<Fi
     override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = use { talk, call -> talk.say(call, prompt.toByteArray(), most, heat, seed)?.toString(Charsets.UTF_8) }
 
     /** Loads the model ahead of time, while you type. */
-    fun wake() { scope.launch { runCatching { turn.withLock { awake(); rest() } } } }
+    fun wake() { scope.launch { runCatching { slot.turn.withLock { awake(); rest() } } } }
 
-    private suspend fun <T : Any> use(work: (ITalk, Int) -> T?): T = turn.withLock {
+    private suspend fun <T : Any> use(work: (ITalk, Int) -> T?): T = slot.turn.withLock {
         try {
             // Android may close the model, or the chip may fail. Then it is loaded once more, and the processor gets a turn.
             try { ask(awake(), work) } catch (e: Exception) {
                 if (e is CancellationException || e !is RemoteException && chip == null) throw e
-                chip?.fell(); letGo(); ask(awake(careful = true), work)
+                chip?.fell(); slot.letGo(); ask(awake(careful = true), work)
             }.also { chip?.worked(); onChipNow.value = chip != null }
         } catch (e: RemoteException) {
-            letGo()
-            throw TalkFailed("My talking model was closed halfway, most likely because the phone ran low on memory. Close a few other apps and say it again.", e)
+            slot.letGo()
+            throw TalkFailed("My $roleName model was closed halfway, most likely because the phone ran low on memory. Close a few other apps and try again.", e)
         } catch (e: IllegalStateException) {
             if (e is CancellationException) throw e
-            letGo()
-            throw TalkFailed("My talking model didn't work this time (${e.message}). Say it again, and if it keeps happening, delete the model in Settings and download it again.", e)
+            slot.letGo()
+            throw TalkFailed("My $roleName model didn't work this time (${e.message}). Try again, and if it keeps happening, delete the model in Settings and download it again.", e)
         } finally { rest() }
     }
 
@@ -131,66 +181,66 @@ class PhoneTalker(private val context: Context, private val model: () -> Pair<Fi
         val call = ++calls
         val answer = CoroutineScope(Dispatchers.IO).async { runCatching { work(talk, call) } }
         try {
-            val got = if (chip == null) answer.await() else withTimeoutOrNull(CHIP_PATIENCE) { answer.await() } ?: throw RemoteException("the AI chip hangs")
+            val got = if (chip == null) answer.await() else withTimeoutOrNull(chipPatienceMs) { answer.await() } ?: throw RemoteException("the AI chip hangs")
             return got.getOrThrow() ?: throw CancellationException("stopped")
         } catch (e: CancellationException) {
             runCatching { talk.stop(call) }
-            withContext(NonCancellable) { withTimeoutOrNull(5_000) { answer.join() } ?: letGo() }
+            withContext(NonCancellable) { withTimeoutOrNull(5_000) { answer.join() } ?: slot.letGo() }
             throw e
         }
     }
 
     /** With [careful] the processor does it this time. */
     private suspend fun awake(careful: Boolean = false): ITalk {
-        leaving?.cancel()
+        slot.leaving?.cancel()
+        slot.leaving = null
         val (file, what) = model() ?: error("it isn't on the phone anymore")
-        engine?.let { if (it.asBinder().isBinderAlive && loaded == file.path) return it }
+        val current = slot.loaded
+        slot.engine?.let {
+            if (it.asBinder().isBinderAlive && current != null && current.first == file.path && current.second == what.context && (!careful || !current.third)) {
+                chip = if (current.third) chipFor(what) else null
+                slot.owner = this
+                return it
+            }
+        }
         wakingNow.value = true
         try {
             val may = chipFor(what)
-            if (what.chip && !careful && may.why == null) loadOnChip(file, may)?.let { return it }
+            if (what.chip && !careful && may.why == null) loadOnChip(file, what, may)?.let { return it }
             chip = null
-            return connect().also { withContext(Dispatchers.IO) { it.load(file.path, CONTEXT, THREADS, false) }; engine = it; loaded = file.path }
+            return slot.connect().also {
+                withContext(Dispatchers.IO) { it.load(file.path, what.context, THREADS, false) }
+                slot.engine = it
+                slot.loaded = Triple(file.path, what.context, false)
+                slot.owner = this
+            }
         } finally { wakingNow.value = false }
     }
 
     /** Null when the chip can't do it. Then a fresh process loads the model on the processor. */
-    private suspend fun loadOnChip(file: File, may: Chip): ITalk? {
+    private suspend fun loadOnChip(file: File, what: ModelFile, may: Chip): ITalk? {
         try {
             chip = may
-            val talk = connect()
-            ask(talk) { it, _ -> it.load(file.path, CONTEXT, THREADS, true) }
+            val talk = slot.connect()
+            ask(talk) { it, _ -> it.load(file.path, what.context, THREADS, true) }
             if (!may.tested) {
-                val answers = Chip.questions.map { (prompt, _) -> ask(talk) { it, call -> it.choose(call, prompt.toByteArray(), "ABCD".toByteArray())?.toList() } }
-                if (!Chip.right(answers)) { may.off("it got a test question wrong"); chip = null; return null }
+                val qs = Chip.questionsFor(what.style)
+                val answers = qs.map { (prompt, _) -> ask(talk) { it, call -> it.choose(call, prompt.toByteArray(), "ABCD".toByteArray())?.toList() } }
+                if (!Chip.right(answers, qs)) { may.off("it got a test question wrong"); chip = null; return null }
                 may.passed()
             }
-            engine = talk; loaded = file.path
+            slot.engine = talk
+            slot.loaded = Triple(file.path, what.context, true)
+            slot.owner = this
             return talk
         } catch (e: RemoteException) { may.fell()
-        } catch (e: IllegalStateException) { if (e is CancellationException) { letGo(); throw e }; may.off("it didn't start (${e.message})") }
+        } catch (e: IllegalStateException) { if (e is CancellationException) { slot.letGo(); throw e }; may.off("it didn't start (${e.message})") }
         chip = null
         return null
     }
 
-    private suspend fun connect(): ITalk {
-        val was = link != null
-        letGo()
-        if (was) delay(300) // the old process needs a moment to go, and to give its memory back
-        val here = CompletableDeferred<ITalk>()
-        val new = object : ServiceConnection {
-            override fun onServiceConnected(name: ComponentName, service: IBinder) { here.complete(ITalk.Stub.asInterface(service)) }
-            override fun onServiceDisconnected(name: ComponentName) { if (link === this) engine = null }
-        }
-        link = new
-        check(context.bindService(Intent(context, TalkService::class.java), new, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)) { "it would not start" }
-        return withTimeoutOrNull(15_000) { here.await() } ?: error("it took too long to start")
-    }
+    private fun rest() { slot.scheduleRest(quiet, this) }
 
-    private fun rest() { leaving?.cancel(); leaving = scope.launch { delay(quiet); turn.withLock { letGo() } } }
-
-    /** Gives the memory back. */
-    fun letGo() { link?.let { runCatching { context.unbindService(it) } }; link = null; engine = null; loaded = null }
-
-    private companion object { const val CHIP_PATIENCE = 90_000L }
+    /** Gives the memory back if this talker owns the active process. */
+    fun letGo() { if (slot.owner === this || slot.owner == null) slot.letGo() }
 }

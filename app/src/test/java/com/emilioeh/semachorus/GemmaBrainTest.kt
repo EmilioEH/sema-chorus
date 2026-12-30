@@ -320,19 +320,49 @@ class GemmaBrainTest {
         d.pause(13, true); testScheduler.advanceTimeBy(10); assertTrue("It's paused." in Truth.state(d.w.job(13)!!, d.w)); println(Truth.state(d.w.job(13)!!, d.w))
     }
 
-    @Test fun `an opinion with a made-up reason loses the reason`() = play { d, gemma ->
-        gemma.picks = "just talks"; gemma.mood = Mood.IDEA; gemma.says = "A freeze stops bad habits from getting worse."; gemma.holds = .2f
-        d.say("should habits have a streak freeze?"); testScheduler.advanceTimeBy(100); assertEquals(Moods.gut[1], d.w.chat.last().text)
-        gemma.holds = .9f; gemma.says = "A missed day hurts less with a freeze. I'd allow one a week."; d.say("should habits have a streak freeze?"); testScheduler.advanceTimeBy(100)
+    @Test fun `an opinion never promises to do something`() = play { d, gemma ->
+        gemma.picks = "just talks"; gemma.mood = Mood.IDEA; gemma.says = "Your wife is right. I'll increase the font size by two points."
+        d.say("My wife says the text is too small but I think it looks elegant. Who's right"); testScheduler.advanceTimeBy(100); assertEquals(Moods.instead(Mood.IDEA), d.w.chat.last().text)
+        gemma.says = "A missed day hurts less with a freeze. I'd allow one a week."; d.say("should habits have a streak freeze?"); testScheduler.advanceTimeBy(100)
         assertEquals("A missed day hurts less with a freeze. I'd allow one a week.", d.w.chat.last().text)
         assertFalse(Manners.fits("I'm sorry. We can look at the budget together.", Mood.LOW))
+        assertFalse(Manners.fits("The guitars are judging your late-night choices.", Mood.PLAY))
+    }
+
+    @Test fun `thinking out loud gets a partner, not a job`() = play { d, gemma ->
+        gemma.picks = "fixed in Habit App"; gemma.mood = Mood.IDEA; gemma.says = "Knowing your mood next to your habits is worth something. Asking before anything opens gets old by day three, though. I'd ask after you check off the first habit."
+        val before = d.w.jobs.size
+        d.say("What if the habit app asked how I'm feeling every morning before it lets me see my habits"); testScheduler.advanceTimeBy(100)
+        assertEquals(before, d.w.jobs.size); assertEquals(gemma.says, d.w.chat.last().text); assertEquals(listOf(Fixed.BUILD_IT), d.w.chat.last().chips)
+        // "Build it" means your idea with what Sema said about it, in the project you named.
+        d.say(Fixed.BUILD_IT, replyTo = d.w.chat.last().id); testScheduler.advanceTimeBy(100)
+        val job = d.w.jobs.last(); assertEquals(before + 1, d.w.jobs.size); assertEquals("habit", job.projectId); assertEquals(listOf(gemma.says), job.asked); assertEquals(listOf(Fixed.BUILD_IT), job.answers)
+        gemma.picks = "just talks"
+        d.say("Should the add button go at the top or the bottom? I mostly use my phone with one hand"); testScheduler.advanceTimeBy(60_000); assertEquals(gemma.says, d.w.chat.last().text); assertTrue(d.w.chat.last().chips.isEmpty())
+        assertFalse(Truth.aboutTheWork("Should the add button go at the top or the bottom?")); assertTrue(Truth.aboutTheWork("should I keep it or ask for a fix"))
+    }
+
+    @Test fun `what is real follows what is there`() {
+        val world = SampleWorld.make(0); val said = Msg(900, true, "is this real", 0)
+        assertTrue(Truth.answer(Asks.REAL, null, said, world)!!.startsWith("No, that's a sample."))
+        val own = World(projects = listOf(Project("p1", "Tips", "Splits a bill")), jobs = listOf(Job(1, "p1", "Tips", "a tip app", phase = Phase.REVIEW, steps = listOf(Step(1, "Build", "Build it", group = 1)), workspaceId = "job-1")), items = listOf(Item(5, "p1", 1, Kind.BUILD, "Tips is ready to try", "", realBuild = true)))
+        assertTrue(Truth.answer(Asks.REAL, null, said, own, Able(code = true))!!.startsWith("Yes, it's real."))
+        // A build from before the app could build stays made up, whatever else is true now.
+        assertTrue(Truth.answer(Asks.REAL, null, said, own.copy(jobs = own.jobs.map { it.copy(workspaceId = null) }, items = own.items.map { it.copy(realBuild = false) }), Able(code = true))!!.startsWith("No, that one is made up."))
+        assertTrue("Writes the code" in Truth.answer(Asks.CAN, null, said, own, Able())!!); assertFalse("Writes the code" in Truth.answer(Asks.CAN, null, said, own, Able(code = true))!!)
+        assertTrue("Nothing leaves it unless you connect GitHub" in Truth.answer(Asks.PRIVATE, null, said, own, Able(code = true))!!)
+        assertTrue("change #7" in Truth.answer(Asks.PUSHED, null, said, own.copy(jobs = own.jobs.map { it.copy(prNumber = 7) }))!!)
+        assertTrue("Sample project Habit App" in world.facts(null, null, 0)); assertFalse("made up" in own.facts(null, null, 0))
+        // Words that can only mean one thing.
+        assertEquals(world.report(null), Truth.surely(Msg(901, true, "so nothing is building right now?", 0), world, Able())); assertEquals(Truth.DROP, Truth.surely(Msg(901, true, "what happens if I don't keep it", 0), world, Able()))
+        assertTrue(Truth.surely(Msg(901, true, "what do I get from this?", 0, "chorus", aboutItem = 23), world, Able())!!.startsWith("You get: "))
     }
 
     @Test fun `is it done gets the truth, never a joke`() = play { d, gemma ->
         gemma.picks = "just talks"; gemma.mood = Mood.PLAY; gemma.says = "Not yet, you still have to pick a size."
         for (t in listOf("did you finish the recipe icons", "is the icon size done?", "have you fixed the bars?")) {
             gemma.prompts.clear(); d.say(t); testScheduler.advanceTimeBy(100)
-            assertTrue(t, gemma.prompts.last().contains("The app's saved facts") && gemma.prompts.none { "funny friend" in it })
+            assertTrue(t, (gemma.prompts.isEmpty() && "dim light" in d.world.value.chat.last().text || gemma.prompts.last().contains("The app's saved facts")) && gemma.prompts.none { "funny friend" in it })
         }
     }
 
@@ -353,11 +383,11 @@ class GemmaBrainTest {
         assertEquals("I see 3 saved: Habit App, Recipe Box and Sema Chorus. Which one shouldn't be there?", d.w.chat.last().text)
         d.say("you told me the recipe app was done"); testScheduler.advanceTimeBy(100)
         assertTrue(d.w.chat.last().text, "Pick an icon size" in d.w.chat.last().text)
-        d.say("what did we talk about yesterday"); testScheduler.advanceTimeBy(100); assertEquals(Prompts.NO_MEMORY, d.w.chat.last().text)
+        d.say("what did we talk about yesterday"); testScheduler.advanceTimeBy(100); assertEquals(Recall.NOTHING, d.w.chat.last().text)
         assertEquals("The plan for it is ready. It's short.", Prompts.clean("The plan for it is ready. It is short."))
         assertEquals("That's in my notes.", Prompts.clean("That is in the app's saved facts."))
         d.say("how many apps have we made"); testScheduler.advanceTimeBy(100)
-        assertTrue(d.w.chat.last().text, d.w.chat.last().text.startsWith("You have 3 projects: Habit App, Recipe Box and Sema Chorus. None is a real app yet")); assertTrue(gemma.prompts.isEmpty())
+        assertTrue(d.w.chat.last().text, d.w.chat.last().text.startsWith("You have 3 projects: Habit App, Recipe Box and Sema Chorus. They're samples that came with the app.")); assertTrue(gemma.prompts.isEmpty())
     }
 
     @Test fun `an idea with a catch gets a yes, and`() = play { d, gemma ->
@@ -450,12 +480,60 @@ class GemmaBrainTest {
     }
 
     @Test fun `a lost job is a rough day and not a job for Sema`() {
-        for (t in listOf("Didn't get the job. Third one this month", "didnt get the job", "got rejected again", "My dog is really sick and I can't focus on anything", "I lost my job today", "my uncle just died", "they turned down my offer, so it got rejected again", "I failed my driving test")) assertTrue(t, Moods.isHard(t))
-        for (t in listOf("is the job done?", "the dark mode job didn't finish", "get the icon job going", "i want an app for when my dog is sick", "the test failed again", "this animation is really sick", "make a list for the job", "why did the job stop")) assertFalse(t, Moods.isHard(t))
+        for (t in listOf("Didn't get the job. Third one this month", "didnt get the job", "got rejected again", "My dog is really sick and I can't focus on anything", "I lost my job today", "my uncle just died", "they turned down my offer, so it got rejected again", "I failed my driving test", "they gave my project to someone else", "I didn't get that job either, third one", "they went with someone else for the job", "got passed over for the promotion")) assertTrue(t, Moods.isHard(t))
+        for (t in listOf("is the job done?", "the dark mode job didn't finish", "get the icon job going", "i want an app for when my dog is sick", "the test failed again", "this animation is really sick", "make a list for the job", "why did the job stop", "did the job make it", "send my project to github")) assertFalse(t, Moods.isHard(t))
         play(script = Script(picks = "asks about their work", mood = Mood.PLAY, says = "I'm sorry, that one hurts.")) { d, _ ->
             d.say("Didn't get the job. Third one this month"); testScheduler.advanceTimeBy(100)
             assertEquals("I'm sorry, that one hurts.", d.world.value.chat.last().text)
         }
+    }
+
+    @Test fun `what is being built comes from the app and never from the model`() {
+        val w = SampleWorld.make(start)
+        for (t in listOf("What are you building right now?", "what are you working on", "what are we making today", "What are you doing at the moment?")) {
+            val said = Truth.surely(Msg(901, true, t, 0), w, Able()); assertNotNull(t, said); assertTrue("$t: $said", "Nothing is running" in said!!)
+        }
+        for (t in listOf("what are you making of this idea", "what are you doing tonight")) assertNull(t, Truth.surely(Msg(901, true, t, 0), w, Able()))
+        val builds = Truth.surely(Msg(901, true, "how many builds has the habit app had", 0), w, Able())
+        assertTrue("$builds", "Habit App has had " in builds!! && "Recipe" !in builds)
+    }
+
+    @Test fun `a story from your day is no question about the work, and questions of taste are ideas`() {
+        for (t in listOf("Would you put the settings behind a swipe? It would hide the ugly gear icon", "For the recipe box, one long list or folders?", "Thinking about making the streak number huge on the home screen. Too much?")) assertTrue(t, Moods.isIdea(t))
+        for (t in listOf("for the recipe box, make a list", "is the recipe box finished?", "did the habit app or the recipe box finish?")) assertFalse(t, Moods.isIdea(t))
+        assertTrue(Prompts.isLongAgo("did I already tell you my wife's birthday?")); assertFalse(Prompts.isLongAgo("I told you to stop"))
+        val said = mutableListOf<String>()
+        play(script = Script(picks = "asks about their work", mood = Mood.PLAY, says = "The remotes have formed a union.")) { d, _ ->
+            d.say("we have four remotes and none of them turn on the tv"); testScheduler.advanceTimeBy(100); said += d.world.value.chat.last().text
+        }
+        assertTrue("$said", "The remotes have formed a union." in said.single())
+    }
+
+    @Test fun `what can only mean one thing never waits for the model's guess`() {
+        for ((text, item, want) in listOf(Triple("so nothing is building right now?", null, "Nothing is running"), Triple("what would happen to my habits if i dont keep it", 20, "stays as it was"), Triple("is the recipe box stuck", null, "Pick an icon size"), Triple("whats up with my shopping app", null, "I don't see that in your projects"), Triple("did the streak thing get fixed", null, "hard to see in dim light"), Triple("do the streak bars look ok", null, "hard to see in dim light"), Triple("can i install the dark mode build on my wife's phone?", null, "is a sample, made up"), Triple("whats holding up the recipe icons", null, "Pick an icon size"))) {
+            val w = SampleWorld.make(start); val said = Msg(w.nextId, true, text, start, projectId = item?.let { w.item(it)!!.projectId }, aboutItem = item)
+            val answer = kotlinx.coroutines.runBlocking { GemmaBrain(Script(picks = "just talks", mood = Mood.KNOW, says = "I don't know."), SampleBrain(), { true }).reply(said, w.copy(chat = w.chat + said)).text }
+            assertTrue("$text: $answer", want in answer)
+        }
+        val w = SampleWorld.make(start); val sad = Msg(w.nextId, true, "something is going on with my sister", start)
+        assertEquals("I'm here.", kotlinx.coroutines.runBlocking { GemmaBrain(Script(picks = "just talks", mood = Mood.LOW, says = "I'm here."), SampleBrain(), { true }).reply(sad, w.copy(chat = w.chat + sad)).text })
+    }
+
+    @Test fun `a battery and a remote are not jobs`() {
+        val w = SampleWorld.make(start)
+        for (t in listOf("how long until my phone battery is dead", "we have four remotes and none of them turn on the tv")) assertFalse("$t ${Truth.jobs(Msg(900, true, t, start), w)?.map { it.title }}", Truth.names(Msg(900, true, t, start), w))
+        play(script = Script(picks = "in which project", mood = Mood.IDEA, says = "I'd keep it visible.")) { d, _ -> d.say("Would you put the settings behind a swipe? It would hide the ugly gear icon"); testScheduler.advanceTimeBy(100); assertEquals("I'd keep it visible.", d.world.value.chat.last().text) }
+    }
+
+    @Test fun `do can start a question or an order`() {
+        for (t in listOf("do the streak bars look ok", "do i need to pick something", "do you know the way")) assertTrue(t, Prompts.isQuestion(t))
+        for (t in listOf("do the icons first", "do it", "do the dark mode one")) assertFalse(t, Prompts.isQuestion(t))
+    }
+
+    @Test fun `how Sema works inside stays inside`() {
+        assertEquals("I don't have that information. You need to tell me the name.", Prompts.clean("I don't have that information. I can only work with the facts I have saved. You need to tell me the name."))
+        assertEquals("I don't know how much battery dark mode will save.", Prompts.clean("I don't know how much battery dark mode will save. The app facts don't track power usage."))
+        assertEquals("Two fun facts to go.", Prompts.clean("Two fun facts to go."))
     }
 
     @Test fun `the AI chip has to pass, and the processor takes over when it doesn't`() {

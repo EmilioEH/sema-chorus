@@ -97,9 +97,10 @@ object SmallTalk {
     private val goodWords = set("good nice great solid funny clever hilarious love")
     private val denied = set("no not isn't isnt wasn't wasnt didn't didnt never")
     private fun all(text: String, vararg known: Set<String>) = Regex("[\\p{L}']+").findAll(text.lowercase()).map { it.value }.toList().let { w -> if (w.isNotEmpty() && w.size < 9 && w.all { x -> x in filler || x in denied || known.any { x in it } }) w else emptyList() }
-    private fun again(text: String) = all(text, moreWords, set("than")).any { it in moreWords }
+    private fun again(text: String) = all(text.replace(Regex("\\bbo{2,}\\b", RegexOption.IGNORE_CASE), "boo"), moreWords, badWords, set("than")).any { it in moreWords }
     private fun groan(text: String) = all(text, badWords, goodWords).let { w -> w.any { it in badWords } || w.any { it in goodWords } && w.any { it in denied } || "didn't like" in text || "didnt like" in text }
     private fun laughs(text: String) = all(text, goodWords).let { w -> w.any { it in goodWords } && w.none { it in denied } } || Regex("^(ok )?(you|u) got me( there)?$", RegexOption.IGNORE_CASE).matches(text)
+    private val owed = Regex("\\byou (still )?owe me (a|an|another|one)\\b.{0,20}\\b(one|joke|laugh)?$|\\b(tell|give|got|have) (me )?a (better|funnier) (one|joke)\\b", RegexOption.IGNORE_CASE)
     private val lost = Regex("^(i )?(don't|dont|didn't|didnt|do not) (get|understand) (it|that|that one|the joke)$|^(huh|what|explain)$", RegexOption.IGNORE_CASE)
     private val groans = listOf("Tough crowd. The next one is worse, if you're feeling brave.", "I'd blame the writer, but that's me. Want to risk another?", "Fair. It sounded better in my head. One more try?")
     private val losts = listOf("If I have to explain it, it's already over. Another one?", "It's a joke that needed one more hour in the oven. Another one?")
@@ -125,7 +126,7 @@ object SmallTalk {
             text.isEmpty() -> null
             (joked || sorry) && laughs(text) -> fresh(listOf("Glad that one landed.", "Thanks. I'll pretend that was easy."), said, world)
             joked && lost.matches(text) -> fresh(losts, said, world)
-            (joked || sorry) && again(text) || sorry && yes.matches(text) -> fresh(jokes, said, world)
+            owed.containsMatchIn(text) || (joked || sorry) && again(text) || sorry && yes.matches(text) -> fresh(jokes, said, world)
             (joked || sorry) && groan(text) -> fresh(groans, said, world)
             idea && (groan(text) || pass.matches(text) || again(text)) -> fresh(if (odd) weird else useful, said, world) + GO
             weirdIdea.matches(text) || offered && again(text) || offered && Regex("\\b(app|idea|weird|first)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> fresh(weird, said, world) + GO

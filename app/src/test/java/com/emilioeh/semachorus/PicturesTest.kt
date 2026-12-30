@@ -170,6 +170,24 @@ class PicturesTest {
     @Test fun d10() = shoot("cover-36-sema-reads", cover, planning, pearl = thinking(1.1f))
     @Test fun d09() = shoot("cover-35-projects-light", cover, SampleWorld.make(System.currentTimeMillis()).copy(settings = Settings(Shade.LIGHT)), at(Place.Projects))
 
+    // Real work in a project of your own, next to what is missing for it.
+    private fun own(phase: Phase, item: Item? = null, change: Job.() -> Job = { this }, more: Project.() -> Project = { this }) = World(welcomed = true, nextId = 900,
+        projects = listOf(Project("p1", "Dinner Split", "Splits the bill", lastBuild = 1).more()),
+        jobs = listOf(Job(1, "p1", "Dinner Split", "I want an app that splits the dinner bill", phase = phase, workspaceId = "job-1", newProject = true, steps = listOf(
+            Step(1, "Plan", "Write the plan", Hat.PLANNER, 1, StepState.DONE), Step(2, "Write", "Write the page and the sums", group = 2, state = StepState.DONE), Step(3, "Build", "Open it and press every button", Hat.CHECKER, 3, StepState.DONE))).change()),
+        items = listOfNotNull(item))
+    private fun build(findings: List<Finding>, change: Item.() -> Item = { this }) = Item(5, "p1", 1, Kind.BUILD, "Dinner Split is ready to try", "It opens and works as far as I can check.", findings = findings, build = 1, tried = true, realBuild = true, webPreviewPath = "/x", at = System.currentTimeMillis()).change()
+    private val fine = listOf(Finding("It opens without errors", good = true), Finding("I pressed all 6 buttons, and nothing broke", good = true), Finding("I can't tell if it looks right or does what you meant. That part is yours"))
+    @Test fun f01() = shoot("cover-52-real-build", cover, own(Phase.REVIEW, build(fine)), at(Place.Inbox, Place.Review(5)))
+    @Test fun f02() = shoot("cover-53-kept-app", cover, own(Phase.DONE, build(fine).copy(outcome = "You kept it"), more = { copy(kept = "job-1") }), at(Place.Projects, Place.InProject("p1")))
+    @Test fun f03() = shoot("cover-54-needs-coder", cover, own(Phase.PLANNING, change = { copy(steps = emptyList(), paused = true, waitsFor = Missing.CODER) }), at(Place.Projects, Place.InProject("p1")))
+    @Test fun f04() = shoot("cover-55-on-github", cover, own(Phase.REVIEW, build(listOf(Finding("All of GitHub's checks passed (2 passed)", good = true), Finding("It isn't in your main version yet. That happens when you press Keep it"))) { copy(title = "Dark mode is ready", sub = "It's change #7 on GitHub.", webPreviewPath = null, tried = false, prUrl = "https://github.com/x/y/pull/7") }, { copy(title = "Dark mode", prNumber = 7, branch = "chorus/job-1") }) { copy(name = "emilio/cudo", repo = "emilio/cudo") }, at(Place.Inbox, Place.Review(5)))
+    // Looking something up: the question whether it may, and an answer with its pages.
+    private fun talked(vararg more: Msg) = own(Phase.DONE).copy(chat = listOf(Msg(20, true, "when did the first foldable phone come out?", System.currentTimeMillis())) + more)
+    @Test fun f06() = shoot("cover-56-may-i-look", cover, talked(Msg(21, false, com.emilioeh.semachorus.talk.Lookup.ASK, System.currentTimeMillis(), chips = listOf(com.emilioeh.semachorus.talk.Lookup.YES, com.emilioeh.semachorus.talk.Lookup.NO), await = Await.LOOKUP, replyTo = 20)), at(Place.Sema))
+    @Test fun f07() = shoot("cover-57-looked-up", cover, talked(Msg(21, false, "The first one you could buy came out in late 2018. Samsung's first Galaxy Fold followed in September 2019.", System.currentTimeMillis(), searched = "first foldable phone release date", pages = listOf(WebPage("First foldable", "https://www.example.com/first"), WebPage("Fold history", "https://phones.example.org/history")))), at(Place.Sema))
+    @Test fun f05() = shoot("open-18-real-build", open, own(Phase.REVIEW, build(fine)), at(Place.Inbox, Place.Review(5)))
+
     /** The pearl's moves, frame by frame: thinking first, then one row for each idle move. */
     private fun frames(name: String, size: Dp, cell: Dp, dark: Boolean) {
         RuntimeEnvironment.setQualifiers("+w880dp-h880dp-port-xxhdpi")
@@ -185,6 +203,13 @@ class PicturesTest {
         }
         rule.waitForIdle()
         rule.onNodeWithTag("frames").captureRoboImage("build/pictures/$name.png")
+    }
+    @Test fun e04() {
+        RuntimeEnvironment.setQualifiers("+w880dp-h880dp-port-xxhdpi")
+        fun row(move: Move, from: Float, to: Float, end: Float = -1f, grown: Boolean = false) = (0 until 8).map { i -> (from + (to - from) * i / 7).let { t -> PearlState().apply { quick = move; if (grown) { quickAt = 1.1f; think = t } else { quickAt = t; quickEnd = if (end >= 0 && t >= end) end else -1f } } } }
+        val rows = listOf(row(Move.LEAP, .05f, .9f), row(Move.LEAP, .95f, 1.9f), row(Move.LEAP, 1.2f, 2.3f, 1.25f), row(Move.LEAP, .02f, .41f, grown = true), row(Move.SPLIT, .05f, .6f), row(Move.SPLIT, .7f, 1.6f), row(Move.SPLIT, 1f, 2f, 1.05f), row(Move.SPLIT, .02f, .41f, grown = true))
+        rule.setContent { Paper(true) { Column(Modifier.testTag("frames").background(paint.back)) { rows.forEach { r -> Row { r.forEach { Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) { Pearl(40.dp, paint.back, it) } } } } } } }
+        rule.waitForIdle(); rule.onNodeWithTag("frames").captureRoboImage("build/pictures/pearl-quick.png")
     }
     @Test fun e01() = frames("pearl-large", 52.dp, 104.dp, true)
     @Test fun e02() = frames("pearl-small", 24.dp, 48.dp, true)

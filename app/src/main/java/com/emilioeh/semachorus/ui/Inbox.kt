@@ -16,7 +16,7 @@ fun InboxPage(ui: Ui, chosen: Int?) {
     val waiting = ui.world.waitingItems()
     val done = ui.world.doneItems()
     Column(Modifier.fillMaxSize()) {
-        Header(ui, "Inbox", null, pushed = false, home = true, tag = chosen == null)
+        Header(ui, "Inbox", null, pushed = false, home = true)
         // The end of the list can scroll clear of the floating bar.
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp + ui.tabs)) {
             if (ui.world.projects.isEmpty()) {
@@ -65,7 +65,7 @@ fun ItemRow(ui: Ui, item: Item, chosen: Boolean = false, narrow: Boolean = false
             Column(Modifier.padding(horizontal = 14.dp)) {
                 Say(item.title, Type.row, lines = 2)
                 Spacer(Modifier.height(2.dp))
-                Say((if (project) "${ui.world.project(item.projectId)?.name}. " else "") + item.sub, Type.small, paint.muted, lines = 2)
+                Say((if (ui.world.madeUp(item)) "Sample. " else "") + (if (project) "${ui.world.project(item.projectId)?.name}. " else "") + item.sub, Type.small, paint.muted, lines = 2)
             }
         }
         if (!narrow) Pill(item.button, { ui.model.review(item.id) })

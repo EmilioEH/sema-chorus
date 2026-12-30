@@ -33,6 +33,7 @@ struct Talk {
     const llama_vocab * vocab = nullptr;
     std::vector<llama_token> read;  // what the model has read already, so the same start is not read twice
     std::atomic<bool> stop{false};
+    bool prose = true;  // writes words, not code
     ~Talk() {
         if (ctx) llama_free(ctx);
         if (model) llama_model_free(model);
@@ -152,6 +153,10 @@ FN(jlong, load)(JNIEnv * env, jobject, jbyteArray path, jbyteArray parts, jint c
         t->model = llama_model_load_from_file(text_of(env, path).c_str(), mp);
         if (!t->model) throw std::string("could not open the model");
         t->vocab = llama_model_get_vocab(t->model);
+        // Only the model that talks gets its words mended. In code, "'" after "can" can mean anything.
+        char kind[64] = "";
+        llama_model_meta_val_str(t->model, "general.architecture", kind, sizeof kind);
+        t->prose = std::string(kind).rfind("gemma", 0) == 0;
         auto cp = llama_context_default_params();
         cp.n_ctx = ctx;
         cp.n_batch = cp.n_ubatch = 512;
@@ -219,7 +224,7 @@ FN(jbyteArray, say)(JNIEnv * env, jobject, jlong at, jbyteArray prompt, jint mos
             if (llama_vocab_is_eog(t.vocab, next)) break;
             char piece[256];
             int n = llama_token_to_piece(t.vocab, next, piece, sizeof piece, 0, false);
-            if (const auto right = only_t(out, std::string(piece, std::max(n, 0))); !right.empty()) {
+            if (const auto right = t.prose ? only_t(out, std::string(piece, std::max(n, 0))) : ""; !right.empty()) {
                 next = tokens(t, right, false).at(0);
                 n = llama_token_to_piece(t.vocab, next, piece, sizeof piece, 0, false);
             }

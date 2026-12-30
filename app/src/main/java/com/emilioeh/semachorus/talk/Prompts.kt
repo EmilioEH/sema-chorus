@@ -18,7 +18,7 @@ object Prompts {
     fun plain(text: String, max: Int) = text.replace("<|", "< |").replace("|>", "| >").trim().let { if (it.length <= max) it else it.take(max) + " … (cut here, the rest is saved)" }
 
     /** For words about the work. No jokes here: this is where being right counts most. */
-    val rules = """
+    fun rulesFor(realCoding: Boolean): String = """
         You are Sema. You live in Sema Chorus, an Android app that builds small apps for the user. You are the one the user talks to. Other parts of the app plan, build and check.
 
         How you talk:
@@ -33,7 +33,7 @@ object Prompts {
 
         How the app works:
         - To start work, the user just tells you what to build or change. For a new app you ask up to three questions, for a change one or none. Then a plan gets written, and the user reads it in the Inbox and presses Start.
-        - The thinking happens on the phone. Building and testing the apps is meant to run on GitHub, and that isn't connected yet.
+        - ${if (realCoding) "The thinking and the coding happen on this phone. You make small apps that open right here in the app. For a project that lives on GitHub, the change goes there, GitHub runs its checks, and it only gets into the main version when the user keeps it." else "The thinking happens on this phone. You can plan and build once the model that writes the code is on the phone too. The user downloads it in Settings, under “Writes the code”. Until then you can only talk."}
         - After Start, the steps run one after another. If something needs a decision, the work stops and a question goes to the Inbox. The last step makes a build to try.
         - The Inbox holds everything that waits for the user: plans to read, questions, and builds to try.
         - To try a build, the user opens it in the Inbox. After that the user has three choices on that page: press Keep it, ask for a fix, or throw it away. Only the user decides that.
@@ -42,9 +42,12 @@ object Prompts {
         - Settings is the gear at the top right.
         - You talk with Gemma 4, a model from Google that runs on this phone. You're not ChatGPT and not Claude.
         - "Sema" is Greek for signal. "Sema Chorus" is what happens when one signal isn't enough: several agents, each with its own part, on one app.
+        - Projects marked "sample" came with the app, to look around in. Everything in them is made up. Say so when the user asks if that work is real, or wants to use or install it.
 
-        This is an early test version. Only your words are real. The plans, steps, builds and findings are made-up samples, and no app gets built yet. Say so when the user asks if the work is real, or wants to use or install a build.
+        ${if (realCoding) "What you build in the user's own projects is real." else "What gets built in the user's own projects is real, but nothing can be built before that download."}
     """.trimIndent()
+
+    val rules: String = rulesFor(false)
 
     /** The last few messages, oldest first. Not the one that is being answered. */
     fun before(said: Msg, world: World, most: Int = 8): String {
@@ -60,11 +63,12 @@ object Prompts {
         return out.toString()
     }
 
-    private fun saved(said: Msg, world: World, now: Long) =
-        "The app's saved facts. The plans, steps and builds in them are made-up samples of this test version:\n${plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now), 5000)}\n\n"
+    private fun saved(said: Msg, world: World, now: Long, realCoding: Boolean): String {
+        return "The app's saved facts:\n${plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now), 5000)}\n\n"
+    }
 
-    private fun start(said: Msg, world: World, facts: String) =
-        turn("system", rules) + before(said, world) + "<|turn>user\n${facts}The user says:\n${plain(said.text, 2500)}\n\n"
+    private fun start(said: Msg, world: World, facts: String, realCoding: Boolean = false) =
+        turn("system", rulesFor(realCoding)) + before(said, world) + "<|turn>user\n${facts}The user says:\n${plain(said.text, 2500)}\n\n"
 
     fun openQuestion(said: Msg, world: World) = world.chat.firstOrNull { it.id == said.replyTo }?.takeIf { it.await != null }
 
@@ -75,7 +79,7 @@ object Prompts {
     // "How big should it be?" is a question, whatever the model thinks. "How about bigger?" and "Can you add..." are not.
     private val asking = Regex("^((so|ok|okay|and|but|wait|hey|hm+)[, ]+)*(what(?! a\\b)|what's|whats|which|who|why|when|where|how|how's|hows|is|are|do|does|did|was|were|am|will|should|have|has)\\b.*\\?$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     // Typed in a hurry, without the question mark. Only words that hardly ever start anything else.
-    private val askingFast = Regex("^((so|ok|okay|and|but|wait|hey|hm+)[, ]+)*(what(?! a\\b)|what's|whats|which|who|why|how|how's|hows|where's|wheres|when is|when will|is|are|did|does|was|were|can i|should i|found any(thing)?|any(thing)? (broken|wrong|new|left|else|problems?|issues?|bugs?|errors?|news|updates?))\\b.*$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val askingFast = Regex("^((so|ok|okay|and|but|wait|hey|hm+)[, ]+)*(what(?! a\\b)|what's|whats|which|who|why|how|how's|hows|where's|wheres|when is|when will|do (the|my|your|these|those|they|you|i|we) .*(look|looks|work|fit|seem|need|have|know|think)|is|are|did|does|was|were|can i|should i|found any(thing)?|any(thing)? (broken|wrong|new|left|else|problems?|issues?|bugs?|errors?|news|updates?))\\b.*$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val wishing = Regex("\\b(how about|what about|what if|why not|why don't|will you|is it possible|is there a way|what (i|we) (want|need|mean))\\b", RegexOption.IGNORE_CASE)
     fun isQuestion(text: String) = text.trim().replace('’', '\'').let { (asking.matches(it) || askingFast.matches(it)) && !wishing.containsMatchIn(it) }
 
@@ -110,7 +114,7 @@ object Prompts {
     /** Nothing can be installed yet, and a small model forgets to say so. */
     private val install = Regex("\\b(install|download|publish|play store|app store|send (it|this|the build)|share (it|this|the build))\\b", RegexOption.IGNORE_CASE)
     fun wantsToInstall(text: String) = isQuestion(text) && install.containsMatchIn(text) && !Regex("\\b(gemma|model)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) || Regex("^can (i|you|we|my \\w+) (install|download|publish)\\b.*", RegexOption.IGNORE_CASE).matches(text.trim())
-    const val NOT_REAL = "Not yet. In this version the builds are made-up samples, so there's nothing to install or share. Only my side of the talking is real."
+fun install(canCode: Boolean) = "Not yet. What I build opens right here, from the project's page. Putting it on your home screen, in the Play Store or on someone else's phone isn't in this version." + if (canCode) "" else " And to build anything, I first need the model that writes the code. It's in Settings, under “Writes the code”."
 
     // "You told me it was done" and "that's wrong" are about the work, never new work. "You're useless" is about Sema.
     private val disputed = Regex("\\b((you|u) (told|said|promised|claimed)|(that|this|it)('s| is|s)? (wrong|not (right|true|correct))|no,? (thats|that's|you're|youre) wrong|(you're|youre|you are|ur) wrong|you got (it|that) wrong)\\b", RegexOption.IGNORE_CASE)
@@ -124,7 +128,9 @@ object Prompts {
         if (!counting.containsMatchIn(text) || !Regex("\\b(we|i|you|have|there|made|built|do)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) return null
         val names = world.projects.map { it.name }
         val list = if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString(", ") + " and " + names.last()
-        return if (names.isEmpty()) "None yet. Tell me what to build, and we'll have one." else "You have ${names.size} ${if (names.size == 1) "project" else "projects"}: $list. None is a real app yet, because the builds in this version are samples."
+        val samples = world.projects.filter { world.isSample(it.id) }
+        val suffix = when { samples.isEmpty() -> ""; samples.size == names.size -> if (names.size == 1) " It's a sample that came with the app." else " They're samples that came with the app."; else -> " ${samples.joinToString(" and ") { it.name }} ${if (samples.size == 1) "is a sample" else "are samples"} that came with the app." }
+        return if (names.isEmpty()) "None yet. Tell me what to build, and we'll have one." else "You have ${names.size} ${if (names.size == 1) "project" else "projects"}: $list.$suffix"
     }
 
     /** A small model gives in or argues. The app just looks, and says what is true now. */
@@ -141,8 +147,8 @@ object Prompts {
 
     private val remembering = Regex("\\b(what (did|have) (i|we|you)|do you remember|remember when|did (i|we) (ever )?(tell|told|say|mention|talk))\\b", RegexOption.IGNORE_CASE)
     private val longAgo = Regex("\\b(yesterday|last (time|week|month|year|night)|ago|the other day|back then|this morning|before christmas)\\b", RegexOption.IGNORE_CASE)
-    fun isLongAgo(text: String) = remembering.containsMatchIn(text) && longAgo.containsMatchIn(text) && Regex("\\b(tell|told|say|said|talk|talked|mention|mentioned|ask|asked|discuss|remember)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
-    const val NO_MEMORY = "I don't know. I only see the last few messages here and what's saved in your projects. Tell me again, and we'll go from there."
+    private val toldYou = Regex("\\b(i|we) (already |ever )?(told|mentioned|said|showed)( to)? (you|u)\\b|\\b(did|have) (i|we) (already |ever )?(tell|told|mention|mentioned|say|said)\\b", RegexOption.IGNORE_CASE)
+    fun isLongAgo(text: String) = isQuestion(text) && toldYou.containsMatchIn(text) || remembering.containsMatchIn(text) && longAgo.containsMatchIn(text) && Regex("\\b(tell|told|say|said|talk|talked|mention|mentioned|ask|asked|discuss|remember)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
 
     /** Bad news is told the way it was written down by whoever got stuck. */
     fun stuck(text: String, item: Item): String? {
@@ -281,7 +287,7 @@ object Prompts {
 
     fun letters(count: Int) = LETTERS.take(count)
 
-    fun pick(said: Msg, world: World, meanings: List<Meaning>, now: Long) = start(said, world, saved(said, world, now)) +
+    fun pick(said: Msg, world: World, meanings: List<Meaning>, now: Long, realCoding: Boolean = false) = start(said, world, saved(said, world, now, realCoding), realCoding) +
         (openQuestion(said, world)?.let { "You asked before this: “${plain(it.asks ?: it.text, 300)}”\n" } ?: "") +
         "What does the user want? Pick the one line that fits best.\n" + meanings.mapIndexed { i, m -> "${LETTERS[i]}. ${plain(m.says, 300)}" }.joinToString("\n") +
         "\nAnswer with one letter.<turn|>\n$ANSWER"
@@ -289,7 +295,7 @@ object Prompts {
     // ---- answers ----
 
     /** For words about the work. For everything else, see [Moods]. */
-    fun answer(said: Msg, world: World, now: Long) = start(said, world, saved(said, world, now)) +
+    fun answer(said: Msg, world: World, now: Long, realCoding: Boolean = false) = start(said, world, saved(said, world, now, realCoding), realCoding) +
         (openQuestion(said, world)?.let { "You asked: “${plain(it.asks ?: it.text, 300)}” The user hasn't answered yet. Say in simple words what the question is about, so they can choose. " } ?: "") +
         "Answer in one to three short sentences, from the saved facts and how the app works." + (if (choosing.containsMatchIn(said.text)) " Name the one choice you would make, and the reason." else "") + (if (world.item(said.aboutItem)?.let { it.open && it.kind == Kind.STUCK } == true) " This is bad news, so no jokes. Use what's on the user's screen, in the simplest everyday words, and compare it to something in a house or a kitchen if that helps." else "") +
         (if (isDisputed(said.text)) " The user thinks you have something wrong. Say kindly what you have saved about it, by name. Never say what the user thinks or why, and never say that the user is right or wrong." else "") + "<turn|>\n$ANSWER"
@@ -302,9 +308,13 @@ object Prompts {
         if (t.length > 350 && t.last() !in ".!?”)") t.indexOfLast { it in ".!?" }.let { if (it > 20) t = t.take(it + 1) }
         // The words for the model aren't words for you.
         t = t.replace(Regex("\\b(the app's |the |my |any )?(saved facts|my notes)\\b", RegexOption.IGNORE_CASE)) { m -> if (m.range.first == 0) "My notes" else if (m.value.startsWith("any", true)) "any notes" else "my notes" }
+        // "I can only work with the facts I have saved" is how Sema works inside. The sentence before it already says what matters.
+        val kept = Regex("(?<=[.!?])\\s+").split(t).filter { !inside.containsMatchIn(it) }
+        if (kept.isNotEmpty() && inside.containsMatchIn(t)) t = kept.joinToString(" ")
         return casual(t.replace(Regex("\n{3,}"), "\n\n"))
     }
 
+    private val inside = Regex("\\b((the|app|app's|saved|any) facts|facts (about|i have|that i|saved)|only (use|work with|see) (the|what) (facts|information|projects)|information (i have )?saved in the app)\\b", RegexOption.IGNORE_CASE)
     private val stiff = listOf("I am" to "I'm", "I will" to "I'll", "I have not" to "I haven't", "It is" to "It's", "it is" to "it's", "That is" to "That's", "You are" to "You're", "you are" to "you're", "do not" to "don't", "Do not" to "Don't",
         "does not" to "doesn't", "did not" to "didn't", "is not" to "isn't", "are not" to "aren't", "cannot" to "can't", "will not" to "won't").map { (a, b) -> Regex((if (a == "it is") "(?<!\\b(for|of|with|to|in|on|about|from|behind|after|before) )" else "") + "\\b$a\\b(?= [a-z])") to b }
     /** The model writes like a letter. This makes it a text message. "It is." at the end of a sentence stays. */

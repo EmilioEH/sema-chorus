@@ -47,7 +47,7 @@ object Truth {
         jobs.mapIndexed { i, j -> "${letters()[i]}. ${j.title}: ${Prompts.plain(j.ask, 120)} (${world.project(j.projectId)?.name})" }.joinToString("\n") + "\n${letters()[jobs.size]}. All the work, or what Sema is doing right now.\n${letters()[jobs.size + 1]}. Something that isn't in this list.\nAnswer with one letter.") + Prompts.ANSWER
 
     /** Words that ask about work without saying which. */
-    private val general = setOf("check", "checked", "found", "find", "build", "built", "step", "plan", "finish", "finished", "done", "ready", "wait", "waiting", "wrong", "broken", "broke", "left", "still", "going", "coming", "along", "thing", "stuff", "work", "working", "work", "today", "going", "happen", "happened", "happening", "change", "changed", "take", "took", "long", "need", "want", "where", "when", "have", "does", "running", "nothing", "stopped", "stuck", "there", "about", "anything", "something", "everything", "already", "yet", "first", "last", "next", "more", "whats", "hows", "whys", "tell", "said", "show", "much", "many", "project", "version", "newest", "right", "really", "actually", "sema", "chorus", "should", "would", "could", "will", "been", "start", "started", "making", "make", "made", "problem", "issue", "bug", "error", "latest", "fail", "failed", "break", "crash", "crashed", "weird", "problems", "pass", "passed", "yesterday", "earlier", "other", "again", "before", "arent", "isnt", "dont", "doesnt", "didnt", "hasnt", "havent", "wasnt", "aren", "doesn", "didn", "hasn", "haven", "doing", "good", "status", "holding", "blocking", "supposed", "step", "until", "just", "whole", "please", "again", "into", "stop", "mess", "messed", "keep", "kept", "close", "open", "feel", "like", "look", "many", "this", "here", "page", "app").map { it.removeSuffix("s") }.toSet()
+    private val general = setOf("them", "they", "then", "none", "turn", "some", "these", "those", "phone", "four", "three", "check", "checked", "found", "find", "build", "built", "step", "plan", "finish", "finished", "done", "ready", "wait", "waiting", "wrong", "broken", "broke", "left", "still", "going", "coming", "along", "thing", "stuff", "work", "working", "work", "today", "going", "happen", "happened", "happening", "change", "changed", "take", "took", "long", "need", "want", "where", "when", "have", "does", "running", "nothing", "stopped", "stuck", "there", "about", "anything", "something", "everything", "already", "yet", "first", "last", "next", "more", "whats", "hows", "whys", "tell", "said", "show", "much", "many", "project", "version", "newest", "right", "really", "actually", "sema", "chorus", "should", "would", "could", "will", "been", "start", "started", "making", "make", "made", "problem", "issue", "bug", "error", "latest", "fail", "failed", "break", "crash", "crashed", "weird", "problems", "pass", "passed", "yesterday", "earlier", "other", "again", "before", "arent", "isnt", "dont", "doesnt", "didnt", "hasnt", "havent", "wasnt", "aren", "doesn", "didn", "hasn", "haven", "doing", "good", "status", "holding", "blocking", "supposed", "step", "until", "just", "whole", "please", "again", "into", "stop", "mess", "messed", "keep", "kept", "close", "open", "feel", "like", "look", "many", "this", "here", "page", "app").map { it.removeSuffix("s") }.toSet()
 
     /** Your words say which job they are about. */
     fun names(said: Msg, world: World) = world.item(said.aboutItem) == null && (Prompts.words(said.text) - general).isNotEmpty() && !jobs(said, world).isNullOrEmpty()
@@ -59,7 +59,8 @@ object Truth {
         if (world.item(said.aboutItem) != null) return world.jobs.filter { said.text.contains(it.title, ignoreCase = true) }.takeIf { it.size == 1 } ?: here(said, world)
         val named = world.projects.filter { said.text.contains(it.name, ignoreCase = true) || (mine intersect (Prompts.words(it.name) - general)).isNotEmpty() }
         val other = mine - general - named.flatMap { Prompts.words(it.name) }.toSet()
-        val scores = world.jobs.associateWith { j -> (other intersect (Prompts.words(j.title + " " + j.ask + " " + world.items.filter { it.jobId == j.id }.joinToString(" ") { i -> i.title + " " + i.findings.joinToString(" ") { it.text } }) - general)).size }
+        // Its name and your request say what a job is about. What the check found in it only helps when those say nothing.
+        val scores = world.jobs.associateWith { j -> 4 * (other intersect (Prompts.words(j.title + " " + j.ask) - general)).size + (other intersect (Prompts.words(world.items.filter { it.jobId == j.id }.joinToString(" ") { i -> i.title + " " + i.findings.joinToString(" ") { it.text } }) - general)).size }
         val best = scores.filter { (j, s) -> s > 0 && (named.isEmpty() || named.any { it.id == j.projectId }) }.let { all -> all.values.maxOrNull()?.let { m -> all.filterValues { it == m }.keys } }.orEmpty()
         fun live(all: Collection<Job>) = all.filter { it.live }.ifEmpty { all.toList().takeLast(1) }
         if (best.isNotEmpty()) return live(best)
@@ -109,6 +110,7 @@ object Truth {
         return when {
             j.phase == Phase.DROPPED -> "You threw that one away."
             j.phase == Phase.DONE -> if (w.builds(j).any { !it.open }) "It's finished, and you kept the build." else "It's finished."
+            w.stopped(j) != null -> (if (j.steps.isEmpty()) "" else "$far. ") + w.stopped(j)
             j.phase == Phase.ASKING -> w.chat.lastOrNull { it.awaitJob == j.id && it.await != null }.let { q -> "It waits for your answer before I write the plan." + (q?.let { " I asked: “${(it.asks ?: it.text).trim()}”" } ?: "") }
             item?.kind == Kind.PLAN -> "Nothing is built yet. The plan is ready, with ${j.steps.size} steps. Read it in the Inbox and press Start, and I'll begin."
             item?.kind == Kind.STUCK -> "$far, and then I got stuck. " + (if (item.broke.isEmpty()) dot(item.title) else "${item.broke} ${item.next}") + " It's in the Inbox."
@@ -147,28 +149,78 @@ object Truth {
         return if (log.isEmpty()) "Nothing is changed yet in ${named(j, w)}. ${state(j, w)}" else "So far in ${named(j, w)}: ${list(log.takeLast(5))}"
     }
 
-    const val APP = "It's this app. You tell me what you want, it gets planned, built and checked, and then you try it and decide what stays. The thinking happens on your phone. Building and testing are meant to run on GitHub, but that isn't connected yet, so the builds you see now are samples."
+    const val APP = "It's this app. You tell me what you want, I plan it, build it and check it, and then you try it and decide what stays. The thinking and the coding happen on your phone. If a project lives on GitHub, the change goes there, and it only gets into the main version when you keep it."
     const val NAME = "Sema is Greek for signal. Sema Chorus is what happens when one signal isn't enough: several agents, each with its own part, on one app."
-    const val REAL = "Only my side of the talking is real. The plans, steps and builds in this version are made-up samples, so there's no app to install yet."
-    const val PRIVATE = "What you say stays on this phone, and my thinking happens here too. Later, building and testing apps is meant to run on GitHub, but that isn't connected yet."
-    const val PUSHED = "No. GitHub isn't connected in this version, so nothing was pushed or saved there."
-    const val KEEP = "Open the build in the Inbox and press Keep it. Then it's part of the project. You can reopen that choice until something new gets built on it."
-    const val DROP = "The project stays as it was before that build. You throw it away on the build's page in the Inbox, and you can reopen that choice until something new gets built. If you tell me what was off, I'll try another way."
+    private const val NO_CODER = "I need the model that writes the code first. You can download it in Settings, under “Writes the code”."
+    private fun real(jobs: List<Job>?, said: Msg, w: World, can: Able): String {
+        val about = jobs.orEmpty().ifEmpty { w.jobs.filter { said.projectId == null || it.projectId == said.projectId } }
+        val fake = about.filter { w.madeUp(it) }
+        return when {
+            about.isNotEmpty() && fake.size == about.size && about.all { w.isSample(it.projectId) } -> "No, that's a sample. The projects that came with the app are made up, so you can look around. What I build for you in a project of your own is real."
+            about.isNotEmpty() && fake.size == about.size -> "No, that one is made up. It's from before I could really build. Ask me again, and I'll make it for real."
+            fake.isEmpty() && w.items.any { it.realBuild } -> "Yes, it's real. I wrote the files on this phone, and you can open the app and use it."
+            else -> "What I build in your own projects is real: real files, and an app you can open. Only the sample projects are made up."
+        } + if (can.code) "" else " $NO_CODER"
+    }
+    private fun private(can: Able) = (if (can.online) "The thinking and coding happen on this phone, and your chats and projects stay here. When I look something up, only the search words leave. They go to Parallel, a search service that may keep them, or to Google for questions about Android code. You see which words they were. " else "What you say stays on this phone, and the thinking and coding happen here too. ") + if (can.github) "The one thing that leaves${if (can.online) " besides that" else ""} is for projects that live on GitHub: the changed files go there, with a short note on what changed." else "Nothing ${if (can.online) "else " else ""}leaves it unless you connect GitHub. Then the changed files of projects that live there go to GitHub, and nothing else."
+    private fun pushed(jobs: List<Job>?, said: Msg, w: World): String {
+        val there = (jobs.orEmpty().ifEmpty { w.jobs.filter { said.projectId == null || it.projectId == said.projectId } }).filter { it.prNumber != null }.takeLast(3)
+        return if (there.isEmpty()) "No. Nothing was pushed or saved on GitHub." else there.joinToString("\n") { "“${it.title}” is on GitHub as change #${it.prNumber}. " + when (it.phase) { Phase.DONE -> "You kept it, so it's in the main version."; Phase.DROPPED -> "You threw it away, so it never got into the main version."; else -> "It isn't in the main version. That happens when you keep it." } }
+    }
+    private fun keep(said: Msg, w: World) = "Open the build in the Inbox and press Keep it. " + if (w.project(said.projectId)?.repo != null) "Then the change goes into the main version on GitHub." else "Then it's your app, and you open it from its project page. You can reopen that choice until something new gets built on it."
+    const val DROP = "The project stays as it was before that build. You throw it away on the build's page in the Inbox. If you tell me what was off, I'll try another way."
     const val START = "I do the steps one after another. If something is yours to decide, I stop and ask in the Inbox. At the end there's a build for you to try."
-    const val CAN = "Tell me about an app you'd like, or what bugs you in one you have. I ask a question or two, write a plan, and change it until you're happy with it. In this version the builds after that are samples."
+    private fun can(can: Able) = "Tell me about an app you'd like, or what bugs you in one you have. I ask a question or two and write a plan. Then I build it: a small app that opens right here, or a change to a project of yours on GitHub." + if (can.code) "" else " $NO_CODER"
+
+    private val work = Regex("\\b(builds?|plans?|steps?|inbox|keep|throw|start|github|download|model|settings|wait(ing)?|finished|done)\\b", RegexOption.IGNORE_CASE)
+    /** "Should I keep it or ask for a fix?" is about the work and not about how an app should be. */
+    fun aboutTheWork(text: String) = work.containsMatchIn(text)
+
+    private val idle = Regex("\\b(nothing|anything|something)('s| is)? (building|running|happening|going on|being (built|made))\\b|\\bwhat are (you|u|we) (building|working on|making|doing)( right now| now| today| at the moment)?[ ?!.]*$|\\bwhy (did|has|is) (everything|it all|all of it) (stop(ped)?|paused|quiet)\\b", RegexOption.IGNORE_CASE)
+    private val unkept = Regex("\\b(if|when) (i|we) (don't|dont|do not|never) keep\\b", RegexOption.IGNORE_CASE)
+    private val stuck = Regex("\\b(stuck|on hold|holding (it )?up|not moving|stalled)\\b", RegexOption.IGNORE_CASE)
+    private val looks = Regex("\\blooks? (ok|okay|good|fine|right|alright|better|bad|weird|off)\\b", RegexOption.IGNORE_CASE)
+    private val mended = Regex("^((so|ok|and|hey)[, ]+)*(did|is|are|was|were|has|have) .{2,50}\\b(fixed|sorted( out)?|still (broken|bad|wrong))\\b[^.!]{0,12}$", RegexOption.IGNORE_CASE)
+    /** The job with an open problem that you name. "The streak thing" is the problem with the streak bars, and not the job about streaks that went fine. */
+    private fun hurt(said: Msg, w: World): List<Job>? { val mine = Prompts.words(said.text) - general
+        return w.items.filter { i -> i.open && (said.projectId == null || i.projectId == said.projectId) && i.findings.any { it.problem && (mine intersect Prompts.words(it.text)).isNotEmpty() } }.mapNotNull { w.job(it.jobId) }.takeIf { it.isNotEmpty() } }
+    private val findings = Regex("^((so|ok|and)[, ]+)*what did (you|the check|it) find( out)?( (there|in it))?[ ?!.]*$", RegexOption.IGNORE_CASE)
+    private val builds = Regex("\\bhow many builds\\b", RegexOption.IGNORE_CASE)
+    private val gets = Regex("\\bwhat (do|will|would) (i|we) (actually |really )?get\\b|\\bwhat('s| is) in (it|this|the plan)( for me)?\\b", RegexOption.IGNORE_CASE)
+    private val whereMade = Regex("\\bwhere (do|does|are|is|will) (the |my |these |those |your )?(builds?|apps?|code|work|it|they)\\b.*\\b(made|built|written|run|happen)\\b", RegexOption.IGNORE_CASE)
+    /** Words that can only mean one thing, so no model has to guess. */
+    fun surely(said: Msg, w: World, can: Able): String? {
+        val text = said.text.trim().replace('’', '\'')
+        val here = here(said, w)
+        val plan = w.item(said.aboutItem)?.takeIf { it.kind == Kind.PLAN }?.let { w.job(it.jobId)?.plan } ?: here.singleOrNull()?.takeIf { it.phase == Phase.PLAN_READY }?.plan
+        return when {
+            idle.containsMatchIn(text) && !names(said, w) -> w.report(said.projectId)
+            builds.containsMatchIn(text) -> (w.projects.filter { text.contains(it.name, ignoreCase = true) }.ifEmpty { listOfNotNull(w.project(said.projectId)) }.ifEmpty { w.projects }).let { all ->
+                if (all.isEmpty()) "None yet, because there's no project." else all.joinToString("\n") { p -> if (p.lastBuild == 0) "${p.name} has no build yet." else "${p.name} has had ${p.lastBuild} ${if (p.lastBuild == 1) "build" else "builds"}. The newest is ${buildName(p.lastBuild)}." } }
+            unkept.containsMatchIn(text) -> DROP
+            whereMade.containsMatchIn(text) -> private(can)
+            gets.containsMatchIn(text) && plan != null -> "You get: " + plan.youGet.joinToString(". ") { it.trimEnd('.') } + "." + if (plan.notNow.isEmpty()) "" else " Not in this version: " + plan.notNow.joinToString(", ") { soft(it.trimEnd('.')) } + "."
+            findings.matches(text) && here.isNotEmpty() -> answer(Asks.FOUND, here, said, w, can)
+            looks.containsMatchIn(text) && hurt(said, w) != null -> answer(Asks.FOUND, hurt(said, w), said, w, can)
+            mended.containsMatchIn(text) && names(said, w) -> (hurt(said, w) ?: jobs(said, w))?.takeIf { it.isNotEmpty() }?.let { answer(Asks.FOUND, it, said, w, can) }
+            unknownApp(said, w) && Prompts.isQuestion(text) -> "I don't see that in your projects. " + w.report(said.projectId)
+            stuck.containsMatchIn(text) && names(said, w) -> jobs(said, w)?.takeIf { it.isNotEmpty() }?.let { answer(Asks.WAITING, it, said, w, can) }
+            else -> null
+        }
+    }
 
     /** Null when the saved work doesn't answer it, and Gemma should. */
-    fun answer(asks: Asks, jobs: List<Job>?, said: Msg, w: World): String? = when (asks) {
+    fun answer(asks: Asks, jobs: List<Job>?, said: Msg, w: World, can: Able = Able()): String? = when (asks) {
         Asks.OTHER -> null
         Asks.APP -> APP
         Asks.NAME -> NAME
-        Asks.REAL -> REAL
-        Asks.PRIVATE -> PRIVATE
-        Asks.PUSHED -> PUSHED
-        Asks.KEEP -> KEEP
+        Asks.REAL -> real(jobs, said, w, can)
+        Asks.PRIVATE -> private(can)
+        Asks.PUSHED -> pushed(jobs, said, w)
+        Asks.KEEP -> keep(said, w)
         Asks.DROP -> DROP
         Asks.START -> START
-        Asks.CAN -> CAN
+        Asks.CAN -> can(can)
         else -> when {
             // "Any problems with the last build?" says which one it is.
             (jobs?.isEmpty() == true || lastBuild.containsMatchIn(said.text)) && (asks == Asks.FOUND || asks == Asks.CHANGED) && w.items.any { it.kind == Kind.BUILD } -> w.items.filter { it.kind == Kind.BUILD && (said.projectId == null || it.projectId == said.projectId) }.maxByOrNull { it.at }?.let { w.job(it.jobId) }?.let { "The last build is ${named(it, w)}. " + if (asks == Asks.FOUND) found(it, w) else changed(it, w) } ?: w.report(said.projectId)

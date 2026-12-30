@@ -8,7 +8,9 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.os.PowerManager
 import androidx.core.content.ContextCompat
 import com.emilioeh.semachorus.MainActivity
@@ -20,6 +22,9 @@ import com.emilioeh.semachorus.R
  */
 class WorkService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
+    private val timer = Handler(Looper.getMainLooper())
+    /** A job can take longer than one lock lasts. The lock still ends by itself if this app dies. */
+    private val again = object : Runnable { override fun run() { acquireWake(); timer.postDelayed(this, WAKE_TIMEOUT_MS / 2) } }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -37,7 +42,8 @@ class WorkService : Service() {
         runCatching {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         }
-        acquireWake()
+        timer.removeCallbacks(again)
+        again.run()
         return START_NOT_STICKY
     }
 
@@ -82,10 +88,12 @@ class WorkService : Service() {
     private fun acquireWake() {
         val pm = getSystemService(PowerManager::class.java) ?: return
         val lock = wakeLock ?: pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "SemaChorus:Work").also { wakeLock = it }
-        if (!lock.isHeld) runCatching { lock.acquire(WAKE_TIMEOUT_MS) }
+        lock.setReferenceCounted(false)
+        runCatching { lock.acquire(WAKE_TIMEOUT_MS) }
     }
 
     private fun releaseWake() {
+        timer.removeCallbacks(again)
         wakeLock?.let { if (it.isHeld) runCatching { it.release() } }
     }
 

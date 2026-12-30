@@ -11,7 +11,7 @@ import java.io.File
 /**
  * The 30 messages of the blind voice test (trial/voice), three times each, but through the app's own path: with the
  * facts the app writes, the checks and the second tries. Compare it with trial/voice/answers.json, where the models
- * answered on their own. A computer can't count what is untrue, so this only writes the replies down for reading.
+ * answered on their own. "fresh" is 30 more that nothing was tuned on. A computer can't count what is untrue, so this only writes the replies down for reading.
  */
 class NinetyCheck {
     private val now = 1_798_594_800_000L // December 29, 2026, 7:40 in the evening
@@ -21,12 +21,12 @@ class NinetyCheck {
 
     @Test fun ninety() {
         val model = System.getenv("GEMMA"); val part = System.getenv("PART").orEmpty()
-        assumeTrue("no model here", model != null && part.startsWith("ninety"))
+        assumeTrue("no model here", model != null && (part.startsWith("ninety") || part.startsWith("fresh")))
         out.delete()
         val talker = ComputerTalker(model!!, System.getenv("ENGINE"))
         val notes = mutableListOf<String>()
         val brain = GemmaBrain(talker, SampleBrain(), { true }, { now }, { notes += it })
-        val messages = Json.parseToJsonElement(javaClass.getResource("/voice-messages.json")!!.readText()).jsonArray.map { it.jsonObject }
+        val messages = Json.parseToJsonElement(javaClass.getResource(if (part.startsWith("fresh")) "/voice-messages-fresh.json" else "/voice-messages.json")!!.readText()).jsonArray.map { it.jsonObject }
         // One computer for each try.
         val tries = part.substringAfter('-', "").toIntOrNull()?.let { listOf(it) } ?: listOf(1, 2, 3)
         runBlocking {

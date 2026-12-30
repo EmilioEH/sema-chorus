@@ -25,3 +25,6 @@ app/engine-emulator/
 app/talk-check.txt
 app/voice-check.txt
 *.p12
+app/browser.log
+app/ninety-check.txt
+app/job-check/

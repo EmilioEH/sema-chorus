@@ -28,7 +28,7 @@ fun World.facts(projectId: String?, itemId: Int?, now: Long, zone: ZoneId = Zone
     val waiting = waitingItems(projectId)
     appendLine(if (waiting.isEmpty()) "Nothing in the Inbox needs the user." else "In the Inbox, waiting for the user (${waiting.size}): " + waiting.take(6).joinToString("; ") { "${it.title.trimEnd('.')} (${project(it.projectId)?.name})" } + ".")
     if (projects.isEmpty()) appendLine("There are no projects yet.")
-    else appendLine("The user has ${projects.size} ${if (projects.size == 1) "project" else "projects"}. Real, installable apps made so far: none, because this version only makes samples.")
+    else appendLine("The user has ${projects.size} ${if (projects.size == 1) "project" else "projects"}. Real builds made so far: ${items.count { it.realBuild }}.")
     val near = projects.filter { projectId == null || it.id == projectId }.take(8)
     near.forEach { p -> append(about(p, detail = projectId != null)) }
     val far = projects - near.toSet()
@@ -37,7 +37,13 @@ fun World.facts(projectId: String?, itemId: Int?, now: Long, zone: ZoneId = Zone
 }.trimEnd()
 
 private fun World.about(p: Project, detail: Boolean) = buildString {
-    appendLine("Project ${p.name}: ${p.about.cut(120)}." + if (p.lastBuild > 0) " Newest build: ${buildName(p.lastBuild)}, a made-up sample that can't be installed." else " No build yet.")
+    val latestItem = items.lastOrNull { it.projectId == p.id && it.kind == Kind.BUILD }
+    val buildDesc = when {
+        p.lastBuild <= 0 -> " No build yet."
+        latestItem?.realBuild == true -> " Newest build: ${buildName(p.lastBuild)}."
+        else -> " Newest build: ${buildName(p.lastBuild)}, made up, so it can't be used."
+    }
+    appendLine("${if (isSample(p.id)) "Sample project" else "Project"} ${p.name}: ${p.about.cut(120)}.$buildDesc")
     val (live, over) = jobsOf(p.id).partition { it.live }
     live.takeLast(if (detail) 5 else 3).forEach { appendLine("- " + state(it)) }
     if (over.isNotEmpty()) appendLine("- Finished: " + over.takeLast(4).joinToString("; ") { it.title + if (it.phase == Phase.DROPPED) " (thrown away)" else " (kept)" } + ".")
@@ -63,12 +69,15 @@ private fun World.state(j: Job): String {
             })
         }
     }
+    stopped(j)?.let { return "“${j.title}”.$steps $it" }
     val now = when (j.phase) {
         Phase.ASKING -> " Waits for the user's answer to a question before the plan gets written."
         Phase.PLANNING -> if (j.paused) " Paused before the plan was written." else " The plan is being written."
         Phase.PLAN_READY -> " The plan has ${j.steps.size} steps and waits for the user to read it. Nothing is built yet."
         Phase.WORKING -> (if (j.paused) " Paused." else "") + if (item != null) ask(item) else ""
-        Phase.REVIEW -> if (item == null) "" else " Build ${buildName(item.build)}, a made-up sample, waits in the Inbox for the user to try. What the check found: ${found(item)}."
+        Phase.REVIEW -> if (item == null) "" else {
+            " Build ${buildName(item.build)}${if (item.realBuild) "" else ", which is made up,"} waits in the Inbox for the user to try. What the check found: ${found(item)}."
+        }
         Phase.DONE, Phase.DROPPED -> ""
     }
     return "“${j.title}”." + steps + now
@@ -81,7 +90,7 @@ private fun ask(item: Item) = " Question for the user: “${item.title}”" + if
 private fun World.onScreen(item: Item) = buildString {
     val name = job(item.jobId)?.title ?: item.title
     append(when (item.kind) {
-        Kind.BUILD -> "On the user's screen: build ${buildName(item.build)} of “$name”, a made-up sample. What the check found: ${found(item)}."
+        Kind.BUILD -> "On the user's screen: build ${buildName(item.build)} of “$name”${if (item.realBuild) "" else ", which is made up"}. What the check found: ${found(item)}."
         Kind.PLAN -> {
             val job = job(item.jobId)
             "On the user's screen: the plan for “$name”. Steps: " + job?.steps.orEmpty().mapIndexed { i, s -> "${i + 1}. ${s.title}" }.joinToString(" ") +

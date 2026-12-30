@@ -1,0 +1,59 @@
+name: Job
+
+# One whole small job with the real models: a request, Sema's questions, a plan, the code, a page that opens in Chrome,
+# and then a change to it. It says whether this works, not how fast: this computer is far slower than the Fold's AI chip.
+on:
+  push:
+    paths:
+      - app/src/main/java/com/emilioeh/semachorus/ai/CoderBrain.kt
+      - app/src/main/java/com/emilioeh/semachorus/work/Page.kt
+      - app/src/main/java/com/emilioeh/semachorus/work/ActionParser.kt
+      - app/src/test/java/com/emilioeh/semachorus/CoderCheck.kt
+      - app/open-page.mjs
+      - .github/workflows/job.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  job:
+    strategy: { fail-fast: false, matrix: { part: [bill, plants, laundry] } }
+    concurrency: { group: "job-${{ matrix.part }}-${{ github.ref }}", cancel-in-progress: true }
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - name: Get both models
+        run: |
+          sudo rm -rf /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/dotnet
+          get() { curl -fsSL --retry 5 --retry-all-errors -o "$1" "https://huggingface.co/$2/resolve/main/$1" && echo "$3  $1" | sha256sum -c; }
+          get gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf unsloth/gemma-4-E4B-it-qat-GGUF df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3 &
+          get Qwen3.5-9B-Q4_0.gguf unsloth/Qwen3.5-9B-GGUF 17670346b4260ddcb0173965145155885024f3c9a4a24389a3370751edbcde24
+          wait; ls -l *.gguf; free -g
+      - name: Build the app's engine for this computer
+        run: |
+          app/get-engine.sh phone > /dev/null && app/get-engine.sh computer
+          cmake -S app/src/main/cpp -B talk-build -DCMAKE_BUILD_TYPE=Release && cmake --build talk-build
+      - name: Do the job
+        working-directory: app
+        run: |
+          export TALK="$GITHUB_WORKSPACE/talk-build" ENGINE="$GITHUB_WORKSPACE/app/src/main/cpp/llama/computer" PART=${{ matrix.part }}
+          export GEMMA="$GITHUB_WORKSPACE/gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf" CODER="$GITHUB_WORKSPACE/Qwen3.5-9B-Q4_0.gguf"
+          LD_LIBRARY_PATH="$ENGINE" timeout 280m gradle --no-daemon testDebugUnitTest --tests '*CoderCheck*' > gradle.log 2>&1 || { tail -60 gradle.log; bad=1; }
+          cat job-check/job.txt; rm -rf job-check/work; exit ${bad:-0}
+      - name: Keep what it made on the app-job-${{ matrix.part }} branch
+        if: always()
+        run: |
+          test -d app/job-check || exit 0
+          mkdir /tmp/out && cp -r app/job-check/. /tmp/out && cd /tmp/out
+          git init -q -b app-job-${{ matrix.part }} && git add -A
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "A whole job: ${{ matrix.part }}, ${GITHUB_SHA:0:7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" app-job-${{ matrix.part }}

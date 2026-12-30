@@ -7,6 +7,9 @@ import com.emilioeh.semachorus.StepState.*
 object SampleWorld {
     val repos = listOf("Workout Log" to "Counts sets and rest time", "Budget Pulse" to "Bills and what's left this month", "Trail Notes" to "Walks, with photos and distance")
 
+    val names = repos.map { it.first }.toSet()
+    val ids = setOf("habit", "recipe", "chorus")
+
     fun make(now: Long): World {
         val h = 3_600_000L
         fun done(id: Int, short: String, title: String, who: Hat = Hat.BUILDER, vararg log: String) = Step(id, short, title, who, id, DONE, log.toList())
