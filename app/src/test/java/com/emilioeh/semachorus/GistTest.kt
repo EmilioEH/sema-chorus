@@ -135,4 +135,10 @@ class GistTest {
         assertEquals("That squirrel has better life choices than most people.", Conversation.soFar("That squirrel has better life choices than most people. If you were try", true))
         assertEquals("That squirrel has better", Conversation.soFar("That squirrel has better", true))
     }
+
+    @Test fun `nobody is working when nothing runs`() {
+        val idle = World(welcomed = true)
+        assertTrue(com.emilioeh.semachorus.talk.Claims.claimsWork("They're hard to see. I'm working on making them pop more.", idle))
+        assertFalse(com.emilioeh.semachorus.talk.Claims.claimsWork("I'm not building anything right now.", idle)); assertFalse(com.emilioeh.semachorus.talk.Claims.claimsWork("I'm making sure I got that.", idle))
+    }
 }

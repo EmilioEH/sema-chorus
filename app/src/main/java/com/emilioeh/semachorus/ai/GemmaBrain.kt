@@ -150,6 +150,7 @@ class GemmaBrain(
             val raw = write(Conversation.prompt(said, world, now(), can(), told), if (about) .4f else .8f, said.id + n * 31, talking)
             // "[change Habit App]" doesn't say what to change, so there is nothing to start.
             val heard = Conversation.hear(raw).let { h -> val a = h.act; if (a is Conversation.Act.Build && about && Prompts.isQuestion(said.text) && !Moods.isIdea(said.text) && h.text.isNotBlank()) h.copy(act = null) // "Is it finished?" asks for no new work
+                else if (a is Conversation.Act.Build && world.items.any { i -> i.open && a.what.contains(i.title.trimEnd('?', '.'), ignoreCase = true) } && !Agreed.toThat(said.text, before)) h.copy(act = null) // what already waits in the Inbox
                 else if (a is Conversation.Act.Build && world.projects.any { p -> a.what.trim().equals(p.name, ignoreCase = true) }) h.copy(act = null) else h }; if (raw.trimStart().startsWith("(")) note(raw.substringBefore(")") + ")")
             if (heard.act == null && !asIs && n < 2 && world.chat.lastOrNull { it.id < said.id && !it.mine }.let { it != null && Agreed.toThat(said.text, it.text) }) { note("[a yes without a line: ${heard.text}]"); saying(null); told = "They just said yes. Write the line in square brackets that starts it: [build: ...] or [change NAME: ...], with what you two settled on. If there is nothing to start, just answer."; continue }
             // It promised something that no app here can do. Better one more try than a plan that can't work.
@@ -161,6 +162,7 @@ class GemmaBrain(
             val bad = when {
                 text.isBlank() -> "nothing"; Manners.broken(text) != null -> "a broken word"; Manners.sticks(text) -> "sticky"; Conversation.scolds(text) -> "tells you how to feel"; sad && !about && (Conversation.pitches(text) || text.lowercase().split(Regex("\\W+")).any { it in work || it.trimEnd('s') in work }) -> "sells something on a rough day"
                 news && world.waitingItems(said.projectId).isNotEmpty() && world.projects.none { text.contains(it.name, ignoreCase = true) } && !Regex("\\b(inbox|waiting|waits?|needs? you)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "leaves out what waits"
+                Claims.claimsWork(text, world) -> "says it is working on something"
                 Manners.copied(text, seen) -> "said before"; text.length > 600 -> "too long"; else -> null
             }
             if (bad != null) { note("[again, $bad: $text]"); saying(null); if ("rough day" in bad) told = listOfNotNull(extra, KIND).joinToString(" "); continue }
@@ -268,7 +270,7 @@ class GemmaBrain(
             val quotes = Lookup.quotes(said, words, read)
             if (quotes.isNotEmpty()) talker.choose(Lookup.pickQuote(said, quotes), "ABCDEF".take(quotes.size + 1)).let { l ->
                 val best = l.indices.maxBy { l[it] }; note("[quote ${"ABCDEF"[best]} %.2f]".format(l[best]))
-                if (best < quotes.size && l[best] >= .6f) return Reply(Lookup.quoted(quotes[best]), searched = words, pages = pages.filter { it.address == quotes[best].first.address })
+                if (best < quotes.size && l[best] >= .8f) return Reply(Lookup.quoted(quotes[best]), searched = words, pages = pages.filter { it.address == quotes[best].first.address })
             }
             return Reply(Lookup.NOTHING, searched = words, pages = pages)
         } finally { looking(null) }

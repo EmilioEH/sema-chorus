@@ -41,8 +41,8 @@ private fun World.about(p: Project, detail: Boolean) = buildString {
     val latestItem = items.lastOrNull { it.projectId == p.id && it.kind == Kind.BUILD }
     val buildDesc = when {
         p.lastBuild <= 0 -> " No build yet."
-        latestItem?.realBuild == true -> " Newest build: ${buildName(p.lastBuild)}."
-        else -> " Newest build: ${buildName(p.lastBuild)}, made up, so it can't be used."
+        latestItem?.realBuild == true -> " Builds so far: ${p.lastBuild}, the newest is called ${buildName(p.lastBuild)}."
+        else -> " Builds so far: ${p.lastBuild}, the newest is called ${buildName(p.lastBuild)}. It is made up, so it can't be used."
     }
     appendLine("${if (isSample(p.id)) "Sample project" else "Project"} ${p.name}: ${p.about.cut(120)}.$buildDesc")
     val (live, over) = jobsOf(p.id).partition { it.live }
