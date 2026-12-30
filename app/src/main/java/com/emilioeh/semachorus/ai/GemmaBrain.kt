@@ -288,6 +288,7 @@ class GemmaBrain(
         }
         // Sema can't see where you are. The first shop with that name is somebody else's.
         if (Lookup.needsPlace(said.text)) return Reply(Lookup.WHERE)
+        if (Lookup.whichGame(said.text) && !Gist.followsUp(said, world)) return Reply(Lookup.WHICH_GAME)
         if (world.settings.online == false) return if (must) Reply(Lookup.OFF) else null
         if (Private.safe(said.text, said, world) == null && !Private.canLeaveOut(said, world)) return if (must) Reply(Lookup.PRIVATE) else null
         if (world.settings.online == null) return Reply(Lookup.ASK, listOf(Lookup.YES, Lookup.NO), Does.AskOnline)

@@ -143,7 +143,7 @@ What the app knows right now. Anything about projects, jobs, steps, builds or ti
 
     /** What the app says no to, whatever B thinks of it. */
     fun fits(text: String, mood: Mood?) = (mood != Mood.LOW || kind.containsMatchIn(text) && !cold.containsMatchIn(text)) && (mood != Mood.PLAY || !scolds.containsMatchIn(text) && !gloomy.containsMatchIn(text)) && (mood != Mood.IDEA || !scares.containsMatchIn(text)) && !Manners.copied(text, lines) && text.length in (if (mood == Mood.IDEA) 40..420 else 8..320) && Manners.broken(text) == null && !Manners.sticks(text) && !inside.containsMatchIn(text)
-    private val inside = Regex("\\b(saved facts|looked up just now|as an ai|language model|qwen|alibaba|those rules|my instructions)\\b", RegexOption.IGNORE_CASE)
+    private val inside = Regex("\\b(saved facts|looked up just now|as an ai|language model|hard.?cod\\w*|databases?|backend|api|qwen|alibaba|those rules|my instructions)\\b", RegexOption.IGNORE_CASE)
 
     private const val GUARD = """You guard the messages of Sema, an assistant on the user's phone that builds small apps with the user. Sema answers from memory, and that can be wrong. You read the message and Sema's answer, and decide if the app has to check the answer before the user sees it.
 

@@ -158,6 +158,11 @@ object Lookup {
     fun pickQuote(said: Msg, quotes: List<Pair<Found, String>>) = Prompts.turn("user", "Question: ${Prompts.plain(said.text, 400)}\n\nWhich sentence answers the question?\n" + quotes.withIndex().joinToString("\n") { (i, q) -> "${'A' + i}. ${Prompts.plain(q.second, 230)}" } + "\n${'A' + quotes.size}. None of them answers it.\n\nAnswer with one letter.") + Prompts.ANSWER
     fun quoted(q: Pair<Found, String>) = "I'd rather quote this one than put it in my own words. ${site(q.first.address)} says: “${q.second.trim('"', '“', '”')}”"
 
+    const val WHICH_GAME = "Which game? Tell me a team or the sport, and I'll look it up."
+    private val someGame = Regex("^(so |ok |hey |and |did you see )*((who|what team|which team) (won|is winning|lost|scored)|what('s| was| is) the (final )?score( of| in)?|how did)( the (game|match|fight|race)( go| end)?)?( (last night|yesterday|today|tonight|this morning))?$", RegexOption.IGNORE_CASE)
+    /** "Who won the game last night?" There were ten. */
+    fun whichGame(text: String) = someGame.matches(text.trim().replace('’', '\'').trimEnd('?', '!', '.', ' '))
+
     const val WHERE = "I can't see where you are. Ask it again with the town in it, and I'll look it up."
     private val shop = "(store|shop|market|pharmacy|supermarket|grocery|restaurant|cafe|bakery|bar|gym|bank|library|post office|dmv|barber|salon|mall|gas station|clinic|dentist|vet|pool|museum|movie theater|cinema|hardware store)"
     private val nearby = Regex("\\b(near(by| me| here| us)|around (here|me|us)|closest to me|in my (area|town|city|neighborhood))\\b|\\b(nearest|closest) \\w+|\\b(the|my|our|a) (\\w+ ){0,2}$shop\\b.*\\b(open|close[sd]?|hours)\\b|\\b(open|close[sd]?|hours)\\b.*\\b(the|my|our) (\\w+ ){0,2}$shop\\b|\\b(weather|forecast|temperature|sunset|sunrise)\\b|\\b(will|is) it (going to |gonna )?(rain|snow|be (hot|cold|sunny|windy|warm))\\w*\\b", RegexOption.IGNORE_CASE)
