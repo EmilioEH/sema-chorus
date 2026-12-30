@@ -179,6 +179,7 @@ object Truth {
     private val idle = Regex("\\b(nothing|anything|something)('s| is)? (building|running|happening|going on|being (built|made))\\b|\\bwhat are (you|u|we) (building|working on|making|doing)( right now| now| today| at the moment)?[ ?!.]*$|\\bwhy (did|has|is) (everything|it all|all of it) (stop(ped)?|paused|quiet)\\b", RegexOption.IGNORE_CASE)
     private val unkept = Regex("\\b(if|when) (i|we) (don't|dont|do not|never) keep\\b", RegexOption.IGNORE_CASE)
     private val stuck = Regex("\\b(stuck|on hold|holding (it )?up|not moving|stalled)\\b", RegexOption.IGNORE_CASE)
+    private val mended = Regex("^((so|ok|and|hey)[, ]+)*(did|is|are|was|were|has|have) .{2,50}\\b(fixed|sorted( out)?|still (broken|bad|wrong))\\b[^.!]{0,12}$", RegexOption.IGNORE_CASE)
     private val findings = Regex("^((so|ok|and)[, ]+)*what did (you|the check|it) find( out)?( (there|in it))?[ ?!.]*$", RegexOption.IGNORE_CASE)
     private val builds = Regex("\\bhow many builds\\b", RegexOption.IGNORE_CASE)
     private val gets = Regex("\\bwhat (do|will|would) (i|we) (actually |really )?get\\b|\\bwhat('s| is) in (it|this|the plan)( for me)?\\b", RegexOption.IGNORE_CASE)
@@ -196,6 +197,7 @@ object Truth {
             whereMade.containsMatchIn(text) -> private(can)
             gets.containsMatchIn(text) && plan != null -> "You get: " + plan.youGet.joinToString(". ") { it.trimEnd('.') } + "." + if (plan.notNow.isEmpty()) "" else " Not in this version: " + plan.notNow.joinToString(", ") { soft(it.trimEnd('.')) } + "."
             findings.matches(text) && here.isNotEmpty() -> answer(Asks.FOUND, here, said, w, can)
+            mended.containsMatchIn(text) && names(said, w) -> jobs(said, w)?.takeIf { it.isNotEmpty() }?.let { answer(Asks.FOUND, it, said, w, can) }
             stuck.containsMatchIn(text) && names(said, w) -> jobs(said, w)?.takeIf { it.isNotEmpty() }?.let { answer(Asks.WAITING, it, said, w, can) }
             else -> null
         }
