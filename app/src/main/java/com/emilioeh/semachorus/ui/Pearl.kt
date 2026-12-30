@@ -25,8 +25,11 @@ import kotlin.random.Random
  * icon's four lines whip out, weave, and wind up into a new pearl.
  *
  * Drawn on a 512 by 512 board with the pearl in the middle, 264 wide. The numbers come from the motion demo that
- * Emilio approved on December 28, 2026.
+ * Emilio approved on December 28, 2026, and from the two quick moves he picked on December 29.
  */
+
+/** What the pearl is moving for. A simple answer is a leap, a quick lookup is a split, and real work is the big move. */
+enum class Move { REST, LEAP, SPLIT, WORK }
 
 /** Which corner the pearl flies to while it works. Top left matches the app icon. Set to false for top right. */
 const val PEARL_GOES_TOP_LEFT = true
@@ -38,6 +41,7 @@ const val THINKING = 2.55f
 private const val BLEND = .18f
 private const val R0 = 132f
 private const val N = 100
+private const val JUMP = 70
 private const val PI1 = PI.toFloat()
 
 /** What to draw right now. Nothing here changes while the pearl rests, so a resting pearl costs nothing. */
@@ -47,21 +51,43 @@ class PearlState {
     var idle by mutableStateOf(Idle.ROLL)
     /** Seconds into the idle move, or below zero. */
     var idleAt by mutableFloatStateOf(-1f)
+    /** [Move.LEAP] or [Move.SPLIT] while one of them plays, also while it grows into the big move. */
+    var quick by mutableStateOf(Move.REST)
+    /** Seconds into the quick move, or below zero. */
+    var quickAt by mutableFloatStateOf(-1f)
+    /** The second of the quick move at which the answer was there, or below zero. */
+    var quickEnd by mutableFloatStateOf(-1f)
 
     /** Runs for as long as this pearl is on the screen. */
-    suspend fun live(thinking: () -> Boolean) {
+    suspend fun live(now: () -> Move) {
         var last: Idle? = null
         var rest = 2_500L
         while (true) {
-            if (thinking()) { round(); rest = 4_000L; continue }
+            when (now()) { Move.REST -> {}; Move.WORK -> { round(); rest = 4_000L; continue }; else -> { quick(now); rest = 4_000L; continue } }
             // Real stillness: a timer, not a loop over frames. Work can start at any moment and ends the wait.
-            if (withTimeoutOrNull(rest) { snapshotFlow(thinking).first { it } } != null) continue
+            if (withTimeoutOrNull(rest) { snapshotFlow(now).first { it != Move.REST } } != null) continue
             idle = Idle.entries.filter { it != last }.random()
             last = idle
-            play(idle.seconds, { idleAt = it }) { thinking() }
+            play(idle.seconds, { idleAt = it }) { now() != Move.REST }
             if (idleAt >= idle.seconds) idleAt = -1f
             rest = Random.nextLong(6_000, 14_000)
         }
+    }
+
+    /** Leaps or splits for as long as it takes. It always lands before it rests, and real work takes over at any moment. */
+    private suspend fun quick(now: () -> Move) {
+        val mine = now()
+        // An idle move that was running eases out first.
+        if (idleAt >= 0) { val from = idleAt; quick = mine; play(BLEND, { quickAt = it - BLEND; idleAt = min(from + it, idle.seconds) }) { false }; idleAt = -1f }
+        quick = mine; quickEnd = -1f
+        val start = withFrameNanos { it }
+        while (true) {
+            quickAt = (withFrameNanos { it } - start) / 1e9f
+            if (quickEnd < 0 && now() == Move.WORK) { round(); break }
+            if (quickEnd < 0 && now() != mine) quickEnd = quickAt
+            if (quickEnd >= 0 && quickAt >= quickRest(mine, quickEnd)) break
+        }
+        quick = Move.REST; quickAt = -1f; quickEnd = -1f
     }
 
     /** One whole round, even if the work ends in the middle. An idle move that was running melts into its start. */
@@ -87,12 +113,12 @@ val LocalPearlFrame = staticCompositionLocalOf<PearlState?> { null }
 
 /** The one pearl on the screen that may move. */
 @Composable
-fun rememberPearl(thinking: Boolean): PearlState {
+fun rememberPearl(move: Move): PearlState {
     LocalPearlFrame.current?.let { return it }
     val state = remember { PearlState() }
-    val now = rememberUpdatedState(thinking)
+    val now = rememberUpdatedState(move)
     val moves = moves()
-    LaunchedEffect(moves) { if (moves) state.live { now.value } else { state.think = -1f; state.idleAt = -1f } }
+    LaunchedEffect(moves) { if (moves) state.live { now.value } else { state.think = -1f; state.idleAt = -1f; state.quick = Move.REST; state.quickAt = -1f; state.quickEnd = -1f } }
     return state
 }
 
@@ -111,7 +137,7 @@ fun Pearl(size: Dp, back: Color, state: PearlState? = null, modifier: Modifier =
     })
 }
 
-private class Pose(val x: Float = 256f, val y: Float = 256f, val r: Float = R0, val a: Float = 0f, val sx: Float = 1f, val sy: Float = 1f, val roll: Float = 0f, val shine: Float = 0f)
+private class Pose(val x: Float = 256f, val y: Float = 256f, val r: Float = R0, val a: Float = 0f, val sx: Float = 1f, val sy: Float = 1f, val roll: Float = 0f, val shine: Float = 0f, val halo: Float = 1f)
 
 private fun cl(x: Float) = x.coerceIn(0f, 1f)
 private fun lp(a: Float, b: Float, t: Float) = a + (b - a) * t
@@ -120,6 +146,21 @@ private fun hill(t: Float, a: Float, d: Float): Float { val p = (t - a) / d; ret
 private fun wob(t: Float, a: Float, f: Float, z: Float) = if (t < a) 0f else exp(-z * (t - a)) * sin(2 * PI1 * f * (t - a))
 private fun spring(s: Float, k: Float, z: Float): Float { if (s <= 0) return 0f; val w = sqrt(k); val d = w * sqrt(1 - z * z); return 1 - exp(-z * w * s) * (cos(d * s) + z * w / d * sin(d * s)) }
 private fun rush(v: Float): Float { val p = cl(v); return if (p < .38f) -.12f * sin(PI1 * p / .38f) else ((p - .38f) / .62f).pow(2.1f) }
+
+// ---- the quick moves: when they start, land and rest ----
+private const val HOP = .92f; private const val HURRY = 1.7f
+/** The next line leaves before the last one is still. */
+private const val GAP = .24f
+private const val SWING = .8f; private const val CRASH = .3f
+/** How many lines jump. Once the answer is there, no new one starts. */
+private fun lastHop(end: Float) = if (end < 0) 9_999 else max(1, ceil(end / HOP / (1 - GAP) - .12f).toInt())
+/** Time inside the hops. Once the answer is there, the line under way speeds up. */
+private fun hopTime(t: Float, end: Float) = if (end < 0 || t < end) t / HOP else end / HOP + (t - end) * HURRY / HOP
+private fun joinAt(end: Float) = max(end, .42f)
+/** The second from which the pearl lies still again. */
+fun quickRest(move: Move, end: Float) = if (move == Move.LEAP) end + ((lastHop(end) - 1) * (1 - GAP) + 1.75f - end / HOP) * HOP / HURRY else joinAt(end) + CRASH + .7f
+/** Half a turn each time, fast and slow. */
+private fun sling(t: Float): Float { val u = max(0f, t - .1f) / SWING; return PI1 * (u - .13f * sin(2 * PI1 * u)) }
 
 private enum class Line(val color: Color, val light: Color, vararg val dots: Int) {
     BRICK(Color(0xFFE05432), Color(0xFFF4927A), 85, 84, 122, 118, 148, 163, 190, 187, 240, 180, 280, 167, 320, 163, 350, 183, 356, 215, 344, 265, 336, 310, 344, 352, 378, 388, 419, 418),
@@ -145,6 +186,13 @@ private enum class Line(val color: Color, val light: Color, vararg val dots: Int
 
 /** Holds everything that can be reused from frame to frame: gradients, a path and the points. */
 private class PearlArt {
+    /** One line in the air. */
+    private class Jump { val x = FloatArray(JUMP + 1); val y = FloatArray(JUMP + 1); val w = FloatArray(JUMP + 1); var color = Line.OCHRE; var mid = 0 }
+    private val jumps = List(3) { Jump() }
+    private val order = listOf(Line.OCHRE, Line.BRICK, Line.SAGE, Line.LILAC)
+    private val behind = listOf(0, 1, 2, 3)
+    private val soak = order.associateWith { glow(0f to it.color.copy(alpha = .85f), .5f to it.color.copy(alpha = .45f), 1f to it.color.copy(alpha = 0f)) }
+    private val tints = order.associateWith { glow(0f to it.color.copy(alpha = .95f), .55f to it.color.copy(alpha = .62f), 1f to it.color.copy(alpha = .12f)) }
     private fun glow(vararg stops: Pair<Float, Color>) = Brush.radialGradient(*stops, center = Offset.Zero, radius = 1f)
     private val white = Color(0xFFFFFFFF); private val rimLight = Color(0xFFFFF6EE)
     // All of these are one unit wide and get scaled, so they are made once.
@@ -165,6 +213,22 @@ private class PearlArt {
         val t = state?.think ?: -1f
         val i = state?.idleAt ?: -1f
         when {
+            t < 0 && state != null && state.quick != Move.REST && i >= 0 -> { // an idle move eases out before a quick one
+                val k = sm((state.quickAt + BLEND) / BLEND)
+                around(state.idle, i, 1 - k, dark, behind = true); pearl(mix(idle(state.idle, i), Pose(), k), dark); around(state.idle, i, 1 - k, dark, behind = false)
+            }
+            state != null && state.quick != Move.REST && (t < 0 || t < .42f) -> {
+                val g = state.quickAt
+                if (state.quick == Move.LEAP) {
+                    if (t < 0) leap(leapPose(hopTime(g, state.quickEnd), lastHop(state.quickEnd)), hopTime(g, state.quickEnd), lastHop(state.quickEnd), g, dark)
+                    else { // the line in the air lands on the pearl while it winds up for the corner
+                        val stop = max(0, floor(g / HOP / (1 - GAP) - .1f).toInt() + 1); val h = g / HOP + t * 2.1f / HOP
+                        leap(if (t < BLEND) mix(leapPose(h, stop), toCorner(t), sm(t / BLEND)) else toCorner(t), h, stop, g + t, dark)
+                    }
+                } else if (t < 0) split(g, if (state.quickEnd < 0) -1f else joinAt(state.quickEnd), Pose(), CRASH, dark)
+                else if (t < .24f && g > .15f) split(g + t, g, mix(Pose(), toCorner(t), sm(t / BLEND)), .24f, dark)
+                else pearl(toCorner(t).let { Pose(it.x, it.y, it.r, it.a, it.sx, it.sy, it.roll, if (g > .15f) .8f * (1 - sm((t - .24f) / .3f)) else 0f) }, dark)
+            }
             t >= 0 && i >= 0 && t < BLEND -> { // an idle move melts into the start of thinking
                 val k = sm(t / BLEND); val a = idle(state!!.idle, i); val b = toCorner(t)
                 around(state.idle, i, 1 - k, dark, behind = true)
@@ -177,10 +241,87 @@ private class PearlArt {
         }
     }
 
-    private fun DrawScope.pearl(p: Pose, dark: Boolean, flip: Boolean = false) {
+    private fun mix(a: Pose, b: Pose, k: Float): Pose {
+        // The stretch turns with the pearl instead of flipping.
+        val d = atan2(sin(2 * (b.a - a.a)), cos(2 * (b.a - a.a))) / 2
+        return Pose(lp(a.x, b.x, k), lp(a.y, b.y, k), lp(a.r, b.r, k), a.a + d * k, lp(a.sx, b.sx, k), lp(a.sy, b.sy, k), lp(a.roll % (2 * PI1), b.roll, k), lp(a.shine, b.shine, k))
+    }
+
+    // ---- leap: one line jumps out, arcs through the air and dives back in ----
+
+    private inline fun hops(h: Float, stop: Int, each: (Int, Float) -> Unit) { for (n in max(0, floor((h - 1.9f) / (1 - GAP)).toInt()) until stop) { val u = h - n * (1 - GAP); if (u <= 0) break; if (u < 1.9f) each(n, u) } }
+
+    /** Pushed away from the line that leaves, and knocked along by the one that lands. */
+    private fun leapPose(h: Float, stop: Int): Pose {
+        var x = 256f; var y = 256f; var ex = 0f; var ey = 0f
+        hops(h, stop) { n, u ->
+            val turn = n * 2.27f; val go = turn - 2.5f; val into = turn - .5f + PI1
+            val kick = wob(u, .16f, 1.9f, 5f); val hit = wob(u, .54f, 2.5f, 5.2f)
+            x += -15 * cos(go) * kick + 26 * cos(into) * hit; y += -15 * sin(go) * kick + 26 * sin(into) * hit
+            val e1 = -.12f * hill(u, 0f, .2f) + .13f * kick; val e2 = -.24f * hit
+            ex += e1 * cos(2 * go) + e2 * cos(2 * into); ey += e1 * sin(2 * go) + e2 * sin(2 * into)
+        }
+        val e = hypot(ex, ey)
+        return Pose(x, y, a = atan2(ey, ex) / 2, sx = exp(e), sy = exp(-e))
+    }
+
+    /** The lines go around the pearl's own place and size, so they follow it when it takes off. */
+    private fun DrawScope.leap(p: Pose, h: Float, stop: Int, t: Float, dark: Boolean) {
+        var count = 0
+        hops(h, stop) { n, u ->
+            val f = cl((u - .13f) / .42f).pow(1.15f); val front = sm(f) * .55f + f * .45f; val tail = cl((u - .36f) / .4f).pow(1.9f)
+            if (f <= 0 || tail >= 1 || count == jumps.size) return@hops
+            val j = jumps[count++]; val turn = n * 2.27f; val an = turn - 1.6f
+            val ax = R0 * .72f * cos(turn - 2.5f); val ay = R0 * .72f * sin(turn - 2.5f); val bx = R0 * 3.1f * cos(turn - 2.45f); val by = R0 * 3.1f * sin(turn - 2.45f)
+            val cx = R0 * 3f * cos(turn - .75f); val cy = R0 * 3f * sin(turn - .75f); val dx = R0 * .42f * cos(turn - .5f); val dy = R0 * .42f * sin(turn - .5f)
+            j.color = order[n % 4]; j.mid = 0
+            for (i in 0..JUMP) {
+                val k = i / JUMP.toFloat(); val s = lp(tail, front, k); val q = 1 - s; val a = q * q * q; val b = 3 * q * q * s; val c = 3 * q * s * s; val d = s * s * s
+                val wave = sin(PI1 * s) * 8 * sin(6 * s - t * 10)
+                if (s < .5f) j.mid = i
+                j.x[i] = a * ax + b * bx + c * cx + d * dx + wave * cos(an); j.y[i] = a * ay + b * by + c * cy + d * dy + wave * sin(an)
+                var w = lp(1.5f, 27f, k.pow(.8f)) * lp(1f, .42f, sm((s - .8f) / .2f)) * min(1f, .45f + (front - tail) * 2.2f)
+                if (k > .84f) w *= sqrt(max(0f, 1 - ((k - .84f) / .16f).pow(2)))
+                j.w[i] = w
+            }
+        }
+        fun lines(front: Boolean) = withTransform({ translate(p.x, p.y); scale(p.r / R0, p.r / R0, Offset.Zero) }) {
+            for (i in 0 until count) jumps[i].let { j ->
+                val a = if (front) max(0, j.mid - 2) else 0; val b = if (front) JUMP else min(JUMP, j.mid + 1)
+                if (front && j.mid >= JUMP) return@let
+                stroke(j.x, j.y, j.w, 0f, j.color.color, 0f, a, b, JUMP); stroke(j.x, j.y, j.w, 0f, j.color.light, -.38f, a, b, JUMP)
+            }
+        }
+        lines(front = false)
+        pearl(p, dark) { hops(h, stop) { n, u -> // the color of a line that landed spreads under the surface
+            val glow = sm((u - .5f) / .14f) * (1 - sm((u - .74f) / .62f)); val turn = n * 2.27f - .5f
+            if (glow > 0) spot(soak.getValue(order[n % 4]), .42f * cos(turn), .42f * sin(turn), lp(.3f, 1.05f, sm((u - .5f) / .7f)), glow)
+        } }
+        lines(front = true)
+    }
+
+    // ---- split: the pearl comes apart into four small ones that sling around each other ----
+
+    /** [out] is when they crash back together, in [join] seconds. Below zero: not yet. */
+    private fun DrawScope.split(t: Float, out: Float, base: Pose, join: Float, dark: Boolean) {
+        val p = if (out < 0) 0f else cl((t - out) / join)
+        if (p >= 1) { // the hit: one pearl again, it swells and settles
+            val s = t - out - join; val h = wob(s, 0f, 2.6f, 6.5f)
+            return pearl(Pose(base.x, base.y, base.r * (1 + .17f * h), sling(out + join), exp(.16f * h), exp(-.16f * h), -1.2f * (1 - sm(s / .5f)), .8f * (1 - sm(s / .42f))), dark)
+        }
+        val k = spring(t - .13f, 190f, .5f) * (if (p > 0) 1 - rush(p) else 1f); val u = max(0f, t - .1f) / SWING; val fast = .5f - .5f * cos(2 * PI1 * u)
+        val ring = lp(84f, 112f, fast) * k; val z = base.r / R0; val e = .2f * (fast - .3f) * cl(k) - .14f * hill(t, 0f, .2f); val tint = cl(k * 1.3f)
+        fun angle(j: Int) = -2.3f + j * PI1 / 2 + sling(t)
+        for (j in behind.sortedBy { sin(angle(it)) }) {
+            val an = angle(j); val lag = 1 + .1f * sin(2 * PI1 * u + j * 1.7f)
+            pearl(Pose(base.x + cos(an) * ring * lag * z, base.y + sin(an) * ring * lag * .94f * z, max(8f, lp(R0, 60f, min(1.12f, k))) * z, if (k > .2f) an + PI1 / 2 else .4f, exp(e), exp(-e), sling(t) * .6f * cl(k), 0f, if (j > 0) cl(k) else 1f), dark) { spot(tints.getValue(order[j]), .22f, .25f, 1.25f, tint) }
+        }
+    }
+
+    private fun DrawScope.pearl(p: Pose, dark: Boolean, flip: Boolean = false, inside: (DrawScope.() -> Unit)? = null) {
         if (p.r < 1) return
         withTransform({ translate(p.x, p.y); scale(p.r, p.r, Offset.Zero) }) {
-            withTransform({ scale(1.4f, 1.4f, Offset.Zero) }) { drawCircle(halo, 1f, Offset.Zero) }
+            withTransform({ scale(1.4f, 1.4f, Offset.Zero) }) { drawCircle(halo, 1f, Offset.Zero, p.halo) }
             val turn = Math.toDegrees(p.a.toDouble()).toFloat()
             withTransform({ rotate(turn, Offset.Zero); scale(p.sx, p.sy, Offset.Zero); rotate(-turn, Offset.Zero); if (flip) scale(-1f, 1f, Offset.Zero) }) {
                 spot(body, -.12f, -.14f, 1.12f)
@@ -188,6 +329,7 @@ private class PearlArt {
                     val an = angle + p.roll + p.shine * 2.4f; val d = lp(.72f, .5f, p.shine)
                     spot(brush, cos(an) * d, sin(an) * d, lp(.62f, .8f, p.shine), lp(if (i == 3) .16f else .24f, .78f, p.shine))
                 }
+                inside?.invoke(this)
                 spot(glint, -.34f + .3f * sin(p.roll), -.38f + .16f * (1 - cos(p.roll)), .44f)
                 drawCircle(rim, 1f, Offset.Zero)
                 // On a light page the bright rim would melt into the background.

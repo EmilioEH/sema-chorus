@@ -167,7 +167,12 @@ fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp) {
     val all = ui.world.chat.filter { project == null || it.projectId == project }
     LaunchedEffect(all.size, project) { ui.director.seen(project) }
     // One pearl moves: the one next to the newest thing Sema said, or next to what it is about to say.
-    val pearl = rememberPearl(!ui.world.trouble.stops && (ui.busy != Busy.NOTHING || all.any { it.waiting }))
+    val pearl = rememberPearl(when {
+        ui.world.trouble.stops -> Move.REST
+        ui.busy == Busy.WORKING -> Move.WORK
+        ui.busy == Busy.TALKING || all.any { it.waiting } -> Move.LEAP
+        else -> Move.REST
+    })
     if (all.isEmpty()) {
         BoxWithConstraints(modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, bottom = below), contentAlignment = Alignment.Center) {
             val size = min(132.dp, maxHeight * .4f)

@@ -200,6 +200,13 @@ class PicturesTest {
         rule.waitForIdle()
         rule.onNodeWithTag("frames").captureRoboImage("build/pictures/$name.png")
     }
+    @Test fun e04() {
+        RuntimeEnvironment.setQualifiers("+w880dp-h880dp-port-xxhdpi")
+        fun row(move: Move, from: Float, to: Float, end: Float = -1f, grown: Boolean = false) = (0 until 8).map { i -> (from + (to - from) * i / 7).let { t -> PearlState().apply { quick = move; if (grown) { quickAt = 1.1f; think = t } else { quickAt = t; quickEnd = if (end >= 0 && t >= end) end else -1f } } } }
+        val rows = listOf(row(Move.LEAP, .05f, .9f), row(Move.LEAP, .95f, 1.9f), row(Move.LEAP, 1.2f, 2.3f, 1.25f), row(Move.LEAP, .02f, .41f, grown = true), row(Move.SPLIT, .05f, .6f), row(Move.SPLIT, .7f, 1.6f), row(Move.SPLIT, 1f, 2f, 1.05f), row(Move.SPLIT, .02f, .41f, grown = true))
+        rule.setContent { Paper(true) { Column(Modifier.testTag("frames").background(paint.back)) { rows.forEach { r -> Row { r.forEach { Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) { Pearl(40.dp, paint.back, it) } } } } } } }
+        rule.waitForIdle(); rule.onNodeWithTag("frames").captureRoboImage("build/pictures/pearl-quick.png")
+    }
     @Test fun e01() = frames("pearl-large", 52.dp, 104.dp, true)
     @Test fun e02() = frames("pearl-small", 24.dp, 48.dp, true)
     @Test fun e03() = frames("pearl-small-light", 24.dp, 48.dp, false)
