@@ -1536,6 +1536,21 @@ class TestsAnAgentMayRun(unittest.TestCase):
             ws.write("A.kt", "new\n")
             self.assertIn("+new", prompts.changes_so_far(ws))
 
+    def test_making_room_shortens_the_oldest_pages_and_keeps_the_rest(self):
+        from sema_trial import solo
+        page = lambda role, mark, n: {"role": role, "content": mark + "x" * n}
+        talk = [page("system", "rules", 100), page("user", "the request", 100)]
+        for i in range(8):
+            talk += [page("assistant", f"look {i}", 20), page("user", f"page {i} ", 1000)]
+        out = solo.make_room(talk, limit=8000)
+        self.assertLessEqual(solo.size(out), 8000)
+        self.assertEqual(talk[:2], out[:2])
+        self.assertEqual(talk[-4:], out[-4:])
+        self.assertTrue(out[3]["content"].startswith("page 0 "))
+        self.assertTrue(out[3]["content"].endswith(solo.LEFT_OUT))
+        self.assertEqual(len(talk), len(out))
+        self.assertEqual(1007, len(talk[3]["content"]))  # the original is not touched
+
     def test_the_hidden_tests_are_not_shown_or_copied(self):
         folder = ROOT / "real_tasks" / "cudo-map-pill"
         mine = [p.read_text() for p in (folder / "run_tests").glob("*.kt")]

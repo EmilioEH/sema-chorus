@@ -1,5 +1,5 @@
 {
-  "name": "2026-12-30-many-tries-second-look",
+  "name": "2026-12-30-many-tries-third-look",
   "llama_cpp": "b13729",
   "parallel": 2,
   "parts": [
@@ -12,7 +12,7 @@
       "tasks": [
         "cudo-map-pill"
       ],
-      "first_seed": 102,
+      "first_seed": 103,
       "repeats": 1
     }
   ],

@@ -277,8 +277,8 @@ def request_tests(task):
     if not task.get("with_tests"):
         return ""
     return ("\n\nTests for this request are already in the project: " + ", ".join(task["with_tests"]) + "\n"
-            "Read them before you start. They use the app like a person would. They run after every change, and you "
-            "are told which ones fail. You can't change them. The work is finished when all of them pass.")
+            "They use the app like a person would. They run after every change, and you are told in plain words which "
+            "ones fail and why. You can read them but not change them. The work is finished when all of them pass.")
 
 
 def system(template, task):
