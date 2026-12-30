@@ -345,7 +345,59 @@ class Project:
                 calls = [self._inside(t, m.end()) for t in whole.values() for m in re.finditer(r"(?<!fun )(?<!class )\b" + owner + r"\(", t)] if owner else []
                 if calls and not any(re.search(r"\b" + name + r"\s*=(?!=)", c) for c in calls):
                     out.append(f"no place that calls {owner} hands over {name} yet, so it always stays at its default")
-        return out
+        return self.one_way(diff) + out
+
+    def one_way(self, diff):
+        """Something new that is off at first, and the only thing that turns it on is shown when it is on already."""
+        path, new = "", {}
+        for l in diff.split("\n"):
+            if l.startswith("+++ "):
+                path = l[4:].strip().removeprefix("b/")
+            elif l.startswith("+") and path.endswith(".kt") and "/test/" not in path:
+                for m in re.finditer(r"\b(\w+): (Boolean|\([^)]*\) -> Unit)", l):
+                    new.setdefault(path, []).append((m.group(1), "flag" if m.group(2) == "Boolean" else "call"))
+                m = re.search(r"\bvar (\w+) by .*mutableStateOf\(.*false", l)
+                if m:
+                    new.setdefault(path, []).append((m.group(1), "state"))
+        out = []
+        for path, names in new.items():
+            text = kt.blank(self.ws.read(path))
+            rows = text.split("\n")
+            for d in self.decls(path):
+                if d["kind"] != "fun":
+                    continue
+                body = "\n".join(rows[d["line"] - 1:d["end"]])
+                body = body[self._end_of(body, body.find("(") + 1):] if "(" in body else body
+                for flag, kind in names:
+                    if kind == "call" or not re.search(r"\bif \(" + flag + r"\)", body):
+                        continue
+                    on = [(m.end(), self._block_end(body, m.end())) for m in re.finditer(r"\bif \(" + flag + r"\)\s*\{", body)]
+                    turns = [n for n, k in names if k == "call"] if kind == "flag" else []
+                    spots = {n: [m.start() for m in re.finditer(r"\b" + n + r"\b", body)] for n in turns}
+                    if kind == "state":
+                        spots = {flag: [m.start() for m in re.finditer(r"\b" + flag + r"\s*=(?!=)", body)]}
+                    for n, at in spots.items():
+                        if at and on and all(any(a <= x < b for a, b in on) for x in at):
+                            what = f"{n} is only used" if n != flag else f"{flag} is only changed"
+                            out.append(f"{what} inside if ({flag}) in {d['name']}. {flag} is false at first, so he sees the other part, and nothing there turns {flag} on. "
+                                       f"Put a button in the part that shows while {flag} is false, too" + (f", with onClick = {n}" if n != flag else ""))
+        return list(dict.fromkeys(out))
+
+    @staticmethod
+    def _block_end(text, at):
+        deep, n = 1, at
+        while n < len(text) and deep:
+            deep += {"{": 1, "}": -1}.get(text[n], 0)
+            n += 1
+        return n
+
+    @staticmethod
+    def _end_of(text, at):
+        deep, n = 1, at
+        while n < len(text) and deep:
+            deep += {"(": 1, ")": -1}.get(text[n], 0)
+            n += 1
+        return n
 
     @staticmethod
     def _inside(text, at):
