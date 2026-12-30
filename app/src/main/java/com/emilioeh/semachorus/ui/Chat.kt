@@ -232,7 +232,7 @@ fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp, tigh
                 Box(Modifier.fillMaxWidth().height(20.dp).background(Brush.verticalGradient(listOf(back, back.copy(alpha = 0f)))))
             }
         }
-        if (ui.model.chats) ChatsPanel(ui) { ui.model.chats = false } else behind?.let { id -> HowPanel(ui, all, id) { behind = null } }
+        if (ui.model.chats) ChatsPanel(ui, below) { ui.model.chats = false } else behind?.let { id -> HowPanel(ui, all, id, below) { behind = null } }
     }
 }
 
