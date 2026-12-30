@@ -90,12 +90,17 @@ class NightHandsTest {
     private fun settle() {
         // The clock is moved by hand: a blinking cursor or an endless animation would keep the app "busy" forever.
         repeat(12) { compose.mainClock.advanceTimeBy(80) }
-        // Saving happens on other threads: give it a moment, then let the screen catch up.
+        // Saving happens on other threads, and screens slide in and out: wait until what shows stays the same.
+        var last = ""
+        var same = 0
         for (i in 0 until 40) {
-            Thread.sleep(60)
+            Thread.sleep(50)
             org.robolectric.shadows.ShadowLooper.idleMainLooper(32, java.util.concurrent.TimeUnit.MILLISECONDS)
-            compose.mainClock.advanceTimeBy(64)
-            if (i >= 2 && nodes().isNotEmpty()) break
+            compose.mainClock.advanceTimeBy(96)
+            val now = nodes().joinToString("|") { "${it.words()} ${it.boundsInRoot}" }
+            same = if (now == last && now.isNotEmpty()) same + 1 else 0
+            last = now
+            if (same >= 3) break
         }
     }
 
