@@ -221,9 +221,9 @@ class PicturesTest {
         val now = System.currentTimeMillis(); var w = sampleBig
         fun add(m: (Int) -> Msg) { w = w.copy(nextId = w.nextId + 1, chat = w.chat + m(w.nextId)) }
         add { Msg(it, true, "just watched a squirrel steal an entire bagel", now) }
-        add { Msg(it, false, "That squirrel has a better breakfast plan than I do.", now, light = true, took = "11.8 s: 6.9 loading, 2.6 writing, 2.1 checking. They took turns. A wrote it, and B let it through.") }
+        add { Msg(it, false, "That squirrel has a better breakfast plan than I do.", now, light = true, took = "11.8 seconds: 6.9 getting the model ready, 2.6 writing, 2.1 checking. First word after 7.4. A wrote it, B checked it.") }
         add { Msg(it, true, "Did Samsung announce the next Fold yet?", now) }
-        add { Msg(it, false, "Not yet, as far as the news I found says. The last one came out in July.", now, searched = "Samsung next Fold announcement", pages = listOf(WebPage("News", "https://www.example.com/fold")), took = "9.4 s: 0.0 loading, 3.1 writing, 2.9 checking, 3.2 searching. B wrote it from the pages.") }
+        add { Msg(it, false, "Not yet, as far as the news I found says. The last one came out in July.", now, searched = "Samsung next Fold announcement", pages = listOf(WebPage("News", "https://www.example.com/fold")), took = "9.4 seconds: 3.1 writing, 2.9 checking, 3.2 searching. Written from what the pages say.") }
         w
     }
     private fun moving(m: Move, t: Float) = PearlState().apply { quick = m; quickAt = t }

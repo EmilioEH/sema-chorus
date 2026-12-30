@@ -109,9 +109,9 @@ class GistTest {
 
     @Test fun `Sema never offers what an app here can't do`() {
         val app = "A thing that tells you what to cook? I'd make one list."
-        for (t in listOf("Hmm, a photo would be a start.", "It switches to a nature sound loop.", "It'd give you a gentle notification after 10.", "A pop-up covers the screen.", "Two lists, and you can both see what's needed.", "The app locks your phone at 11."))
+        for (t in listOf("Hmm, a photo would be a start.", "It switches to a nature sound loop.", "It'd give you a gentle notification after 10.", "A pop-up covers the screen.", "Two lists, and you can both see what's needed.", "The app locks your phone at 11.", "It shows a boring spreadsheet whenever you try to open a distracting app after 11.", "An app that replaces the icons of distracting apps with a spreadsheet."))
             assertNotNull(t, com.emilioeh.semachorus.talk.Limits.offered(t, app))
-        for (t in listOf("I can't actually lock your phone, though.", "No photos yet, so you'd tap what you have.", "One screen with tonight's color on it, huge.", "A simple list with the name of the patch."))
+        for (t in listOf("I can't actually lock your phone, though.", "No photos yet, so you'd tap what you have.", "One screen with tonight's color on it, huge.", "A simple list with the name of the patch.", "You open the app and it shows one big color.", "I'd make the gear icon a little sleeker."))
             assertNull(t, com.emilioeh.semachorus.talk.Limits.offered(t, app))
         assertNull(com.emilioeh.semachorus.talk.Limits.offered("That alarm of yours has no mercy.", "Morning!"))
         assertTrue("camera" in com.emilioeh.semachorus.talk.Limits.asked("Would a photo work?", app)!!)
