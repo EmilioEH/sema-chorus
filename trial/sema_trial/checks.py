@@ -241,6 +241,7 @@ GRADLE_MEM_FLAGS = [
     "-Pkotlin.compiler.execution.strategy=in-process",
     "--max-workers=2",
 ]
+SMALL_GRADLE = GRADLE_MEM_FLAGS  # the name trial/night/ uses
 
 
 def stop_gradle_daemon(work):
