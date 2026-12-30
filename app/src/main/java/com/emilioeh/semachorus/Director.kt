@@ -42,6 +42,8 @@ class Director(
     private var phone = Trouble()
     /** Gets every error that nobody expected, so that it can be read later. */
     var onBroken: (Throwable) -> Unit = {}
+    /** Whether building can start at all. If not, the reason for that comes first, and not the battery. */
+    var canBuild: () -> Boolean = { true }
     private val droppedNow = kotlinx.coroutines.flow.MutableSharedFlow<World>(extraBufferCapacity = 1)
     init {
         scope.launch { while (true) if (!turn()) wake.receive() }
@@ -103,7 +105,7 @@ class Director(
 
     /** A low battery stops the long work. Sema says so where you asked for it, once. */
     private fun holds(job: Job): Boolean {
-        if (!trouble.lowBattery) { if (job.held) job(job.id) { copy(held = false) }; return false }
+        if (!trouble.lowBattery || !canBuild()) { if (job.held) job(job.id) { copy(held = false) }; return false }
         if (!job.held) { job(job.id) { copy(held = true) }; sema("Your battery is under 20%, so “${job.title}” waits until you plug in. Then I go on by myself. We can keep talking.", job.projectId) }
         return true
     }
