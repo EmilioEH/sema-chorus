@@ -231,7 +231,7 @@ class Try:
                 n = int(re.search(r"\+(\d+)", l).group(1)) - 1
             elif not l.startswith("-"):
                 n += 1
-                if l.startswith("+") and "fillMax" in l:
+                if l.startswith("+") and "fillMax" in l and not l.startswith("+import"):
                     out.append(f"{path}, line {n}: {l[1:].strip()}")
         return out[:6]
 
