@@ -34,7 +34,7 @@ Start now."""
 NOTE = """Answer as JSON.
 "places": every piece of code you need for this change, the most important first. "where" is the names of functions, or line numbers like 120-180.
 "learned": how it works now, in a few short rows.
-"decided": what he will see and tap when it is done. One simple choice that fits this app. No "or", no "maybe".
+"decided": what he will see and tap when it is done. One simple choice that fits this app. No "or", no "maybe". For something that can be on or off, name both taps: where he taps to get there, and where he taps to get back.
 "plan": the edits, one row each: file, function, and what exactly gets added or changed there. Only what "decided" needs."""
 
 NOTE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["places", "learned", "decided", "plan"], "properties": {
