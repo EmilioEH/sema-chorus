@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   job:
-    strategy: { fail-fast: false, matrix: { part: [bill, plants, laundry, tea, pushups, gifts] } }
+    strategy: { fail-fast: false, matrix: { part: [bill, plants, laundry, tea, pushups, gifts, freezer] } }
     concurrency: { group: "job-${{ matrix.part }}-${{ github.ref }}", cancel-in-progress: true }
     runs-on: ubuntu-latest
     timeout-minutes: 200
