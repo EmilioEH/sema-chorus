@@ -145,7 +145,10 @@ object Lookup {
     private val naming = Regex("(?<![.!?“\"])(?<=\\s)(?!(?:I|I'm|I'd|AI|OK|TV|US|USA|UK|A|AM|PM|Mon|Tues|Wednes|Thurs|Fri|Satur|Sun|January|February|March|April|May|June|July|August|September|October|November|December|Christmas|Easter|American|English)(?:day)?\\b)\\p{Lu}[\\p{L}\\d'’&+-]*(?: (?:\\p{Lu}[\\p{L}\\d'’&+-]*|\\d+))*")
     private val setting = Regex("\\b(in|at|near|from|for|on|around|to|of|with|by|like|using) (the |a |an |my |your )?$", RegexOption.IGNORE_CASE)
     /** What the question is about, when that has a name. "In Texas" and "for the Switch 2" only say where or what for, and one word like "Android" is too wide to go by. */
-    fun names(question: String): List<String> = naming.findAll(question.replace('’', '\'')).filter { !setting.containsMatchIn(question.substring(0, it.range.first)) }.map { it.value.removeSuffix("'s") }.filter { ' ' in it }.toList()
+    fun names(question: String): List<String> = naming.findAll(question.replace('’', '\'')).filter { !setting.containsMatchIn(question.substring(0, it.range.first)) }.map { it.value.removeSuffix("'s") }.filter { ' ' in it }.toList().ifEmpty { listOfNotNull(short(question)) }
+    private val letters = Regex("\\b(?!(?:I|A|OK|TV|US|USA|UK|AI|PC|AM|PM|EU|DIY|FAQ|USB|LED)\\b)\\p{Lu}{2,5}\\b")
+    /** FM, HVAC, NAS: a page that never says it is about something else. A search about FM synthesis once came back with pages about talking computers. */
+    fun short(question: String): String? = letters.find(question)?.value
     private fun saysIt(page: String, name: String): Boolean {
         val w = name.split(' '); fun there(l: List<String>) = Regex("(?<![\\p{L}\\d])" + l.joinToString("[\\s\\W]{0,3}") { Regex.escape(it) } + "(?!\\d)", RegexOption.IGNORE_CASE).containsMatchIn(page)
         // A long name is often cut a little. Its number has to stay: a Fold 7 is no Fold 8.
@@ -221,7 +224,7 @@ object Lookup {
     const val HOLDS = .6f
     // What stands alone has less around it, so it has to be surer.
     const val ALONE = .8f
-    private val leaning = Regex("^(another|also|however|but|and|it|its|they|this|that|these|those|then|some|others?|he|she)\\b", RegexOption.IGNORE_CASE)
+    private val leaning = Regex("^(another|also|however|but|and|it|its|they|this|that|these|those|then|some|others?|he|she)\\b|^(you|i|we) (could|can|might|may) also\\b", RegexOption.IGNORE_CASE)
     /** The sentences of an answer that still make sense without the others. */
     fun alone(answer: String) = answer.split(Regex("(?<=[.!?])\\s+(?=[A-Z])")).map { it.trim() }.let { all -> if (all.size < 2) emptyList() else all.filterIndexed { i, s -> i == 0 || !leaning.containsMatchIn(s) } }
 

@@ -375,8 +375,9 @@ class GemmaBrain(
                 val here = read.ifEmpty { found.take(3) }.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) }; pages += here
                 if (fitting.size < found.size) note("[another thing with nearly the same name: ${(found - fitting.toSet()).joinToString { Lookup.site(it.address) }}]")
                 steps.end(if (read.isEmpty() && found.isNotEmpty()) "These pages are about something else" else if (read.isEmpty()) "Nothing useful came back" else "Read ${if (read.size == 1) "one page" else "${read.size} pages"}", pages = here)
-                beside = false
+                beside = false; spare = null
                 if (read.isNotEmpty()) (fromPages(said, asked, read, here, now) ?: if (steps.last() == What.WRITE || beside) null else fromNotes(said, asked, fitting, now))?.let { return it.copy(searched = tried.joinToString("”, “")) }
+                spare?.let { return it.copy(searched = tried.joinToString("”, “")) }
                 if (tried.size == 1) { steps.begin(What.WORDS); next = Private.safe(Prompts.clean(talker.say(Lookup.otherWords(question, now), 40, .5f, said.seed)).lines().first().let { w -> Lookup.names(question).firstOrNull()?.takeIf { n -> n.split(' ').none { it.lowercase() in w.lowercase() } }?.let { "$it $w" } ?: w }, said, world)?.takeIf { !it.equals(now, ignoreCase = true) && Gist.hasSubject(it) && !Lookup.needsPlace(it) } }
             }
             val all = tried.joinToString("”, “")
@@ -384,7 +385,7 @@ class GemmaBrain(
         } finally { looking(null) }
     }
 
-    private var beside = false
+    private var beside = false; private var spare: Reply? = null
     /** The answer that these pages give, or the part of it that holds. Null when they don't answer it. */
     private suspend fun fromPages(said: Msg, asked: Msg, read: List<Found>, pages: List<WebPage>, words: String): Reply? {
         repeat(2) { n ->
@@ -407,7 +408,9 @@ class GemmaBrain(
             if (usable) {
                 if (steps.last() != What.COMPARE) steps.begin(What.COMPARE)
                 val kept = Lookup.held(text) { one -> (if (!Lookup.numbersHold(one, asked, read)) 0f else talker.choose(Lookup.holds(asked, read, one), "AB")[0]).also { note("[alone %.2f".format(it) + ": $one]") } >= Lookup.HOLDS }
-                if (kept.isNotEmpty() && talker.choose(Lookup.helps(asked.text, kept), "AB")[0] >= .5f) { steps.end("I left out what the pages don't say", text); return Reply(kept, searched = words, pages = pages, from = Lookup.from(pages.size)) }
+                if (kept.isNotEmpty() && talker.choose(Lookup.helps(asked.text, kept), "AB")[0] >= .5f) { steps.end("I left out what the pages don't say", text); val part = Reply(kept, searched = words, pages = pages, from = Lookup.from(pages.size))
+                    // "You could also look into..." was all that was left of an answer. When most of it is gone, each page gets read by itself first.
+                    if (kept.length * 5 < text.length * 2) { spare = part; return null } else return part }
             }
             steps.end("Not sent: the pages don't say that", text.ifBlank { null }); note("[again: $text]")
         }

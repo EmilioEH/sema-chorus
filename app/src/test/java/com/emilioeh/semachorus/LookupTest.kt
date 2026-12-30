@@ -51,7 +51,8 @@ class LookupTest {
         assertEquals(emptyList<String>(), Lookup.names("Is a heat pump better than a gas furnace in Texas?")); assertEquals(emptyList<String>(), Lookup.names("What are good games for the Nintendo Switch 2?")); assertEquals(emptyList<String>(), Lookup.names("How do I keep basil alive?"))
         val fold = "What does the Samsung Galaxy Z Fold 8 cost?"
         assertEquals(1, Lookup.about(listOf(page("The Galaxy Z Fold8 starts at a high price.")), fold).size); assertEquals(0, Lookup.about(listOf(page("The Samsung Galaxy Z Fold 7 starts lower.")), fold).size)
-        assertEquals(1, Lookup.about(listOf(page("In fm synthesis one wave bends another.")), "How does FM synthesis make bell sounds?").size)
+        val fm = "How does FM synthesis make bell sounds?"; assertEquals(1, Lookup.about(listOf(page("In fm synthesis one wave bends another."), page("The model turns written words into sound.")), fm).size)
+        assertEquals("FM synthesis how it works", Research.read("QUESTION: $fm\nSEARCH: how it works")!!.parts.single().words)
     }
 
     @Test fun `an answer comes from the pages, with the words and the pages next to it`() {
