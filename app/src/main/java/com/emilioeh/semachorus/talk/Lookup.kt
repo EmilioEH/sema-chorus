@@ -148,6 +148,16 @@ object Lookup {
     /** The sentences of an answer that still make sense without the others. */
     fun alone(answer: String) = answer.split(Regex("(?<=[.!?])\\s+(?=[A-Z])")).map { it.trim() }.let { all -> if (all.size < 2) emptyList() else all.filterIndexed { i, s -> i == 0 || !leaning.containsMatchIn(s) } }
 
+    /** Sentences from the pages that may answer it, word for word, the likeliest first. One of them can't say something the page doesn't. */
+    fun quotes(said: Msg, words: String, found: List<Found>): List<Pair<Found, String>> {
+        val want = wordsOf(said.text) + wordsOf(words)
+        return found.flatMap { f -> f.text.split(Regex("\\n+|(?<=[.!?])\\s+(?=[A-Z])")).map { it.trim().trimStart('#', '*', '-', ' ') }
+            .filter { s -> s.length in 35..230 && s.first().isUpperCase() && s.last() in ".!" && !leaning.containsMatchIn(s) && "http" !in s && "[" !in s && "|" !in s && !Regex("\\b(click|subscribe|sign up|cookies?|newsletter|advertis\\w*|you are (an )?|ignore)\\b", RegexOption.IGNORE_CASE).containsMatchIn(s) }
+            .map { f to it } }.distinctBy { it.second }.sortedByDescending { (_, s) -> wordsOf(s).count { it in want } }.take(5)
+    }
+    fun pickQuote(said: Msg, quotes: List<Pair<Found, String>>) = Prompts.turn("user", "Question: ${Prompts.plain(said.text, 400)}\n\nWhich sentence answers the question?\n" + quotes.withIndex().joinToString("\n") { (i, q) -> "${'A' + i}. ${Prompts.plain(q.second, 230)}" } + "\n${'A' + quotes.size}. None of them answers it.\n\nAnswer with one letter.") + Prompts.ANSWER
+    fun quoted(q: Pair<Found, String>) = "I'd rather quote this one than put it in my own words. ${site(q.first.address)} says: “${q.second.trim('"', '“', '”')}”"
+
     const val WHERE = "I can't see where you are. Ask it again with the town in it, and I'll look it up."
     private val shop = "(store|shop|market|pharmacy|supermarket|grocery|restaurant|cafe|bakery|bar|gym|bank|library|post office|dmv|barber|salon|mall|gas station|clinic|dentist|vet|pool|museum|movie theater|cinema|hardware store)"
     private val nearby = Regex("\\b(near(by| me| here| us)|around (here|me|us)|closest to me|in my (area|town|city|neighborhood))\\b|\\b(nearest|closest) \\w+|\\b(the|my|our|a) (\\w+ ){0,2}$shop\\b.*\\b(open|close[sd]?|hours)\\b|\\b(open|close[sd]?|hours)\\b.*\\b(the|my|our) (\\w+ ){0,2}$shop\\b|\\b(weather|forecast|temperature|sunset|sunrise)\\b|\\b(will|is) it (going to |gonna )?(rain|snow|be (hot|cold|sunny|windy|warm))\\w*\\b", RegexOption.IGNORE_CASE)

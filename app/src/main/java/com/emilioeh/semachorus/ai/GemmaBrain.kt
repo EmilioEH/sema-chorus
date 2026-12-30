@@ -318,6 +318,11 @@ class GemmaBrain(
                     if (sure >= Lookup.ALONE) return Reply(one, searched = words, pages = pages)
                 }
             }
+            val quotes = Lookup.quotes(said, words, read)
+            if (quotes.isNotEmpty()) talker.choose(Lookup.pickQuote(said, quotes), "ABCDEF".take(quotes.size + 1)).let { l ->
+                val best = l.indices.maxBy { l[it] }; note("[quote ${"ABCDEF"[best]} %.2f]".format(l[best]))
+                if (best < quotes.size && l[best] >= .6f) return Reply(Lookup.quoted(quotes[best]), searched = words, pages = pages.filter { it.address == quotes[best].first.address })
+            }
             return Reply(Lookup.NOTHING, searched = words, pages = pages)
         } finally { looking(null) }
     }
