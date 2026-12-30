@@ -14,8 +14,9 @@ tap "Look around with sample projects"
 tap "Projects"; tap "Recipe Box"; tap "Notes"; tap "Add a note"; write "Metric only"; tap "Add"; sees "Metric only"; pages
 tap "Sema"; tap "Ask Sema or start something"; write "Creating packing lists"; tap "Send"; sleep 6; look; shot old-chat
 tap "Download"; sees "Downloading Gemma 4 E4B" 30
-for i in $(seq 1 90); do look; has "Gemma 4 E4B, on this phone" && break; [ $((i % 8)) = 0 ] && has "0%, 0.0 GB" && nudge; sleep 12; done
-sees "Gemma 4 E4B, on this phone"; shot first
+# When it's there, the card in the chat goes away. Only Settings names it then.
+for i in $(seq 1 90); do look; has "Downloading Gemma" || has "Checking that" || break; [ $((i % 8)) = 0 ] && has "0%, 0.0 GB" && nudge; sleep 8; done
+tap "Settings"; scroll "Gemma 4 E4B, on this phone"; pages; shot first
 was=$(adb shell ls -la /sdcard/Android/data/$app/files/models); echo "$was"
 echo "=== a build with another key must be refused"
 keytool -genkeypair -keystore other.p12 -storetype PKCS12 -alias o -keyalg RSA -validity 9 -dname CN=other -storepass password -keypass password 2>/dev/null
