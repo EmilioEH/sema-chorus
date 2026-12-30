@@ -55,7 +55,7 @@ private fun Outcome(ui: Ui, item: Item) {
 
 @Composable
 private fun Findings(item: Item) {
-    Heading("Look closely at", Modifier.padding(top = 16.dp, bottom = 6.dp))
+    Heading(if (item.realBuild) "What I checked" else "Look closely at", Modifier.padding(top = 16.dp, bottom = 6.dp))
     item.findings.forEach { f ->
         Row(Modifier.padding(vertical = 4.dp)) {
             Box(Modifier.padding(top = 7.dp)) { Dot(f.signal, 7.dp) }
