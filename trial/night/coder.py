@@ -5,7 +5,7 @@ import time
 
 from sema_trial import checks
 
-from . import app, model as M
+from . import app, glossary, model as M
 from .repo import Project
 
 SYSTEM = """You are Sema. You change Emilio's Android app for him, alone, on his phone. He writes one short request in everyday words and can't answer questions now.
@@ -46,11 +46,11 @@ NOTE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["pl
         "edit": {"type": "string", "minLength": 15, "maxLength": 350}, "done": {"type": "boolean"}}}}}}
 
 
-def note_text(d):
+def note_text(d, changed=True):
     if not isinstance(d, dict) or not d.get("plan"):
         return ""
     return ("PLACES\n" + "\n".join(f"{p['file']}: {p['where']}" for p in d.get("places") or []) + "\nLEARNED\n" + "\n".join("- " + str(x) for x in d.get("learned") or [])
-            + f"\nDECIDED\n{d.get('decided', '')}\nPLAN\n" + "\n".join(f"{n}. {'(done) ' if p.get('done') else ''}{p['edit']}" for n, p in enumerate(d["plan"], 1)))
+            + f"\nDECIDED\n{d.get('decided', '')}\nPLAN\n" + "\n".join(f"{n}. {'(done) ' if p.get('done') and changed else ''}{p['edit']}" for n, p in enumerate(d["plan"], 1)))
 
 
 TOOLS = [
@@ -102,7 +102,7 @@ class Try:
         self.good = None         # the last files that compiled and passed
         self.used_app = None     # (text of the change, what was seen)
         self.refused = self.same_said = 0
-        self.reads, self.toured, self.idle, self.trouble, self.effort, self.built, self.extra = [], None, 0, False, None, None, ""
+        self.reads, self.toured, self.idle, self.trouble, self.effort, self.built, self.extra, self._facts = [], None, 0, False, None, None, "", None
         self.phone = app.Phone(ws.work, old)
         self.stats = {"edits": 0, "refused_edits": 0, "checks": 0, "broken_builds": 0, "app": 0, "restarts": 0, "reviews": []}
 
@@ -110,7 +110,12 @@ class Try:
 
     def start(self, extra=""):
         return [{"role": "system", "content": SYSTEM},
-                {"role": "user", "content": ASK.format(request=self.task["request"], spec=self.spec, map=self.repo.map(), notes=self.notes) + extra}]
+                {"role": "user", "content": ASK.format(request=self.task["request"], spec=self.spec, map=self.repo.map(), notes=self.facts() + self.notes) + extra}]
+
+    def facts(self):
+        if self._facts is None:
+            self._facts = "\n" + glossary.words(self.task["request"]) + "\n" + glossary.saving(self.repo, self.task["request"])
+        return self._facts
 
     def run(self):
         """Works until the model finishes, gives up or runs out of time. Returns why it ended."""
@@ -192,8 +197,8 @@ class Try:
         note = ""
         ask = "Pause. Everything above will be cleared to make room. Don't use a tool now. Write a note to yourself. " + NOTE
         try:
-            r = self.llm.chat(messages + [{"role": "user", "content": ask}], tools=tools(past=bool(self.past)), choice="none", schema=NOTE_SCHEMA, max_tokens=1300, think=800, temperature=0.4, role="note", effort=self.effort)
-            note = note_text(M.load(r["content"]))
+            r = self.llm.chat(messages + [{"role": "user", "content": ask}], tools=tools(past=bool(self.past)), choice="none", schema=NOTE_SCHEMA, max_tokens=1300, think=1500, temperature=0.4, role="note", effort=self.effort)
+            note = note_text(M.load(r["content"]), bool(self.change()))
         except (M.TooLong, RuntimeError):
             pass
         if len(note) < 40:
@@ -245,6 +250,14 @@ class Try:
                 places += got
         if not places:
             places = self.reads[-4:]
+        elif len(places) < 4:
+            # A change to one function nearly always touches the place that calls it.
+            for p, a, b in list(places):
+                for d in self.repo.decls(p) if p.endswith(".kt") else []:
+                    if d["kind"] == "fun" and a <= d["line"] <= b:
+                        for f in self.repo.kotlin(True):
+                            places += [(f, max(1, n - 8), n + 10) for n, l in enumerate(self.ws.read(f).split("\n"), 1)
+                                       if re.search(r"(?<!fun )\b" + d["name"] + r"\(", l) and not (f == p and a <= n <= b)][:2]
         joined = []  # places that touch each other are shown as one
         for p, a, b in places[:14]:
             for k, (q, x, y) in enumerate(joined):
