@@ -77,7 +77,7 @@ class GemmaBrain(
             // Words that can only mean one thing. A model could still take "why did everything stop" for small talk.
             if (question == null && (Prompts.isQuestion(said.text) || "?" in said.text) && !Moods.isOpinion(said.text) && !Moods.isIdea(said.text)) Truth.surely(said, world, can())?.let { return Reply(it) }
             // "What if it asked how I feel first?" is an idea to think along with. Starting on it unasked would be the wrong answer.
-            if (calm && Moods.isIdea(said.text) && !Truth.aboutTheWork(said.text)) return talk(said, world, null).let { if (it.does == Does.Nothing && Moods.isProposal(said.text)) it.copy(chips = listOf(Fixed.BUILD_IT), does = Does.AskBuild) else it }
+            if (calm && (Moods.isIdea(said.text) && !Truth.aboutTheWork(said.text) || Moods.wouldYou(said.text))) return talk(said, world, null).let { if (it.does == Does.Nothing && Moods.isProposal(said.text)) it.copy(chips = listOf(Fixed.BUILD_IT), does = Does.AskBuild) else it }
             val meanings = Prompts.meanings(said, world)
             val means = Prompts.decide(said, world, meanings, talker.choose(Prompts.pick(said, world, meanings, now(), can().code), Prompts.letters(meanings.size)))
             when (val does = means.does) {

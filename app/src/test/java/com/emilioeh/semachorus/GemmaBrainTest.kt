@@ -510,13 +510,19 @@ class GemmaBrainTest {
     }
 
     @Test fun `what can only mean one thing never waits for the model's guess`() {
-        for ((text, item, want) in listOf(Triple("so nothing is building right now?", null, "Nothing is running"), Triple("what would happen to my habits if i dont keep it", 20, "stays as it was"), Triple("is the recipe box stuck", null, "Pick an icon size"), Triple("did the streak thing get fixed", null, "hard to see in dim light"), Triple("do the streak bars look ok", null, "hard to see in dim light"), Triple("can i install the dark mode build on my wife's phone?", null, "is a sample, made up"), Triple("whats holding up the recipe icons", null, "Pick an icon size"))) {
+        for ((text, item, want) in listOf(Triple("so nothing is building right now?", null, "Nothing is running"), Triple("what would happen to my habits if i dont keep it", 20, "stays as it was"), Triple("is the recipe box stuck", null, "Pick an icon size"), Triple("whats up with my shopping app", null, "I don't see that in your projects"), Triple("did the streak thing get fixed", null, "hard to see in dim light"), Triple("do the streak bars look ok", null, "hard to see in dim light"), Triple("can i install the dark mode build on my wife's phone?", null, "is a sample, made up"), Triple("whats holding up the recipe icons", null, "Pick an icon size"))) {
             val w = SampleWorld.make(start); val said = Msg(w.nextId, true, text, start, projectId = item?.let { w.item(it)!!.projectId }, aboutItem = item)
             val answer = kotlinx.coroutines.runBlocking { GemmaBrain(Script(picks = "just talks", mood = Mood.KNOW, says = "I don't know."), SampleBrain(), { true }).reply(said, w.copy(chat = w.chat + said)).text }
             assertTrue("$text: $answer", want in answer)
         }
         val w = SampleWorld.make(start); val sad = Msg(w.nextId, true, "something is going on with my sister", start)
         assertEquals("I'm here.", kotlinx.coroutines.runBlocking { GemmaBrain(Script(picks = "just talks", mood = Mood.LOW, says = "I'm here."), SampleBrain(), { true }).reply(sad, w.copy(chat = w.chat + sad)).text })
+    }
+
+    @Test fun `a battery and a remote are not jobs`() {
+        val w = SampleWorld.make(start)
+        for (t in listOf("how long until my phone battery is dead", "we have four remotes and none of them turn on the tv")) assertFalse("$t ${Truth.jobs(Msg(900, true, t, start), w)?.map { it.title }}", Truth.names(Msg(900, true, t, start), w))
+        play(script = Script(picks = "in which project", mood = Mood.IDEA, says = "I'd keep it visible.")) { d, _ -> d.say("Would you put the settings behind a swipe? It would hide the ugly gear icon"); testScheduler.advanceTimeBy(100); assertEquals("I'd keep it visible.", d.world.value.chat.last().text) }
     }
 
     @Test fun `do can start a question or an order`() {

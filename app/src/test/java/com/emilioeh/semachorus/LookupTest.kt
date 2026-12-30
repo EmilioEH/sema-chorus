@@ -98,9 +98,9 @@ class LookupTest {
     }
 
     @Test fun `your own life and your own work are never searched`() {
-        for (t in listOf("did I already tell you my wife's birthday?", "when is my appointment today", "what did you say about the price")) assertTrue(t, Lookup.isYours(t))
+        for (t in listOf("did I already tell you my wife's birthday?", "when is my appointment today", "what did you say about the price", "when is my flight", "do i have a meeting today")) assertTrue(t, Lookup.isYours(t))
         for (t in listOf("Is the recipe box finished?", "what's the latest build?", "is dark mode done today", "My dad's test results came back and it's not good", "what are you building right now?")) { val web = Web(); ask(t, web); assertTrue("$t: ${web.asked}", web.asked.isEmpty()) }
-        for (t in listOf("What time does the hardware store on Main close today", "who won the game last night", "What's the best selling phone this month?", "look up the tallest building", "can you look up how long eggs keep", "whats the weather tomorrow")) { val web = Web(); ask(t, web); assertEquals(t, 1, web.asked.size) }
+        for (t in listOf("What time does the hardware store on Main close today", "who won the game last night", "What's the best selling phone this month?", "look up the tallest building", "can you look up how long eggs keep", "whats the weather tomorrow", "how do i turn on predictive back in jetpack compose", "how do i clean my oven")) { val web = Web(); ask(t, web); assertEquals(t, 1, web.asked.size) }
     }
 
     @Test fun `search in your app is not a search on the web`() {

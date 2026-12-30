@@ -133,6 +133,9 @@ object Moods {
     private val proposal = Regex("^((so|ok|okay|hey|and|hm+)[, ]+)*what if\\b|\\b((good|bad|smart|dumb|crazy|weird) idea|thoughts|what do you think|makes? sense|worth it|too (much|big|small|loud|busy|weird|early|late))\\s*\\?+$", RegexOption.IGNORE_CASE)
     // "For the recipe box, one long list or folders?" and "Would you hide the settings?"
     private val choosing = Regex("^(for|in|on) (the|a|an|my|this) [^?]{3,40}, [^?]* or [^?]*\\?+$|^would you (put|make|use|hide|show|keep|add|have|place|move)\\b", RegexOption.IGNORE_CASE)
+    private val wouldYou = Regex("^would you (put|make|use|hide|show|have|place|move)\\b", RegexOption.IGNORE_CASE)
+    /** "Would you put the settings behind a swipe?" asks what Sema thinks, and orders nothing. */
+    fun wouldYou(text: String) = wouldYou.containsMatchIn(text.trim())
     fun isIdea(text: String) = isProposal(text) || isOpinion(text) && eitherOr(text) || choosing.containsMatchIn(text.trim()) || Regex("\\bwho'?s right\\b", RegexOption.IGNORE_CASE).containsMatchIn(text.replace('’', '\''))
     // "You should do standup" is about Sema, and just talk.
     private val adviceForSema = Regex("\\b(you|u) should\\b", RegexOption.IGNORE_CASE)
