@@ -111,6 +111,9 @@ def differences(steps, new, old):
     return rows
 
 
+STAYS = "it stays like that, so it was remembered"
+
+
 def _look(shot):
     """What is on the screen, without where."""
     return sorted(PLACE.sub("", app._line(n)) for n in shot["screen"])
@@ -127,7 +130,7 @@ def _way(steps, new, i):
             now, j = new[j + 1], j + 1  # closing the app and opening the same board again are one thing
             said = "closing the app and opening this board again"
         else:
-            said = s["do"] if s["do"] in ("unfold", "fold") else app.step_words(s)
+            said = {"unfold": "opening the phone to its big screen", "fold": "closing the phone to its small screen"}.get(s["do"]) or app.step_words(s)
         if not now["ok"]:
             if len(way) > 1 and "NOT" in way[-1]:
                 break  # the way ended there already
@@ -135,7 +138,7 @@ def _way(steps, new, i):
             break
         if s["do"] in ("reopen", "unfold", "fold"):
             if _look(was) == _look(now):
-                got = "it stays like that"
+                got = STAYS if s["do"] == "reopen" else "it stays like that"
             elif way and _look(now) == start:
                 got = f"it does NOT stay like that, {back}"
             elif s["do"] == "reopen":
@@ -146,7 +149,8 @@ def _way(steps, new, i):
             got = back
         else:
             got = " | ".join(app._step(was, now))
-        way.append(f"{said}: {got}")
+        if not (way and way[-1].endswith(back) and got in (STAYS, "it stays like that")):  # nothing new after all is back
+            way.append(f"{said}: {got}")
         j += 1
     return way
 
@@ -240,12 +244,37 @@ def _items(lines):
     return out
 
 
+def _sizes(lines):
+    """Width, height and place of one thing as one fact: "size of p1: 90x60 -> 130x87, same proportions"."""
+    got, rest = {}, []
+    for l in lines:
+        m = re.match(r"saved items\[([^\]]+)\]\.([wh]|x|y): (-?[\d.]+) -> (-?[\d.]+)$", l)
+        if m:
+            got.setdefault(m.group(1), {})[m.group(2)] = (float(m.group(3)), float(m.group(4)))
+        else:
+            rest.append(l)
+    out = []
+    for i, g in got.items():
+        if "w" in g and "h" in g:
+            (w0, w1), (h0, h1) = g["w"], g["h"]
+            same = w0 and h0 and abs(w1 / w0 - h1 / h0) < 0.08 * max(w1 / w0, h1 / h0)
+            out.append(f"saved size of {i}: {w0:g}x{h0:g} -> {w1:.0f}x{h1:.0f} (width x height), " + ("same proportions" if same else "proportions changed"))
+        elif "w" in g or "h" in g:
+            k = "w" if "w" in g else "h"
+            out.append(f"saved {'width' if k == 'w' else 'height'} of {i}: {g[k][0]:g} -> {g[k][1]:.0f}")
+        else:
+            out.append(f"saved place of {i}: moved by {', '.join(f'{b - a:.0f} {n}' for (a, b), n in ((g.get('x', (0, 0)), 'across'), (g.get('y', (0, 0)), 'down')) if round(b - a))}")
+    return out + rest
+
+
 def _pair(now, before):
     """The two sides with only what tells them apart, in the same order of facts."""
-    a, b = _items(now), _items(before)
+    a, b = _sizes(_items(now)), _sizes(_items(before))
+    if not any(l.endswith("same proportions") for l in a + b):
+        a, b = ([l.removesuffix(", proportions changed") for l in k] for k in (a, b))
     both = [l for l in a if l in b]
     a, b = [l for l in a if l not in both], [l for l in b if l not in both]
-    shifted = any(re.match(r"saved \S*\.(x|y|w|h|zoom|centerX|centerY|fontSize)\b", l) for l in a + b)
+    shifted = any(re.match(r"saved (size|width|height|place) of|saved \S*\.(x|y|w|h|zoom|centerX|centerY|fontSize)\b", l) for l in a + b)
     if shifted or any(l.startswith("saved ") for l in a + b):  # numbers say more than a rough report of the drawing
         a, b = ([l for l in k if not l.startswith("The drawing") or "box" in l and not shifted] for k in (a, b))
     for x, y in ((a, b), (b, a)):
@@ -304,9 +333,17 @@ def words(t, limit=6500):
             tails = ways_new.pop((repr(steps), first), None)
             if tails is None:
                 continue
-            tails = [k for k in tails if not any(o != k and o.startswith(k) for o in tails)]
+            # One line for each thing that can follow. A longer way is only told when its end says something new.
+            told = [k for k in tails if "; then " not in k]
+            for k in tails:
+                bits = k.split("; then ")
+                if len(bits) > 1:
+                    told += [b for b in bits[:1] if b not in told]
+                    if any(b not in told for b in bits[1:]):
+                        told.append(k)
+            tails = sorted(dict.fromkeys(told), key=lambda k: (not k.startswith("closing the app"), not k.startswith("opening the phone")))
             name = re.match(r'\w+ \(target="(.*?)"\): ', first)
-            what = "\n   OLD app: " + (f'there is no "{name.group(1)}"' if name else CANT) + "\n   NEW app: " + first + "".join("\n     after that, " + k for k in tails)
+            what = "\n   OLD app: " + (f'there is no "{name.group(1)}"' if name else CANT) + "\n   NEW app: " + first + "".join("\n     - after that, " + k for k in tails)
         else:
             a, b, both = _pair(now, before)
             a, b, moved = _short(a, b, known)

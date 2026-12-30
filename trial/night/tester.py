@@ -103,11 +103,11 @@ A programmer made the change. Code used the old app and the new app in every way
 {told}
 
 Is this part there in the new app, as he would mean it? Fill in, short:
-"shows": the facts above that are about this part, copied.
-"there": "yes" if the new app does it, "no" if the facts show that it doesn't or only half, "not seen" if no fact above is about it."""
+"shows": Emilio tries this part in the new app. What happens, from first to last? One or two sentences in your own words, only from the facts above. Say it when something doesn't stay or doesn't come back.
+"there": what follows from that. "no" if this part doesn't work, doesn't stay, or works only half. "yes" if it does all he means by it. "not seen" if no fact above is about it."""
 
 PART_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["shows", "there"], "properties": {
-    "shows": {"type": "string", "minLength": 4, "maxLength": 300}, "there": {"type": "string", "enum": ["yes", "no", "not seen"]}}}
+    "shows": {"type": "string", "minLength": 15, "maxLength": 350}, "there": {"type": "string", "enum": ["no", "yes", "not seen"]}}}
 
 ONE = """Emilio asked for a change to his app. He wrote:
 {request}
@@ -132,7 +132,7 @@ ONE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["wan
 
 def rows_of(told):
     """The numbered differences of a tour, one by one."""
-    return [r.strip() for r in re.split(r"^(?=\d+\. )", told, flags=re.M)[1:]]
+    return [r.strip("\n") for r in re.split(r"^(?=\d+\. )", told, flags=re.M)[1:]]
 
 
 def sentences(request):
@@ -142,12 +142,12 @@ def sentences(request):
 
 
 def _most(ask, good, llm, votes, **kw):
-    """Asks once. A complaint is asked again, and counts when most answers agree on it. Returns the answer that stands."""
+    """Asks until most answers agree, twice at least when votes is 3. Returns an answer that stands."""
     looks = []
     while len(looks) < votes:
         looks.append(M.load(llm.chat([{"role": "user", "content": ask}], max_tokens=400, role="judge", temperature=0.3, effort="low", **kw)["content"]) or {})
         fine = sum(good(d) for d in looks)
-        if len(looks) == 1 and fine or max(fine, len(looks) - fine) > votes // 2:
+        if max(fine, len(looks) - fine) > votes // 2:
             break
     stands = fine > len(looks) // 2
     return next((d for d in looks if good(d) == stands), looks[0])
@@ -158,7 +158,7 @@ def judge_each(task, told, llm, most=10, think=0, votes=3):
     board = next((l for l in told.splitlines() if l.startswith("On the board: ")), "")
     wanted, bad = [], []
     for part in sentences(task["request"]):
-        d = _most(PART.format(request=task["request"], part=part, told=told.split("\n", 1)[-1]), lambda d: d.get("there") != "no", llm, votes, think=think, schema=PART_SCHEMA)
+        d = _most(PART.format(request=task["request"], part=part, told="\n".join(rows_of(told)) + ("\n(" + board + ")" if board else "")), lambda d: d.get("there") != "no", llm, votes, think=think, schema=PART_SCHEMA)
         wanted.append({"thing": part, "shown": d.get("there"), "proof": d.get("shows", "")})
         if d.get("there") == "no":
             bad.append(f"He wants: {part} The app shows: {d.get('shows', '')}")
