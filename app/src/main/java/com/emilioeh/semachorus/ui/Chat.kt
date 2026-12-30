@@ -246,7 +246,8 @@ private fun Messages(ui: Ui, all: List<Msg>, project: String?, back: Color, abov
     // An answer that is longer than the screen starts at its first line, not at its last.
     LaunchedEffect(all.last().id) {
         list.scrollToItem(0)
-        if (!last.mine) list.layoutInfo.let { i -> val room = i.viewportSize.height - i.beforeContentPadding - i.afterContentPadding; i.visibleItemsInfo.firstOrNull { it.key == last.id }?.let { if (it.size > room) list.scrollBy((it.size - room).toFloat()) } }
+        // What it asks you to tap has to be there, also above the keyboard. "Look it up" once stood below the edge.
+        if (!last.mine && last.chips.isEmpty()) list.layoutInfo.let { i -> val room = i.viewportSize.height - i.beforeContentPadding - i.afterContentPadding; i.visibleItemsInfo.firstOrNull { it.key == last.id }?.let { if (it.size > room) list.scrollBy((it.size - room).toFloat()) } }
     }
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(start = 14.dp, end = 14.dp, top = above, bottom = 10.dp + below), reverseLayout = true) {
         // The answer grows in its own bubble. When it is done, the real message takes its place.

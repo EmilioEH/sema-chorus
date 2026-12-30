@@ -467,11 +467,11 @@ class GemmaBrain(
         val parts = meant.parts.take(3).mapNotNull { p -> Private.safe(p.words, said, world)?.takeIf { Gist.hasSubject(it) && !Lookup.needsPlace(it) }?.let { p.copy(words = it) } ?: null.also { note("[kept in: ${p.words}]") } }
         if (parts.isEmpty()) return Reply(Lookup.PRIVATE)
         val points = known?.points.orEmpty().toMutableList(); val fresh = mutableListOf<Point>(); val missing = mutableListOf<String>()
-        val seen = points.map { it.page.address }.toMutableSet(); var gone: java.io.IOException? = null; var pages = 0
+        val seen = points.map { it.page.address }.toMutableSet(); var gone: java.io.IOException? = null; var failed = 0; var pages = 0
         try {
             for (p in parts) {
                 looking(p.words); steps.begin(What.SEARCH, p.words); note("[looked up: ${p.words}]")
-                val found = try { searched(look, p.words) } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work"); gone = e; continue }
+                val found = try { searched(look, p.words) } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work"); gone = e; failed++; continue }
                 val asked = said.copy(text = "$question ${p.what}")
                 val read = Lookup.about(Lookup.order(found), question).filter { Lookup.site(it.address).isNotEmpty() && it.address !in seen }.distinctBy { Lookup.site(it.address) }.take(4)
                 steps.end(if (read.isEmpty()) "Nothing new came back" else "Found ${read.size} to read", pages = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) })
@@ -488,13 +488,14 @@ class GemmaBrain(
         } finally { looking(null) }
         points += fresh
         if (fresh.isEmpty()) when {
-            gone != null -> Reply(if ("too many" in gone.message.orEmpty()) Lookup.BUSY else Lookup.OFFLINE)
+            // One search that fails is no reason to say there's no internet, when the others came back.
+            gone != null && failed == parts.size -> Reply(if ("too many" in gone.message.orEmpty()) Lookup.BUSY else Lookup.OFFLINE)
             more != null -> Reply(if (pages == 0) "I searched again, and only pages I had already read came back. Want one part of it in more detail? Tell me which." else "I read ${if (pages == 1) "one more page" else "$pages more pages"}, and they say what I already told you. So that seems to be the gist of it. Want one part of it in more detail? Tell me which.", from = Lookup.from(pages), searched = parts.joinToString("”, “") { it.words })
             known == null -> byHeart(said, world, question) ?: Reply(Lookup.NOTHING, searched = parts.joinToString("”, “") { it.words })
             else -> null
         }?.let { return it }
         // What is new comes first, because that is what you asked for.
-        val use = (if (more != null) fresh else fresh + known?.points.orEmpty()).take(Research.POINTS); val pagesUsed = use.map { it.page }.distinctBy { it.address }
+        val use = Research.everyday(if (more != null) fresh else fresh + known?.points.orEmpty(), "$question ${said.text}", 5) { it.text }.take(Research.POINTS); val pagesUsed = use.map { it.page }.distinctBy { it.address }
         val sheet = use.map { Found(it.page.title, it.page.address, it.text) }
         var out: String? = null; var spare: List<String> = emptyList()
         for (n in 0..1) {
@@ -504,8 +505,11 @@ class GemmaBrain(
             val kept = lines.filter { l -> val bare = if (Research.isPoint(l)) l.substringAfter(' ') else l
                 (Lookup.numbersHold(bare, said.copy(text = "$question ${said.text}"), sheet) && !Pretend.toHaveRead(bare) && talker.choose(Research.backed(use, question, bare), "AB")[0].also { note("[line %.2f".format(it) + ": $l]") } >= Research.BACKED).also { if (!it) note("[left out: $l]") } }
             steps.end(when { kept.size == lines.size -> "My notes say all of it"; kept.isEmpty() -> "My notes don't say that, so I'm not sending it"; else -> "Left out ${lines.size - kept.size} of ${lines.size} lines that my notes don't back up" }, lines.filter { it !in kept }.joinToString("\n").ifBlank { null })
-            if (kept.size > spare.size) spare = kept
-            if (kept.count(Research::isPoint) >= 2 && kept.size * 3 >= lines.size * 2) { out = Research.put(kept, missing); break }
+            val easy = Research.everyday(kept.filter(Research::isPoint), "$question ${said.text}", 3) { it }.let { e -> kept.filter { !Research.isPoint(it) || it in e } }.also { if (it.size < kept.size) note("[trade words: ${(kept - it.toSet()).joinToString(" / ")}]") }
+            if (easy.size > spare.size) spare = easy
+            // Mostly trade words: once more, before you get that.
+            if (n == 0 && easy.size < kept.size && easy.size * 2 < lines.size) continue
+            if (kept.count(Research::isPoint) >= 2 && kept.size * 3 >= lines.size * 2) { out = Research.put(easy, missing); break }
         }
         val text = out ?: if (spare.count(Research::isPoint) >= 3) Research.put(spare, missing) else Research.plainly(question, fresh)
         return Reply(text, searched = parts.joinToString("”, “") { it.words }, pages = pagesUsed, from = Lookup.from(pagesUsed.size), study = Study(known?.id ?: 0, question, points, missing))
