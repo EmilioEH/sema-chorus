@@ -59,12 +59,12 @@ class GemmaBrain(
         }
     }
 
-    private suspend fun begin(r: Round, d: Duo) {
-        if (r.begun) return
+    /** [now] is when an answer from A is needed. Before that it only starts when the message looks like one for A. */
+    private suspend fun begin(r: Round, d: Duo, now: Boolean = false) {
+        if (r.begun || !now && !r.wantsDraft) return
         r.begun = true
-        if (!r.wantsDraft) return
         val both = d.together(); r.clock.both = both
-        val prompt = Drafts.ask(r.said, r.world, now(), aboutTheApp(r.said, r.world) || isAboutWork(r.said, r.world))
+        val prompt = Drafts.ask(r.said, r.world, this@GemmaBrain.now(), aboutTheApp(r.said, r.world) || isAboutWork(r.said, r.world) || Moods.isOpinion(r.said.text) || Moods.isIdea(r.said.text))
         suspend fun write(who: Talker) = r.clock.time(who, true) { it.say(prompt, 130, .4f, r.said.id) }
         r.draft = r.scope.async(start = if (both) CoroutineStart.DEFAULT else CoroutineStart.LAZY) {
             try { write(d.writer(both)) } catch (e: TalkFailed) {
@@ -78,10 +78,10 @@ class GemmaBrain(
     /** What A wrote, when the app lets it through and B sees nothing in it that has to be looked up. */
     private suspend fun passed(said: Msg, world: World, mood: Mood?): String? {
         val r = round ?: return null; val d = duo?.takeIf { it.on } ?: return null
-        begin(r, d)
+        begin(r, d, now = true)
         val raw = r.draft?.await() ?: return null
-        val text = Drafts.tidy(raw, mood)
-        note("[A: ${text.replace("\n", " / ")}]")
+        val text = Drafts.tidy(raw, mood, said.text)
+        note("[A: ${raw.replace("\n", " / ")}]")
         if (!Drafts.fits(text, mood)) { note("[the app says no]"); return null }
         if (mood == Mood.KNOW && Moods.admits(text)) return null
         val look = talker.choose(Drafts.needsALook(said, world, text), "AB")[0]; note("[needs a look %.2f]".format(look))
@@ -91,8 +91,9 @@ class GemmaBrain(
         return text
     }
 
-    /** An order starts work, and a fresh question goes to the web. Neither needs words from A. */
+    /** An order starts work, a fresh question goes to the web, and how the work stands is written by the app. None of them needs words from A. */
     private fun wantsDraft(said: Msg, world: World) = duo?.on == true && Prompts.openQuestion(said, world) == null && !Prompts.wantsApp(said.text) && !(Prompts.isOrder(said.text) && !Prompts.isQuestion(said.text)) &&
+        (Moods.isOpinion(said.text) || Moods.isIdea(said.text) || !aboutTheApp(said, world) && !isAboutWork(said, world)) &&
         !(look != null && world.settings.online != false && !aboutTheApp(said, world) && Prompts.isQuestion(said.text) && (Lookup.wants(said.text) || Lookup.isFresh(said.text)))
 
     override suspend fun reply(said: Msg, world: World): Reply = coroutineScope {
@@ -210,7 +211,7 @@ class GemmaBrain(
     private fun lastWasLight(said: Msg, world: World) = world.chat.lastOrNull { it.id < said.id && !it.mine }?.takeIf { it.light }?.text
 
     // "We have four remotes and none of them work" isn't about the work, even when it sounds like a report.
-    private suspend fun aboutWork(said: Msg, world: World): Reply = known(said, world) ?: if (Prompts.openQuestion(said, world) == null && world.item(said.aboutItem)?.open != true && !Prompts.isQuestion(said.text) && "?" !in said.text && !world.names(said.text) && !Truth.names(said, world) && !Prompts.isDisputed(said.text) && !aboutSema.containsMatchIn(said.text)) talk(said, world, null) else Reply(passed(said, world, null) ?: written(said, Prompts.answer(said, world, now(), can().code), null) ?: "I don't have an answer to that.")
+    private suspend fun aboutWork(said: Msg, world: World): Reply = known(said, world) ?: if (Prompts.openQuestion(said, world) == null && world.item(said.aboutItem)?.open != true && !Prompts.isQuestion(said.text) && "?" !in said.text && !world.names(said.text) && !Truth.names(said, world) && !Prompts.isDisputed(said.text) && !aboutSema.containsMatchIn(said.text)) talk(said, world, null) else Reply(written(said, Prompts.answer(said, world, now(), can().code), null) ?: "I don't have an answer to that.")
 
     /** What the saved work answers completely is written by the app, so nothing gets concluded that isn't there. */
     private suspend fun known(said: Msg, world: World, sure: Boolean = true): Reply? {

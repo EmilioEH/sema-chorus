@@ -4,6 +4,7 @@ name: Job
 # and then a change to it. It says whether this works, not how fast: this computer is far slower than the Fold's AI chip.
 on:
   push:
+    branches-ignore: ["claude/voice-**"]
     paths:
       - app/src/main/java/com/emilioeh/semachorus/ai/CoderBrain.kt
       - app/src/main/java/com/emilioeh/semachorus/ai/WebCoder.kt

@@ -76,9 +76,19 @@ class TwoVoicesTest {
     @Test fun `an order gets no draft`() { ask("add a dark mode to the recipe box", A(), B()); assertFalse("A" in order) }
 
     @Test fun `A sees the work only when you ask about it`() {
-        val a = A(); ask(squirrel, a, B()); assertTrue(a.prompts.single().let { "details aren't shown" in it && "What the app knows right now" !in it })
+        val a = A(); ask(squirrel, a, B()); assertTrue(a.prompts.single().let { "like an old friend" in it && "Habit App" !in it })
         val a2 = A(); ask("Do we need a save button in the recipe box or should it just save by itself?", a2, B(mood = Mood.IDEA)); assertTrue(a2.prompts.single(), "What the app knows right now" in a2.prompts.single())
     }
+
+    @Test fun `promises go, and what is left still answers`() {
+        assertEquals("Bottom is better for one-handed use since your thumb reaches there naturally.", Drafts.tidy("Bottom is better for one-handed use since your thumb reaches there naturally. I'll move the button there and test the reach.", Mood.IDEA))
+        assertEquals("That sounds like a funny glitch, but your vacuum is probably just following its map.", Drafts.tidy("That sounds like a funny glitch, but your vacuum is probably just following its map. I'm going to keep the habit app dark mode while you figure out the robot.", Mood.PLAY))
+        assertEquals("That's a very specific kind of drama.", Drafts.tidy("That's a very specific kind of drama. I'll add a note to the plan to include a \"Fern Mode\" for extra points.", Mood.PLAY))
+        assertEquals("I'm so sorry. I'll be here if you want to talk.", Drafts.tidy("I'm so sorry. I'll be here if you want to talk. We can get back to the Habit App later.", Mood.LOW))
+        assertFalse(Drafts.fits(Drafts.tidy("I'll build that for you.", Mood.IDEA), Mood.IDEA))
+    }
+
+    @Test fun `how the work stands needs nothing from A`() { ask("Is the recipe box finished?", A(), B()); assertFalse("A" in order) }
 
     @Test fun `questions at the end go, unless the day was rough`() {
         assertEquals("That bagel had it coming.", Drafts.tidy("That bagel had it coming. Did it at least look guilty?", Mood.PLAY))

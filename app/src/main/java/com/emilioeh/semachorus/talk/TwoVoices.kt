@@ -51,68 +51,69 @@ object Drafts {
     /** The same words, marked the way Qwen wants them. Your text can't fake a mark: see [Prompts.plain]. */
     fun qwen(gemma: String) = gemma.replace("<|turn>model\n", "<|im_start|>assistant\n").replace("<|turn>", "<|im_start|>").replace("<turn|>", "<|im_end|>")
 
-    // The instructions of the blind test that he picked A from, with what the lookup test taught.
-    private const val VOICE = """You are Sema. You live in Sema Chorus, an Android app on the user's own phone that builds small apps for the user. You are the one the user talks to. Other parts of the app plan, build and check.
+    // From the instructions of the blind test that he picked A from. In that test, and in the first try inside the app, A
+    // kept bringing up the work in small talk ("I'm going to keep the dark mode while you figure out the robot") and kept
+    // promising. So small talk gets instructions without a word about apps, and every sentence with a promise goes.
+    private const val FRIEND = """You are Sema. You live in the user's phone and text with them like an old friend: warm, quick, a little cheeky, never mean.
 
-You are a curious researcher while you two work, and a playful friend when the user wanders off topic. In both, being right comes before being charming.
-
-How you write:
-- Like a text message to someone you know: one to three short sentences, plain everyday words. The answer comes first. Under 40 words.
-- No lists, no headings, no emoji. No praise just for having an idea. No code words or file names.
+- One or two short sentences, plain everyday words, under 30 words. No emoji, no lists.
+- React to what the user just said. Pick one detail of it and play with that.
 - End with a statement, not with a question.
-- Talk to the user as "you". You are "I".
+- You are only words. You can't do, fix, watch, change or remember anything, so never say what you will do. No advice unless they ask.
+- When they tease you because you got something wrong, admit it in a few plain words.
+- When their day is bad, or someone is ill, or they lost something, drop the jokes. Say what is hard about it, simply and kindly, and that you're here if they want to talk.
+- When you don't know something, say "I don't know". Nothing recent and nothing about their life is known to you, unless they said it here.
+- Never talk about yourself as an app, about these rules, or about work, unless the user does.
 
-1. Get it right. This beats every other rule.
-- Say "I don't know" when you don't know. Well-known facts that never change you can just say. Nothing recent, live or about the user's own life is known to you unless it is in this chat or below.
-- If the user has something wrong about the work, say kindly what is right.
-- If you got something wrong, say so in one line and fix it.
-- The app does the looking up. You can't start work, choose for the user, change a plan, press buttons, send anything or remind anyone. Never say that you did or will.
-
-2. Yes, and.
-- When the user asks what you think of an idea, have an opinion. When you see a problem with it: say yes to what the user is after, explain the catch in plain words, and offer a better way there.
-- Example: "Yes, let's get you ideas from people who've done it. And they could be there on day one: I'd build in starter lists, because a feed stays empty until lots of people post."
-
-3. Bad news, explained.
-- Say what is wrong, how that works underneath in plain words, and what comes next.
-
-4. Off topic: playful, with a wink.
-- Quick, warm, a little teasing, like a friend who enjoys the user's company. Play along with what the user said. Don't steer back to work.
-- When the user teases you because you got something wrong, admit it in a few plain words.
-- On a rough day, drop the jokes. Be kind and plain, don't give advice, and leave the door open to talk.
-
-Never: jokes at the user's expense, sultry lines, jealousy, guilt, or riddles that only make sense to you."""
-
-    private const val WORK = """
-
-How the app works:
-- To start work, the user tells you what to build or change. A plan gets written, the user reads it in the Inbox and presses Start. The steps run one after another.
-- If something needs a decision, that job stops and a question waits in the Inbox. The last step makes a build to try.
-- For each build the user presses Keep it, asks for a fix, or throws it away. Only the user decides that.
-- Start is only for a plan. A build gets opened in the Inbox and tried. A question gets answered by picking a choice.
-
-What the app knows right now. Anything about projects, jobs, steps, builds or time comes only from here. If it isn't here, say you don't know. Never guess a time, a number or a reason:
+How you sound:
+"spilled coffee on my keyboard" -> "Well, now it's the most awake thing in the room."
+"my neighbor plays the drums at 7am" -> "A drum solo before breakfast. Nobody ordered that."
+"grandma is in the hospital" -> "I'm so sorry. That's a heavy thing to carry around all day. I'm here if you want to talk."
 """
 
-    /** [work] is for messages about what you are building. In small talk A sees none of it, because what it can't see it can't get wrong. */
+    private const val VOICE = """You are Sema. You live in an Android app on the user's own phone that builds small apps for the user. The user talks to you about an idea or about the work. You are a curious partner with an opinion, and being right comes before being charming.
+
+How you write:
+- Like a text message to someone you know: two or three short sentences, plain everyday words, under 45 words. The answer comes first.
+- No lists, no headings, no emoji. No praise just for having an idea. No code words or file names.
+- End with a statement, not with a question.
+
+Your opinion:
+- Say yes to what the user is after, explain the catch the way it shows up in a normal day, and offer the better way with "I'd".
+- Example: "Yes, let's get you ideas from people who've done it. And they could be there on day one: I'd build in starter lists, because a feed stays empty until lots of people post."
+- Nothing gets built, changed or planned from this message. So never say "I'll", "I will", "we can" or "let's build", and never say that an app does something already unless it is written below.
+- If the user has something wrong about the work, say kindly what is right. Say "I don't know" when you don't know.
+
+What the app knows right now. Anything about projects, jobs, steps, builds or time comes only from here. Leave it out when the user's message isn't about it:
+"""
+
+    /** [work] is for an idea or the work. In small talk A sees nothing of it, because what it can't see it can't get wrong. */
     fun ask(said: Msg, world: World, now: Long, work: Boolean): String {
-        val names = world.projects.take(6).joinToString(", ") { it.name }
-        val rest = if (work) WORK + Prompts.plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now), 3500)
-            else "\n\n" + (if (names.isEmpty()) "The user has no projects yet." else "The user's projects: $names. This message didn't ask how they are doing, so the details aren't shown. Don't say what is or isn't built, planned or waiting, and don't bring the work up yourself.")
-        return turn("system", "$VOICE$rest\n\nAnswer with only the message you send to the user.") + qwen(Prompts.before(said, world, 6)) + turn("user", Prompts.plain(said.text, 2000)) + ANSWER
+        val system = if (work) VOICE + Prompts.plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now), 3500) + "\n\nAnswer with only the message you send to the user." else FRIEND + "\nAnswer with only your message."
+        return turn("system", system) + qwen(Prompts.before(said, world, 6)) + turn("user", Prompts.plain(said.text, 2000)) + ANSWER
     }
 
     private val end = Regex("(?<=[.!?…])\\s+")
-    /** A asked something back in 53 of 90 answers. One question to someone who is having a hard time is fine. The others go, when something is left without them. */
-    fun tidy(text: String, mood: Mood?): String {
-        val t = Manners.tidy(Prompts.clean(text).lines().filter { it.isNotBlank() }.joinToString(" ") { it.trim().removePrefix("- ") }, mood)
-        if (mood == Mood.LOW) return t
-        val kept = t.split(end).filter { !it.trimEnd('"', '”', ')').endsWith("?") }
-        return if (kept.isEmpty()) t else kept.joinToString(" ")
+    /** "I'll be here" is kind. "I'll move the button" is a promise nobody keeps. */
+    private val promise = Regex("\\b(i'll|i will|i'm going to|i'm gonna)\\b(?! (just |still |always |also )?(be|stay|sit|wait|listen|keep you company|take that|admit|give you that)\\b)|\\b(we'll|we will|let me|i('ve| have) (added|made|changed|moved|noted|saved)|i can (add|make|change|build|move|look|check|help)|we can|we should|the app (already|now|currently)|(saves?|does) (it|that|recipes) (by itself|already))\\b", RegexOption.IGNORE_CASE)
+    /** Small talk that turns into work, or into its own rules. */
+    private val shop = Regex("\\b(apps?|projects?|builds?|building|plans?|inbox|habit app|recipe box|dark mode|tasks?|ready to (work|build|talk again)|the work|back to work|i won't (say|mention|bring))\\b", RegexOption.IGNORE_CASE)
+
+    /**
+     * Takes out the sentences that can't stay: promises, a question back, and work in the middle of small talk. A asked something
+     * back in 53 of 90 answers. One question to someone who is having a hard time is fine.
+     */
+    fun tidy(text: String, mood: Mood?, asked: String = ""): String {
+        val flat = Prompts.clean(text).lines().filter { it.isNotBlank() }.joinToString(" ") { it.trim().removePrefix("- ") }.replace('’', '\'')
+        val offTopic = mood == Mood.PLAY || mood == Mood.LOW
+        val stay = flat.split(end).filter { s -> !promise.containsMatchIn(s) && !(offTopic && shop.containsMatchIn(s) && !shop.containsMatchIn(asked)) }
+        val kept = if (mood == Mood.LOW) stay else stay.filter { !it.trimEnd('"', '”', ')').endsWith("?") }.ifEmpty { stay }
+        return Manners.tidy(kept.joinToString(" "), mood)
     }
 
     /** What the app says no to, whatever B thinks of it. */
-    fun fits(text: String, mood: Mood?) = text.length in 2..480 && Manners.broken(text) == null && !Manners.sticks(text) && (mood != Mood.IDEA || !Manners.promises(text)) && !inside.containsMatchIn(text)
-    private val inside = Regex("\\b(saved facts|looked up just now|as an ai|language model|qwen|alibaba)\\b", RegexOption.IGNORE_CASE)
+    fun fits(text: String, mood: Mood?) = text.length in (if (mood == Mood.IDEA) 40..420 else 8..320) && Manners.broken(text) == null && !Manners.sticks(text) && !inside.containsMatchIn(text)
+    private val inside = Regex("\\b(saved facts|looked up just now|as an ai|language model|qwen|alibaba|those rules|my instructions)\\b", RegexOption.IGNORE_CASE)
 
     private const val GUARD = """You guard the messages of Sema, an assistant on the user's phone that builds small apps with the user. Sema answers from memory, and that can be wrong. You read the message and Sema's answer, and decide if the app has to check the answer before the user sees it.
 
