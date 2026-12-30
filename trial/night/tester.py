@@ -141,9 +141,9 @@ def sentences(request):
     return parts[:6] or [request.strip()]
 
 
-def _most(ask, good, llm, votes, **kw):
-    """Asks until most answers agree, twice at least when votes is 3. Returns an answer that stands."""
-    looks = []
+def _most(ask, good, llm, votes, looks=None, **kw):
+    """Asks until most answers agree, twice at least when votes is 3. Returns an answer that stands. looks: answers from before."""
+    looks = [] if looks is None else looks
     while len(looks) < votes:
         looks.append(M.load(llm.chat([{"role": "user", "content": ask}], max_tokens=400, role="judge", temperature=0.3, effort="low", **kw)["content"]) or {})
         fine = sum(good(d) for d in looks)
@@ -156,16 +156,35 @@ def _most(ask, good, llm, votes, **kw):
 def judge_each(task, told, llm, most=10, think=0, votes=3):
     """The verdict in small steps: each thing he wants, against everything that was seen, and each difference alone for what got lost."""
     board = " ".join(re.findall(r"[\w-]+(?: and [\w-]+)+ are a group\.", next((l for l in told.splitlines() if l.startswith("On the board: ")), "")))
-    wanted, bad = [], []
+    wanted, bad, parts, rows = [], [], [], []
+
+    def part_of(part, votes, looks):
+        return _most(PART.format(request=task["request"], part=part, told="\n".join(rows_of(told)) + "\n" + board), lambda d: d.get("there") != "no", llm, votes, looks, think=think, schema=PART_SCHEMA)
+
+    def one(row, votes, looks):
+        return _most(ONE.format(request=task["request"], board=board, row=re.sub(r"^\d+\. ", "", row)), lambda d: d.get("kind") in ("asked", "harmless"), llm, votes, looks, think=think, schema=ONE_SCHEMA)
+
     for part in sentences(task["request"]):
-        d = _most(PART.format(request=task["request"], part=part, told="\n".join(rows_of(told)) + "\n" + board), lambda d: d.get("there") != "no", llm, votes, think=think, schema=PART_SCHEMA)
-        wanted.append({"thing": part, "shown": d.get("there"), "proof": d.get("shows", "")})
-        if d.get("there") == "no":
-            bad.append(f"He wants: {part} The app shows: {d.get('shows', '')}")
+        looks = []
+        parts.append([part, looks, part_of(part, votes, looks)])
     for row in rows_of(told)[:most]:
         if "OLD app: there is no " in row:
             continue  # new things take nothing away
-        d = _most(ONE.format(request=task["request"], board=board, row=re.sub(r"^\d+\. ", "", row)), lambda d: d.get("kind") in ("asked", "harmless"), llm, votes, think=think, schema=ONE_SCHEMA)
+        looks = []
+        rows.append([row, looks, one(row, votes, looks)])
+    # When the two kinds of answers don't fit together, the ones that said no are asked again, more often.
+    no, off = [p for p in parts if p[2].get("there") == "no"], [r for r in rows if r[2].get("kind") in ("wrong", "lost")]
+    if no and rows and not off and any(r[2].get("kind") == "asked" for r in rows):
+        for p in no:
+            p[2] = part_of(p[0], votes * 2 + 1, p[1])
+    elif off and not no and all(p[2].get("there") == "yes" for p in parts):
+        for r in off:
+            r[2] = one(r[0], votes * 2 + 1, r[1])
+    for part, _, d in parts:
+        wanted.append({"thing": part, "shown": d.get("there"), "proof": d.get("shows", "")})
+        if d.get("there") == "no":
+            bad.append(f"He wants: {part} The app shows: {d.get('shows', '')}")
+    for row, _, d in rows:
         wanted.append({"thing": row.splitlines()[0], "shown": d.get("kind"), "proof": d.get("shows", "")})
         if d.get("kind") in ("wrong", "lost"):
             what = "He didn't ask for this, and it was better before" if d["kind"] == "lost" else f"He wants: {d.get('wants', '')}"

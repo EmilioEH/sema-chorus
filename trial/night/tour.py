@@ -317,7 +317,9 @@ def _lines(side):
         if m and fonts.get(m.group(1)):
             n = int(m.group(2)) / (1.18 * fonts[m.group(1)])
             if round(n) and abs(n - round(n)) < 0.08:
-                l += f", the height of {'one line' if round(n) == 1 else f'{round(n)} lines'} of its words"
+                lines = "one line" if round(n) == 1 else f"{round(n)} lines"
+                l = re.sub(r"(?: and)? (?:taller|less tall) \([\d.]+ -> \d+\)", "", l) + f", as tall as its words need ({lines})"
+                l = l.replace("it gets, as", "it gets as")
         out.append(l)
     return out
 
