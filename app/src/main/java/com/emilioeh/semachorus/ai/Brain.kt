@@ -31,7 +31,7 @@ interface Brain {
 
 data class Question(val text: String, val chips: List<String> = emptyList(), val aim: String = "")
 
-data class Reply(val text: String, val chips: List<String> = emptyList(), val does: Does = Does.Nothing, /** Small talk or a joke. */ val light: Boolean = false)
+data class Reply(val text: String, val chips: List<String> = emptyList(), val does: Does = Does.Nothing, /** Small talk or a joke. */ val light: Boolean = false, val searched: String? = null, val pages: List<WebPage> = emptyList())
 
 /** What should happen besides the words. The Director does it, so the AI can't do anything that is not listed here. */
 sealed interface Does {
@@ -42,6 +42,10 @@ sealed interface Does {
     data object StartNewProject : Does
     /** It might be an idea for an app, or just talk. Starting something you didn't ask for is worse than one short question. */
     data object AskBuild : Does
+    /** Sema has to look something up, and may do that only after you said so once. */
+    data object AskOnline : Does
+    /** Writes something down in your words: with the project you are in, or with what Sema knows about you. */
+    data class Remember(val what: String) : Does
     /** You said yes to an idea that Sema gave. */
     data class StartIdea(val idea: String) : Does
     data class Pause(val on: Boolean) : Does
@@ -86,13 +90,35 @@ object Fixed {
     fun firstWords(said: Msg, world: World) = said.projectId?.takeIf { world.jobsOf(it).isEmpty() && world.project(it)?.repo == null }?.let { Reply("", does = Does.Start(it)) }
 }
 
-data class Plan(val title: String, val steps: List<Step>, val doc: PlanDoc)
+data class Plan(
+    val title: String,
+    val steps: List<Step>,
+    val doc: PlanDoc,
+    val workspaceId: String? = null,
+    val baseSha: String? = null,
+    val branch: String? = null,
+    val notes: List<Pair<String, String>> = emptyList(),
+)
 
 sealed interface Work {
     data class Line(val text: String) : Work
+    data class Note(val who: String, val text: String, val problem: Boolean = false) : Work
     data class Asks(val title: String, val sub: String, val body: String, val options: List<Option>) : Work
     /** Bad news, explained: what broke, how that works underneath in everyday words, and what to try next. */
     data class Stuck(val title: String, val broke: String, val why: String, val next: String) : Work
-    data class Built(val sub: String, val findings: List<Finding>, val fix: String?) : Work
+    data class Built(
+        val sub: String,
+        val findings: List<Finding>,
+        val fix: String?,
+        val diff: String = "",
+        val webPreviewPath: String? = null,
+        val prUrl: String? = null,
+        val realBuild: Boolean = false,
+        val branch: String? = null,
+        val baseSha: String? = null,
+        val headSha: String? = null,
+        val prNumber: Int? = null,
+        val workspaceId: String? = null,
+    ) : Work
     data object Done : Work
 }

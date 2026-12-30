@@ -4,7 +4,6 @@ import android.annotation.SuppressLint
 import android.webkit.ConsoleMessage
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -20,30 +19,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import java.io.ByteArrayInputStream
+import com.emilioeh.semachorus.work.Page
+import com.emilioeh.semachorus.work.WebFiles
 import java.io.File
-import java.io.FileInputStream
-import java.net.URLConnection
-
-private const val LOCAL_ORIGIN = "sema.local"
 
 /**
- * Sandboxed live preview of a local web app workspace.
- * Serves files only from [webRootPath] under https://sema.local/ and blocks external navigation.
+ * A web app from this phone, running. It gets its own files and nothing else: no other site, no files of this app, and
+ * nothing that another project saved. See [WebFiles].
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun RealWebPreview(webRootPath: String, modifier: Modifier = Modifier) {
+fun RealWebPreview(webRootPath: String, projectId: String, modifier: Modifier = Modifier) {
     val root = remember(webRootPath) { File(webRootPath).canonicalFile }
-    var jsError by remember(webRootPath) { mutableStateOf<String?>(null) }
+    val host = remember(projectId) { Page.host(projectId) }
+    var broke by remember(webRootPath) { mutableStateOf<String?>(null) }
     Column(modifier.fillMaxSize()) {
-        jsError?.let { err ->
-            Say(
-                "Preview error: $err",
-                Type.small,
-                Brick,
-                Modifier.fillMaxWidth().background(paint.raised).padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+        broke?.let {
+            Say("Something in it broke: $it", Type.small, Brick, Modifier.fillMaxWidth().background(paint.raised).padding(horizontal = 16.dp, vertical = 8.dp), lines = 3)
         }
         AndroidView(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -55,48 +47,18 @@ fun RealWebPreview(webRootPath: String, modifier: Modifier = Modifier) {
                     settings.allowContentAccess = false
                     webChromeClient = object : WebChromeClient() {
                         override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
-                            if (msg.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                                jsError = msg.message().take(180)
-                            }
+                            if (msg.messageLevel() == ConsoleMessage.MessageLevel.ERROR && "favicon" !in msg.message()) broke = msg.message().take(180)
                             return true
                         }
                     }
                     webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                            return request.url.host?.lowercase() != LOCAL_ORIGIN
-                        }
-
-                        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                            val uri = request.url
-                            if (uri.host?.lowercase() != LOCAL_ORIGIN) {
-                                return WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), ByteArrayInputStream(ByteArray(0)))
-                            }
-                            val rawPath = uri.path.orEmpty().trimStart('/').ifEmpty { "index.html" }
-                            val target = runCatching { File(root, rawPath).canonicalFile }.getOrNull()
-                            if (target == null || !target.path.startsWith(root.path + File.separator) || !target.isFile) {
-                                return WebResourceResponse("text/plain", "utf-8", 404, "Not found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
-                            }
-                            val mime = mimeOf(target)
-                            return WebResourceResponse(mime, if (mime.startsWith("text/") || mime.contains("javascript") || mime.contains("json")) "utf-8" else null, FileInputStream(target))
-                        }
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.url.host?.lowercase() != host
+                        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = WebFiles.serve(root, host, request.url)
                     }
-                    loadUrl("https://$LOCAL_ORIGIN/index.html")
+                    loadUrl("https://$host/")
                 }
             },
+            onRelease = { it.destroy() },
         )
     }
-}
-
-private fun mimeOf(file: File): String = when (file.extension.lowercase()) {
-    "html", "htm" -> "text/html"
-    "js", "mjs" -> "application/javascript"
-    "css" -> "text/css"
-    "json" -> "application/json"
-    "svg" -> "image/svg+xml"
-    "png" -> "image/png"
-    "jpg", "jpeg" -> "image/jpeg"
-    "webp" -> "image/webp"
-    "ico" -> "image/x-icon"
-    "woff2" -> "font/woff2"
-    else -> URLConnection.guessContentTypeFromName(file.name) ?: "application/octet-stream"
 }

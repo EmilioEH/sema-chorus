@@ -1,0 +1,100 @@
+package com.emilioeh.semachorus
+
+import com.emilioeh.semachorus.ai.*
+import com.emilioeh.semachorus.talk.*
+import com.emilioeh.semachorus.work.*
+import kotlinx.coroutines.*
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.io.File
+import java.util.concurrent.TimeUnit
+
+/** The page check on a computer: Chrome instead of the phone's own browser, with the same rules and the same presses. */
+class ChromeCheck(private val pictures: File) : PageCheck {
+    var opened = 0
+    override suspend fun check(root: File): PageReport = withContext(Dispatchers.IO) {
+        val probe = File.createTempFile("probe", ".js").apply { writeText(Page.PROBE) }; val rules = File.createTempFile("rules", ".txt").apply { writeText(Page.RULES) }
+        val run = ProcessBuilder("node", File("open-page.mjs").absolutePath, root.canonicalPath, probe.path, rules.path, File(pictures, "page-${++opened}").absolutePath).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        val said = run.inputStream.bufferedReader().readText(); run.waitFor(2, TimeUnit.MINUTES)
+        Json { ignoreUnknownKeys = true }.decodeFromString<PageReport>(said.trim().lines().last())
+    }
+}
+
+/**
+ * One whole job, the way you would do it, with the real models: you say what you want, Sema asks, plans, writes the
+ * code, opens the app and hands it over. You keep it and ask for a change. It only runs where the models are (the "job"
+ * workflow on GitHub). The words "yes" and "keep" are said by this test, everything else by the app and its models.
+ */
+class CoderCheck {
+    private class Case(val ask: String, val answers: List<String>, val change: String)
+    private val cases = mapOf(
+        "bill" to Case("I want an app that splits the dinner bill with friends, with the tip", listOf("When we eat out, everybody pays the same share", "Quick, right at the table"), "Make the amount per person much bigger"),
+        "plants" to Case("Make me a plant watering list, so I know which plant needs water today", listOf("I forget which one I watered", "About ten plants at home"), "Let me delete a plant"),
+        "laundry" to Case("something that tells me how long the laundry still needs", listOf("The washer takes 55 minutes and the dryer 70", "I forget it in the machine"), "Add a button for a 30 minute quick wash"),
+    )
+    private val out = File("job-check").apply { deleteRecursively(); mkdirs() }
+    private val t0 = System.nanoTime()
+    private fun log(s: String) { val line = "%6.1f min  %s".format((System.nanoTime() - t0) / 6e10, s); println(line); File(out, "job.txt").appendText(line + "\n") }
+
+    @Test fun job() {
+        val voice = System.getenv("GEMMA"); val coder = System.getenv("CODER"); val case = cases[System.getenv("PART")]
+        assumeTrue("no models here", voice != null && coder != null && case != null)
+        val engine = System.getenv("ENGINE"); val talks = ComputerTalker(voice!!, engine); val codes = ComputerTalker(coder!!, engine, 16_384)
+        val heard = object : Talker by codes {
+            var n = 0
+            override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String {
+                val from = System.nanoTime(); val read = codes.read
+                return codes.say(prompt, most, heat, seed).also {
+                    log("    [coder turn ${++n}: ${codes.read - read} read, ${it.length} letters written, ${(System.nanoTime() - from) / 1_000_000_000} s]")
+                    File(out, "turn-%02d.txt".format(n)).writeText("$prompt\n\n======== the answer ========\n\n$it")
+                }
+            }
+        }
+        val github = GitHubClient({ null })
+        val folder = File(out, "work").apply { mkdirs() }
+        val check = ChromeCheck(out)
+        val work = CoderBrain(heard, folder, github, { false }, ready = { true }, pageCheck = { root -> check.check(root).also { log("    [opened it: $it]") } })
+        runBlocking {
+            val scope = CoroutineScope(coroutineContext + kotlinx.coroutines.Job())
+            val d = Director(scope, GemmaBrain(talks, work, { true }, can = { Able(code = true) }), World(welcomed = true))
+            var told = 0; val lines = mutableMapOf<Pair<Int, Int>, Int>()
+            suspend fun until(minutes: Int, what: (World) -> Boolean) = withTimeout(minutes * 60_000L) {
+                while (true) {
+                    val w = d.world.value
+                    w.chat.drop(told).forEach { log("${if (it.mine) "YOU " else "SEMA"}  ${it.text.replace("\n", " / ")}${if (it.chips.isEmpty()) "" else "  ${it.chips}"}") }; told = w.chat.size
+                    for (j in w.jobs) for (s in j.steps) { val seen = lines[j.id to s.id] ?: 0; s.log.drop(seen).forEach { log("    ${s.title}: $it") }; lines[j.id to s.id] = s.log.size }
+                    if (what(w)) break
+                    delay(200)
+                }
+            }
+            suspend fun toBuild(first: String, answers: List<String>): Item {
+                val before = d.world.value.items.maxOfOrNull { it.id } ?: 0; val left = answers.toMutableList()
+                d.say(first, d.world.value.projects.firstOrNull()?.id)
+                while (true) {
+                    until(90) { w -> w.chat.none { it.waiting } && (w.chat.last { !it.mine }.await != null || w.items.any { it.id > before && it.open } || w.jobs.any { it.paused }) }
+                    val w = d.world.value; assertTrue("it stopped", w.jobs.none { it.paused })
+                    val item = w.items.lastOrNull { it.id > before && it.open }
+                    if (item?.kind == Kind.BUILD) return item
+                    if (item?.kind == Kind.PLAN) {
+                        w.job(item.jobId)!!.let { j -> log("PLAN  ${j.title}: ${j.plan}"); j.steps.forEach { log("      ${it.title} ${it.ownedPaths}: ${it.instructions}") } }
+                        d.approve(item.id); until(1) { it.item(item.id)!!.outcome != null }; until(150) { x -> x.items.any { it.id > item.id && it.open } }; continue
+                    }
+                    if (item?.kind == Kind.STUCK) { log("STUCK ${item.body}"); d.decide(item.id, item.options[0].label); until(150) { x -> x.items.any { it.id > item.id && it.open } }; continue }
+                    val asked = w.chat.last { !it.mine }
+                    d.say(if (asked.await == Await.BUILD) Fixed.BUILD_IT else left.removeFirstOrNull() ?: Fixed.JUST_BUILD, asked.projectId, replyTo = asked.id)
+                    delay(300)
+                }
+            }
+            try {
+                val first = toBuild(case!!.ask, case.answers)
+                log("BUILD ${first.sub} ${first.findings.map { it.text }}")
+                File(first.webPreviewPath!!).copyRecursively(File(out, "app-first")); d.tried(first.id); d.keep(first.id)
+                val second = toBuild(case.change, emptyList())
+                log("BUILD ${second.sub} ${second.findings.map { it.text }}"); File(out, "change.diff").writeText(second.diff)
+                File(second.webPreviewPath!!).copyRecursively(File(out, "app-changed"))
+            } finally { scope.cancel() }
+        }
+    }
+}

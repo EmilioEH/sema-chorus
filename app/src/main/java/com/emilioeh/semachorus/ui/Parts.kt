@@ -131,7 +131,7 @@ fun IconButton(mark: Mark, says: String, onClick: () -> Unit, modifier: Modifier
     Box(modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button, onClickLabel = says, onClick = onClick), contentAlignment = Alignment.Center) { Icon(mark, says, color) }
 }
 
-/** On every screen, so nothing here looks like real AI work. */
+/** On everything that is made up, so it never looks like real work. */
 @Composable
 fun SampleTag(onClick: () -> Unit) {
     Box(Modifier.defaultMinSize(48.dp, 48.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "What sample means", onClick = onClick), contentAlignment = Alignment.Center) {

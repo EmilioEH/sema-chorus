@@ -234,6 +234,15 @@ def _format_failed_tests(bad, max_tests=5, max_msg=160):
     return shown
 
 
+# The model fills most of a GitHub computer's memory, so Gradle has to stay small beside it.
+# One process does both Gradle's and Kotlin's work.
+GRADLE_MEM_FLAGS = [
+    "-Dorg.gradle.jvmargs=-Xmx2560m -Dfile.encoding=UTF-8",
+    "-Pkotlin.compiler.execution.strategy=in-process",
+    "--max-workers=2",
+]
+
+
 def stop_gradle_daemon(work):
     """Best-effort shutdown of any Gradle daemon launched from `work`."""
     gradlew = pathlib.Path(work) / "gradlew"
@@ -252,10 +261,6 @@ class Report(str):
         return r
 
 
-# The model fills most of a GitHub computer's memory, so Gradle has to stay small beside it.
-SMALL_GRADLE = ["-Dorg.gradle.jvmargs=-Xmx2560m -Dfile.encoding=UTF-8", "--max-workers=2", "-Pkotlin.compiler.execution.strategy=in-process"]
-
-
 def android_visible(task, work, timeout=900):
     """Compiles and runs existing non-screenshot unit tests via Gradle.
 
@@ -269,7 +274,8 @@ def android_visible(task, work, timeout=900):
         str(work / "gradlew"), "-p", str(work), ":app:testDebugUnitTest",
         "-I", str(TOOLS / "android_test.init.gradle"),
         "-PsemaSkipScreenshots=true",
-        "--console=plain", *SMALL_GRADLE,
+        "--console=plain",
+        *GRADLE_MEM_FLAGS,
     ]
     excl = [x.strip() for x in (task.get("exclude_existing_tests") or []) if x.strip()]
     if excl:
@@ -348,7 +354,7 @@ def android_hidden(task, work, screenshot_out=None, timeout=900, files=None):
         cmd = [str(work / "gradlew"), "-p", str(work), ":app:testDebugUnitTest"]
         for cls in test_classes:
             cmd += ["--tests", cls]
-        cmd += ["--console=plain", *SMALL_GRADLE]
+        cmd += ["--console=plain", *GRADLE_MEM_FLAGS]
         code, out, err = _run(cmd, timeout, env=_android_env())
         results = _parse_junit_xml(results_dir, only_classes=test_classes)
         if screenshot_out and robo_dir.is_dir():

@@ -244,7 +244,25 @@ class Workspace(private val rootDir: File) {
         )
         write("style.css", "body { font-family: sans-serif; margin: 16px; background: #0e0f11; color: #f2f3f5; }\n")
         write("app.js", "console.log('ready');\n")
+        settled()
     }
+
+    /** Starts from files that are fine as they are, so only what is done from here on counts as a change. */
+    fun startFrom(files: File) {
+        workDir.deleteRecursively(); baseDir.deleteRecursively()
+        files.copyRecursively(workDir, overwrite = true)
+        settled()
+    }
+
+    /** Everything up to here is where the work starts, not a change. */
+    fun settled() {
+        baseDir.deleteRecursively()
+        workDir.mkdirs(); baseDir.mkdirs()
+        metaFile.delete()
+    }
+
+    /** Throws the files away, to get them again. */
+    fun empty() { workDir.deleteRecursively(); settled() }
 
     /** Detects a static web app root (work/, work/public/, or wrangler.jsonc assets.directory). */
     fun webRoot(): File? {

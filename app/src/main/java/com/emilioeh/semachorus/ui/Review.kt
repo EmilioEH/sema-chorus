@@ -22,7 +22,7 @@ fun ReviewPage(ui: Ui, itemId: Int, beside: Boolean) {
 
     Column(Modifier.fillMaxSize()) {
         val sub = if (item.kind == Kind.BUILD) "$project, build ${buildName(item.build)}" + (if (item.tried && item.open) ", tried" else "") else project
-        Header(ui, job.title, sub, pushed = !beside)
+        Header(ui, job.title, sub, pushed = !beside, tag = ui.world.madeUp(item))
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 14.dp)) {
             Column(Modifier.widthIn(max = 620.dp)) {
                 if (!item.open) Outcome(ui, item)
@@ -55,7 +55,7 @@ private fun Outcome(ui: Ui, item: Item) {
 
 @Composable
 private fun Findings(item: Item) {
-    Heading("Look closely at", Modifier.padding(top = 16.dp, bottom = 6.dp))
+    Heading(if (item.realBuild) "What I checked" else "Look closely at", Modifier.padding(top = 16.dp, bottom = 6.dp))
     item.findings.forEach { f ->
         Row(Modifier.padding(vertical = 4.dp)) {
             Box(Modifier.padding(top = 7.dp)) { Dot(f.signal, 7.dp) }
@@ -68,23 +68,27 @@ private fun Findings(item: Item) {
 private fun Build(ui: Ui, item: Item, job: Job, decide: (String, () -> Unit) -> Unit) {
     var dropping by remember { mutableStateOf(false) }
     var showDiff by remember { mutableStateOf(false) }
-    var mergeError by remember { mutableStateOf<String?>(null) }
+    var problem by remember { mutableStateOf<String?>(null) }
+    var keeping by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    val onGitHub = item.realBuild && job.prNumber != null
+    val leave = { ui.model.here = ui.here.copy(places = ui.here.places.filterNot { it == Place.Review(item.id) }) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val tryIt = { ui.model.open(Place.TryBuild(item.id)) }
     val prLink = item.prUrl ?: job.prUrl
-    if (item.webPreviewPath == null) {
+    if (!item.realBuild) {
         ToyPicture(ui.world, item, Modifier.height(206.dp).clickable(role = Role.Button, onClickLabel = "Try it", onClick = tryIt))
     }
     Findings(item)
     if (prLink != null) {
         Spacer(Modifier.height(6.dp))
-        Pill("View pull request on GitHub", {
+        Pill("See it on GitHub", {
             runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(prLink))) }
         }, fill = Fill.PLAIN)
     }
     if (item.diff.isNotBlank()) {
         Spacer(Modifier.height(4.dp))
-        Pill(if (showDiff) "Hide code changes" else "View code changes", { showDiff = !showDiff }, fill = Fill.PLAIN)
+        Pill(if (showDiff) "Hide the code" else "See the code", { showDiff = !showDiff }, fill = Fill.PLAIN)
         if (showDiff) {
             Box(
                 Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(12.dp))
@@ -99,26 +103,19 @@ private fun Build(ui: Ui, item: Item, job: Job, decide: (String, () -> Unit) -> 
             }
         }
     }
-    mergeError?.let { err ->
-        Say(err, Type.small, Brick, Modifier.padding(top = 8.dp))
-    }
+    problem?.let { Say(it, modifier = Modifier.padding(top = 10.dp)) }
     Spacer(Modifier.height(14.dp))
-    if (!item.open) { Pill("Open this build", tryIt, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true); return }
-    val tryLabel = if (item.webPreviewPath != null) "Try live preview" else "Install and try it"
-    if (!item.tried) { Pill(tryLabel, tryIt, Modifier.fillMaxWidth(), Fill.SOLID, big = true); return }
-    Say("How did it look?", Type.row)
+    // A change to an app that has to be built on GitHub first. There is nothing here to open, and that gets said.
+    val opens = !item.realBuild || item.webPreviewPath != null
+    if (!item.open) { if (opens) Pill("Open this build", tryIt, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true); return }
+    if (!opens) Say("This app has to be put together on GitHub before it can run, so I can't open it here. The changed code and the checks are what there is to go by.", Type.small, paint.muted, Modifier.padding(bottom = 14.dp))
+    val tryLabel = if (item.realBuild) "Try it" else "Install and try it"
+    if (!item.tried && opens) { Pill(tryLabel, tryIt, Modifier.fillMaxWidth(), Fill.SOLID, big = true); return }
+    Say(if (opens) "How did it look?" else "What do you want to do with it?", Type.row)
     Spacer(Modifier.height(6.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val keep = {
-            if (item.realBuild) {
-                mergeError = null
-                ui.model.keepBuild(item.id) { err ->
-                    if (err != null) mergeError = err
-                    else ui.model.here = ui.here.copy(places = ui.here.places.filterNot { it == Place.Review(item.id) })
-                }
-            } else {
-                decide("Kept") { ui.director.keep(item.id) }
-            }
+            if (onGitHub) keeping = true else decide("Kept") { ui.director.keep(item.id) }
         }
         val fix = item.fix
         if (fix != null) {
@@ -130,16 +127,17 @@ private fun Build(ui: Ui, item: Item, job: Job, decide: (String, () -> Unit) -> 
         }
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Pill("Try it again", tryIt, fill = Fill.PLAIN)
+        if (opens) Pill("Try it again", tryIt, fill = Fill.PLAIN) else Spacer(Modifier.width(1.dp))
         Pill("Throw it away", { dropping = true }, fill = Fill.PLAIN)
     }
-    if (dropping) Ask("Throw this build away?", "${ui.world.project(item.projectId)?.name} stays as it was before “${job.title}”.", { dropping = false }) {
+    if (keeping) Ask("Put it in the main version?", "“${job.title}” goes into the main version of ${ui.world.project(item.projectId)?.name} on GitHub. After that, only a new change can undo it.", { if (!busy) keeping = false }) {
+        Pill(if (busy) "Talking to GitHub..." else "Keep it", { busy = true; ui.model.keepOnGitHub(item.id) { why -> busy = false; keeping = false; problem = why; if (why == null) leave() } }, Modifier.fillMaxWidth(), Fill.SOLID, big = true, enabled = !busy)
+        Pill("Not now", { keeping = false }, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true, enabled = !busy)
+    }
+    if (dropping) Ask("Throw this build away?", "${ui.world.project(item.projectId)?.name} stays as it was before “${job.title}”." + if (onGitHub) " The change also goes away on GitHub, and you can't get it back." else "", { dropping = false }) {
         Pill("Throw it away", {
             dropping = false
-            if (item.realBuild) {
-                ui.model.dropBuild(item.id)
-                ui.model.here = ui.here.copy(places = ui.here.places.filterNot { it == Place.Review(item.id) })
-            } else {
+            if (onGitHub) { ui.model.dropOnGitHub(item.id); leave() } else {
                 decide("Thrown away") { ui.director.drop(item.id) }
             }
         }, Modifier.fillMaxWidth(), Fill.SOLID, big = true)

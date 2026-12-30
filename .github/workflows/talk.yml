@@ -11,7 +11,7 @@ on:
       - app/src/test/java/com/emilioeh/semachorus/TalkCheck.kt
       - app/src/test/java/com/emilioeh/semachorus/VoiceCheck.kt
       - app/src/test/java/com/emilioeh/semachorus/NinetyCheck.kt
-      - app/src/test/resources/voice-messages.json
+      - app/src/test/resources/voice-messages*.json
       - app/get-engine.sh
       - app/talk-on-emulator.sh
       - .github/workflows/talk.yml
@@ -29,7 +29,7 @@ jobs:
   talk:
     # Understanding: what do you mean, and is it true? Voice: does it sound like docs/how-sema-talks.md?
     # Questions: what it asks before a plan, and what it calls a new app. Ninety: the blind voice test, through the app.
-    strategy: { fail-fast: false, matrix: { part: [understanding-1of2, understanding-2of2, work-1of4, work-2of4, work-3of4, work-4of4, voice-1, voice-2, voice-3, voice-4, voice-5, voice-6, voice-7, questions, ninety-1, ninety-2, ninety-3], include: [{ part: ninety, old: true }] } }
+    strategy: { fail-fast: false, matrix: { part: [understanding-1of2, understanding-2of2, work-1of4, work-2of4, work-3of4, work-4of4, voice-1, voice-2, voice-3, voice-4, voice-5, voice-6, voice-7, questions, ninety-1, ninety-2, ninety-3, fresh-1, fresh-2, fresh-3], include: [{ part: ninety, old: true }] } }
     concurrency: { group: "talk-check-${{ matrix.part }}-${{ github.ref }}", cancel-in-progress: true }
     runs-on: ubuntu-latest
     timeout-minutes: 60

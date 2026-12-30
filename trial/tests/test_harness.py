@@ -1459,14 +1459,14 @@ class BuildHelpersTests(unittest.TestCase):
                 self.assertEqual("", note)
                 self.assertIn("TEST_FAIL", ws.read("A.kt"))
 
-    def test_current_run_can_be_planned_and_stays_on_the_map_job(self):
+    def test_the_many_tries_run_can_be_planned_and_stays_on_the_map_job(self):
         import json as _json
 
-        run_cfg = _json.loads((ROOT / "runs" / "current.json").read_text(encoding="utf-8"))
+        run_cfg = _json.loads((ROOT / "runs" / "many-tries.json").read_text(encoding="utf-8"))
         models = _json.loads((ROOT / "models.json").read_text(encoding="utf-8"))
         real = sorted(p.parent.name for p in (ROOT / "real_tasks").glob("*/task.json"))
         jobs, _ = plan.plan(run_cfg, models, [], real)
-        self.assertLessEqual(len(jobs), 30)
+        self.assertEqual(30, len(jobs))
         self.assertEqual({("cudo-map-pill", "solo"), ("cudo-map-pill", "solo_tests")},
                          {(j["task"], j["arm"]) for j in jobs})
         self.assertEqual(len(jobs), len({(j["arm"], j["seed"]) for j in jobs}))  # no try runs twice
@@ -1578,6 +1578,58 @@ class TestsAnAgentMayRun(unittest.TestCase):
         for text in mine:
             self.assertNotIn("Hidden", text)
             self.assertNotIn("Regex", text)
+
+    def test_gradle_memory_flags_and_driver_daemon_cleanup(self):
+        from sema_trial import app_driver, checks
+
+        seen_cmds = []
+
+        def fake_run(cmd, timeout, cwd=None, env=None):
+            seen_cmds.append(list(cmd))
+            return 0, "", ""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp, "proj")
+            hidden_dir = pathlib.Path(tmp, "task", "hidden")
+            hidden_dir.mkdir(parents=True)
+            (hidden_dir / "HTest.kt").write_text("package com.example\nclass HTest\n", encoding="utf-8")
+            work.mkdir(parents=True)
+            task = {"id": "demo", "dir": str(pathlib.Path(tmp, "task")), "hidden_checks": 1}
+
+            with mock.patch.object(checks, "_run", fake_run):
+                checks.android_visible(task, work)
+                checks.android_hidden(task, work)
+
+            self.assertEqual(2, len(seen_cmds))
+            for cmd in seen_cmds:
+                for flag in checks.GRADLE_MEM_FLAGS:
+                    self.assertIn(flag, cmd)
+
+            stopped = []
+            popen_cmds = []
+
+            class FakeProc:
+                def poll(self):
+                    return 0
+
+                def wait(self, timeout=None):
+                    return 0
+
+            def fake_popen(cmd, stdout=None, stderr=None, env=None):
+                popen_cmds.append(list(cmd))
+                return FakeProc()
+
+            with mock.patch.object(checks, "stop_gradle_daemon", lambda w: stopped.append(str(w))), \
+                    mock.patch.object(app_driver.subprocess, "Popen", fake_popen):
+                sess = app_driver.AppSession({"id": "cudo-map-pill", "repo": "EmilioEH/cudo"}, work)
+                with self.assertRaises(app_driver.AppSessionError):
+                    sess.start()
+
+            self.assertEqual(1, len(popen_cmds))
+            for flag in checks.GRADLE_MEM_FLAGS:
+                self.assertIn(flag, popen_cmds[0])
+            # Called once before Popen in start() and once during close() cleanup.
+            self.assertEqual(2, len(stopped))
 
 
 if __name__ == "__main__":

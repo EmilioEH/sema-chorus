@@ -27,7 +27,7 @@ fun ProjectPage(ui: Ui, place: Place.InProject) {
     val project = ui.world.project(place.id)
     if (project == null) { LaunchedEffect(place) { ui.model.open(Place.Projects) }; return }
     Column(Modifier.fillMaxSize()) {
-        Header(ui, project.name, ui.world.statusLine(project.id), pushed = !ui.rail) { Ring(ui.world.ring(project.id)); Spacer(Modifier.width(10.dp)) }
+        Header(ui, project.name, ui.world.statusLine(project.id), pushed = !ui.rail, tag = ui.world.isSample(project.id)) { Ring(ui.world.ring(project.id)); Spacer(Modifier.width(10.dp)) }
         Row(Modifier.padding(horizontal = 10.dp)) {
             Tab.entries.forEach { t ->
                 val on = t == place.tab
@@ -56,6 +56,8 @@ private val Side = Modifier.padding(horizontal = 20.dp).widthIn(max = 640.dp)
 private fun Now(ui: Ui, project: Project) {
     val world = ui.world
     val job = world.mainJob(project.id)
+    val app = world.keptBuild(project)
+    if (app != null) Column(Side.padding(bottom = 16.dp)) { Pill("Open ${project.name}", { ui.model.open(Place.TryBuild(app.id)) }, Modifier.fillMaxWidth(), Fill.SOLID, big = true) }
     if (job == null) { Nothing("Nothing running", "Say what ${project.name} needs, in the bar below.") {}; return }
     Live(ui, job)
     val waiting = world.waitingItems(project.id)
@@ -83,7 +85,7 @@ private fun Live(ui: Ui, job: Job) {
         }
         Spacer(Modifier.height(10.dp))
         if (job.steps.isNotEmpty()) Strand(ui.world, job)
-        else Say(if (job.phase == Phase.ASKING) "Sema asked you something in the chat." else "Reading your words and writing the plan.", Type.small, paint.muted)
+        else Say(ui.world.stopped(job) ?: if (job.phase == Phase.ASKING) "Sema asked you something in the chat." else "Reading your words and writing the plan.", Type.small, paint.muted)
         if (now.isNotEmpty()) Spacer(Modifier.height(8.dp))
         now.forEach { s ->
             Row(Modifier.padding(top = 6.dp).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
@@ -94,6 +96,9 @@ private fun Live(ui: Ui, job: Job) {
                 }
             }
         }
+        if (job.steps.isNotEmpty()) ui.world.stopped(job)?.let { Say(it, Type.small, paint.muted, Modifier.padding(top = 8.dp)) }
+        if (job.waitsFor != null) { Pill("Open Settings", { ui.model.open(Place.Options) }, Modifier.fillMaxWidth().padding(top = 12.dp), Fill.OUTLINE, big = true); return@Card }
+        if (ui.world.waitsBehind(job) != null) return@Card
         val runs = job.phase == Phase.PLANNING || job.phase == Phase.WORKING && job.working
         if (runs) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Say(when { ui.world.trouble.stops -> "Paused by the phone"; job.paused -> "Paused by you"; now.isEmpty() && ui.world.othersTurn(job) -> "Waiting its turn"; now.isEmpty() && ui.busy == Busy.TALKING -> "Answering you first"; else -> "" }, Type.small, paint.muted, Modifier.weight(1f))

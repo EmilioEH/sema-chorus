@@ -167,7 +167,13 @@ fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp) {
     val all = ui.world.chat.filter { project == null || it.projectId == project }
     LaunchedEffect(all.size, project) { ui.director.seen(project) }
     // One pearl moves: the one next to the newest thing Sema said, or next to what it is about to say.
-    val pearl = rememberPearl(!ui.world.trouble.stops && (ui.busy != Busy.NOTHING || all.any { it.waiting }))
+    val pearl = rememberPearl(when {
+        ui.world.trouble.stops -> Move.REST
+        ui.busy == Busy.WORKING -> Move.WORK
+        ui.looking != null -> Move.SPLIT
+        ui.busy == Busy.TALKING || all.any { it.waiting } -> Move.LEAP
+        else -> Move.REST
+    })
     if (all.isEmpty()) {
         BoxWithConstraints(modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, bottom = below), contentAlignment = Alignment.Center) {
             val size = min(132.dp, maxHeight * .4f)
@@ -213,9 +219,23 @@ private fun Line(ui: Ui, msg: Msg, pearl: PearlState?, back: Color) {
         Box(Modifier.width(PearlRoom)) { Pearl(24.dp, back, pearl) }
         Column(Modifier.weight(1f).padding(top = 1.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
             Say(msg.text)
+            if (msg.searched != null) LookedUp(msg)
             val item = ui.world.item(msg.opens)
             if (item != null && item.id != ui.item) ItemCard(ui, item)
             if (msg.chips.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { msg.chips.forEach { c -> Pill(c, { focus.clearFocus(); ui.model.chip(msg, c) }, fill = Fill.OUTLINE) } }
+        }
+    }
+}
+
+/** What left the phone for this answer, and where the answer comes from. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LookedUp(msg: Msg) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    Say("I searched for “${msg.searched}”.", Type.small, paint.muted, Modifier.padding(top = 6.dp))
+    if (msg.pages.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        msg.pages.distinctBy { com.emilioeh.semachorus.talk.Lookup.site(it.address) }.take(3).forEach { p ->
+            Pill(com.emilioeh.semachorus.talk.Lookup.site(p.address), { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(p.address))) } }, fill = Fill.OUTLINE)
         }
     }
 }
@@ -250,6 +270,7 @@ private fun Waiting(ui: Ui, all: List<Msg>, thinking: Boolean, pearl: PearlState
             when {
                 // Not a made-up wait: the model is 3 GB, and it only stays in memory while you talk.
                 ui.waking && ui.busy == Busy.TALKING -> Say("Sema is waking up. The first answer takes a bit longer", Type.small, paint.muted)
+                ui.looking != null -> Say("Looking up “${ui.looking}”", Type.small, paint.muted)
                 thinking -> Say("Sema is thinking", Type.small, paint.muted)
                 ui.world.trouble.stops -> Say("Your message is saved. I'll answer when the phone is ready again.", Type.small, paint.muted)
                 ui.busy == Busy.WORKING && job != null -> {

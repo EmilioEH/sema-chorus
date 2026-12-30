@@ -1,0 +1,122 @@
+package com.emilioeh.semachorus.work
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.net.Uri
+import android.view.View
+import android.webkit.ConsoleMessage
+import android.webkit.JsPromptResult
+import android.webkit.JsResult
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebStorage
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.FileInputStream
+import java.net.URLConnection
+import kotlin.coroutines.resume
+
+/** The rules a web app runs under, in the preview and in the check: its own files, and nothing from the internet. */
+object WebFiles {
+    /** The one way out that [Page.RULES] doesn't cover. */
+    private const val NO_CALLS = "<script>delete window.RTCPeerConnection;delete window.webkitRTCPeerConnection</script>"
+    private val head = Regex("<head[^>]*>", RegexOption.IGNORE_CASE)
+
+    fun serve(root: File, host: String, uri: Uri): WebResourceResponse {
+        if (uri.host?.lowercase() != host) return nothing(403, "Blocked")
+        val name = uri.path.orEmpty().trimStart('/').ifEmpty { "index.html" }
+        val file = runCatching { File(root, name).canonicalFile }.getOrNull()
+        if (file == null || !file.path.startsWith(root.canonicalFile.path + File.separator) || !file.isFile) return nothing(404, "Not found")
+        val type = typeOf(file)
+        val body = if (type != "text/html") FileInputStream(file) else file.readText().let { page ->
+            ByteArrayInputStream((head.find(page)?.let { page.substring(0, it.range.last + 1) + NO_CALLS + page.substring(it.range.last + 1) } ?: page).toByteArray())
+        }
+        val words = type.startsWith("text/") || type.contains("javascript") || type.contains("json")
+        return WebResourceResponse(type, if (words) "utf-8" else null, 200, "OK", mapOf("Content-Security-Policy" to Page.RULES, "Cache-Control" to "no-store"), body)
+    }
+
+    private fun nothing(code: Int, why: String) = WebResourceResponse("text/plain", "utf-8", code, why, emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
+    private fun typeOf(file: File): String = when (file.extension.lowercase()) {
+        "html", "htm" -> "text/html"
+        "js", "mjs" -> "application/javascript"
+        "css" -> "text/css"
+        "json" -> "application/json"
+        "svg" -> "image/svg+xml"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "ico" -> "image/x-icon"
+        "woff2" -> "font/woff2"
+        else -> URLConnection.guessContentTypeFromName(file.name) ?: "application/octet-stream"
+    }
+}
+
+/** On the phone: a browser page that is never shown. It has its own address, so nothing it types ends up in your app. */
+class PhonePageCheck(private val context: Context) : PageCheck {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override suspend fun check(root: File): PageReport = withContext(Dispatchers.Main) {
+        val host = "check.sema.local"
+        val errors = mutableListOf<String>()
+        val page = WebView(context)
+        try {
+            var loaded = false
+            page.settings.apply { javaScriptEnabled = true; domStorageEnabled = true; allowFileAccess = false; allowContentAccess = false }
+            page.webChromeClient = object : WebChromeClient() {
+                override fun onConsoleMessage(msg: ConsoleMessage): Boolean {
+                    if (msg.messageLevel() == ConsoleMessage.MessageLevel.ERROR && "favicon" !in msg.message())
+                        errors += "${msg.sourceId().substringAfterLast('/').ifEmpty { "index.html" }}, line ${msg.lineNumber()}: ${msg.message().take(300)}"
+                    return true
+                }
+                override fun onJsAlert(v: WebView, url: String, text: String, r: JsResult): Boolean { r.confirm(); return true }
+                override fun onJsConfirm(v: WebView, url: String, text: String, r: JsResult): Boolean { r.confirm(); return true }
+                override fun onJsPrompt(v: WebView, url: String, text: String, given: String?, r: JsPromptResult): Boolean { r.confirm("Test"); return true }
+            }
+            page.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = request.url.host != host
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = WebFiles.serve(root, host, request.url)
+                override fun onPageFinished(view: WebView, url: String) { loaded = true }
+            }
+            val dp = context.resources.displayMetrics.density
+            val w = (PageReport.NARROW * dp).toInt(); val h = (800 * dp).toInt()
+            page.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY))
+            page.layout(0, 0, w, h)
+            page.loadUrl("https://$host/")
+            withTimeoutOrNull(8_000) { while (!loaded) delay(50) } ?: return@withContext PageReport(errors, froze = true)
+            delay(900) // what the app does right after it opens
+            page.run(Page.PROBE) ?: return@withContext PageReport(errors, froze = true)
+            var last = PageReport(errors)
+            repeat(40) {
+                delay(150)
+                val said = page.run("JSON.stringify(window.__sema||null)") ?: return@withContext last.copy(errors = errors.toList(), froze = true)
+                // The answer is text inside text. After a reload it is gone, and what was seen before still counts.
+                val now = runCatching { json.decodeFromString<Seen>(json.decodeFromString<String>(said)) }.getOrNull() ?: return@withContext last.copy(errors = errors.toList())
+                last = PageReport(errors.toList(), now.shows, now.wide, now.buttons, now.pressed)
+                if (now.done) { delay(150); return@withContext last.copy(errors = errors.toList()) }
+            }
+            last
+        } finally {
+            page.destroy()
+            runCatching { WebStorage.getInstance().deleteOrigin("https://$host") }
+        }
+    }
+
+    @Serializable private data class Seen(val shows: Int = 0, val wide: Int = 0, val buttons: Int = 0, val pressed: Int = 0, val done: Boolean = false)
+
+    /** Null when the page doesn't answer in time. */
+    private suspend fun WebView.run(script: String): String? = withTimeoutOrNull(6_000) {
+        suspendCancellableCoroutine { back -> evaluateJavascript(script) { if (back.isActive) back.resume(it ?: "null") } }
+    }
+}
