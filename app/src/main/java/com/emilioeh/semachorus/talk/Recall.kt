@@ -23,6 +23,10 @@ object Recall {
     private val chore = Regex("^to\\b", RegexOption.IGNORE_CASE)
     fun kept(what: String) = if (chore.containsMatchIn(what)) "I wrote it down: “$what”. I can't remind you, though, so that part is still yours." else "I wrote it down: “$what”."
 
+    /** For the model, once it is written down. */
+    fun told(what: String) = "You just wrote this down for them, word for word: “$what”. Tell them that you did, warmly and in one or two short sentences." + if (chore.containsMatchIn(what)) " You can't remind them, so say that remembering to look is still theirs." else ""
+    const val NONE = "You looked through your notes and this chat, and found nothing about that. Say so, and don't guess."
+
     private val common = setOf("the", "and", "for", "you", "your", "did", "does", "was", "were", "are", "have", "had", "has", "what", "when", "where", "which", "who", "how", "why", "that", "this", "with", "from", "about", "tell", "told", "say", "said", "mention", "mentioned", "remember", "name", "again", "already", "ever", "can", "could", "would", "know", "think", "thing", "something", "last", "week", "yesterday", "earlier", "before", "ago", "time", "talk", "talked", "talking", "ask", "asked", "not", "but", "just", "like", "get", "got", "one", "some", "any", "our", "his", "her", "their", "its", "she", "they", "him", "them", "there", "will", "want", "called", "were", "been", "being")
     private fun words(s: String) = Regex("[\\p{L}\\d]{3,}").findAll(s.lowercase().replace(Regex("['’]s\\b"), "")).map { it.value.removeSuffix("s") }.filter { it !in common && "${it}s" !in common }.toSet()
 

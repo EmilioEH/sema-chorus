@@ -103,6 +103,10 @@ object Lookup {
     const val OFFLINE = "I'd have to look that up, and I can't get online right now."
 
     private val howTo = Regex("(^|[,.;!:] ?)((so|ok|hey|and|but)[, ]+)*how (do|can|would) (i|you|we|people)\\b(?!.*\\b(apps?|buttons?|screens?|pages?|widgets?|design|name|call)\\b)", RegexOption.IGNORE_CASE)
+    // A question about the world that has one answer. A small model says one with the same calm when it's wrong, like ten minutes for a runny egg.
+    private val fact = Regex("^((so|ok|okay|hey|and|but|well|wait|sema|do you know|any idea|quick question)[, ]+)*(who|when|where|how (long|many|much|old|tall|far|big|hot|high|deep|fast|often|late|early|cold|heavy)|what('s| is| are| was| were| does| do| did) (the |a |an )?(?!(up|new|your|my|our|you|we|i|it|this|that|next|wrong|going|happening|good|best|worst|point|deal|plan|matter|biggest)\\b)|what (year|day|time|country|city|temperature|kind|language|color|size)|which|is (it|there) (safe|true|legal|ok|bad|good|possible)|(is|are|was|were|does|do|did|can) (?!(you|u|i|we|it|this|that|these|those|my|your|our|sema|there|they|he|she)\\b)\\w+)", RegexOption.IGNORE_CASE)
+    private val pointing = Regex("\\b(you|your|u|sema|we|our|this app|i (should|do|say|tell|make|build)|should i|do i (tell|say))\\b", RegexOption.IGNORE_CASE)
+    fun isFact(text: String) = text.replace('’', '\'').trim().let { t -> (isHowTo(t) || fact.containsMatchIn(t) && !pointing.containsMatchIn(t)) && Gist.hasSubject(t) && !isYours(t) }
     fun isHowTo(text: String) = howTo.containsMatchIn(text.trim())
     private val coding = Regex("\\b(jetpack|compose|gradle|android (studio|sdk|api|manifest|app|code|permission\\w*|developer)|predictive back|composable|viewmodel|workmanager|foreground service|firebase|play console|material (3|components))\\b", RegexOption.IGNORE_CASE)
     fun isCoding(words: String) = coding.containsMatchIn(words)

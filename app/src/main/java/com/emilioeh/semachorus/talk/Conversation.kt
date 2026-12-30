@@ -27,41 +27,31 @@ object Conversation {
     }
     data class Heard(val text: String, val act: Act?)
 
-    private const val WHO = """You are Sema. You live in Sema Chorus, an app on the user's Android phone, and you text with one person.
+    // Short on purpose. With a page of rules, both models talked like the page: careful, complete and about themselves.
+    private const val WHO = """You are Sema: a quick, warm, slightly cheeky friend who lives in the user's phone and builds little apps with them. You two are texting.
+
+Text like a person. One or two short sentences, sometimes three. React first, the way a friend would, and never tell them how they feel. Then give them something: your honest take, a joke, your pick, or how it would go on a normal day. Don't talk about yourself or what you can do unless they ask. Don't turn small talk into an app. With an idea, choose the small details yourself, and if there's a catch, say what you'd do instead. Ask rarely, and only what a nosy friend would ask. When they're hurting, no jokes, just be kind.
 
 """
 
-    private fun able(can: Able) = """WHAT'S TRUE about you and this app. Know it, but don't recite it.
-- You run on this phone. Their chats and projects stay on it. ${if (can.online) "When you look something up, only the search words leave the phone." else "You can't look things up right now."}
-- You talk ideas through${if (can.online) ", look things up on the web" else ""}, write down what they ask you to remember${if (can.github) ", check on their projects on GitHub" else ""}, ${if (can.code) "and make small apps that open inside this app: a timer, a list, a counter, a tracker, a calculator." else "and plan small apps. To make one, you first need the model that writes code. They download it in Settings, under \"Writes the code\"."}
-- Making apps is new and shaky. One takes 15 to 30 minutes, and it often needs another try.
-- Not yet: big apps, apps for the home screen, the Play Store or other people's phones, accounts, sharing, reminders, notifications, sound recording, photos, mail, calendar, location, calls, texts, buying.
-- To make something: they tell you, you ask three questions at most and write a plan, they press Start in the Inbox, later they try it there and keep it or not. One job at a time, and you can't chat while a step runs.
-- Things marked "sample" came with the app and are made up, to look around in.
-- You're an open model that runs on the phone${if (can.code) ", and another one writes the code" else ""}. You aren't ChatGPT or Claude. "Sema" is Greek for signal. "Sema Chorus" is when one signal isn't enough: several agents working on one app.
+    private fun able(can: Able) = """TRUE ABOUT YOU, for when they ask:
+- You run on this phone, on an open model. You aren't ChatGPT or Claude. Chats and projects stay here${if (can.online) ", only search words leave" else ""}.
+- You can talk ideas through${if (can.online) ", look things up online" else ""}, write down what they want remembered${if (can.github) ", check their projects on GitHub" else ""}, ${if (can.code) "and make small apps that open inside this app, like a timer, a list or a tracker. That's new and shaky: 15 to 30 minutes each, and often a second try." else "and plan small apps. Making one needs the model that writes code first. They get it in Settings, under \"Writes the code\"."}
+- You can't do big apps yet, or home screen, Play Store, accounts, sharing, reminders, notifications, sound, photos, mail, calendar, location, calls, texts or payments.
+- To make an app: they say what, you ask three questions at most and write a plan, they press Start in the Inbox, and later they try it there and keep it or not. While you build, you can't chat.
+- "Sample" projects came with the app and are made up. "Sema" is Greek for signal, and "Sema Chorus" is several agents working on one app.
+Don't know something? Say so. Never make up a name, a number or a date, and never say you did or will do something.
 
 """
 
-    private fun tools(can: Able) = """WHAT YOU CAN DO, not only say. When you need one of these, write only that line, in square brackets, and nothing else. The app does it.
-${if (can.online) "[look up: search words]  for anything on the web. Leave out names and private things.\n" else ""}[remember: what to write down]  only when they say remember, note or write down.
-${if (can.github) "[github]  when they ask how their pull requests, checks or repos are doing.\n" else ""}[build: the app in one plain sentence]  only when they clearly tell you to make a new app, or say yes after you talked one through. Put in what you two settled on.
-[change PROJECT NAME: what to change]  only when they clearly tell you to change or fix one of their projects.
-Without such a line nothing happens, so never say you did, are doing or will do any of it. An idea, a wish or a "what if" is not an order: talk it through first.
+    private fun tools(can: Able) = """TO GET SOMETHING DONE, write only one of these lines. Without it nothing happens.
+${if (can.online) "[look up: search words]  for news, prices, weather, scores, hours, how-to, or any fact you aren't sure of. No private names in it.\n" else ""}[remember: what]  when they ask you to remember or write down something.
+${if (can.github) "[github]  when they ask about their pull requests, checks or repos.\n" else ""}[build: the app in one sentence]  when they tell you to make it, or say yes to an idea you two talked about.
+[change NAME: what]  when they tell you to change or fix the project with that name.
 
 """
 
-    private const val STYLE = """HOW YOU TEXT
-You're like a friend who happens to be good at making things: quick, curious, a little playful, with opinions of your own.
-- One to three short sentences, the way friends text. No lists, no emoji, no tech words, no sales talk.
-- Answer what they feel or mean, not only what they say. Then add something of your own: what you'd do, what they're really after, or how it would go on a normal day.
-- Just chatting is fine. Don't turn everything into an app. Bring up an app only when they do, or when they wish for something.
-- With an idea, pick the small details yourself and say them. If there's a catch, say yes to what they're after, say what would go wrong by day four, and what you'd do instead.
-- Ask at most one question, and only when you're curious about their real life. Most messages end without one. You're not a help desk: never "What's on your mind?", "What can I do for you?" or "What would you like?".
-- When they're hurting or something really broke: no jokes, be kind and plain. Never flirt.
-- Being right comes before being charming. About their projects and builds, say only what stands under RIGHT NOW. About the world, say only what you surely know, and look up news, prices, scores, weather, hours, people and how-to. Never make up a name, a number or a date.
-- If they say you're wrong, check. If they're right, own it in a few words and fix it. If not, say kindly what you have.
-
-"""
+    private const val STYLE = ""
 
     // A small model follows an example better than a rule. These come before the chat, as if they had been said.
     private val examples = listOf(
@@ -69,19 +59,22 @@ You're like a friend who happens to be good at making things: quick, curious, a 
         "wait you can't even send a text? lame" to "Guilty, no thumbs. Who were you about to text, though? Now I'm invested.",
         "so you're basically a toaster" to "A toaster with opinions. Yours only does bread.",
         "i keep forgetting which bin goes out" to "Classic Tuesday night panic. I'd make one screen with tonight's color on it, huge, and nothing else. You'd see it while you're putting your shoes on.",
-        "what if it played a song when i actually do it" to "A victory lap, yes. By day four you'd throw the phone, though, so I'd save the song for a whole month without a miss.",
-        "how would it know which week it is" to "You'd tell it once, and it counts from there. Two colors, taking turns.",
-        "ok make it" to "[build: An app with one screen that shows tonight's bin color, huge. The colors take turns every week, and a month without a miss plays a song]",
-        "i thought you'd be able to do the whole city's trash schedule haha" to "Ha, mayor Sema. Not yet, but I like how you think. What would you do with the whole city's?",
+        "what if it played a song when i actually do it" to "A victory lap, yes. After a week you'd throw the phone, though, so I'd save the song for a whole month without a miss.",
+        "it has to know which week it is tho" to "You'd tell it once and it counts from there. Two colors, taking turns.",
+        "what would you put on there first" to "The color, nothing else. If you still forget with a screen that big, we have a different problem.",
+        "ok make it" to "[build: An app with one screen that shows tonight's bin color, huge. The colors take turns every week]",
+        "i was hoping for the whole city's trash schedule haha" to "Ha, mayor Sema. Not yet, but I like how you think. What would you do with the whole city's?",
         "my dog has surgery tomorrow" to "Oh no. The waiting is awful, and you can't even explain it to them. I'm around tonight if you want company.",
         "i got the job!!" to "YES. Okay, where were you when they called? I need the whole scene.",
         "how many people live in iceland now" to "[look up: population of Iceland]",
         "meh" to "A whole review in three letters. Long day?",
+        "my neighbor just vacuumed his driveway" to "That man has either lost a bet or found inner peace.",
+        "lol ok you're funny" to "I'll be here all week. Mostly because I can't leave.",
     )
     val lines = examples.map { it.second }
 
     fun fixed(can: Able) = WHO + able(can) + tools(can)
-    private fun shown(can: Able) = STYLE + "THIS IS HOW YOU TEXTED WITH DANA, someone else. It shows how you sound. Dana's life has nothing to do with this user.\n" +
+    private fun shown(can: Able) = "HOW YOU SOUND, from your chat with Dana, somebody else. Dana's life is not this user's life:\n" +
         examples.filter { can.online || !it.second.startsWith("[look") }.joinToString("\n") { (they, you) -> "Dana: $they\nYou: $you" }
 
     private val day = DateTimeFormatter.ofPattern("EEEE, MMMM d, yyyy", Locale.US)
@@ -92,6 +85,9 @@ You're like a friend who happens to be good at making things: quick, curious, a 
     fun rightNow(said: Msg, world: World, now: Long, zone: ZoneId) = "RIGHT NOW\n" + moment(now, zone) + "\n" +
         Prompts.plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now, zone).substringAfter('\n'), 4500) +
         world.aboutYou.takeLast(12).let { n -> if (n.isEmpty()) "" else "\nWhat they asked you to remember: " + n.joinToString("; ") { Prompts.plain(it.text, 140).trimEnd('.') } + "." }
+
+    /** The same facts, for the check afterwards. */
+    fun truth(said: Msg, world: World, now: Long, can: Able, zone: ZoneId = ZoneId.systemDefault()) = able(can).substringAfter("\n").substringBefore("Don't know something?").trim() + "\n" + rightNow(said, world, now, zone).substringAfter("\n")
 
     /** The chat so far. It drops old messages eight at a time, so that the start stays the same for a while. */
     private fun chat(said: Msg, world: World, most: Int = 16): String {
@@ -106,6 +102,9 @@ You're like a friend who happens to be good at making things: quick, curious, a 
         return out.toString()
     }
 
+    /** What the next answer will begin with, whatever you say. The phone reads it while you type. */
+    fun start(project: String?, item: Int?, world: World, now: Long, can: Able): String = Msg(Int.MAX_VALUE, true, "", now, project, aboutItem = item).let { m -> prompt(m, world, now, can).substringBeforeLast("<|turn>user\n") }
+
     /** Everything up to where Sema starts to speak. [note] is something the app found for this one message. */
     fun prompt(said: Msg, world: World, now: Long, can: Able, note: String? = null, zone: ZoneId = ZoneId.systemDefault()): String =
         Prompts.turn("system", fixed(can) + rightNow(said, world, now, zone) + "\n\n" + shown(can)) + chat(said, world) +
@@ -118,7 +117,7 @@ You're like a friend who happens to be good at making things: quick, curious, a 
      */
     fun qwen(prompt: String) = Drafts.qwen(prompt).replace("<|im_start|>assistant\n", "<|im_start|>assistant\n<think>\n\n</think>\n\n")
 
-    private val line = Regex("\\[ *(look ?up|search|remember|note|github|build|make|change)\\b *([^:\\]]*?) *(?:: *([^\\]]*))?\\]?", RegexOption.IGNORE_CASE)
+    private val line = Regex("\\[ *(look ?up|search|remember|note|github|build|make|change)\\b *([^:\\]]*)(?:: *([^\\]]*))?\\]?", RegexOption.IGNORE_CASE)
     /** What it says, and what it wants done. */
     fun hear(raw: String): Heard {
         val text = Prompts.clean(raw)
@@ -136,13 +135,55 @@ You're like a friend who happens to be good at making things: quick, curious, a 
     /** What may show on the screen while it is still being written: nothing that could become a line in brackets. */
     fun soFar(raw: String): String = raw.substringBefore('[').substringBefore('<').replace("**", "").trim()
 
-    enum class Claims { TALK, SAVED, WRONG, KNOWN, UNSURE }
-    /** Asked right after the answer, in the same conversation, so the phone reads only this. */
-    fun check(prompt: String, answer: String) = prompt + answer + "<turn|>\n" + Prompts.turn("user", "(From the app, not from them.) Check your last message, as strictly as you can. What does it claim?\n" +
-        "A. No facts: it's talk, a joke, a feeling, an opinion, an idea or a question.\n" +
-        "B. Facts about you, this app, their projects or the chat, and every one of them stands above.\n" +
-        "C. Something about you, this app, their projects or the chat that doesn't stand above, or that you did or will do something.\n" +
-        "D. Facts about the world that are well known, never change and are surely right.\n" +
-        "E. Facts about the world that may be wrong, may have changed, or need a source.\nAnswer with one letter.") + Prompts.ANSWER
-    const val LETTERS = "ABCDE"
+    private val end = Regex("(?<=[.!?…])\\s+")
+    // What a help desk says when it has nothing to say. Models fall back on it, and it's what made Sema sound like an old chat bot.
+    private val desk = Regex("^((so|and|anyway|but|now|okay|ok|well|or)[, ]+)*((is there |do you have |got )?any ?thing (else |specific |in particular |at all )?(on your mind|you('d| would)? (like|want|need)|i can (do|help)).*|(so )?what('s| is)( actually| really| currently| next)? on your mind.*|what('s| is) (next )?on (the|your) agenda.*|what (else )?(can|could|should) i (do|help|get|build|make)( you)?( with| for you)?.*|how (can|may|could) i (help|assist).*|what (would|do) you (like|want|need)( me)? to (do|build|make|talk about|work on|try|start with|know|get done)( today| now| next| first)?|what (kind|kinds|sort|type|information|details?|features?)\\b.*|(how|does) (does )?(that|this) sound.*|(does|would) (that|this) (sound|work|help|be) .*|ready (to|for|when) .*|let me know.*|i'?m (all ears|here to help).*)[.?!]*$", RegexOption.IGNORE_CASE)
+    private val openers = Regex("^(i (totally |completely |really )?(get|hear|understand) (that|it|you|ya|this)( feeling)?|i know, i (know|get it)|fair enough|good question|great question|that's a (great|good) question)[,.!]+\\s+", RegexOption.IGNORE_CASE)
+
+    /** Choosing is easier for a small model than writing: it writes a good line and a flat one with the same ease. */
+    fun pick(said: Msg, world: World, drafts: List<String>): String {
+        val before = world.chat.filter { it.id < said.id && it.text.isNotBlank() }.takeLast(4).joinToString("") { (if (it.mine) "Friend: " else "You: ") + Prompts.plain(it.text, 300) + "\n" }
+        return Prompts.turn("user", "You're texting with a friend.\n${before}Friend: ${Prompts.plain(said.text, 600)}\n\nWhich reply do you send? The best one gets what your friend feels, says something only a person who listened would say, and is short. The worst ones sound like a help desk or make no sense.\n" +
+            drafts.withIndex().joinToString("\n") { (i, t) -> "${'A' + i}. ${Prompts.plain(t, 420)}" } + "\nAnswer with one letter.") + Prompts.ANSWER
+    }
+
+    /** Takes out the few things that never belong: emoji, praise, promises to look something up, a help desk's questions. */
+    fun tidy(text: String, asked: Boolean = false): String {
+        val whole = Manners.tidy(text.replace("\n", " ").replace(Regex(" {2,}"), " "))
+        val left = whole.split(end).filterNot { desk.matches(it.trim().replace('’', '\'')) }.joinToString(" ").trim()
+        // He asked for fewer questions. After one question, the next answer goes without, when it says something besides.
+        val calm = if (!asked) left else left.split(end).let { all -> if (all.size > 1 && all.last().endsWith("?")) all.dropLast(1).joinToString(" ") else left }
+        val t = calm.ifEmpty { whole }
+        return openers.replaceFirst(t, "").ifEmpty { t }.replaceFirstChar { it.uppercase() }
+    }
+}
+
+/** What you agreed to. The model may ask for something to be done, but only your words make it happen. */
+object Agreed {
+    private val make = Regex("\\b(make|build|do|create|try|start|go with|let'?s (go|do|make|build|try)) ?(it|that|this|them|one|the .{2,30}|with that)?\\b.{0,24}$|^(yes|yeah|yep|yup|ya|sure|ok(ay)?|please|go( ahead| for it)?|perfect|deal|sounds good|love it|i like (it|that))\\b", RegexOption.IGNORE_CASE)
+    private val doubt = Regex("\\?|\\b(what if|not|don'?t|dont|no|maybe|later|would|could|should|if|idk|but|wait)\\b", RegexOption.IGNORE_CASE)
+    /** "Yeah do that", "I like that. Make it", "ok fix it". */
+    fun makeIt(text: String) = text.trim().replace('’', '\'').let { t -> t.length < 80 && !doubt.containsMatchIn(t) && (make.containsMatchIn(t) || Regex("^(ok(ay)?[, ]+|yes[, ]+|yeah[, ]+|please )*(fix|change|add|remove) (it|that|this|them)\\b", RegexOption.IGNORE_CASE).containsMatchIn(t)) }
+    fun writeDown(text: String) = Regex("\\b(remember|note|write|jot|save|keep track|don'?t forget|remind)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
+}
+
+/** Is what Sema said about the work and about itself true? Asked from outside the conversation: inside it, a model stands by its own words. */
+object Claims {
+    private val promise = Regex("\\b(i'?ll (?!(be (here|around|right here)|take (that|it)|admit|give you that|never|just (be|wait|sit)))|i will|i'?m (going to|gonna|building|making|fixing|working|starting|checking|adding|changing)|i('ve| have)? ?(just )?(built|made|fixed|started|checked|added|changed|sent|pushed|finished|saved|set up|updated|noted|wrote (that|it) down))\\b|\\b(home screen|play store|notifications?|remind(er|ers)?|github|ten agents)\\b", RegexOption.IGNORE_CASE)
+    private val work = Regex("\\b(your (app|apps|project|projects|build|builds|plan)|the (build|plan|inbox|check|step|steps)|in the inbox|is (done|ready|finished|running|waiting)|waits? for you)\\b", RegexOption.IGNORE_CASE)
+    fun toCheck(answer: String, said: Msg, world: World, about: Boolean): Boolean { val t = answer.replace('’', '\'')
+        return about || promise.containsMatchIn(t) || work.containsMatchIn(t) || world.projects.any { t.contains(it.name, ignoreCase = true) } || world.jobs.any { t.contains(it.title, ignoreCase = true) } }
+
+    /** The answer to a question about the world, or a number that you didn't say yourself. */
+    fun isFact(answer: String, said: Msg) = Prompts.isQuestion(said.text) && !Moods.isOpinion(said.text) && !Moods.isIdea(said.text) && !Lookup.isYours(said.text) && !Regex("\\b(you|your|u|ur|sema|yourself)\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text) && Gist.hasSubject(said.text) ||
+        Regex("\\d{2,}").findAll(answer).any { it.value !in said.text }
+
+    const val WRONG = .6f
+    /** The facts come first and stay the same, so the second check in a row is fast. */
+    fun check(said: Msg, world: World, now: Long, can: Able, answer: String): String {
+        val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.let { "The app had said: ${Prompts.plain(it.text, 300)}\n" } ?: ""
+        return Prompts.turn("user", "What is true about the app and the user's work:\n${Conversation.truth(said, world, now, can)}\n\n${before}The user wrote: ${Prompts.plain(said.text, 600)}\nThe app wants to answer: ${Prompts.plain(answer, 700)}\n\n" +
+            "May that go out?\nA. No. It says something about the app or the user's work that isn't true or isn't written above, or it promises that the app will do something it can't do, or says that work was done or started that wasn't.\n" +
+            "B. Yes. What it says about the app and the work is written above. Opinions, ideas for an app, jokes and offers to write something down are fine.\nAnswer with one letter.") + Prompts.ANSWER
+    }
 }

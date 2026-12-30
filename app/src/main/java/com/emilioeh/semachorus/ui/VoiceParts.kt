@@ -102,14 +102,14 @@ fun VoicePart(ui: Ui) {
 /** B alone, or A writes and B checks. Everything one screenshot has to tell about the test is here. */
 @Composable
 fun TwoVoicesPart(ui: Ui) {
-    val v = ui.model.voice; val two by v.two.collectAsState(); val w by v.writerState.collectAsState(); val pair by v.pair.collectAsState(); val meter by v.meter.collectAsState()
+    val v = ui.model.voice; val two by v.two.collectAsState(); val w by v.writerState.collectAsState(); val meter by v.meter.collectAsState()
     val a = v.writer; val b = v.model
     @Composable fun line(text: String) = Say(text, Type.small, paint.muted, Modifier.padding(top = 10.dp))
     Choice(listOf("B alone", "A writes, B checks"), if (two) 1 else 0) { v.setTwo(it == 1) }
     line("A is ${a.name}. B is ${b.name}.")
-    if (!two) line("B reads your message, looks things up and writes the answer.")
+    if (!two) line("B does all the talking. It answers fastest this way.")
     else {
-        line("A writes the answer. B decides if it has to be checked. If not, you get A's words. If it does, Sema looks it up and B writes the answer from what it found.")
+        line("A writes the answer. When it says something about your work or a fact, B checks it first. Your phone has room for one of them at a time, so each check takes a few seconds longer.")
         val lacks = listOfNotNull(a.takeIf { w != ModelState.Ready }, b.takeIf { ui.voice != ModelState.Ready })
         if (lacks.isNotEmpty()) line("Still missing: " + lacks.joinToString(" and ") { "${it.name}, ${gb(it.bytes)}" } + "." + (if (b in lacks) "" else " Until then, B answers alone.") + (if (a in lacks) " The part that writes code uses the same file, so it downloads once." else ""))
         when (val s = w) {
@@ -118,15 +118,6 @@ fun TwoVoicesPart(ui: Ui) {
             is ModelState.Downloading -> { line(s.says(a.bytes)); Pill("Stop", { v.stopWriter() }, fill = Fill.PLAIN) }
             ModelState.Checking -> line("Checking that ${a.name} arrived whole.")
             is ModelState.Broken -> { line(s.why); Pill("Try again", { v.downloadWriter() }, fill = Fill.OUTLINE) }
-        }
-        if (lacks.isEmpty()) {
-            line(when {
-                pair.trying -> "Trying to keep both loaded right now."
-                pair.fits == true -> "Both stay loaded on this phone."
-                pair.fits == false -> "They take turns, because keeping both loaded didn't work: ${pair.why}."
-                else -> "With your next message, Sema tries to keep both loaded. That can take a few minutes, once. If it doesn't work, they take turns."
-            })
-            if (pair.fits == false && !pair.trying) Pill("Try both again", { v.tryBothAgain() }, fill = Fill.OUTLINE)
         }
     }
     if (meter.total > 0) line("Free memory now ${gb(meter.free)}, lowest ${gb(meter.lowest)}, of ${gb(meter.total)}. The phone is ${meter.heatSays}.")

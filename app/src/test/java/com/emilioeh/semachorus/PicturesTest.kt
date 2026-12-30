@@ -239,6 +239,5 @@ class PicturesTest {
     private fun settings(name: String, voice: Voice) = shoot(name, "w416dp-h2600dp-port-xhdpi", here = at(Place.Inbox, Place.Options), voice = voice)
     @Test fun p10() = settings("settings-60-b-alone", StillVoice(ModelState.Ready, meter = pairs))
     @Test fun p11() = settings("settings-61-a-missing", StillVoice(ModelState.Ready, two = true, meter = pairs))
-    @Test fun p12() = settings("settings-62-turns", StillVoice(ModelState.Ready, two = true, writer = ModelState.Ready, pair = Both(false, "Android closed one to free memory, with 0.4 GB left at the lowest"), meter = pairs))
-    @Test fun p13() = settings("settings-63-both", StillVoice(ModelState.Ready, two = true, writer = ModelState.Ready, pair = Both(true), meter = pairs))
+    @Test fun p12() = settings("settings-62-turns", StillVoice(ModelState.Ready, two = true, writer = ModelState.Ready, meter = pairs))
 }

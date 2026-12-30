@@ -49,6 +49,7 @@ class Ui(
     val talks: ModelFile?,
     /** The words Sema is searching for online, while it does. */
     val looking: String? = null,
+    val saying: String? = null,
 ) {
     val project get() = world.item(item)?.projectId ?: model.chatProject
     /** The open Inbox shows its first item without a tap. Talking about it picks it. */
@@ -85,6 +86,7 @@ private fun Shell(model: ChorusModel, world: World, busy: Busy) {
     val old by model.voice.old.collectAsState()
     val talks = model.voice.talks(voice, old)
     val looking by model.lookingUp.collectAsState()
+    val saying by model.saying.collectAsState()
     var explaining by remember { mutableStateOf(false) }
     val words = remember { FocusRequester() }
     val keep = rememberSaveableStateHolder()
@@ -107,7 +109,7 @@ private fun Shell(model: ChorusModel, world: World, busy: Busy) {
         // The Inbox and the chosen item, next to each other.
         val pair = main >= 620.dp && here.base == Place.Inbox && (top is Place.Inbox || top is Place.Review)
         val item = model.openItem ?: if (pair) world.waitingItems().firstOrNull()?.id else null
-        val ui = Ui(model, world, busy, System.currentTimeMillis(), rail, if (home && !open) TabsHeight + gap else 0.dp, item, { explaining = true }, words, voice, waking, talks, looking)
+        val ui = Ui(model, world, busy, System.currentTimeMillis(), rail, if (home && !open) TabsHeight + gap else 0.dp, item, { explaining = true }, words, voice, waking, talks, looking, saying)
         Row(Modifier.fillMaxSize()) {
             if (rail) {
                 Box(Modifier.width(RailWidth).fillMaxHeight().background(paint.panel)) { Panel(ui) }
