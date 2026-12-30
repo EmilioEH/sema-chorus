@@ -645,7 +645,7 @@ class CoderBrain(
               "watchFor": "one thing to look at when trying it",
               "screen": "${if (change) "what looks different on the page" else "what is on the page, from top to bottom: boxes with their labels, buttons with their words, where the result shows"}",
               "does": "${if (change) "exactly what to change, and in which file" else "what each button does, how the result is worked out, what is saved"}",
-              "example": "one worked example with real numbers or words: what goes in, what is pressed, what the page then shows"
+              "example": "one example of using it: what the user types or taps, and which part of the page answers. Don't work out any result."
             }""".trimIndent())
     }
 

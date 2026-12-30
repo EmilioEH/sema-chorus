@@ -22,7 +22,7 @@ internal class WebCoder(
     // ---- the plan ----
 
     fun steps(change: Boolean, screen: String, does: String, example: String): List<Step> {
-        val more = if (example.isBlank()) "" else "\nWorked example that has to come out right: $example"
+        val more = if (example.isBlank()) "" else "\nHow it gets used, for example: $example"
         fun step(short: String, title: String, files: List<String>, what: String) = Step(0, short, title, Hat.BUILDER, 0, ownedPaths = files, instructions = what)
         return if (change) listOf(step("Change", "Make the change", emptyList(), "$does$more"))
         else listOf(
@@ -46,27 +46,29 @@ internal class WebCoder(
                 appendLine("Your step: ${step.title}\n${step.instructions}")
                 appendLine(when {
                     change -> "Change only what the request needs. Everything else in the app has to stay and keep working. Use <edit> with old text copied exactly from the files above."
-                    "app.js" in step.ownedPaths -> "Write index.html and app.js, both whole, in one reply. First index.html, then app.js. Every id that app.js uses has to be in index.html. Show results on the page and not with alert(). What starts hidden, app.js has to show again. Keep it short: only what the request needs. style.css comes in the next step."
-                    else -> "Write ${step.ownedPaths.joinToString()} whole. Use the ids and classes from the files above, and don't change those files. Large text and buttons, clear results, dark text on a light page or the other way round."
+                    "app.js" in step.ownedPaths -> "Use <write>, and not <edit>. Write index.html and app.js, both whole, in one reply. First index.html, then app.js. Every id that app.js uses has to be in index.html. Show results on the page and not with alert(). What starts hidden, app.js has to show again. Keep it short: only what the request needs. style.css comes in the next step."
+                    else -> "Use <write path=\"${step.ownedPaths.first()}\"> to write ${step.ownedPaths.joinToString()} whole, once, and no other file. Use the ids and classes from the files above, and don't change those files. Large text and buttons, clear results, dark text on a light page or the other way round."
                 })
                 if (told.isNotEmpty()) appendLine("\nYour last try, and what came of it:\n$told")
                 append("Do it now, then write <done/>.")
             }
             val reply = say(SYSTEM, ask, if (change) 3000 else 5000, if (same > 0) .6f else .15f, seed + turn * 17)
             val parsed = ActionParser.parse(reply); val notes = mutableListOf<String>(); var wrote = false
-            for (a in parsed.actions) {
+            // A new file has no old text to find, and an edit without it means the whole file.
+            for (a in parsed.actions + if (change) emptyList() else parsed.whole.filter { it.path in step.ownedPaths }) {
                 val file = (a as? Action.Write)?.path
                 val said = if (file != null && !rewrite && File(ws.workDir, file).let { it.isFile && it.readLines().size > 15 }) "ERROR: $file is already there and has to stay as it is, apart from your change. Use <edit> for it." else apply(ws, a, owned)
                 notes += said
                 if (a is Action.Write || a is Action.Edit || a is Action.Delete) { emit(Work.Line(said.take(110))); if (!said.startsWith("ERROR:")) { wrote = true; changed = true } }
             }
-            notes += parsed.problems.map { "$it Your reply may have been too long. Write one file at a time, and shorter." }
+            notes += (if (!change && parsed.whole.isNotEmpty()) emptyList() else parsed.problems).map { "$it Your reply may have been too long. Write one file at a time, and shorter." }
             val wrong = problems(ws)
             if (changed) fault1 = wrong.firstOrNull().orEmpty()
             if (wrong.isNotEmpty() && changed) { notes += "This is wrong now:\n" + wrong.joinToString("\n") { "- $it" }; emit(Work.Line("Not right yet: ${wrong.first().take(90)}")) }
             val todo = if (change || !changed) emptyList() else snapshot(ws).let { now -> step.ownedPaths.filter { now[it] == begin[it] } }
             if (todo.isNotEmpty()) notes += "Still to write in this step: ${todo.joinToString()}."
-            val failed = notes.any { it.startsWith("ERROR:") } || parsed.problems.isNotEmpty()
+            // It likes to send the other files along. Those stay as they are, and that is no reason to do the step again.
+            val failed = notes.any { it.startsWith("ERROR:") && !(changed && !change && todo.isEmpty() && "outside" in it) } || notes.any { "not closed" in it }
             if (changed && wrong.isEmpty() && !failed && todo.isEmpty() && (parsed.done || wrote)) { emit(Work.Line("Finished ${step.title.replaceFirstChar { it.lowercase() }}")); emit(Work.Done); return }
             if (!changed && parsed.done && !failed) {
                 if (askedAgain && !change) { emit(Work.Line("Nothing was left to change here")); emit(Work.Done); return }

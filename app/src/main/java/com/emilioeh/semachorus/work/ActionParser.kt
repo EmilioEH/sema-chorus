@@ -14,6 +14,8 @@ data class ParsedReply(
     val actions: List<Action>,
     val done: Boolean,
     val problems: List<String>,
+    /** Edits that name no old text, only the new one. For a file that is being written for the first time, that is the whole file. */
+    val whole: List<Action.Write> = emptyList(),
 )
 
 /**
@@ -30,6 +32,7 @@ object ActionParser {
             """|<read\s+([^>]*?)\s*/?>""",
         setOf(RegexOption.DOT_MATCHES_ALL),
     )
+    private val editWithoutFind = Regex("""<edit\s+path="([^"]+)"\s*>(.*?)</edit>""", RegexOption.DOT_MATCHES_ALL)
     private val attrRegex = Regex("""(\w+)="([^"]*)"""")
     private val unclosedRegex = Regex("""<(write|edit)\s+path=""")
     private val doneRegex = Regex("""<done\s*/?>""")
@@ -96,8 +99,9 @@ When this step is finished, write <done/>."""
         if (unclosedRegex.containsMatchIn(rest)) {
             problems += "One write or edit tag was not closed, so that part was ignored. Send it again, complete."
         }
+        val whole = editWithoutFind.findAll(rest).map { Action.Write(it.groupValues[1].trim(), unfence(it.groupValues[2].trim().removePrefix("<replace>").removeSuffix("</replace>").trim()) + "\n") }.filter { "<find>" !in it.content }.toList()
         val done = doneRegex.containsMatchIn(rest)
-        return ParsedReply(actions, done, problems)
+        return ParsedReply(actions, done, problems, whole)
     }
 
     private fun parseAttrs(raw: String): Map<String, String> =

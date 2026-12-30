@@ -58,6 +58,17 @@ class WebCoderTest {
         assertEquals("The code has a typing mistake, so the app can't start.", stuck.broke); assertEquals(8, never.coder.prompts.size); assertEquals("nothing broken stays behind", start, never.file("app.js"))
     }
 
+    @Test fun `a new file sent as an edit, with the page along, is done in one go`() {
+        val css = "body { font-size: 20px; }"
+        for (reply in listOf("<edit path=\"style.css\">\n<replace>$css</replace>\n</edit><done/>", "<edit path=\"style.css\">\n$css\n</edit>" + write("index.html", "<p>other</p>") + "<done/>")) {
+            val shop = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", good) + "<done/>", reply), null); shop.run(shop.writes)
+            assertEquals(Work.Done, shop.run(Step(3, "Look", "Make it look good", group = 3, ownedPaths = listOf("style.css"), instructions = "style")).last())
+            assertEquals(2, shop.coder.prompts.size); assertEquals(css, shop.file("style.css").trim()); assertTrue("id=\"go\"" in shop.file("index.html"))
+        }
+        val change = Shop(tmp.newFolder(), Coder("<edit path=\"app.js\">\nalert(1)\n</edit><done/>", edit("16px", "40px")), null, kept)
+        change.run(change.change); assertTrue("a piece never replaces a file that works", good in change.file("app.js"))
+    }
+
     @Test fun `another try is really another try`() {
         val seeds = mutableListOf<Int>()
         val t = object : Talker { override suspend fun choose(prompt: String, letters: String) = letters.map { 1f }; override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { seeds += seed; return "hm" } }
