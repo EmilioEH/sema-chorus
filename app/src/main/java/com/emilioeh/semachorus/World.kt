@@ -52,6 +52,9 @@ data class Step(
     val log: List<String> = emptyList(),
     /** You answered the question this step stopped for. */
     val answered: Boolean = false,
+    val ownedPaths: List<String> = emptyList(),
+    val instructions: String = "",
+    val doneWhen: List<String> = emptyList(),
 )
 
 /** What the made-up build looks like when you try it. */

@@ -36,7 +36,7 @@ interface Voice {
 /** The model that answers right now: the new one, or else the one before it. */
 fun Voice.talks(state: ModelState, old: ModelFile?) = if (state == ModelState.Ready) model else old
 
-class PhoneVoice(context: Context, scope: CoroutineScope) : Voice {
+class PhoneVoice(context: Context, scope: CoroutineScope, slot: EngineSlot = EngineSlot(context, scope)) : Voice {
     private val store = ModelStore(context, GEMMA, scope)
     private val before = ModelStore(context, OLD_GEMMA, scope).also { if (it.state.value != ModelState.Ready) it.delete() } // nobody waits for the old one anymore
     private val prefs = context.getSharedPreferences("chip", Context.MODE_PRIVATE)
@@ -45,7 +45,7 @@ class PhoneVoice(context: Context, scope: CoroutineScope) : Voice {
         override fun set(key: String, value: String?) = prefs.edit().putString(key, value).apply()
     })
     private fun now() = if (store.state.value == ModelState.Ready) store else before.takeIf { it.state.value == ModelState.Ready }
-    val talker = PhoneTalker(context, { now()?.let { it.file to it.model } }, { chip }, scope)
+    val talker = PhoneTalker(context, { now()?.let { it.file to it.model } }, { chip }, scope, slot = slot)
     override val model = GEMMA
     override val state = store.state
     override val old = MutableStateFlow(OLD_GEMMA.takeIf { before.state.value == ModelState.Ready })

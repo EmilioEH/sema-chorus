@@ -220,8 +220,36 @@ class Director(
     private fun add(item: Item) = set { copy(nextId = nextId + 1, items = items + item.copy(id = nextId, at = now())) }
 
     private suspend fun plan(job: Job) {
-        val plan = brain.plan(job, w)
-        job(job.id) { copy(title = plan.title, steps = plan.steps, plan = plan.doc, phase = Phase.PLAN_READY) }
+        val plan = try {
+            brain.plan(job, w)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            job(job.id) { copy(paused = true) }
+            sema("I ran into a problem while writing the plan: ${e.message ?: "unexpected error"}. Fix that or tap Continue to try again.", job.projectId)
+            return
+        }
+        job(job.id) {
+            copy(
+                title = plan.title,
+                steps = plan.steps,
+                plan = plan.doc,
+                phase = Phase.PLAN_READY,
+                workspaceId = plan.workspaceId ?: workspaceId,
+                baseSha = plan.baseSha ?: baseSha,
+                branch = plan.branch ?: branch,
+            )
+        }
+        plan.notes.forEach { (who, text) ->
+            set {
+                copy(
+                    nextId = nextId + 1,
+                    projects = projects.map { p ->
+                        if (p.id == job.projectId) p.copy(notes = p.notes + Note(nextId, who, text)) else p
+                    },
+                )
+            }
+        }
         add(Item(0, job.projectId, job.id, Kind.PLAN, "Plan ready: ${plan.title}", "${plan.steps.size} steps."))
         sema("The plan has ${plan.steps.size} steps and ends with a build you can try. Change anything you like, or press Start.", job.projectId, opens = w.items.last().id)
     }
@@ -236,10 +264,18 @@ class Director(
     private suspend fun one(jobId: Int, stepId: Int) {
         val job = w.job(jobId) ?: return
         val step = job.steps.first { it.id == stepId }
-        brain.work(step, job, w).collect { work ->
+        fun handle(work: Work) {
             fun end(state: StepState) = step(jobId, stepId) { copy(state = state) }
             when (work) {
                 is Work.Line -> step(jobId, stepId) { copy(log = log + work.text) }
+                is Work.Note -> set {
+                    copy(
+                        nextId = nextId + 1,
+                        projects = projects.map { p ->
+                            if (p.id == job.projectId) p.copy(notes = p.notes + Note(nextId, work.who, work.text, work.problem)) else p
+                        },
+                    )
+                }
                 Work.Done -> end(StepState.DONE)
                 is Work.Asks -> {
                     end(StepState.WAITING)
@@ -257,11 +293,42 @@ class Director(
                     end(StepState.DONE)
                     val build = (w.project(job.projectId)?.lastBuild ?: 0) + 1
                     set { copy(projects = projects.map { if (it.id == job.projectId) it.copy(lastBuild = build) else it }) }
-                    job(jobId) { copy(phase = Phase.REVIEW, fixing = false) }
-                    add(Item(0, job.projectId, jobId, Kind.BUILD, "${job.title} is ready to try", work.sub, findings = work.findings, fix = work.fix, build = build, stepId = stepId))
+                    job(jobId) {
+                        copy(
+                            phase = Phase.REVIEW,
+                            fixing = false,
+                            branch = work.branch ?: branch,
+                            baseSha = work.baseSha ?: baseSha,
+                            headSha = work.headSha ?: headSha,
+                            prNumber = work.prNumber ?: prNumber,
+                            prUrl = work.prUrl ?: prUrl,
+                            workspaceId = work.workspaceId ?: workspaceId,
+                        )
+                    }
+                    add(
+                        Item(
+                            0, job.projectId, jobId, Kind.BUILD, "${job.title} is ready to try", work.sub,
+                            findings = work.findings, fix = work.fix, build = build, stepId = stepId,
+                            diff = work.diff, webPreviewPath = work.webPreviewPath, prUrl = work.prUrl, realBuild = work.realBuild,
+                        ),
+                    )
                     sema("${job.title} is ready to try. ${found(work.findings)}", job.projectId, opens = w.items.last().id)
                 }
             }
+        }
+        try {
+            brain.work(step, job, w).collect(::handle)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handle(
+                Work.Stuck(
+                    "Stuck on “${step.title}”",
+                    e.message ?: "This step hit an unexpected error.",
+                    "The step stopped before finishing, so everything from before it stayed untouched.",
+                    "Try again, or tell me what to change.",
+                ),
+            )
         }
     }
 

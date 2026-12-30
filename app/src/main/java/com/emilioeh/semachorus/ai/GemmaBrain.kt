@@ -11,7 +11,14 @@ import com.emilioeh.semachorus.talk.*
  * wrote. Then, only if you were asking or talking, it writes the answer, with the few rules that fit that kind of talk.
  * Your request itself is never reworded: the planner gets your exact words.
  */
-class GemmaBrain(private val talker: Talker, private val sample: Brain, private val ready: () -> Boolean, private val now: () -> Long = System::currentTimeMillis, private val note: (String) -> Unit = {}) : Brain by sample {
+class GemmaBrain(
+    private val talker: Talker,
+    private val sample: Brain,
+    private val ready: () -> Boolean,
+    private val now: () -> Long = System::currentTimeMillis,
+    private val note: (String) -> Unit = {},
+    private val realCoding: () -> Boolean = { false },
+) : Brain by sample {
     // Only when that is all you say. "Wait, what does step 2 do?" is a question.
     private val pause = Regex("^(please )?(pause|stop|hold on|wait)( please| now| it| that| the work| working)*[.! ]*$", RegexOption.IGNORE_CASE)
     private val goOn = Regex("^(please )?(resume|continue|go on|carry on|keep going)( please| now| the work| working)*[.! ]*$", RegexOption.IGNORE_CASE)
@@ -24,6 +31,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
         if (Moods.inDanger(said.text)) return Reply(Moods.HELP, does = Does.Listen)
         if (!ready()) return sample.reply(said, world)
         val question = Prompts.openQuestion(said, world)
+        val hasRealCoding = realCoding() || world.items.any { it.realBuild }
         // These need no AI, so they are right every time.
         Fixed.firstWords(said, world)?.let { return it }
         if (question?.await == Await.CLARIFY && Fixed.justBuild(said.text)) return Reply("", does = Does.JustBuild)
@@ -37,7 +45,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
             if (question == null && Moods.isHard(said.text)) return talk(said, world, null)
             if (running(world) == null || question != null) SmallTalk.line(said, world)?.let { return Reply(it + ((if (question == null && !hello.matches(said.text.trim())) null else pickUp(said, world, question, Mood.PLAY))?.let { p -> "\n\n$p" } ?: ""), light = true) }
             if (question == null) SmallTalk.accepted(said, world)?.let { return Reply("", does = Does.StartIdea(it)) }
-            Prompts.count(said.text, world)?.let { return Reply(it) }
+            Prompts.count(said.text, world, hasRealCoding)?.let { return Reply(it) }
             world.item(said.aboutItem)?.takeIf { it.open }?.let { Prompts.stuck(said.text, it) }?.let { return Reply(it) }
             if (question == null && Prompts.isQuestion(said.text)) Truth.choice(said, world)?.let { item ->
                 if (Truth.compares(said.text) && item.body.isNotBlank()) return Reply(item.body)
@@ -45,7 +53,12 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
             }
             val calm = question == null && world.item(said.aboutItem)?.open != true
             if (question == null && Prompts.isScolded(said.text)) return Reply(if (said.id % 2 == 0) "That's on me. Tell me what you wanted, and I'll start from there." else "Fair. What did I miss? Say it your way, and I'll go from that.")
-            if (Prompts.wantsToInstall(said.text)) return Reply(Prompts.NOT_REAL)
+            if (Prompts.wantsToInstall(said.text)) {
+                return Reply(
+                    if (hasRealCoding) "New web apps open in live preview inside the app, and changes to connected GitHub repos go to a draft pull request on GitHub. Play Store publishing isn't built in yet."
+                    else Prompts.NOT_REAL,
+                )
+            }
             if (calm && Prompts.isDisputed(said.text)) return Prompts.disputed(said.text, world)?.let { Reply(it) } ?: aboutWork(said, world)
             if (calm && Prompts.isLongAgo(said.text)) return Reply(Prompts.NO_MEMORY)
             if (question?.await == Await.CLARIFY && !Prompts.isQuestion(said.text) && world.projects.none { it.id != question.projectId && said.text.contains(it.name, ignoreCase = true) }) {
@@ -58,7 +71,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
                 }
             }
             val meanings = Prompts.meanings(said, world)
-            val means = Prompts.decide(said, world, meanings, talker.choose(Prompts.pick(said, world, meanings, now()), Prompts.letters(meanings.size)))
+            val means = Prompts.decide(said, world, meanings, talker.choose(Prompts.pick(said, world, meanings, now(), hasRealCoding), Prompts.letters(meanings.size)))
             when (val does = means.does) {
                 null, Does.Nothing -> when {
                     means.reply == Prompts.CANT && Prompts.isTelling(said.text) -> talk(said, world, question)
@@ -104,7 +117,7 @@ class GemmaBrain(private val talker: Talker, private val sample: Brain, private 
     private val moreOfIt = Regex("\\b(one|ones|another|it|that|this|again|more)\\b", RegexOption.IGNORE_CASE)
     private fun lastWasLight(said: Msg, world: World) = world.chat.lastOrNull { it.id < said.id && !it.mine }?.takeIf { it.light }?.text
 
-    private suspend fun aboutWork(said: Msg, world: World) = known(said, world) ?: Reply(written(said, Prompts.answer(said, world, now()), null) ?: "I don't have an answer to that.")
+    private suspend fun aboutWork(said: Msg, world: World) = known(said, world) ?: Reply(written(said, Prompts.answer(said, world, now(), realCoding() || world.items.any { it.realBuild }), null) ?: "I don't have an answer to that.")
 
     /** What the saved work answers completely is written by the app, so nothing gets concluded that isn't there. */
     private suspend fun known(said: Msg, world: World, sure: Boolean = true): Reply? {

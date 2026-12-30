@@ -193,7 +193,7 @@ fun OptionsPage(ui: Ui) {
             Say(if (s.team) "Two agents work side by side on some steps. In our test, one agent did better, so this is here to try." else "One agent does every step. In our test, it did better than a team.", Type.small, paint.muted, Modifier.padding(top = 10.dp))
 
             part("AI on this phone")
-            More("Writes the code", "Not connected yet", "Qwen3.5 9B and Ornith 1.5 9B both ran well on your Fold. One gets picked after the tests.")
+            CoderPart(ui)
             VoicePart(ui)
             GitHubPart(ui)
 

@@ -18,7 +18,7 @@ object Prompts {
     fun plain(text: String, max: Int) = text.replace("<|", "< |").replace("|>", "| >").trim().let { if (it.length <= max) it else it.take(max) + " … (cut here, the rest is saved)" }
 
     /** For words about the work. No jokes here: this is where being right counts most. */
-    val rules = """
+    fun rulesFor(realCoding: Boolean): String = """
         You are Sema. You live in Sema Chorus, an Android app that builds small apps for the user. You are the one the user talks to. Other parts of the app plan, build and check.
 
         How you talk:
@@ -33,7 +33,7 @@ object Prompts {
 
         How the app works:
         - To start work, the user just tells you what to build or change. For a new app you ask up to three questions, for a change one or none. Then a plan gets written, and the user reads it in the Inbox and presses Start.
-        - The thinking happens on the phone. Building and testing the apps is meant to run on GitHub, and that isn't connected yet.
+        - ${if (realCoding) "The thinking and coding run on this phone, taking turns in memory. For connected GitHub repos, changes go to a draft pull request on a chorus/ branch and GitHub runs the checks." else "The thinking happens on the phone. Building and testing the apps is meant to run on GitHub, and that isn't connected yet."}
         - After Start, the steps run one after another. If something needs a decision, the work stops and a question goes to the Inbox. The last step makes a build to try.
         - The Inbox holds everything that waits for the user: plans to read, questions, and builds to try.
         - To try a build, the user opens it in the Inbox. After that the user has three choices on that page: press Keep it, ask for a fix, or throw it away. Only the user decides that.
@@ -43,8 +43,10 @@ object Prompts {
         - You talk with Gemma 4, a model from Google that runs on this phone. You're not ChatGPT and not Claude.
         - "Sema" is Greek for signal. "Sema Chorus" is what happens when one signal isn't enough: several agents, each with its own part, on one app.
 
-        This is an early test version. Only your words are real. The plans, steps, builds and findings are made-up samples, and no app gets built yet. Say so when the user asks if the work is real, or wants to use or install a build.
+        ${if (realCoding) "A coding model is ready on this phone. New web app ideas get real files and an in-app live preview. Connected GitHub repos get real edits, a draft pull request, and real checks. Built-in sample projects remain samples." else "This is an early test version. Only your words are real. The plans, steps, builds and findings are made-up samples, and no app gets built yet. Say so when the user asks if the work is real, or wants to use or install a build."}
     """.trimIndent()
+
+    val rules: String = rulesFor(false)
 
     /** The last few messages, oldest first. Not the one that is being answered. */
     fun before(said: Msg, world: World, most: Int = 8): String {
@@ -60,11 +62,17 @@ object Prompts {
         return out.toString()
     }
 
-    private fun saved(said: Msg, world: World, now: Long) =
-        "The app's saved facts. The plans, steps and builds in them are made-up samples of this test version:\n${plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now), 5000)}\n\n"
+    private fun saved(said: Msg, world: World, now: Long, realCoding: Boolean): String {
+        val label = if (realCoding || world.items.any { it.realBuild }) {
+            "The app's saved facts:"
+        } else {
+            "The app's saved facts. The plans, steps and builds in them are made-up samples of this test version:"
+        }
+        return "$label\n${plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now, realCoding = realCoding), 5000)}\n\n"
+    }
 
-    private fun start(said: Msg, world: World, facts: String) =
-        turn("system", rules) + before(said, world) + "<|turn>user\n${facts}The user says:\n${plain(said.text, 2500)}\n\n"
+    private fun start(said: Msg, world: World, facts: String, realCoding: Boolean = false) =
+        turn("system", rulesFor(realCoding)) + before(said, world) + "<|turn>user\n${facts}The user says:\n${plain(said.text, 2500)}\n\n"
 
     fun openQuestion(said: Msg, world: World) = world.chat.firstOrNull { it.id == said.replyTo }?.takeIf { it.await != null }
 
@@ -120,11 +128,13 @@ object Prompts {
 
     private val counting = Regex("\\bhow many (apps?|projects?)\\b", RegexOption.IGNORE_CASE)
     /** Counting is for the app. */
-    fun count(text: String, world: World): String? {
+    fun count(text: String, world: World, realCoding: Boolean = false): String? {
         if (!counting.containsMatchIn(text) || !Regex("\\b(we|i|you|have|there|made|built|do)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) return null
         val names = world.projects.map { it.name }
         val list = if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString(", ") + " and " + names.last()
-        return if (names.isEmpty()) "None yet. Tell me what to build, and we'll have one." else "You have ${names.size} ${if (names.size == 1) "project" else "projects"}: $list. None is a real app yet, because the builds in this version are samples."
+        val hasReal = realCoding || world.items.any { it.realBuild }
+        val suffix = if (hasReal) "" else " None is a real app yet, because the builds in this version are samples."
+        return if (names.isEmpty()) "None yet. Tell me what to build, and we'll have one." else "You have ${names.size} ${if (names.size == 1) "project" else "projects"}: $list.$suffix"
     }
 
     /** A small model gives in or argues. The app just looks, and says what is true now. */
@@ -281,7 +291,7 @@ object Prompts {
 
     fun letters(count: Int) = LETTERS.take(count)
 
-    fun pick(said: Msg, world: World, meanings: List<Meaning>, now: Long) = start(said, world, saved(said, world, now)) +
+    fun pick(said: Msg, world: World, meanings: List<Meaning>, now: Long, realCoding: Boolean = false) = start(said, world, saved(said, world, now, realCoding), realCoding) +
         (openQuestion(said, world)?.let { "You asked before this: “${plain(it.asks ?: it.text, 300)}”\n" } ?: "") +
         "What does the user want? Pick the one line that fits best.\n" + meanings.mapIndexed { i, m -> "${LETTERS[i]}. ${plain(m.says, 300)}" }.joinToString("\n") +
         "\nAnswer with one letter.<turn|>\n$ANSWER"
@@ -289,7 +299,7 @@ object Prompts {
     // ---- answers ----
 
     /** For words about the work. For everything else, see [Moods]. */
-    fun answer(said: Msg, world: World, now: Long) = start(said, world, saved(said, world, now)) +
+    fun answer(said: Msg, world: World, now: Long, realCoding: Boolean = false) = start(said, world, saved(said, world, now, realCoding), realCoding) +
         (openQuestion(said, world)?.let { "You asked: “${plain(it.asks ?: it.text, 300)}” The user hasn't answered yet. Say in simple words what the question is about, so they can choose. " } ?: "") +
         "Answer in one to three short sentences, from the saved facts and how the app works." + (if (choosing.containsMatchIn(said.text)) " Name the one choice you would make, and the reason." else "") + (if (world.item(said.aboutItem)?.let { it.open && it.kind == Kind.STUCK } == true) " This is bad news, so no jokes. Use what's on the user's screen, in the simplest everyday words, and compare it to something in a house or a kitchen if that helps." else "") +
         (if (isDisputed(said.text)) " The user thinks you have something wrong. Say kindly what you have saved about it, by name. Never say what the user thinks or why, and never say that the user is right or wrong." else "") + "<turn|>\n$ANSWER"

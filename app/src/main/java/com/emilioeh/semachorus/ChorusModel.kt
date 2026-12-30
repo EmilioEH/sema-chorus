@@ -8,18 +8,23 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.emilioeh.semachorus.ai.Brain
+import com.emilioeh.semachorus.ai.CoderBrain
 import com.emilioeh.semachorus.ai.GemmaBrain
 import com.emilioeh.semachorus.ai.SampleBrain
 import com.emilioeh.semachorus.ai.SampleWorld
+import com.emilioeh.semachorus.talk.EngineSlot
 import com.emilioeh.semachorus.talk.PhoneVoice
 import com.emilioeh.semachorus.talk.Voice
+import com.emilioeh.semachorus.work.Coder
 import com.emilioeh.semachorus.work.GitHubClient
 import com.emilioeh.semachorus.work.GitHubRepo
 import com.emilioeh.semachorus.work.KeystoreTokenStore
 import com.emilioeh.semachorus.work.MemoryTokenStore
 import com.emilioeh.semachorus.work.MergeResult
+import com.emilioeh.semachorus.work.PhoneCoder
 import com.emilioeh.semachorus.work.PhoneHealth
 import com.emilioeh.semachorus.work.SecretScrubber
+import com.emilioeh.semachorus.work.StillCoder
 import com.emilioeh.semachorus.work.TokenStore
 import com.emilioeh.semachorus.work.WorkService
 import com.emilioeh.semachorus.work.Workspace
@@ -86,11 +91,15 @@ class ChorusModel(
     still: Voice? = null,
     tokenStoreOverride: TokenStore? = null,
     githubClientOverride: GitHubClient? = null,
+    coderOverride: Coder? = null,
 ) : AndroidViewModel(app) {
     constructor(app: Application) : this(app, null, null, File(app.filesDir, "sema.json"))
 
-    private val phone = if (still == null) PhoneVoice(app, viewModelScope) else null
+    private val engineSlot = if (still == null) EngineSlot(app, viewModelScope) else null
+    private val phone = if (still == null) PhoneVoice(app, viewModelScope, engineSlot!!) else null
     val voice: Voice = still ?: phone!!
+    private val phoneCoder = if (still == null && coderOverride == null) PhoneCoder(app, viewModelScope, engineSlot!!) else null
+    val coder: Coder = coderOverride ?: phoneCoder ?: StillCoder()
 
     private val tokenStore: TokenStore = tokenStoreOverride
         ?: if (file != null && still == null) runCatching { KeystoreTokenStore(app) }.getOrElse { MemoryTokenStore() }
@@ -104,7 +113,30 @@ class ChorusModel(
     private val json = Json { ignoreUnknownKeys = true }
     private val saved = file?.takeIf { it.exists() }?.let { runCatching { json.decodeFromString<Saved>(it.readText()) }.getOrNull() }
 
-    val director = Director(viewModelScope, brain ?: phone?.let { it.timed(GemmaBrain(it.talker, SampleBrain(), { it.ready })) } ?: SampleBrain(), start ?: saved?.world ?: World())
+    private val wiredBrain: Brain = brain ?: run {
+        val sample = SampleBrain()
+        val codingDelegate: Brain = if (phoneCoder != null) {
+            CoderBrain(
+                talker = phoneCoder.talker,
+                workspacesDir = workspacesDir,
+                github = github,
+                hasGitHubToken = { tokenStore.hasToken() },
+                defaultBranchOf = { repoFull ->
+                    (githubState.value as? GitHubState.Connected)?.repos?.firstOrNull { it.fullName == repoFull }?.defaultBranch ?: "main"
+                },
+                ready = { phoneCoder.ready },
+                fallback = sample,
+                onSpeed = { phoneCoder.recordSpeed(it) },
+            )
+        } else {
+            sample
+        }
+        phone?.let {
+            it.timed(GemmaBrain(it.talker, codingDelegate, { it.ready }, realCoding = { phoneCoder?.ready == true }))
+        } ?: codingDelegate
+    }
+
+    val director = Director(viewModelScope, wiredBrain, start ?: saved?.world ?: World())
     val world = director.world
     val effectiveTrouble: StateFlow<Trouble> = if (phoneHealth != null) {
         combine(world, phoneHealth.trouble) { w, real ->
@@ -160,6 +192,7 @@ class ChorusModel(
     override fun onCleared() {
         phoneHealth?.stop()
         WorkService.onTimeoutCallback = null
+        coder.letGo()
         voice.letGo()
     }
 
