@@ -71,6 +71,12 @@ class DirectorTest {
         }
     }
 
+    /** On the phone the work starts inside the constructor, before the lines below it have run. */
+    @Test fun `it can start working right away`() = runTest(UnconfinedTestDispatcher()) {
+        val d = Director(backgroundScope, SampleBrain(), SampleWorld.make(start), { start }); d.phone(Trouble(lowBattery = true)); d.say("How's it going?"); advanceTimeBy(3_000)
+        assertFalse(d.w.chat.last().mine)
+    }
+
     @Test fun `asks where work belongs when the words don't say`() = play { d ->
         d.say("Add a share button")
         advanceTimeBy(3_000)

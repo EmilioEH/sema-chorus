@@ -37,6 +37,12 @@ class Director(
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var running: Running? = null
 
+    // The work can start inside init, so everything it uses stands above it.
+    /** What the phone itself says. Until December 30, 2026, only the screen knew, and said that work was paused while it wasn't. */
+    private var phone = Trouble()
+    /** Gets every error that nobody expected, so that it can be read later. */
+    var onBroken: (Throwable) -> Unit = {}
+    private val droppedNow = kotlinx.coroutines.flow.MutableSharedFlow<World>(extraBufferCapacity = 1)
     init {
         scope.launch { while (true) if (!turn()) wake.receive() }
     }
@@ -79,8 +85,6 @@ class Director(
     private fun safely(then: () -> Unit, work: suspend () -> Unit) = scope.launch {
         try { work() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Throwable) { onBroken(e); then() }
     }
-    /** Gets every error that nobody expected, so that it can be read later. */
-    var onBroken: (Throwable) -> Unit = {}
     private fun lost(said: Msg) {
         set { copy(chat = chat.map { if (it.id == said.id) it.copy(waiting = false) else it }) }
         if (w.chat.none { !it.mine && it.id > said.id }) sema("Something broke while I was on that. Say it once more, maybe in other words.", said.projectId)
@@ -91,8 +95,6 @@ class Director(
         sema("Something broke while I was working on “${now.title}”. Nothing you had is lost. Tap Continue and I'll try again.", now.projectId)
     }
 
-    /** What the phone itself says. Until December 30, 2026, only the screen knew, and said that work was paused while it wasn't. */
-    private var phone = Trouble()
     private val trouble get() = w.trouble.copy(hot = w.trouble.hot || phone.hot, lowBattery = w.trouble.lowBattery || phone.lowBattery)
     fun phone(now: Trouble) {
         val was = trouble; phone = now
@@ -189,7 +191,6 @@ class Director(
         }
     }
 
-    private val droppedNow = kotlinx.coroutines.flow.MutableSharedFlow<World>(extraBufferCapacity = 1)
     /** The world before you dropped an idea, so that you can have it back. */
     val drops: kotlinx.coroutines.flow.SharedFlow<World> = droppedNow
 
