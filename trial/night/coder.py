@@ -441,7 +441,10 @@ class Try:
         if loose:
             report += "\n\nNot finished: " + "; ".join(loose[:5]) + "."
         if passed and self.phone.old and self.change():
-            report += "\n\nWhat he would notice:\n" + self.tour()[0]
+            told, n = self.tour()
+            report += "\n\nWhat he would notice:\n" + told
+            if not n:
+                report += "\nSo nothing on the screen leads to what you made. If it needs a button or a tap to start, that is missing: it has to be there on the screen as he sees it when he opens the app."
         return report
 
     def tour(self):
