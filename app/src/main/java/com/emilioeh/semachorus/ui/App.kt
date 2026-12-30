@@ -78,6 +78,7 @@ private val ChatWidth = 324.dp
 private fun Shell(model: ChorusModel, world: World, busy: Busy) {
     val here = model.here
     val voice by model.voice.state.collectAsState()
+    val trouble by model.effectiveTrouble.collectAsState()
     val waking by model.voice.waking.collectAsState()
     val old by model.voice.old.collectAsState()
     val talks = model.voice.talks(voice, old)
@@ -111,7 +112,7 @@ private fun Shell(model: ChorusModel, world: World, busy: Busy) {
             }
             Box(Modifier.weight(1f).fillMaxHeight()) {
                 Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                    Trouble(world)
+                    Trouble(world.copy(trouble = trouble))
                     Box(Modifier.weight(1f).fillMaxWidth()) { keep.Page(ui, top, pair, sheet = !open, side = side) }
                 }
                 if (home && !open) Tabs(ui, gap, Modifier.align(Alignment.BottomCenter))

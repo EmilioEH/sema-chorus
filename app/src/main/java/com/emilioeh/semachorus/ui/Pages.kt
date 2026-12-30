@@ -49,21 +49,107 @@ fun NewProjectPage(ui: Ui) {
                 }, Modifier.fillMaxWidth(), Fill.SOLID, big = true, enabled = m.draft("new.idea").isNotBlank())
                 Say("Sema asks three questions at most, then writes a plan for you to read. Nothing gets built before you say so.", Type.small, paint.muted, Modifier.padding(top = 6.dp))
             } else {
+                val gh by m.gitHubState.collectAsState()
                 Say("Pick a project", Type.row)
-                Say("A sample list. Your own GitHub gets connected in the real version.", Type.small, paint.muted, Modifier.padding(top = 4.dp, bottom = 8.dp))
-                SampleWorld.repos.forEach { (name, about) ->
-                    val there = ui.world.projects.firstOrNull { it.repo == name }
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) {
-                        val id = there?.id ?: ui.director.connect(name, about)
-                        m.open(Place.InProject(id)); if (there == null) m.showChat(true)
-                    }.heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) { Say(name, Type.row); Say(about, Type.small, paint.muted) }
-                        Say(if (there != null) "Open" else "Connect", Type.button, paint.muted)
+                when (val state = gh) {
+                    is GitHubState.Connected -> {
+                        Say("Connected as @${state.login}.", Type.small, paint.muted, Modifier.padding(top = 4.dp, bottom = 8.dp))
+                        if (state.repos.isEmpty()) Say("No repositories found for this token.", Type.small, paint.muted, Modifier.padding(vertical = 8.dp))
+                        state.repos.forEach { r ->
+                            val there = ui.world.projects.firstOrNull { it.repo == r.fullName }
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) {
+                                val id = there?.id ?: ui.director.connect(r.fullName, r.description.ifBlank { r.name })
+                                m.open(Place.InProject(id)); if (there == null) m.showChat(true)
+                            }.heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Say(r.fullName, Type.row, lines = 1)
+                                    Say(r.description.ifBlank { if (r.isPrivate) "Private repository" else "Public repository" }, Type.small, paint.muted, lines = 1)
+                                }
+                                Say(if (there != null) "Open" else "Connect", Type.button, paint.muted)
+                            }
+                            Thin()
+                        }
                     }
-                    Thin()
+                    else -> {
+                        Say("Connect GitHub in Settings to pick your real repositories, or try a sample below.", Type.small, paint.muted, Modifier.padding(top = 4.dp, bottom = 8.dp))
+                        Pill("Connect GitHub", { m.open(Place.Options) }, Modifier.fillMaxWidth().padding(bottom = 12.dp), Fill.OUTLINE, big = true)
+                        SampleWorld.repos.forEach { (name, about) ->
+                            val there = ui.world.projects.firstOrNull { it.repo == name }
+                            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button) {
+                                val id = there?.id ?: ui.director.connect(name, about)
+                                m.open(Place.InProject(id)); if (there == null) m.showChat(true)
+                            }.heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) { Say(name, Type.row); Say(about, Type.small, paint.muted) }
+                                Say(if (there != null) "Open" else "Connect", Type.button, paint.muted)
+                            }
+                            Thin()
+                        }
+                    }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GitHubPart(ui: Ui) {
+    val m = ui.model
+    val state by m.gitHubState.collectAsState()
+    var open by remember { mutableStateOf(false) }
+    var tokenInput by remember { mutableStateOf("") }
+    var disconnecting by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val summary = when (val s = state) {
+        GitHubState.Disconnected -> "Not connected"
+        GitHubState.Checking -> "Checking..."
+        is GitHubState.Connected -> "@${s.login} · ${s.repos.size} repos"
+        is GitHubState.Error -> "Could not connect"
+    }
+    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Show more") { open = !open }.padding(vertical = 13.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Say("GitHub", Type.row); Say(summary, Type.small, paint.muted) }
+            Icon(if (open) Mark.CLOSE else Mark.DOWN, if (open) "Show less" else "Show more", paint.muted, 14.dp)
+        }
+        if (open) {
+            Spacer(Modifier.height(10.dp))
+            when (val s = state) {
+                is GitHubState.Connected -> {
+                    Say("Stored encrypted on this phone using Android Keystore. Never shown to any AI model.", Type.small, paint.muted)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Pill("Refresh", { m.refreshGitHubRepos() }, fill = Fill.OUTLINE)
+                        Pill("Disconnect", { disconnecting = true }, fill = Fill.PLAIN)
+                    }
+                }
+                else -> {
+                    Say("Create a Fine-Grained Personal Access Token with Contents (read & write), Pull requests (read & write), Actions (read & write), and Metadata (read). It is encrypted with Android Keystore and never placed in prompts.", Type.small, paint.muted)
+                    if (s is GitHubState.Error) {
+                        Say(s.message, Type.small, Brick, Modifier.padding(top = 6.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Pill("Open GitHub token page", {
+                        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/settings/personal-access-tokens/new"))
+                        runCatching { ctx.startActivity(intent) }
+                    }, fill = Fill.OUTLINE)
+                    Spacer(Modifier.height(8.dp))
+                    BoxedField(tokenInput, { tokenInput = it }, "github_pat_...", lines = 1)
+                    Spacer(Modifier.height(8.dp))
+                    Pill(
+                        if (s is GitHubState.Checking) "Checking..." else "Connect",
+                        { val t = tokenInput; tokenInput = ""; m.connectGitHub(t) },
+                        Modifier.fillMaxWidth(),
+                        Fill.SOLID,
+                        big = true,
+                        enabled = s !is GitHubState.Checking && tokenInput.isNotBlank(),
+                    )
+                }
+            }
+        }
+    }
+    Thin()
+    if (disconnecting) Ask("Disconnect GitHub?", "Removes the saved token from this phone. Your repositories on GitHub stay as they are.", { disconnecting = false }) {
+        Pill("Disconnect", { disconnecting = false; m.disconnectGitHub() }, Modifier.fillMaxWidth(), Fill.SOLID, big = true)
+        Pill("Not now", { disconnecting = false }, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true)
     }
 }
 
@@ -109,7 +195,7 @@ fun OptionsPage(ui: Ui) {
             part("AI on this phone")
             More("Writes the code", "Not connected yet", "Qwen3.5 9B and Ornith 1.5 9B both ran well on your Fold. One gets picked after the tests.")
             VoicePart(ui)
-            More("GitHub", "Not connected", "The real version signs in once and saves your work there. This one only goes online to download the model that talks.")
+            GitHubPart(ui)
 
             part("See what happens when")
             Toggle("The phone gets too hot", t.hot) { d.trouble { copy(hot = it) } }

@@ -83,6 +83,12 @@ data class Job(
     val asked: List<String> = emptyList(),
     /** What each of those questions was after. */
     val aims: List<String> = emptyList(),
+    val branch: String? = null,
+    val baseSha: String? = null,
+    val headSha: String? = null,
+    val prNumber: Int? = null,
+    val prUrl: String? = null,
+    val workspaceId: String? = null,
 )
 
 @Serializable
@@ -117,6 +123,10 @@ data class Item(
     val broke: String = "",
     val why: String = "",
     val next: String = "",
+    val diff: String = "",
+    val webPreviewPath: String? = null,
+    val prUrl: String? = null,
+    val realBuild: Boolean = false,
 ) {
     val open get() = outcome == null
 }

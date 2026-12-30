@@ -13,16 +13,37 @@ import com.emilioeh.semachorus.ai.SampleBrain
 import com.emilioeh.semachorus.ai.SampleWorld
 import com.emilioeh.semachorus.talk.PhoneVoice
 import com.emilioeh.semachorus.talk.Voice
+import com.emilioeh.semachorus.work.GitHubClient
+import com.emilioeh.semachorus.work.GitHubRepo
+import com.emilioeh.semachorus.work.KeystoreTokenStore
+import com.emilioeh.semachorus.work.MemoryTokenStore
+import com.emilioeh.semachorus.work.MergeResult
+import com.emilioeh.semachorus.work.PhoneHealth
+import com.emilioeh.semachorus.work.SecretScrubber
+import com.emilioeh.semachorus.work.TokenStore
+import com.emilioeh.semachorus.work.WorkService
+import com.emilioeh.semachorus.work.Workspace
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+
+sealed interface GitHubState {
+    data object Disconnected : GitHubState
+    data object Checking : GitHubState
+    data class Connected(val login: String, val repos: List<GitHubRepo>) : GitHubState
+    data class Error(val message: String) : GitHubState
+}
 
 @Serializable
 enum class Tab(val label: String) { NOW("Now"), PLAN("Plan"), NOTES("Notes") }
@@ -57,17 +78,47 @@ data class Here(
 @Serializable
 private data class Saved(val world: World, val here: Here)
 
-class ChorusModel(app: Application, brain: Brain?, start: World?, private val file: File?, still: Voice? = null) : AndroidViewModel(app) {
+class ChorusModel(
+    app: Application,
+    brain: Brain?,
+    start: World?,
+    private val file: File?,
+    still: Voice? = null,
+    tokenStoreOverride: TokenStore? = null,
+    githubClientOverride: GitHubClient? = null,
+) : AndroidViewModel(app) {
     constructor(app: Application) : this(app, null, null, File(app.filesDir, "sema.json"))
 
     private val phone = if (still == null) PhoneVoice(app, viewModelScope) else null
     val voice: Voice = still ?: phone!!
 
+    private val tokenStore: TokenStore = tokenStoreOverride
+        ?: if (file != null && still == null) runCatching { KeystoreTokenStore(app) }.getOrElse { MemoryTokenStore() }
+        else MemoryTokenStore()
+    val github = githubClientOverride ?: GitHubClient(tokenProvider = { tokenStore.get() })
+    val workspacesDir = File(app.filesDir, "workspaces")
+    private val githubState = MutableStateFlow<GitHubState>(GitHubState.Disconnected)
+    val gitHubState: StateFlow<GitHubState> = githubState
+
+    private val phoneHealth = if (file != null && still == null) PhoneHealth(app) else null
     private val json = Json { ignoreUnknownKeys = true }
     private val saved = file?.takeIf { it.exists() }?.let { runCatching { json.decodeFromString<Saved>(it.readText()) }.getOrNull() }
 
     val director = Director(viewModelScope, brain ?: phone?.let { it.timed(GemmaBrain(it.talker, SampleBrain(), { it.ready })) } ?: SampleBrain(), start ?: saved?.world ?: World())
     val world = director.world
+    val effectiveTrouble: StateFlow<Trouble> = if (phoneHealth != null) {
+        combine(world, phoneHealth.trouble) { w, real ->
+            Trouble(
+                hot = w.trouble.hot || real.hot,
+                lowBattery = w.trouble.lowBattery || real.lowBattery,
+                offline = w.trouble.offline || real.offline,
+                stickNext = w.trouble.stickNext,
+            )
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, world.value.trouble)
+    } else {
+        combine(world, MutableStateFlow(Trouble())) { w, _ -> w.trouble }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, world.value.trouble)
+    }
     var here by mutableStateOf(saved?.here ?: Here())
 
     /** The last thing you did, for a few seconds. */
@@ -86,9 +137,31 @@ class ChorusModel(app: Application, brain: Brain?, start: World?, private val fi
                 }
             }
         }
+        if (phoneHealth != null) {
+            phoneHealth.start()
+            WorkService.onTimeoutCallback = {
+                director.world.value.jobs.filter { it.working && !it.paused }.forEach { director.pause(it.id, true) }
+            }
+            viewModelScope.launch {
+                director.busy.collectLatest { busy ->
+                    val active = director.world.value.jobs.firstOrNull { it.working && !it.paused }
+                    WorkService.sync(
+                        app,
+                        working = busy == Busy.WORKING,
+                        title = active?.title ?: "Sema is working",
+                        detail = "Running on this phone",
+                    )
+                }
+            }
+        }
+        if (still == null && tokenStore.hasToken()) refreshGitHubRepos()
     }
 
-    override fun onCleared() { voice.letGo() }
+    override fun onCleared() {
+        phoneHealth?.stop()
+        WorkService.onTimeoutCallback = null
+        voice.letGo()
+    }
 
     // ---- places ----
 
@@ -147,6 +220,108 @@ class ChorusModel(app: Application, brain: Brain?, start: World?, private val fi
     }
     fun takeBack() { undo?.let { director.replace(it.second) }; settle() }
     private fun settle() { forget?.cancel(); undo = null }
+
+    // ---- GitHub ----
+
+    fun connectGitHub(token: String) {
+        val clean = token.trim()
+        if (clean.isEmpty()) {
+            githubState.value = GitHubState.Error("Paste a GitHub token first.")
+            return
+        }
+        githubState.value = GitHubState.Checking
+        viewModelScope.launch {
+            runCatching {
+                tokenStore.set(clean)
+                val user = github.me()
+                val repos = github.repos(50)
+                GitHubState.Connected(user.login, repos)
+            }.onSuccess {
+                githubState.value = it
+            }.onFailure { err ->
+                tokenStore.set(null)
+                githubState.value = GitHubState.Error(SecretScrubber.scrub(err.message ?: "Could not connect to GitHub.", clean))
+            }
+        }
+    }
+
+    fun refreshGitHubRepos() {
+        if (!tokenStore.hasToken()) {
+            githubState.value = GitHubState.Disconnected
+            return
+        }
+        githubState.value = GitHubState.Checking
+        viewModelScope.launch {
+            runCatching {
+                val user = github.me()
+                val repos = github.repos(50)
+                GitHubState.Connected(user.login, repos)
+            }.onSuccess {
+                githubState.value = it
+            }.onFailure { err ->
+                githubState.value = GitHubState.Error(SecretScrubber.scrub(err.message ?: "Could not reach GitHub.", tokenStore.get()))
+            }
+        }
+    }
+
+    fun disconnectGitHub() {
+        tokenStore.set(null)
+        githubState.value = GitHubState.Disconnected
+    }
+
+    /** Merges a real GitHub PR (or publishes a new local web app) when keeping a real build; delegates directly for samples. */
+    fun keepBuild(itemId: Int, onDone: (String?) -> Unit = {}) {
+        val item = world.value.item(itemId) ?: return
+        val job = world.value.job(item.jobId) ?: return
+        val project = world.value.project(item.projectId)
+        if (!item.realBuild || !tokenStore.hasToken()) {
+            director.keep(itemId)
+            onDone(null)
+            return
+        }
+        val repoFull = project?.repo
+        val branch = job.branch
+        val baseSha = job.baseSha
+        val prNumber = job.prNumber
+        if (repoFull == null || branch == null || baseSha == null || prNumber == null) {
+            director.keep(itemId)
+            job.workspaceId?.let { runCatching { Workspace(File(workspacesDir, it)).clean() } }
+            onDone(null)
+            return
+        }
+        val owner = repoFull.substringBefore('/')
+        val repo = repoFull.substringAfter('/')
+        val defaultBranch = (gitHubState.value as? GitHubState.Connected)?.repos?.firstOrNull { it.fullName == repoFull }?.defaultBranch ?: "main"
+        viewModelScope.launch {
+            when (val res = github.squashMerge(owner, repo, prNumber, baseSha, defaultBranch, branch, job.title)) {
+                is MergeResult.Merged -> {
+                    director.keep(itemId)
+                    job.workspaceId?.let { runCatching { Workspace(File(workspacesDir, it)).clean() } }
+                    onDone(null)
+                }
+                MergeResult.MainMoved -> onDone("Main moved on GitHub while this ran. Pull the latest version and try again.")
+                is MergeResult.Failed -> onDone("Could not merge on GitHub: ${SecretScrubber.scrub(res.reason, tokenStore.get())}")
+            }
+        }
+    }
+
+    /** Deletes any chorus/ branch and local workspace when throwing away a real build; delegates directly for samples. */
+    fun dropBuild(itemId: Int) {
+        val item = world.value.item(itemId) ?: return
+        val job = world.value.job(item.jobId) ?: return
+        val project = world.value.project(item.projectId)
+        director.drop(itemId)
+        if (item.realBuild) {
+            job.workspaceId?.let { wsId -> viewModelScope.launch(Dispatchers.IO) { runCatching { Workspace(File(workspacesDir, wsId)).clean() } } }
+            val repoFull = project?.repo
+            val branch = job.branch
+            if (repoFull != null && branch != null && branch.startsWith("chorus/") && tokenStore.hasToken()) {
+                val owner = repoFull.substringBefore('/')
+                val repo = repoFull.substringAfter('/')
+                viewModelScope.launch { runCatching { github.deleteBranch(owner, repo, branch) } }
+            }
+        }
+    }
 
     // ---- starting ----
 
