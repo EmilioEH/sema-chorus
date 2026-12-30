@@ -1,0 +1,118 @@
+"""Talks to one llama.cpp server with the model's own thinking and tool calls, and writes everything down."""
+import json
+import re
+import time
+import urllib.error
+import urllib.request
+
+
+class OutOfTime(Exception):
+    pass
+
+
+class Model:
+    def __init__(self, url, cfg, name, deadline, log, seed=1):
+        self.url, self.cfg, self.name, self.deadline, self.log, self.seed = url.rstrip("/"), cfg, name, deadline, log, seed
+        self.calls = self.wrote = self.read = self.cached = 0
+        self.busy = 0.0
+
+    def chat(self, messages, tools=None, max_tokens=6000, think=3000, schema=None, temperature=None, role="coder", choice="auto"):
+        """Returns the reply as {content, thoughts, tool_calls, finish, used}. used = tokens in memory after it."""
+        left = self.deadline - time.time()
+        if left < 60:
+            raise OutOfTime()
+        kwargs = dict(self.cfg.get("kwargs") or {})
+        if not think:
+            kwargs.update(enable_thinking=False)
+        self.calls += 1
+        body = {"messages": messages, "max_tokens": max_tokens + (think or 0), "cache_prompt": True,
+                "temperature": self.cfg.get("temperature", 0.6) if temperature is None else temperature,
+                "top_p": 0.95, "top_k": 20, "seed": self.seed * 1000 + self.calls, "chat_template_kwargs": kwargs}
+        if think:
+            body["thinking_budget_tokens"] = think
+        if tools:
+            body.update(tools=tools, tool_choice=choice, parallel_tool_calls=True)
+        if schema:
+            body["response_format"] = {"type": "json_schema", "json_schema": {"name": "reply", "strict": True, "schema": schema}}
+        t0 = time.time()
+        r = self._post(body, left)
+        ch, u, tm = r["choices"][0], r.get("usage") or {}, r.get("timings") or {}
+        msg = ch["message"]
+        out = {"content": msg.get("content") or "", "thoughts": msg.get("reasoning_content") or "",
+               "tool_calls": msg.get("tool_calls") or [], "finish": ch.get("finish_reason"),
+               "used": u.get("prompt_tokens", 0) + u.get("completion_tokens", 0)}
+        if tools and not out["tool_calls"]:
+            out["tool_calls"] = stray_calls(out["content"] or out["thoughts"][-3000:], [t["function"]["name"] for t in tools])
+        secs = time.time() - t0
+        self.busy += secs
+        cached = tm.get("cache_n", (u.get("prompt_tokens_details") or {}).get("cached_tokens", 0)) or 0
+        self.wrote += u.get("completion_tokens", 0)
+        self.cached += cached
+        self.read += max(0, u.get("prompt_tokens", 0) - cached)
+        self.log.append({"model": self.name, "role": role, "seconds": round(secs, 1), "wrote": u.get("completion_tokens", 0),
+                         "read": max(0, u.get("prompt_tokens", 0) - cached), "cached": cached, "finish": out["finish"],
+                         "asked": str(messages[-1].get("content"))[-4000:], "thoughts": out["thoughts"][:12000], "said": out["content"][:12000],
+                         "calls": [[c["function"]["name"], c["function"]["arguments"]] for c in out["tool_calls"]]})
+        return out
+
+    def _post(self, body, left):
+        data, last = json.dumps(body).encode(), None
+        for attempt in range(3):
+            req = urllib.request.Request(self.url + "/v1/chat/completions", data=data, headers={"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(req, timeout=max(60, left)) as f:
+                    return json.load(f)
+            except urllib.error.HTTPError as e:
+                text = e.read().decode(errors="replace")[:600]
+                last = RuntimeError(f"the server said {e.code}: {text}")
+                if e.code == 400 and "context" in text.lower():
+                    raise TooLong(text) from e
+            except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
+                last = e
+                if time.time() > self.deadline - 60:
+                    raise OutOfTime() from e
+            time.sleep(5 * (attempt + 1))
+        raise RuntimeError(f"no answer from the model: {last}")
+
+    def as_dict(self):
+        return {"model": self.name, "calls": self.calls, "wrote": self.wrote, "read": self.read, "cached": self.cached, "busy": round(self.busy)}
+
+
+class TooLong(Exception):
+    pass
+
+
+def stray_calls(text, names):
+    """Tool calls that were written as plain text, in the two shapes small models fall back to."""
+    out = []
+    for m in re.finditer(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", text, re.S):
+        try:
+            d = json.loads(m.group(1))
+            if d.get("name") in names:
+                out.append(_call(d["name"], d.get("arguments") or d.get("parameters") or {}))
+        except json.JSONDecodeError:
+            pass
+    if not out:
+        for m in re.finditer(r"<function=(\w+)>(.*?)</function>", text, re.S):
+            if m.group(1) in names:
+                args = {k: v.strip("\n") for k, v in re.findall(r"<parameter=(\w+)>(.*?)</parameter>", m.group(2), re.S)}
+                out.append(_call(m.group(1), args))
+    return out
+
+
+def _call(name, args):
+    return {"id": f"call_{abs(hash((name, str(args)))) % 10 ** 8}", "type": "function",
+            "function": {"name": name, "arguments": json.dumps(args)}}
+
+
+def load(text):
+    """Reads JSON out of a reply, with or without a code fence around it."""
+    text = re.sub(r"^\s*```\w*\n|\n?```\s*$", "", (text or "").strip())
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        m = re.search(r"\{.*\}", text, re.S)
+        try:
+            return json.loads(m.group(0)) if m else None
+        except json.JSONDecodeError:
+            return None

@@ -1,0 +1,158 @@
+"""Checks the parts of the night shift that are plain code. Run: cd trial && python3 -m unittest night.tests.test_night"""
+import json
+import pathlib
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+from sema_trial import checks
+from sema_trial.workspace import Workspace
+
+from .. import app, coder, kt, model
+from ..repo import Project
+
+SCREEN = '''package a.b.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+
+/** The little map. Tap to move. */
+@Composable
+fun MiniMap(modifier: Modifier = Modifier) {
+    val label = "a } b ${if (true) "{" else "x"}"
+    Box(modifier) {
+        // a stray } in a comment
+        Text(label)
+    }
+}
+
+object Icons {
+    val Fold = icon("Fold") { line() }
+    val Map = icon("Map") { line() }
+}
+'''
+MODEL = '''package a.b.model
+
+/** One thing. */
+data class Item(
+    val id: String,
+    val w: Float = 0f,
+) {
+    fun wider(by: Float) = copy(w = w + by)
+}
+'''
+
+
+def project():
+    d = pathlib.Path(tempfile.mkdtemp())
+    for name, text in (("app/src/main/java/a/b/ui/MiniMap.kt", SCREEN), ("app/src/main/java/a/b/model/Item.kt", MODEL)):
+        (d / name).parent.mkdir(parents=True, exist_ok=True)
+        (d / name).write_text(text)
+    return Workspace(d, d)
+
+
+class Reading(unittest.TestCase):
+    def test_brackets_in_text_and_comments_do_not_count(self):
+        self.assertIsNone(kt.bracket_problem(SCREEN))
+        self.assertIn("never closed", kt.bracket_problem(SCREEN + "fun x() {"))
+
+    def test_declarations(self):
+        got = {d["name"]: d for d in kt.declarations(SCREEN)}
+        self.assertEqual(got["MiniMap"]["doc"], "The little map.")
+        self.assertEqual((got["MiniMap"]["start"], got["MiniMap"]["end"]), (7, 15))
+        self.assertEqual(got["Fold"]["in"], "Icons")
+        self.assertEqual({d["name"]: d["end"] for d in kt.declarations(MODEL)}["Item"], 9)
+
+    def test_double_and_stray_imports(self):
+        text, gone = kt.tidy_imports(SCREEN.replace("object Icons", "import a.b.C\nobject Icons") + "import androidx.compose.ui.Modifier\n")
+        self.assertEqual(gone, 1)
+        self.assertLess(text.index("import a.b.C"), text.index("fun MiniMap"))
+
+
+class Editing(unittest.TestCase):
+    def setUp(self):
+        self.ws = project()
+        self.p = Project(self.ws)
+        self.f = "app/src/main/java/a/b/ui/MiniMap.kt"
+
+    def test_adds_imports_for_new_names(self):
+        ok, told = self.p.edit(self.f, "        Text(label)\n", "        var open by remember { mutableStateOf(true) }\n        Text(label, Modifier.padding(4.dp).clickable { open = !open })\n        Item(\"a\")\n")
+        self.assertTrue(ok, told)
+        text = self.ws.read(self.f)
+        for name in ("runtime.remember", "runtime.mutableStateOf", "runtime.getValue", "runtime.setValue", "layout.padding", "unit.dp", "foundation.clickable", "a.b.model.Item"):
+            self.assertIn(name, text)
+        self.assertIsNone(kt.bracket_problem(text))
+
+    def test_refuses_an_edit_that_breaks_the_file(self):
+        ok, told = self.p.edit(self.f, "    Box(modifier) {", "    Box(modifier) { if (x) {")
+        self.assertFalse(ok)
+        self.assertIn("never closed", told)
+        self.assertEqual(self.ws.read(self.f), SCREEN)
+
+    def test_forgives_lost_spaces(self):
+        ok, _ = self.p.edit(self.f, "Box(modifier) {\n    // a stray } in a comment", "Box(modifier) {\n    // new")
+        self.assertTrue(ok)
+        self.assertIn("    Box(modifier) {\n        // new\n        Text(label)", self.ws.read(self.f))
+
+    def test_shows_the_closest_lines(self):
+        ok, told = self.p.edit(self.f, "    Box(modifier, x) {\n        Text(labels)", "y")
+        self.assertFalse(ok)
+        self.assertIn("Box(modifier) {", told)
+
+    def test_explains_a_missing_icon(self):
+        told = self.p.explain(f"e: {self.f}:18:5 Unresolved reference 'Folded'.")
+        self.assertNotIn("has no", told)
+        self.ws._put(self.f, SCREEN.replace("Text(label)", "Icon(Icons.Folded)"))
+        self.assertIn("Icons has no Folded. It has: Fold, Map", self.p.explain(f"e: {self.f}:13:20 Unresolved reference 'Folded'."))
+
+
+class Telling(unittest.TestCase):
+    def test_only_changes_are_told(self):
+        n = {"kind": "button", "text": "", "desc": "Hide map", "value": "", "x": 1, "y": 2, "w": 48, "h": 48}
+        board = {"camera": {"centerX": 0, "centerY": 0, "zoom": 2}, "items": [{"id": "t", "kind": "Text", "x": 10, "y": 0, "w": 50, "h": 10, "text": "hi"}]}
+        a = {"ok": True, "note": "Open.", "width": 400, "height": 600, "screen": [n], "saved": {"boards/1/board.json": json.dumps(board)}}
+        board2 = json.loads(json.dumps(board))
+        board2["items"][0]["w"] = 80
+        b = {**a, "note": "", "screen": [{**n, "desc": "Map"}], "saved": {"boards/1/board.json": json.dumps(board2), "p.xml": '<map><boolean name="folded" value="true" /></map>'}}
+        told = app.tell([{"do": "tap", "target": "Hide map"}], [a, b])
+        self.assertIn('Text t "hi" (170,290 100x20)', told)
+        self.assertIn('+ [button] "Map"', told)
+        self.assertIn("items[t].w: 50 -> 80", told)
+        self.assertIn('folded = "true" (new)', told)
+
+
+class Fake:
+    """Plays a fixed list of replies."""
+    def __init__(self, replies):
+        self.replies = list(replies)
+
+    def chat(self, messages, **kw):
+        self.seen = messages
+        name, args = self.replies.pop(0)
+        return {"content": "", "thoughts": "hm", "tool_calls": [model._call(name, args)], "finish": "tool_calls", "used": 100}
+
+
+class Trying(unittest.TestCase):
+    def test_a_try_must_use_the_app_after_its_last_change(self):
+        ws, log = project(), []
+        f = "MiniMap.kt"
+        fake = Fake([("Finish", {"summary": "x"}), ("Read", {"file_path": f, "name": "MiniMap"}), ("Edit", {"file_path": f, "old_string": "        Text(label)", "new_string": "        Text(label + 1)"}),
+                     ("Finish", {"summary": "done"}), ("UseApp", {"steps": "[{\"do\": \"look\"}]"}), ("Finish", {"summary": "done"})])
+        t = coder.Try({"request": "r", "kind": "android"}, ws, fake, log)
+        shot = {"ok": True, "note": "Open.", "width": 400, "height": 600, "screen": [], "saved": {}}
+        with mock.patch.object(checks, "visible", return_value=(True, "It compiles.")), mock.patch.object(app, "play", return_value=([[shot, shot]], None)):
+            self.assertEqual(t.run(), "finished")
+        told = [l["told"] for l in log]
+        self.assertIn("Nothing is changed yet", told[0])
+        self.assertIn("haven't used the app", told[3] if len(told) > 3 else "")
+        self.assertEqual(t.summary, "done")
+
+    def test_calls_written_as_text(self):
+        got = model.stray_calls('<tool_call>\n<function=Grep>\n<parameter=pattern>\nMini\n</parameter>\n</function>\n</tool_call>', ["Grep"])
+        self.assertEqual(json.loads(got[0]["function"]["arguments"]), {"pattern": "Mini"})
+
+
+if __name__ == "__main__":
+    unittest.main()

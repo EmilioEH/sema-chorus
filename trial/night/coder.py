@@ -1,0 +1,315 @@
+"""One try at a change: a model with a few good tools, and code that looks after everything that isn't judgment."""
+import json
+import re
+import time
+
+from sema_trial import checks
+
+from . import app, model as M
+from .repo import Project
+
+SYSTEM = """You are Sema. You change Emilio's Android app for him, alone, on his phone. He writes one short request in everyday words and can't answer questions now.
+
+The app is written in Kotlin with Jetpack Compose. You work with tools:
+- Grep, Outline and Read to find and understand the code. Read the whole function before you change it.
+- Edit and Write to change it. Imports are added for you. Every edit is checked, and you see the lines as they are afterwards.
+- Check compiles the app and runs its tests.
+- UseApp opens the real app and does steps with a finger, so you can see if the change works. It tells you what is on the screen and what the app saved on the phone.
+- Finish when the change works.
+
+How to work:
+1. Picture what he would see and tap when the request is done. That is the goal. Something he can use must be there, with a clear label.
+2. Find where that happens now, and how the app already does something similar. Follow the way this app does it, for state, for saving and for looks.
+3. Make the whole change, in small edits. Leave everything he didn't ask about as it is.
+4. Check, then use the app like he would, on the folded and on the unfolded screen when it matters, and after a reopen when something should be remembered.
+5. If what you see is not what he asked for, fix it."""
+
+ASK = """His request:
+{request}
+
+{spec}{map}
+{notes}
+Start now."""
+
+TOOLS = [
+    ("Grep", "Search all source files. Shows each line that matches, with its file, line number and the function it is in.",
+     {"pattern": ("string", "a regular expression, not case sensitive"), "path": ("string", "only in this file or folder")}, ["pattern"]),
+    ("Outline", "Lists everything declared in one file, with line numbers and what it is for.", {"file_path": ("string", "the file")}, ["file_path"]),
+    ("Read", "Reads lines of a file, 200 at a time. Give a name instead of lines to read one whole function or class.",
+     {"file_path": ("string", "the file"), "name": ("string", "a function or class in the file"), "offset": ("integer", "first line"), "limit": ("integer", "how many lines")}, ["file_path"]),
+    ("Edit", "Replaces text in a file. old_string must be the exact lines as they are in the file, and fit only one place.",
+     {"file_path": ("string", "the file"), "old_string": ("string", "the lines to replace"), "new_string": ("string", "the new lines"), "replace_all": ("boolean", "replace every place")},
+     ["file_path", "old_string", "new_string"]),
+    ("Write", "Creates a new file.", {"file_path": ("string", "the file"), "content": ("string", "all of its text")}, ["file_path", "content"]),
+    ("Check", "Compiles the app and runs the tests that were already there. Takes a minute.", {}, []),
+    ("Finish", "Say that the change is done and seen working.", {"summary": ("string", "what he can do now, in one or two sentences")}, ["summary"]),
+]
+USE_APP = {"type": "function", "function": {
+    "name": "UseApp",
+    "description": "Opens the app fresh on a sample board and does your steps one after the other. Use the words of a button as target, or x and y for a place on the board. "
+                   "Shows the screen at the start and what each step changed. An empty list just shows the screen.",
+    "parameters": {"type": "object", "required": ["steps"], "properties": {"steps": {"type": "array", "items": {"type": "object", "required": ["do"], "properties": {
+        "do": {"type": "string", "enum": ["tap", "double_tap", "long_press", "drag", "type", "scroll", "back", "reopen", "fold", "unfold", "wait"],
+               "description": "reopen closes the app and opens it again. fold and unfold change the phone's screen."},
+        "target": {"type": "string", "description": "words on the button or field"},
+        "x": {"type": "number"}, "y": {"type": "number"},
+        "dx": {"type": "number", "description": "drag: how far to the right"}, "dy": {"type": "number", "description": "drag: how far down"},
+        "text": {"type": "string", "description": "type: the text"}, "direction": {"type": "string", "enum": ["up", "down", "left", "right"]}}}}}}}}
+
+
+def tools(with_app=True):
+    out = [{"type": "function", "function": {"name": n, "description": d, "parameters": {
+        "type": "object", "required": req, "properties": {k: {"type": t, "description": w} for k, (t, w) in props.items()}}}} for n, d, props, req in TOOLS]
+    return out[:-1] + ([USE_APP] if with_app else []) + out[-1:]
+
+
+class Try:
+    def __init__(self, task, ws, llm, log, spec="", notes="", limit=26_000, max_turns=90, tests=None, reviewer=None):
+        self.task, self.ws, self.llm, self.log, self.spec, self.notes = task, ws, llm, log, spec, notes
+        self.limit, self.max_turns, self.tests, self.reviewer = limit, max_turns, tests, reviewer
+        self.repo = Project(ws)
+        self.checked = None      # (text of the change, passed, report)
+        self.good = None         # the last files that compiled and passed
+        self.used_app = None     # (text of the change, what was seen)
+        self.refused = 0
+        self.stats = {"edits": 0, "refused_edits": 0, "checks": 0, "broken_builds": 0, "app": 0, "restarts": 0, "reviews": []}
+
+    # ---- the conversation ----
+
+    def start(self, extra=""):
+        return [{"role": "system", "content": SYSTEM},
+                {"role": "user", "content": ASK.format(request=self.task["request"], spec=self.spec, map=self.repo.map(), notes=self.notes) + extra}]
+
+    def run(self):
+        """Works until the model finishes, gives up or runs out of time. Returns why it ended."""
+        messages, quiet, last = self.start(), 0, []
+        ts = tools()
+        for turn in range(self.max_turns):
+            try:
+                r = self.llm.chat(messages, tools=ts, think=3000 if turn < 4 else 1800)
+            except M.TooLong:
+                messages = self.restart(messages)
+                continue
+            calls = r["tool_calls"]
+            said = {"role": "assistant", "content": r["content"]}
+            if r["thoughts"]:
+                said["reasoning_content"] = r["thoughts"]
+            if calls:
+                said["tool_calls"] = calls
+            messages.append(said)
+            if not calls:
+                quiet += 1
+                if quiet >= 4:
+                    return "stopped using its tools"
+                cut = "Your reply was cut off because it was too long. Take a smaller step. " if r["finish"] == "length" else ""
+                messages.append({"role": "user", "content": cut + "Go on with a tool. If the change is done and you saw it work in the app, use Finish."})
+                continue
+            quiet = 0
+            for c in calls:
+                name, args = c["function"]["name"], c["function"]["arguments"]
+                try:
+                    args = json.loads(args) if isinstance(args, str) else (args or {})
+                except json.JSONDecodeError:
+                    args = None
+                key = (name, json.dumps(args, sort_keys=True), self.change() if name in ("Check", "UseApp") else "")
+                last = (last + [key])[-6:]
+                if args is None:
+                    told = "Those arguments could not be read. Send the call again."
+                elif last.count(key) >= 3 and name != "Finish":
+                    told = "You already did exactly this and got the same answer. Do something different: what do you know now, and what is the next step?"
+                else:
+                    told = self.do(name, args)
+                if told is True:
+                    return "finished"
+                messages.append({"role": "tool", "tool_call_id": c.get("id", ""), "content": told})
+                self.log.append({"tool": name, "args": args, "told": told[:6000]})
+            if r["used"] > self.limit:
+                messages = self.restart(messages)
+        return "used all its turns"
+
+    def restart(self, messages):
+        """The conversation got too long for the phone's memory: keep a note and the change, drop the rest."""
+        self.stats["restarts"] += 1
+        note = ""
+        try:
+            r = self.llm.chat(messages[:2] + [{"role": "user", "content": "This is what you did so far:\n" + self.story(messages[2:]) +
+                                               "\n\nWrite a note to yourself of at most 150 words: what you learned about the code (files, functions), what you changed, what still has to be done or fixed."}],
+                              max_tokens=500, think=0, temperature=0.3, role="note")
+            note = r["content"].strip()
+        except (M.TooLong, RuntimeError):
+            pass
+        diff = self.ws.diff()
+        extra = "\n\nYou already worked on this.\nYour note: " + (note or "(none)")
+        extra += f"\n\nYour change so far:\n{diff[:9000]}" if diff else "\n\nNothing is changed yet."
+        if self.checked and self.checked[0] == self.change():
+            extra += f"\n\nThe last check said: {self.checked[2][:1200]}"
+        return self.start(extra)
+
+    @staticmethod
+    def story(messages, size=9000):
+        rows = []
+        for m in messages:
+            if m["role"] == "assistant":
+                if m.get("content"):
+                    rows.append("You said: " + m["content"][:300])
+                for c in m.get("tool_calls") or []:
+                    rows.append(f"You used {c['function']['name']}: {str(c['function']['arguments'])[:300]}")
+            elif m["role"] == "tool":
+                rows.append("  -> " + m["content"][:260].replace("\n", " / "))
+        text = "\n".join(rows)
+        return text[-size:]
+
+    # ---- the tools ----
+
+    def change(self):
+        return self.ws.diff()
+
+    def do(self, name, a):
+        try:
+            return getattr(self, "t_" + name.lower())(**{k: v for k, v in a.items()})
+        except AttributeError:
+            return f"There is no tool called {name}."
+        except TypeError as e:
+            return f"{name} was called with the wrong arguments: {e}"
+
+    def _path(self, file_path):
+        p = self.repo.find_path(file_path)
+        return p, None if p else f"There is no file {file_path}. Use Grep to find the right one."
+
+    def t_grep(self, pattern, path="", **_):
+        try:
+            rx = re.compile(pattern, re.I)
+        except re.error:
+            rx = re.compile(re.escape(pattern), re.I)
+        where = path.strip().strip("/") if path else ""
+        hits, total = [], 0
+        for f in self.ws.files():
+            if where and where not in f:
+                continue
+            if not where and ("/src/test" in f or f.startswith(("gradle", "licenses"))):
+                continue
+            for n, line in enumerate(self.ws.read(f).split("\n"), 1):
+                if rx.search(line) and not line.startswith("import "):
+                    total += 1
+                    if len(hits) < 40:
+                        inside = self.repo.around(f, n) if f.endswith(".kt") else ""
+                        hits.append(f"{f.replace(self.repo.base(), '')}:{n}: {line.strip()[:150]}" + (f"   (in {inside})" if inside else ""))
+        if not hits:
+            return f"Nothing matches {pattern}." + (" Try it without a path." if where else " Try a shorter or different word.")
+        return "\n".join(hits) + (f"\n... and {total - 40} more" if total > 40 else "")
+
+    def t_outline(self, file_path="", path="", **_):
+        p, wrong = self._path(file_path or path)
+        return wrong or f"{p}\n{self.repo.outline(p)}"[:9000]
+
+    def t_read(self, file_path="", name="", offset=None, limit=None, path="", **_):
+        p, wrong = self._path(file_path or path)
+        if wrong:
+            return wrong
+        lines = self.ws.read(p).split("\n")
+        a, b = int(offset or 1), None
+        if name:
+            fits = [d for d in self.repo.decls(p) if d["name"] == str(name).strip("`() ")]
+            if not fits:
+                return f"{p} declares nothing called {name}. Use Outline to see what is there."
+            a, b = fits[0]["start"], fits[0]["end"]
+            if offset:
+                a = max(a, int(offset))
+        b = min(b or len(lines), a + int(limit or 200) - 1, a + 249, len(lines))
+        if a > len(lines):
+            return f"{p} has only {len(lines)} lines."
+        out = "\n".join(f"{n:>5}\t{lines[n - 1]}" for n in range(max(1, a), b + 1))
+        return f"{p}, lines {a} to {b} of {len(lines)}\n{out}"
+
+    def t_edit(self, file_path="", old_string="", new_string="", replace_all=False, path="", **_):
+        p, wrong = self._path(file_path or path)
+        if wrong:
+            return wrong
+        if self.ws.clean(p) is None or p in getattr(self.ws, "locked", ()):
+            return f"{p} can't be changed."
+        ok, told = self.repo.edit(p, old_string, new_string, bool(replace_all))
+        self.stats["edits" if ok else "refused_edits"] += 1
+        return told
+
+    def t_write(self, file_path="", content="", path="", **_):
+        p = self.repo.find_path(file_path or path) or self.ws.clean(file_path or path)
+        if p is None or p in getattr(self.ws, "locked", ()):
+            return f"{file_path} can't be written."
+        if p.endswith(".kt") and not p.startswith("app/"):
+            p = self.repo.base() + p.lstrip("/")
+        ok, told = self.repo.write(p, content)
+        self.stats["edits" if ok else "refused_edits"] += 1
+        return told
+
+    def check(self):
+        """Compiles and runs the old tests, once for each version. Missing imports are added first. Returns (passed, report)."""
+        now = self.change()
+        if self.checked and self.checked[0] == now:
+            return self.checked[1], self.checked[2]
+        self.stats["checks"] += 1
+        passed, report = checks.visible(self.task, self.ws.work)
+        for _ in range(2):
+            added = self.repo.fix_imports(str(report)) if not passed else []
+            if not added:
+                break
+            passed, report = checks.visible(self.task, self.ws.work)
+            report = "Imports added for you: " + ", ".join(sorted(set(added))) + "\n" + str(report)
+        report = str(report)
+        if "It does not compile" in report:
+            self.stats["broken_builds"] += 1
+            report = self.repo.explain(report)
+        self.checked = (self.change(), passed, report)
+        if passed:
+            self.good = self.ws.snapshot()
+        return passed, report
+
+    def t_check(self, **_):
+        return self.check()[1]
+
+    def t_useapp(self, steps=None, **_):
+        if isinstance(steps, str):
+            steps = M.load(steps) or []
+        steps = [s for s in (steps or []) if isinstance(s, dict) and s.get("do")][:20]
+        self.stats["app"] += 1
+        got, wrong = app.play(self.ws.work, [steps])
+        if wrong:
+            for _ in range(2):
+                if not self.repo.fix_imports(wrong):
+                    break
+                got, wrong = app.play(self.ws.work, [steps])
+                if not wrong:
+                    break
+        if wrong:
+            return self.repo.explain(wrong)
+        told = app.tell(steps, got[0] if got else [])
+        self.used_app = (self.change(), told)
+        return told
+
+    def t_finish(self, summary="", **_):
+        """The model says it is done. Code decides if that can be true."""
+        now = self.change()
+        if not now:
+            return "Nothing is changed yet, so it can't be done."
+        passed, report = self.check()
+        if not passed:
+            return "Not done yet.\n" + report
+        if not self.used_app or self.used_app[0] != now:
+            if self.refused < 4:
+                self.refused += 1
+                return "Not done yet: you haven't used the app since your last change. Use UseApp to do what he asked for, step by step, and look at what it shows."
+        if self.reviewer and len(self.stats["reviews"]) < 3:
+            missing = self.reviewer(self, summary)
+            self.stats["reviews"].append(missing)
+            if missing:
+                return "Not done yet. Someone else looked at your change and at what the app showed:\n" + missing + "\nFix it and use the app again. If they are wrong, show it by using the app, then use Finish again."
+        self.summary = summary
+        return True
+
+
+def keep_best(t):
+    """Leaves the try with files that at least compile and pass the old tests."""
+    passed, _ = t.check() if t.change() else (True, "")
+    if not passed and t.good is not None:
+        t.ws.restore(t.good)
+        return "went back to the last version that worked"
+    return "" if passed else "does not work"

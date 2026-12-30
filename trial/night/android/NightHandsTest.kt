@@ -1,0 +1,239 @@
+package com.emilioeh.cudo
+
+import android.content.Intent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.test.swipeUp
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import com.emilioeh.cudo.data.BoardStore
+import com.emilioeh.cudo.model.Item
+import com.emilioeh.cudo.model.ItemKind
+import com.emilioeh.cudo.model.Palette
+import com.emilioeh.cudo.ui.MainActivity
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Hands and eyes for a model: opens the app fresh, does a list of steps like a finger would, and writes down what shows. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w416dp-h657dp-xxhdpi")
+class NightHandsTest {
+    @get:Rule val compose = createEmptyComposeRule()
+
+    private val app get() = ApplicationProvider.getApplicationContext<android.app.Application>()
+    private val density get() = app.resources.displayMetrics.density.coerceAtLeast(1f)
+    private var folded = true
+    private var scenario: ActivityScenario<MainActivity>? = null
+
+    private fun seed() {
+        val b1 = Item("b1", ItemKind.Box, -90f, -30f, 90f, 70f, filled = true, color = Palette.BLUE)
+        val b2 = Item("b2", ItemKind.Box, 30f, -30f, 90f, 70f, filled = true, color = Palette.PURPLE)
+        runCatching {
+            val group = Item::class.java.getDeclaredField("group")
+            group.isAccessible = true
+            group.set(b1, "g1")
+            group.set(b2, "g1")
+        }
+        val store = BoardStore(File(app.filesDir, "boards"))
+        store.save(
+            store.create().copy(
+                name = "Sample Board",
+                items = listOf(
+                    Item("f1", ItemKind.Frame, 0f, -170f, 240f, 150f, title = "Frame 1"),
+                    b1,
+                    b2,
+                    Item("s1", ItemKind.Sticky, -80f, 90f, 120f, 100f, color = Palette.YELLOW, text = "Sample note"),
+                    Item("t1", ItemKind.Text, 90f, 90f, 150f, 36f, fontSize = 22f, text = "Hello Cudo board"),
+                ),
+            ),
+        )
+    }
+
+    private fun launch() {
+        scenario?.close()
+        scenario = ActivityScenario.launch(Intent(app, MainActivity::class.java))
+        settle()
+    }
+
+    private fun settle() {
+        compose.waitForIdle()
+        // Saving happens on other threads: give it a moment, then let the screen catch up.
+        repeat(3) {
+            Thread.sleep(60)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            compose.waitForIdle()
+        }
+    }
+
+    private fun SemanticsNode.words(): Triple<String, String, String> {
+        fun clean(s: String) = s.replace("\n", " ").take(90)
+        return Triple(
+            clean(config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()),
+            clean(config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString(" ").orEmpty()),
+            clean(config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()),
+        )
+    }
+
+    private val shows = SemanticsMatcher("shows something") { n ->
+        n.boundsInRoot.width > 0f && n.boundsInRoot.height > 0f && (
+            n.config.contains(SemanticsActions.OnClick) || n.config.contains(SemanticsActions.SetText) ||
+                n.config.contains(SemanticsProperties.Text) || n.config.contains(SemanticsProperties.ContentDescription)
+            )
+    }
+
+    private fun nodes(): List<SemanticsNode> = compose.onAllNodes(shows).fetchSemanticsNodes()
+
+    private fun screen(): JSONArray {
+        val out = JSONArray()
+        nodes().sortedWith(compareBy({ it.boundsInRoot.top.toInt() / 8 }, { it.boundsInRoot.left.toInt() })).take(90).forEach { n ->
+            val (text, desc, edit) = n.words()
+            val b = n.boundsInRoot
+            out.put(
+                JSONObject()
+                    .put(
+                        "kind",
+                        when {
+                            n.config.contains(SemanticsActions.SetText) -> "input"
+                            n.config.contains(SemanticsActions.OnClick) || n.config.getOrNull(SemanticsProperties.Role) == Role.Button -> "button"
+                            else -> "text"
+                        },
+                    )
+                    .put("text", text).put("desc", desc).put("value", edit)
+                    .put("selected", n.config.getOrNull(SemanticsProperties.Selected) == true)
+                    .put("disabled", n.config.contains(SemanticsProperties.Disabled))
+                    .put("x", (b.left / density).toInt()).put("y", (b.top / density).toInt())
+                    .put("w", (b.width / density).toInt()).put("h", (b.height / density).toInt()),
+            )
+        }
+        return out
+    }
+
+    /** Small text files the app keeps, by name: what it would still know after a restart. */
+    private fun saved(): JSONObject {
+        val out = JSONObject()
+        val root = File(app.applicationInfo.dataDir)
+        root.walkTopDown().filter { it.isFile && it.length() in 1..60_000 && it.extension in listOf("json", "xml", "txt") }
+            .sortedBy { it.path }.take(30).forEach { out.put(it.relativeTo(root).path, it.readText()) }
+        return out
+    }
+
+    private fun find(target: String, input: Boolean): SemanticsNode {
+        val all = nodes()
+        fun has(n: SemanticsNode, test: (String) -> Boolean) = n.words().toList().any { it.isNotBlank() && test(it) }
+        val able = all.filter { it.config.contains(if (input) SemanticsActions.SetText else SemanticsActions.OnClick) }
+        return able.firstOrNull { has(it) { w -> w.equals(target, true) } }
+            ?: able.firstOrNull { has(it) { w -> w.contains(target, true) } }
+            ?: all.firstOrNull { has(it) { w -> w.equals(target, true) } }
+            ?: all.firstOrNull { has(it) { w -> w.contains(target, true) } }
+            ?: (if (input) able.singleOrNull() else null)
+            ?: error("nothing on the screen is called \"$target\"")
+    }
+
+    private fun on(n: SemanticsNode) = compose.onNode(SemanticsMatcher("that one") { it.id == n.id })
+
+    private fun JSONObject.at(x: String, y: String) = Offset(getDouble(x).toFloat() * density, getDouble(y).toFloat() * density)
+
+    private fun act(s: JSONObject) {
+        val target = s.optString("target")
+        val byPlace = target.isBlank() && s.has("x") && s.has("y")
+        when (val what = s.optString("do").lowercase()) {
+            "look", "wait" -> compose.mainClock.advanceTimeBy(1000)
+            "tap" -> if (byPlace) compose.onRoot().performTouchInput { click(s.at("x", "y")) } else on(find(target, false)).performClick()
+            "double_tap" -> if (byPlace) compose.onRoot().performTouchInput { doubleClick(s.at("x", "y")) } else on(find(target, false)).performTouchInput { doubleClick() }
+            "long_press" -> if (byPlace) compose.onRoot().performTouchInput { longClick(s.at("x", "y")) } else on(find(target, false)).performTouchInput { longClick() }
+            "type" -> {
+                val n = on(find(target, true))
+                runCatching { n.performTextReplacement(s.optString("text")) }.getOrElse { n.performTextInput(s.optString("text")) }
+            }
+            "drag" -> {
+                val from = if (target.isNotBlank()) find(target, false).boundsInRoot.center else s.at("x", "y")
+                val to = from + Offset(s.optDouble("dx", 0.0).toFloat() * density, s.optDouble("dy", 0.0).toFloat() * density)
+                compose.onRoot().performTouchInput { swipe(from, to, durationMillis = 400) }
+            }
+            "scroll" -> {
+                val lists = compose.onAllNodes(SemanticsMatcher("scrolls") { it.config.contains(SemanticsActions.ScrollBy) }).fetchSemanticsNodes()
+                (if (lists.isEmpty()) compose.onRoot() else on(lists.first())).performTouchInput {
+                    when (s.optString("direction").lowercase()) {
+                        "up" -> swipeDown()
+                        "left" -> swipeRight()
+                        "right" -> swipeLeft()
+                        else -> swipeUp()
+                    }
+                }
+            }
+            "back" -> scenario?.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            "reopen" -> launch()
+            "fold", "unfold" -> {
+                folded = what == "fold"
+                RuntimeEnvironment.setQualifiers(if (folded) "w416dp-h657dp-xxhdpi" else "w711dp-h942dp-xxhdpi")
+                launch()
+            }
+            else -> error("there is no step called \"$what\"")
+        }
+        settle()
+    }
+
+    private fun shot(note: String, ok: Boolean) = JSONObject().put("ok", ok).put("note", note)
+        .put("width", if (folded) 416 else 711).put("height", if (folded) 657 else 942)
+        .put("screen", screen()).put("saved", saved())
+
+    @Test fun play() {
+        val scripts = JSONArray(File(System.getProperty("night.in")!!).readText())
+        val out = JSONArray()
+        for (i in 0 until scripts.length()) {
+            File(app.applicationInfo.dataDir).walkBottomUp().filter { it.isFile }.forEach { it.delete() }
+            app.getSharedPreferences("cudo_prefs", 0).edit().clear().commit()
+            folded = true
+            RuntimeEnvironment.setQualifiers("w416dp-h657dp-xxhdpi")
+            val seen = JSONArray()
+            try {
+                seed()
+                launch()
+                on(find("Sample Board", false)).performClick()
+                settle()
+                seen.put(shot("The app is open on Sample Board.", true))
+                val steps = scripts.getJSONArray(i)
+                for (k in 0 until steps.length()) {
+                    val s = steps.getJSONObject(k)
+                    val wrong = runCatching { act(s) }.exceptionOrNull()
+                    seen.put(if (wrong == null) shot("", true) else shot((wrong.message ?: wrong.javaClass.simpleName).take(220), false))
+                    if (wrong != null) break
+                }
+            } catch (t: Throwable) {
+                seen.put(JSONObject().put("ok", false).put("crash", true).put("note", "The app crashed: " + (t.toString()).take(500)))
+            } finally {
+                runCatching { scenario?.close() }
+                scenario = null
+            }
+            out.put(seen)
+            File(System.getProperty("night.out")!!).writeText(out.toString())
+        }
+    }
+}

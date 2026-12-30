@@ -1,0 +1,23 @@
+allprojects {
+    tasks.withType(Test).configureEach {
+        if (project.hasProperty("nightIn")) {
+            systemProperty "night.in", project.property("nightIn").toString()
+            systemProperty "night.out", project.property("nightOut").toString()
+        }
+        if (project.hasProperty("semaSkipScreenshots")) {
+            filter {
+                excludeTestsMatching "*ScreenshotTest*"
+                excludeTestsMatching "*ReviewShots*"
+                excludeTestsMatching "*BigBoardBench*"
+                excludeTestsMatching "*SweepFramesTest*"
+                excludeTestsMatching "*AppFlowTest*"
+            }
+        }
+        if (project.hasProperty("semaExcludeTest")) {
+            project.property("semaExcludeTest").toString().split(",").each { pat ->
+                def p = pat.trim()
+                if (p) filter { excludeTestsMatching p }
+            }
+        }
+    }
+}

@@ -1,0 +1,305 @@
+"""What code can know about a project without a model: a map, the imports it uses, and careful edits."""
+import collections
+import difflib
+import json
+import pathlib
+import re
+
+from . import kt
+
+KNOWN = json.loads(pathlib.Path(__file__).with_name("imports.json").read_text(encoding="utf-8"))
+MAIN = "src/main/"
+
+
+class Project:
+    def __init__(self, ws):
+        self.ws = ws
+        self._decl = {}
+        # Imports the project itself uses, from the code as it was at the start.
+        seen = collections.defaultdict(collections.Counter)
+        for f, text in ws.original.items():
+            if f.endswith(".kt"):
+                for _, full, simple in kt.imports(text):
+                    if not full.endswith("*"):
+                        seen[simple][full] += 1
+        self.import_of = {k: c.most_common(1)[0][0] for k, c in seen.items() if len(c) == 1 or c.most_common(2)[0][1] > c.most_common(2)[1][1]}
+        for simple, full in KNOWN.items():
+            self.import_of.setdefault(simple, full)
+
+    def kotlin(self, main_only=False):
+        return [f for f in self.ws.files() if f.endswith(".kt") and (not main_only or MAIN in f)]
+
+    def decls(self, path):
+        text = self.ws.read(path)
+        if self._decl.get(path, (None,))[0] != text:
+            self._decl[path] = (text, kt.declarations(text))
+        return self._decl[path][1]
+
+    def map(self):
+        """One line per source file: its size, what it is for, and the big things in it."""
+        rows, base = [], self.base()
+        for f in self.kotlin(True):
+            ds = [d for d in self.decls(f) if not d["in"]]
+            size = self.ws.read(f).count("\n") + 1
+            doc = next((d["doc"] for d in ds if d["doc"] and d["kind"] in ("class", "fun", "object", "interface")), "")
+            names = [d["name"] for d in ds if d["kind"] in ("class", "fun", "object", "interface")]
+            rows.append(f"{f[len(base):] if f.startswith(base) else f} ({size} lines): {doc[:90]} [{', '.join(names[:7])}{', ...' if len(names) > 7 else ''}]")
+        return f"Source files, all under {base}\n" + "\n".join(rows)
+
+    def base(self):
+        """The folder that all the app's own code shares."""
+        fs = self.kotlin(True)
+        if not fs:
+            return ""
+        parts = [f.split("/")[:-1] for f in fs]
+        same = []
+        for col in zip(*parts):
+            if len(set(col)) > 1:
+                break
+            same.append(col[0])
+        return "/".join(same) + "/"
+
+    def find_path(self, path):
+        """Forgives a short or slightly wrong path when only one file fits."""
+        path = (path or "").strip().strip("`\"'").replace("\\", "/")
+        root = str(self.ws.work.resolve()) + "/"
+        path = path[len(root):] if path.startswith(root) else path.lstrip("/")
+        files = self.ws.files()
+        if path in files:
+            return path
+        for cand in (self.base() + path,):
+            if cand in files:
+                return cand
+        tail = [f for f in files if f.endswith("/" + path.split("/")[-1])]
+        return tail[0] if len(tail) == 1 else None
+
+    def outline(self, path):
+        rows = []
+        for d in self.decls(path):
+            pad = "  " * (d["in"].count(".") + 1 if d["in"] else 0)
+            if d["kind"] in ("val", "var") and "private" in d["sig"] and not d["doc"]:
+                continue
+            rows.append(f"{d['line']:>5}  {pad}{d['sig'][:150]}" + (f"   // {d['doc'][:90]}" if d["doc"] else ""))
+        return "\n".join(rows) or "(nothing declared)"
+
+    def around(self, path, line):
+        """The name of the function or class a line is in."""
+        best = None
+        for d in self.decls(path):
+            if d["start"] <= line <= d["end"] and d["kind"] in ("fun", "class", "object", "interface"):
+                best = d
+        return best["name"] if best else ""
+
+    # ---- editing ----
+
+    def edit(self, path, old, new, every=False):
+        """Returns (changed, what to tell the model)."""
+        ws, text = self.ws, self.ws.read(path)
+        if old == new:
+            return False, "old_string and new_string are the same, so nothing was changed."
+        if not old.strip():
+            return False, "old_string is empty. Give the exact lines to replace."
+        n = text.count(old)
+        if n == 0:
+            hit = self._loose(text, old)
+            if hit is None:
+                return False, "That old_string is not in the file, so nothing was changed." + self._nearest(path, text, old)
+            a, b, shift = hit
+            new = self._shift(new, shift)
+            after = text[:a] + new + ("\n" if text[a:b].endswith("\n") and not new.endswith("\n") else "") + text[b:]
+        elif n > 1 and not every:
+            at = [text[:m.start()].count("\n") + 1 for m in re.finditer(re.escape(old), text)]
+            return False, f"old_string is in the file {n} times (lines {', '.join(map(str, at[:8]))}). Add more lines around it, so it fits only one place."
+        else:
+            after = text.replace(old, new) if every else text.replace(old, new, 1)
+        return self._save(path, text, after)
+
+    def write(self, path, content):
+        exists = path in self.ws.files()
+        before = self.ws.read(path) if exists else ""
+        if exists and before.count("\n") > 150 and content.count("\n") < before.count("\n") * 0.8:
+            return False, f"{path} already has {before.count(chr(10)) + 1} lines, and this would throw most of them away. Use Edit."
+        return self._save(path, before, content if content.endswith("\n") else content + "\n")
+
+    def _save(self, path, before, after):
+        told = []
+        if path.endswith(".kt"):
+            after, gone = kt.tidy_imports(after)
+            wrong = kt.bracket_problem(after)
+            if wrong and (not before or kt.bracket_problem(before) is None):
+                return False, f"Not saved: after this edit {wrong}, so the file would not compile. Send the edit again with all of its brackets."
+            after, added = self.fill_imports(path, before, after)
+            if added:
+                told.append("Imports added for you: " + ", ".join(added))
+        if after == before:
+            return False, "Nothing changed."
+        self.ws._put(path, after)
+        a, b = self._changed(before, after)
+        shown = "\n".join(f"{n:>5}\t{l}" for n, l in enumerate(after.split("\n")[max(0, a - 3):b + 3], max(0, a - 3) + 1))
+        if len(shown) > 2500:
+            shown = shown[:1200] + "\n   ...\n" + shown[-1200:]
+        return True, "\n".join([f"Saved {path}."] + told + ["It now reads:", shown])
+
+    @staticmethod
+    def _changed(before, after):
+        x, y = before.split("\n"), after.split("\n")
+        x = [l for l in x]
+        a = 0
+        # Skip the imports, which code looks after.
+        skip = max([i for i, l in enumerate(y) if l.startswith("import ")] or [-1]) + 1
+        skip_x = max([i for i, l in enumerate(x) if l.startswith("import ")] or [-1]) + 1
+        xs, ys = x[skip_x:], y[skip:]
+        while a < min(len(xs), len(ys)) and xs[a] == ys[a]:
+            a += 1
+        z = 0
+        while z < min(len(xs), len(ys)) - a and xs[-1 - z] == ys[-1 - z]:
+            z += 1
+        return skip + a, skip + len(ys) - z
+
+    @staticmethod
+    def _loose(text, old):
+        """Finds old when only the spaces at the start or end of its lines are different. Returns (from, to, extra spaces)."""
+        want = [l.strip() for l in old.strip("\n").split("\n")]
+        lines = text.split("\n")
+        have = [l.strip() for l in lines]
+        hits = [i for i in range(len(have) - len(want) + 1) if have[i:i + len(want)] == want]
+        if len(hits) != 1:
+            return None
+        i = hits[0]
+        first = old.strip("\n").split("\n")[0]
+        shift = (len(lines[i]) - len(lines[i].lstrip())) - (len(first) - len(first.lstrip()))
+        a = sum(len(l) + 1 for l in lines[:i])
+        b = min(len(text), a + sum(len(l) + 1 for l in lines[i:i + len(want)]))
+        return a, b, shift
+
+    @staticmethod
+    def _shift(new, by):
+        new = new.strip("\n")
+        if by > 0:
+            return "\n".join((" " * by + l) if l.strip() else l for l in new.split("\n"))
+        if by < 0:
+            return "\n".join(l[-by:] if l[:-by].strip() == "" else l for l in new.split("\n"))
+        return new
+
+    def _nearest(self, path, text, old):
+        want = [l.strip() for l in old.strip().split("\n") if l.strip()]
+        lines = text.split("\n")
+        if not want:
+            return ""
+        best, at = 0.0, 0
+        for i in range(len(lines)):
+            window = [l.strip() for l in lines[i:i + len(want)]]
+            if not any(window):
+                continue
+            quick = sum(1 for a, b in zip(want, window) if a == b) / len(want)
+            score = quick + 0.5 * difflib.SequenceMatcher(None, want[0], window[0]).quick_ratio()
+            if score > best:
+                best, at = score, i
+        shown = "\n".join(f"{n + 1:>5}\t{lines[n]}" for n in range(max(0, at - 1), min(len(lines), at + len(want) + 2)))
+        return f" The closest part of {path} is:\n{shown[:2500]}\nCopy the lines exactly as they are there, without the numbers."
+
+    # ---- imports ----
+
+    def here(self, path, text):
+        """Names that need no import in this file: declared in it or in its package."""
+        pk, names = kt.package(text), set()
+        for f in self.kotlin():
+            t = text if f == path else self.ws.read(f)
+            if kt.package(t) == pk:
+                names |= {d["name"] for d in (kt.declarations(t) if f == path else self.decls(f)) if not d["in"]}
+        return names
+
+    def fill_imports(self, path, before, after):
+        """Adds the import for every new name that this project, or Compose, has exactly one meaning for."""
+        free, ext = kt.names_used(after)
+        free0, ext0 = kt.names_used(before)
+        have = {s for _, _, s in kt.imports(after)} | self.here(path, after)
+        local = set(re.findall(r"\b(?:val|var|fun|class|object)\s+(\w+)", after)) | set(re.findall(r"\b(\w+)\s*:\s*[A-Z(]", after))
+        own = self.own_names()
+        added = []
+        for name in sorted((free - free0) | (ext - ext0)):
+            full = self.import_of.get(name) or own.get(name)
+            if not full or name in have or name in local or full.rsplit(".", 1)[0] == kt.package(after):
+                continue
+            if name in ext and name not in free and name[0].islower() and full in own.values():
+                continue
+            after = kt.add_import(after, full)
+            added.append(full)
+        if re.search(r"\bby\s+(remember|mutable\w*Of|animate\w+|rememberSaveable|\w+\.collectAsState)", after):
+            for full in ("androidx.compose.runtime.getValue", "androidx.compose.runtime.setValue"):
+                if "\nimport " + full + "\n" not in after and (full.endswith("getValue") or re.search(r"\bvar\s+\w+[^\n]*\bby\b", after)):
+                    after = kt.add_import(after, full)
+                    added.append(full)
+        return after, added
+
+    def own_names(self):
+        """Top level names of the project itself, when only one package has them."""
+        out = collections.defaultdict(set)
+        for f in self.kotlin(True):
+            pk = kt.package(self.ws.read(f))
+            for d in self.decls(f):
+                if not d["in"] and "private" not in d["sig"]:
+                    out[d["name"]].add(f"{pk}.{d['name']}")
+        return {k: next(iter(v)) for k, v in out.items() if len(v) == 1}
+
+    # ---- compiler errors ----
+
+    def fix_imports(self, report):
+        """Adds imports the compiler asked for, when there is one clear answer. Returns the names added."""
+        own, added = self.own_names(), []
+        for path, name in re.findall(r"^\s*e: (.+?\.kt):\d+:\d+\s*Unresolved reference '(\w+)'", report, re.M):
+            full = self.import_of.get(name) or own.get(name)
+            if not full or path not in self.ws.files():
+                continue
+            text = self.ws.read(path)
+            if any(s == name for _, _, s in kt.imports(text)) or full.rsplit(".", 1)[0] == kt.package(text):
+                continue
+            self.ws._put(path, kt.add_import(text, full))
+            added.append(full)
+        return added
+
+    def explain(self, report):
+        """Puts the line, and what the project really offers, under each compiler error."""
+        out = []
+        for row in report.split("\n"):
+            out.append(row)
+            m = re.match(r"\s*e: (.+?\.kt):(\d+):(\d+)\s*(.*)", row)
+            if not m or m.group(1) not in self.ws.files():
+                continue
+            path, n, msg = m.group(1), int(m.group(2)), m.group(4)
+            lines = self.ws.read(path).split("\n")
+            if n <= len(lines):
+                out.append(f"     {n}: {lines[n - 1].strip()[:200]}")
+            hint = self._hint(path, lines[n - 1] if n <= len(lines) else "", msg)
+            if hint:
+                out.append("     hint: " + hint)
+        return "\n".join(out)
+
+    def _hint(self, path, line, msg):
+        m = re.search(r"Unresolved reference '(\w+)'", msg)
+        if m:
+            name = m.group(1)
+            owner = re.search(r"(\w+)\s*\.\s*" + name + r"\b", line)
+            if owner:
+                members = self.members(owner.group(1))
+                if members:
+                    near = difflib.get_close_matches(name, members, 6, 0.4)
+                    return f"{owner.group(1)} has no {name}. It has: {', '.join(near + [x for x in members if x not in near])[:500]}"
+            names = {d["name"]: f for f in self.kotlin(True) for d in self.decls(f)}
+            near = difflib.get_close_matches(name, names, 4, 0.6)
+            return f"nothing here is called {name}." + (f" Close names: {', '.join(near)}" if near else "")
+        m = re.search(r"No parameter with name '(\w+)'|No value passed for parameter '(\w+)'|Too many arguments", msg)
+        if m:
+            for call in re.findall(r"(\w+)\s*\(", line) or []:
+                for f in self.kotlin(True):
+                    for d in self.decls(f):
+                        if d["name"] == call and d["kind"] in ("fun", "class"):
+                            return d["sig"][:400]
+        return ""
+
+    def members(self, owner):
+        for f in self.kotlin(True):
+            for d in self.decls(f):
+                if d["name"] == owner and d["kind"] in ("object", "class", "interface"):
+                    return [x["name"] for x in self.decls(f) if x["in"].split(".")[-1:] == [owner]]
+        return []
