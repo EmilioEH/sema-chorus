@@ -218,6 +218,9 @@ jobs:
         run: |
           mkdir -p got
           (cd trial && python3 -m sema_trial.report ../got --out ../report.md)
+          if ls got/*__solo_tests__*.json >/dev/null 2>&1; then
+            (cd trial && python3 -m sema_trial.many_tries ../got --out ../many-tries.md) && cat many-tries.md >> report.md
+          fi
           cat report.md >> "$GITHUB_STEP_SUMMARY"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
