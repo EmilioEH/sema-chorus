@@ -114,15 +114,15 @@ def differences(steps, new, old):
 STAYS = "it stays like that, so it was remembered"
 
 
-def _look(shot):
+def _look(shot, sizes=False):
     """What is on the screen, without where."""
-    return sorted(PLACE.sub("", app._line(n)) for n in shot["screen"])
+    return sorted(PLACE.sub("", app._line(n)) + (f" {n['w']}x{n['h']}" if sizes else "") for n in shot["screen"])
 
 
 def _way(steps, new, i):
     """The rest of a way that only the new app can go, one line for each step, with what counts said plainly:
     does it stay like that, and does it come back."""
-    way, j, start, first = [], i, _look(new[i - 1]), app.step_words(steps[i - 1])
+    way, j, first = [], i, app.step_words(steps[i - 1])
     back = f"everything is back as it was before {first}"
     while j < len(new):
         s, was, now = steps[j - 1], new[j - 1], new[j]
@@ -136,19 +136,24 @@ def _way(steps, new, i):
                 break  # the way ended there already
             way.append(f"{said}: " + " | ".join(app._step(was, now)))
             break
+        exact = s["do"] not in ("unfold", "fold")  # another screen gives everything another size
+        same = _look(now, exact) == (_look(new[i - 1], exact))
         if s["do"] in ("reopen", "unfold", "fold"):
-            if _look(was) == _look(now):
+            if _look(was, exact) == _look(now, exact):
                 got = STAYS if s["do"] == "reopen" else "it stays like that"
-            elif way and _look(now) == start:
+            elif way and same:
                 got = f"it does NOT stay like that, {back}"
             elif s["do"] == "reopen":
                 got = "it does NOT stay like that: " + " | ".join(app._step({**was, "picture": ""}, now))
             else:
                 got = _names(was, now)
-        elif way and _look(now) == start:
+        elif way and same:
             got = f"this is the way back, it undoes {first}"
+            if s == steps[i - 1]:
+                got += f' (the button reads "{s["target"]}" both times)' if s["do"] == "tap" else ""
         else:
-            got = " | ".join(app._step(was, now))
+            got = app._step(was, now)
+            got = " | ".join([l for l in got if not l.startswith("moved: ")] or got)
         if not (way and (way[-1].endswith(back) or "the way back" in way[-1]) and got in (STAYS, "it stays like that")):  # nothing new after all is back
             way.append(f"{said}: {got}")
         j += 1
@@ -226,7 +231,8 @@ def run(new, old, more=True):
         if not x or len(x) != 2 or x[-1].get("crash") or not x[-1]["ok"] or steps[-1]["do"] != "tap" or steps[-1]["target"] not in handled:
             continue
         before = set(_buttons(x[-2]))
-        for b in [b for b in _buttons(x[-1]) if b not in before][:3]:
+        again = [steps[-1]["target"]] if steps[-1]["target"] in _buttons(x[-1]) and (_look(x[-2], True) != _look(x[-1], True) or app.saved_changes(x[-2], x[-1])) else []
+        for b in ([b for b in _buttons(x[-1]) if b not in before] + again)[:3]:
             last.append(steps + OPEN + [{"do": "tap", "target": b}])
     t.go(last[:16])
     return t
@@ -302,7 +308,7 @@ def _lines(side):
 
 
 PLACE = re.compile(r" at -?\d+,-?\d+ \(\d+x\d+\)")
-ENTRY = re.compile(r'^(?:\+ )?\[(?:button|text|input)\] |^gone: ')
+ENTRY = re.compile(r'^(?:\+ |moved: )?\[(?:button|text|input)\] |^gone: ')
 
 
 def _short(a, b, known):

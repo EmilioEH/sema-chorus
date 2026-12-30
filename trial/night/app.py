@@ -205,7 +205,7 @@ def drawn_changes(a, b, most=5):
     moved = [n for n in b["screen"] if json.dumps({k: n[k] for k in ("text", "desc", "value", "selected", "x", "y", "w", "h")}) not in lines]
     now = {json.dumps({k: n[k] for k in ("text", "desc", "value", "selected", "x", "y", "w", "h")}) for n in b["screen"]}
     moved += [n for n in a["screen"] if json.dumps({k: n[k] for k in ("text", "desc", "value", "selected", "x", "y", "w", "h")}) not in now]
-    skip = [(n["x"] - 8, n["y"] - 8, n["x"] + n["w"] + 8, n["y"] + n["h"] + 8) for n in moved if n["w"] * n["h"] < w * h * 0.4]
+    skip = [(n["x"] - 14, n["y"] - 14, n["x"] + n["w"] + 14, n["y"] + n["h"] + 14) for n in moved if n["w"] * n["h"] < w * h * 0.4]
     diff = set()
     for py in range(h):
         row = py * w * 3
@@ -310,6 +310,22 @@ def _start(first):
     return [f"{first['note']} Screen {first['width']}x{first['height']}. {HOW}"] + [_line(n) for n in first["screen"]] + (["Things on the board:"] + board if board else [])
 
 
+def _changed(before, new):
+    """Told apart: what is new, what only moved, and what was there already but has another size now."""
+    had, out = {}, []
+    for n in before:
+        had.setdefault((n["kind"], n["text"], n["desc"]), n)
+    for n in new:
+        o = had.get((n["kind"], n["text"], n["desc"])) if n["text"] or n["desc"] else None
+        if o and o["w"] * o["h"] and not 0.75 <= n["w"] * n["h"] / (o["w"] * o["h"]) <= 1.33:
+            out.append(f'"{n["desc"] or n["text"]}" gets {"smaller" if n["w"] * n["h"] < o["w"] * o["h"] else "bigger"} ({o["w"]}x{o["h"]} -> {n["w"]}x{n["h"]})')
+        elif o and (o["value"], o.get("selected"), o.get("disabled")) == (n["value"], n.get("selected"), n.get("disabled")):
+            out.append("moved: " + _line(n))
+        else:
+            out.append("+ " + _line(n))
+    return out
+
+
 def _step(prev, shot):
     """What one step changed, line by line."""
     out = []
@@ -322,7 +338,7 @@ def _step(prev, shot):
     if len(new) > 25 or shot["width"] != prev["width"]:
         out += ["The screen now:"] + b[:60]
     elif new or gone:
-        out += ["+ " + l for l in new]
+        out += _changed(prev["screen"], [n for n in shot["screen"] if _line(n) in new])
         words = [n["text"] or n["desc"] or n["value"] or n["kind"] for n in gone]
         left = [w for w in words if not any(f'"{w}"' in l for l in new)]
         if left:
