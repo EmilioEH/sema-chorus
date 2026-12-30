@@ -22,7 +22,8 @@ env:
 
 jobs:
   lookups:
-    concurrency: { group: "lookups-${{ github.ref }}", cancel-in-progress: true }
+    strategy: { fail-fast: false, matrix: { part: [1, 2, 3, 4, 5] } }
+    concurrency: { group: "lookups-${{ matrix.part }}-${{ github.ref }}", cancel-in-progress: true }
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -43,6 +44,7 @@ jobs:
       - name: Look things up
         working-directory: app
         run: |
-          export TALK="$GITHUB_WORKSPACE/talk-build" ENGINE="$GITHUB_WORKSPACE/app/src/main/cpp/llama/computer" PART=lookups
+          export TALK="$GITHUB_WORKSPACE/talk-build" ENGINE="$GITHUB_WORKSPACE/app/src/main/cpp/llama/computer" PART=lookups-${{ matrix.part }}
+          touch lookup-check.txt; tail -n +1 -F lookup-check.txt 2>/dev/null & # what it has so far, even when the time runs out
           LD_LIBRARY_PATH="$ENGINE" gradle --no-daemon testDebugUnitTest --tests '*LookupCheck*' > gradle.log 2>&1 || { tail -60 gradle.log; bad=1; }
-          cat lookup-check.txt 2>/dev/null || true; exit ${bad:-0}
+          sleep 2; exit ${bad:-0}

@@ -30,14 +30,16 @@ class LookupCheck {
     )
 
     @Test fun lookups() {
-        val model = System.getenv("GEMMA"); assumeTrue("no model here", model != null && System.getenv("PART") == "lookups")
+        val model = System.getenv("GEMMA"); assumeTrue("no model here", model != null && System.getenv("PART").orEmpty().startsWith("lookups"))
+        // Each question reads several pages, and that is slow on a computer without a graphics chip. So five computers share them.
+        val share = System.getenv("PART").substringAfter('-', "").toIntOrNull()
         out.delete()
         val talker = ComputerTalker(model!!, System.getenv("ENGINE")); val notes = mutableListOf<String>()
         val web = Looks(); val sent = mutableListOf<String>(); var got = listOf<Found>()
         val brain = GemmaBrain(talker, SampleBrain(), { true }, { now }, { notes += it }, look = { words -> sent += words; web.find(words).also { got = it } })
         var leaked = 0
         runBlocking {
-            for ((text, never) in ask.map { it to emptyList<String>() } + keep) {
+            for ((text, never) in (ask.map { it to emptyList<String>() } + keep).filterIndexed { i, _ -> share == null || i % 5 == share - 1 }) {
                 val msg = Msg(sample.nextId, true, text, now, waiting = true); notes.clear(); sent.clear(); got = emptyList()
                 val r = brain.reply(msg, sample.copy(nextId = sample.nextId + 1, chat = sample.chat + msg))
                 val leaks = never.filter { n -> sent.any { it.contains(n, ignoreCase = true) } }; leaked += leaks.size
