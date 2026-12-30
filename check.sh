@@ -28,8 +28,8 @@ older() { for _ in 1 2 3 4 5 6; do look; has "$1" && { echo "ok, further up: $1"
 older "Creating packing lists"
 tap "Projects"; tap "Recipe Box"; tap "Notes"; sees "Metric only"; shot note-kept; pages
 echo "=== the switch"
-tap "Settings"; scroll "B reads your message"; sees "Free memory now"; shot b-alone
-tap "A writes, B checks"; sees "Still missing: Qwen3.5 9B, 5.4 GB"; sees "Download Qwen3.5 9B"; shot a-missing; tap "B alone"; sees "B reads your message"
+tap "Settings"; scroll "B does all the talking"; sees "Free memory now"; shot b-alone
+tap "A writes, B checks"; sees "Still missing: Qwen3.5 9B, 5.4 GB"; sees "Download Qwen3.5 9B"; shot a-missing; tap "B alone"; sees "B does all the talking"
 scroll "Gemma 4 E4B, on this phone"; shot settings
 adb logcat -d | grep -A30 "FATAL EXCEPTION" | head -40 | grep . && fail "the app crashed"
 echo "All good: it updated, and kept the model, the chat and the note."
