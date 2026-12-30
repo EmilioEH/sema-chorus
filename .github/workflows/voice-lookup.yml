@@ -4,8 +4,8 @@ name: Voice, who decides to look it up
 # The computers here are not the phone, so the speeds only compare the models with each other.
 on:
   push:
-    branches: [claude/voice-models]
-    paths: ["trial/voice/lookup.py", "trial/voice/lookup.json", ".github/workflows/voice-lookup.yml"]
+    branches: [claude/voice-lookup]
+    paths: ["trial/voice/lookup.py", ".github/workflows/voice-lookup.yml"]
   workflow_dispatch:
 
 permissions:
@@ -17,7 +17,9 @@ env:
   LLAMA: b13729
 
 jobs:
+  # Round 1 ran on December 29 and its results are kept. Start it by hand to run it again.
   write:
+    if: github.event_name == 'workflow_dispatch'
     strategy: { fail-fast: false, matrix: { part: [0, 1, 2, 3, 4, 5] } }
     runs-on: ubuntu-latest
     timeout-minutes: 330
@@ -57,3 +59,23 @@ jobs:
         run: python3 trial/voice/lookup.py decide --server "$(find "$PWD/llama" -name llama-server -type f | head -1)" --model model.gguf --id ${{ matrix.id }} --found found
       - if: always()
         run: tail -20 server.log || true
+
+  again:
+    if: github.event_name == 'push'
+    strategy: { fail-fast: false, matrix: { id: [m4, m6], part: [0, 1, 2] } }
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the engine
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release download "$LLAMA" -R ggml-org/llama.cpp -p "llama-$LLAMA-bin-ubuntu-x64.tar.gz" -D dl
+          mkdir llama && tar xzf dl/*.tar.gz -C llama
+      - name: Get the model
+        run: trial/voice/get-model.sh ${{ matrix.id }} model.gguf
+      - name: Write with better instructions
+        run: python3 trial/voice/lookup.py again --id ${{ matrix.id }} --server "$(find "$PWD/llama" -name llama-server -type f | head -1)" --model model.gguf --part ${{ matrix.part }} --parts 3
+      - if: always()
+        run: tail -20 server.log || true
+
