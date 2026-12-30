@@ -67,6 +67,8 @@ object Life {
         val (_, used, soon, back) = moments
         val a = times(used); val b = times(soon); val c = times(back)
         return buildList {
+            // Right after saving everything looked fine. What was read back had another shape.
+            listOf(3 to "After closing the app and opening it again", 4 to "The next day").firstNotNullOfOrNull { (i, whenIs) -> slip.find(moments.getOrElse(i) { "" })?.let { "$whenIs the page shows “${it.value}” where a real value should be. Fix: something is read from localStorage in another shape than it was saved. Save one simple shape, and read exactly that everywhere." } }?.let { add(it) }
             val same = a.size == b.size
             val fast = if (same) a.indices.firstOrNull { i -> kotlin.math.abs(a[i].seconds - b[i].seconds) > (if (a[i].minutes) 60 else 15) } else null
             if (fast != null) add("The clock runs too fast: in $WATCHED real seconds it went from ${a[fast].words} to ${b[fast].words}. Fix: one minute has 60 seconds. Save when it ends (Date.now() + minutes * 60000) and show what is left of that.")
@@ -81,8 +83,18 @@ object Life {
         }
     }
 
+    private val slip = Regex("\\b(NaN|undefined|Infinity|Invalid Date)\\b|\\[object Object\\]")
     private val counts = Regex("\\b(count(s|er|ing)?|track(s|er|ing)?|how (many|much)|total|log|tally)\\b", RegexOption.IGNORE_CASE)
     private val daily = Regex("\\b(today('s)?|every ?day|daily|(per|each|a) day)\\b", RegexOption.IGNORE_CASE)
+    /** What you asked for and what the page doesn't do over time. */
+    fun unmet(words: String, moments: List<String>): List<String> = listOfNotNull(sameNextDay(words, moments), goneCount(words, moments))
+
+    private fun goneCount(words: String, moments: List<String>): String? {
+        if (moments.size < 5 || !counts.containsMatchIn(words)) return null
+        val (first, _, soon, back) = moments.map { date.replace(box.replace(it, ""), "").replace(Regex("\\s+"), " ").trim() }
+        return if (soon != first && back == first && Regex("[1-9]").containsMatchIn(soon)) "What was counted is gone after closing the app and opening it again. Fix: save it in localStorage at every change, and load it when the app opens." else null
+    }
+
     /** Something you count per day has to start over the next morning. [words] is what you asked for. */
     fun sameNextDay(words: String, moments: List<String>): String? {
         if (moments.size < 5 || !counts.containsMatchIn(words) || !daily.containsMatchIn(words)) return null

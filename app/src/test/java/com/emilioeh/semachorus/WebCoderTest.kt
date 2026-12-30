@@ -148,6 +148,13 @@ class LifeTest {
         bad("is gone", "No ideas yet", "Test\nBought\n[ ]", "Test\nBought\n[ ]", "No ideas yet\n[box Test]", "No ideas yet"); bad("check mark", "", "Test\n[x]", "Test\n[x]", "Test\n[ ]", "Test\n[ ]")
         ok("", "Test\n[x]", "Test\n[x]", "Test\n[x]", "Test\n[x]"); ok("[box ]", "[box Test]\n12.00", "[box Test]\n12.00", "[box ]", "[box ]")
     }
+    @Test fun `what reads back wrong is caught, and a count that is gone`() {
+        bad("[object Object]", "0 pushups", "12 pushups", "12 pushups", "[object Object] pushups", "0 pushups\nYesterday: [object Object]"); bad("The next day", "0", "12", "12", "12", "NaN")
+        val ask = "I want to count my pushups every day"
+        org.junit.Assert.assertTrue("is gone" in com.emilioeh.semachorus.work.Life.unmet(ask, listOf("0", "12", "12", "0", "0")).single()); org.junit.Assert.assertEquals(emptyList<String>(), com.emilioeh.semachorus.work.Life.unmet(ask, listOf("0", "12", "12", "12", "0")))
+        org.junit.Assert.assertEquals(emptyList<String>(), com.emilioeh.semachorus.work.Life.unmet("split the dinner bill", listOf("", "1.12", "1.12", "", "")))
+    }
+
     @Test fun `a day that never ends is caught, only for what is counted per day`() {
         val pushups = "I want to count my pushups every day"; val same = listOf("0\nAdd Set\n12/30/2026", "1\nAdd Set\n12/30/2026", "1\nAdd Set\n12/30/2026", "1\nAdd Set\n12/30/2026", "1\nAdd Set\n12/31/2026")
         fun next(ask: String, m: List<String>) = com.emilioeh.semachorus.work.Life.sameNextDay(ask, m)

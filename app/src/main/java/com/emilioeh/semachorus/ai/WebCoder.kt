@@ -103,7 +103,7 @@ internal class WebCoder(
         val page = check ?: return Outcome(null, null)
         // What the app was made for, and what you asked now.
         val words = (project.notes.map { it.text } + project.name + job.ask + job.answers).joinToString("\n")
-        val opener = PageCheck { root -> page.check(root).let { r -> r.copy(unmet = listOfNotNull(Life.sameNextDay(words, r.moments))) } }
+        val opener = PageCheck { root -> page.check(root).let { r -> r.copy(unmet = Life.unmet(words, r.moments)) } }
         val before = keptRoot?.let { opener.check(it) }
         val removing = Regex("\\b(remove|delete|drop|get rid|without|replace|hide|rename|call it|instead)\\b", RegexOption.IGNORE_CASE).containsMatchIn(job.ask)
         fun gone(r: PageReport) = if (before == null || removing) emptyList() else before.names.filter { it !in r.names }
