@@ -204,14 +204,15 @@ class ChorusModel(
             }
             viewModelScope.launch { phoneHealth.trouble.collect { director.phone(it) } }
             viewModelScope.launch {
-                director.busy.collectLatest { busy ->
+                // Looking into something takes a minute or more, and you may put the phone away while it does.
+                combine(director.busy, doing.map { d -> d.any { it.what == What.SPLIT } }) { b, long -> b to (long && b == Busy.TALKING) }.distinctUntilChanged().collectLatest { (busy, looking) ->
                     // Between two steps nothing runs for a moment. That isn't the end of the work.
-                    if (busy != Busy.WORKING) delay(4_000)
+                    if (busy != Busy.WORKING && !looking) delay(4_000)
                     val active = director.world.value.jobs.firstOrNull { it.working && !it.paused }
                     WorkService.sync(
                         app,
-                        working = busy == Busy.WORKING,
-                        title = active?.title ?: "Sema is working",
+                        working = busy == Busy.WORKING || looking,
+                        title = if (looking) "Looking into it" else active?.title ?: "Sema is working",
                         detail = "Running on this phone",
                     )
                 }
