@@ -116,12 +116,12 @@ class Try:
         """Works until the model finishes, gives up or runs out of time. Returns why it ended."""
         messages, quiet, last, base = self.start(self.extra), 0, [], 0
         ts = tools(past=bool(self.past))
-        self.effort = None  # it stands at the very top of the prompt: changing it halfway means rereading everything
+        self.effort = "low"  # it stands at the very top of the prompt: changing it halfway means rereading everything
         for turn in range(self.max_turns):
             try:
                 # Once the plan is written down, following it needs little thought. A failed check needs more again.
                 calm = self.stats["restarts"] > 0 and not self.trouble
-                r = self.llm.chat(messages, tools=ts, think=900 if calm else 1800, effort=self.effort)
+                r = self.llm.chat(messages, tools=ts, think=900 if calm else 1500, effort=self.effort)
             except M.TooLong:
                 messages, base = self.restart(messages), 0
                 continue
@@ -161,7 +161,8 @@ class Try:
                 self.log.append({"tool": name, "args": args, "told": told[:6000]})
             base = base or r["used"]
             # After a restart the code it needs is already there, so there has to be room left to work.
-            if r["used"] > max(self.limit, base + 7000):
+            # And once it has looked around enough, it has to make a plan: writing it down is what gets it going.
+            if r["used"] > max(self.limit, base + 7000) or (self.idle >= 10 and not self.stats["restarts"] and not self.change()):
                 base = 0
                 messages = self.restart(messages)
         return "used all its turns"
@@ -189,7 +190,7 @@ class Try:
         self.stats["restarts"] += 1
         self.idle = 0
         note = ""
-        ask = "Pause. Your memory is nearly full, so everything above will be cleared. Don't use a tool now. Write a note to yourself. " + NOTE
+        ask = "Pause. Everything above will be cleared to make room. Don't use a tool now. Write a note to yourself. " + NOTE
         try:
             r = self.llm.chat(messages + [{"role": "user", "content": ask}], tools=tools(past=bool(self.past)), choice="none", schema=NOTE_SCHEMA, max_tokens=1300, think=800, temperature=0.4, role="note", effort=self.effort)
             note = note_text(M.load(r["content"]))
@@ -203,7 +204,6 @@ class Try:
             except (M.TooLong, RuntimeError):
                 pass
         note = note[:4500]
-        self.effort = None if self.trouble else "low"
         diff = self.change()
         extra = "\n\nYou already worked on this.\nYour note:\n" + (note or "(none)")
         extra += f"\n\nYour change so far:\n{diff[:9000]}\n\nThese edits are saved, don't read them again. Make the next one of your plan. If nothing is left, use Check." if diff else "\n\nNothing is changed yet. You have read enough to begin: start with the first edit of your plan."
