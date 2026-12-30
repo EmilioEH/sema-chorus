@@ -81,7 +81,7 @@ class PhoneVoice(context: Context, scope: CoroutineScope, slot: EngineSlot = Eng
     override val state = store.state
     override val old = MutableStateFlow(OLD_GEMMA.takeIf { before.state.value == ModelState.Ready })
     override val offerToDelete = MutableStateFlow(false)
-    override val waking = talker.waking
+    override val waking: StateFlow<Boolean> = combine(talker.waking, duo.waking) { a, b -> a || b }.stateIn(scope, SharingStarted.Eagerly, false)
     override val speed = MutableStateFlow<Speed?>(null)
     override val noChip = MutableStateFlow(chip.why)
     val ready get() = now() != null

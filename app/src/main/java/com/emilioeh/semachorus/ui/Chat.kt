@@ -311,10 +311,12 @@ private fun ItemCard(ui: Ui, item: Item) {
 private fun Waiting(ui: Ui, all: List<Msg>, thinking: Boolean) {
     if (!thinking && all.none { it.waiting }) return
     val job = ui.world.jobs.firstOrNull { j -> j.phase == Phase.PLANNING || j.steps.any { it.state == StepState.WORKING } }
+    val pair by ui.model.voice.pair.collectAsState()
     Row(Modifier.padding(start = Inset, end = 30.dp, top = 5.dp, bottom = 8.dp)) {
         Column(Modifier.weight(1f)) {
             when {
-                // Not a made-up wait: the model is 3 GB, and it only stays in memory while you talk.
+                // Not a made-up wait: a model is several gigabytes, and it only stays in memory while you talk.
+                pair.trying && ui.busy == Busy.TALKING -> Say("Sema is trying to keep both models loaded. This happens once and can take a few minutes", Type.small, paint.muted)
                 ui.waking && ui.busy == Busy.TALKING -> Say("Sema is waking up. The first answer takes a bit longer", Type.small, paint.muted)
                 ui.looking != null -> Say("Looking up “${ui.looking}”", Type.small, paint.muted)
                 thinking -> Say("Sema is thinking", Type.small, paint.muted)

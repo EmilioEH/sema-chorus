@@ -6,8 +6,10 @@ import android.content.Context
 import android.os.PowerManager
 import com.emilioeh.semachorus.BuildConfig
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -60,6 +62,9 @@ class PhoneDuo(
     private val writerAlone = PhoneTalker(context, { file(writes, WRITER) }, { turnChip }, scope, slot = main, chipPatienceMs = 120_000L, roleName = "writing")
     private val writerBeside = PhoneTalker(context, { file(writes, WRITER.copy(beside = true)) }, { pairChip }, scope, slot = second, chipPatienceMs = 90_000L, roleName = "writing", once = true)
     private val checkerBeside = PhoneTalker(context, { file(checks, GEMMA.copy(chip = false, beside = true)) }, { noChip }, scope, slot = main, roleName = "checking", once = true)
+
+    /** One of the pair is being loaded. */
+    val waking: Flow<Boolean> = combine(writerAlone.waking, writerBeside.waking, checkerBeside.waking) { a, b, c -> a || b || c }
 
     val chosen = MutableStateFlow(prefs.getBoolean("two", false))
     val pair = MutableStateFlow(when (val was = prefs.getString(key, null)) {
