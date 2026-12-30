@@ -1459,17 +1459,90 @@ class BuildHelpersTests(unittest.TestCase):
                 self.assertEqual("", note)
                 self.assertIn("TEST_FAIL", ws.read("A.kt"))
 
-    def test_cudo_map_pill_current_json_plans_only_two_jobs(self):
+    def test_current_run_can_be_planned_and_stays_on_the_map_job(self):
         import json as _json
 
         run_cfg = _json.loads((ROOT / "runs" / "current.json").read_text(encoding="utf-8"))
         models = _json.loads((ROOT / "models.json").read_text(encoding="utf-8"))
-        std = sorted(p.parent.name for p in (ROOT / "tasks").glob("*/task.json"))
         real = sorted(p.parent.name for p in (ROOT / "real_tasks").glob("*/task.json"))
-        jobs, _ = plan.plan(run_cfg, models, std, real)
-        self.assertEqual(2, len(jobs))
-        self.assertEqual({("cudo-map-pill", "solo", 1), ("cudo-map-pill", "chorus", 1)},
-                         {(j["task"], j["arm"], j["seed"]) for j in jobs})
+        jobs, _ = plan.plan(run_cfg, models, [], real)
+        self.assertLessEqual(len(jobs), 30)
+        self.assertEqual({("cudo-map-pill", "solo"), ("cudo-map-pill", "solo_tests")},
+                         {(j["task"], j["arm"]) for j in jobs})
+        self.assertEqual(len(jobs), len({(j["arm"], j["seed"]) for j in jobs}))  # no try runs twice
+
+    def test_a_run_can_start_at_a_later_seed(self):
+        cfg = {"name": "x", "parts": [{"model": "m", "arms": ["solo"], "tasks": ["t"], "first_seed": 5, "repeats": 3}]}
+        jobs, _ = plan.plan(cfg, {"m": {"file": "f", "url": "u", "bytes": 1}}, ["t"])
+        self.assertEqual([5, 6, 7], [j["seed"] for j in jobs])
+
+
+class TestsAnAgentMayRun(unittest.TestCase):
+    XML = """<testsuite><testcase classname="a.OldTest" name="old"/>%s</testsuite>"""
+
+    def visible(self, new, old_ok=True, code=1):
+        with tempfile.TemporaryDirectory() as tmp:
+            def fake_run(cmd, timeout, cwd=None, env=None):
+                out = pathlib.Path(tmp, "app/build/test-results/testDebugUnitTest")
+                out.mkdir(parents=True)
+                cases = "".join(f'<testcase classname="a.MapTest" name="{n}">' +
+                                ("" if ok else '<failure message="java.lang.AssertionError: It never folded."/>') + "</testcase>"
+                                for n, ok in new)
+                if not old_ok:
+                    cases += '<testcase classname="a.OldTest" name="b"><failure message="broken"/></testcase>'
+                (out / "TEST-x.xml").write_text(self.XML % cases)
+                return code, "", ""
+            with mock.patch("sema_trial.checks._run", fake_run):
+                return checks.visible({"kind": "android", "with_tests": ["app/src/MapTest.kt"]}, tmp)
+
+    def test_failing_request_tests_are_told_in_plain_words_and_never_read_as_a_broken_build(self):
+        passed, told = self.visible([("folds", False), ("opens", True)])
+        self.assertFalse(passed)
+        self.assertEqual("It compiles. Tests for this request: 1 of 2 pass.\n- folds: It never folded.\n"
+                         "All 1 tests that were already in the project pass.", told)
+        self.assertEqual((1, 1), told.rank)
+        self.assertFalse(checks.build_broke({"kind": "android"}, passed, told))
+
+    def test_all_passing_and_old_tests_broken(self):
+        self.assertTrue(self.visible([("folds", True)], code=0)[0])
+        passed, told = self.visible([("folds", True)], old_ok=False)
+        self.assertFalse(passed)
+        self.assertEqual((0, 1), told.rank)
+
+    def test_the_tests_can_be_read_but_not_changed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pathlib.Path(tmp, "MapTest.kt").write_text("check\n")
+            ws = Workspace(tmp, tmp)
+            ws.locked = {"MapTest.kt"}
+            for tag in ('<write path="MapTest.kt">\nx\n</write>', '<delete path="./MapTest.kt"/>',
+                        '<edit path="MapTest.kt"><find>check</find><replace>x</replace></edit>'):
+                notes, changed = apply(ws, parse(tag)[0])
+                self.assertEqual(0, changed)
+                self.assertIn("refused", notes[0])
+            self.assertEqual("check\n", ws.read("MapTest.kt"))
+            self.assertIn("check", ws.read_lines("MapTest.kt"))
+
+    def test_only_one_group_is_told_about_the_tests(self):
+        from sema_trial import prompts
+        self.assertEqual("", prompts.request_tests({"id": "x"}))
+        self.assertIn("MapTest.kt", prompts.request_tests({"with_tests": ["MapTest.kt"]}))
+
+    def test_an_agent_that_starts_a_new_page_sees_its_own_changes(self):
+        from sema_trial import prompts
+        with tempfile.TemporaryDirectory() as tmp:
+            pathlib.Path(tmp, "A.kt").write_text("old\n")
+            ws = Workspace(tmp, tmp)
+            self.assertIn("not changed any file", prompts.changes_so_far(ws))
+            ws.write("A.kt", "new\n")
+            self.assertIn("+new", prompts.changes_so_far(ws))
+
+    def test_the_hidden_tests_are_not_shown_or_copied(self):
+        folder = ROOT / "real_tasks" / "cudo-map-pill"
+        mine = [p.read_text() for p in (folder / "run_tests").glob("*.kt")]
+        self.assertTrue(mine)
+        for text in mine:
+            self.assertNotIn("Hidden", text)
+            self.assertNotIn("Regex", text)
 
 
 if __name__ == "__main__":
