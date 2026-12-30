@@ -92,10 +92,12 @@ internal class WebCoder(
 
     // ---- opening it ----
 
-    class Outcome(val report: PageReport?, val before: PageReport?) {
+    class Outcome(val report: PageReport?, val before: PageReport?, removing: Boolean = false) {
+        /** What you could do before this change, and can't anymore. */
+        val missing = if (removing) emptyList() else Life.lost(before?.moments.orEmpty(), report?.moments.orEmpty())
         val lost = before?.names.orEmpty().filter { it !in report?.names.orEmpty() }
         /** Something broke that worked before this change. */
-        val brokeIt = before != null && report != null && weight(report) > weight(before)
+        val brokeIt = before != null && report != null && (weight(report) > weight(before) || missing.isNotEmpty())
     }
 
     /** Opens the page and presses its buttons. What breaks goes back to the model. The best version stays. */
@@ -103,18 +105,21 @@ internal class WebCoder(
         val page = check ?: return Outcome(null, null)
         // What the app was made for, and what you asked now.
         val words = (project.notes.map { it.text } + project.name + job.ask + job.answers).joinToString("\n")
-        val opener = PageCheck { root -> page.check(root).let { r -> r.copy(unmet = Life.unmet(words, r.moments)) } }
+        val opener = PageCheck { root -> page.check(root).let { r -> r.copy(unmet = Life.unmet(words, r.moments, r.names)) } }
         val before = keptRoot?.let { opener.check(it) }
         val removing = Regex("\\b(remove|delete|drop|get rid|without|replace|hide|rename|call it|instead)\\b", RegexOption.IGNORE_CASE).containsMatchIn(job.ask)
-        fun gone(r: PageReport) = if (before == null || removing) emptyList() else before.names.filter { it !in r.names }
+        // What this change itself brought has to stay too, or the easiest fix for a button is no button.
+        var first: PageReport? = null
+        fun gone(r: PageReport): List<String> = ((if (before == null || removing) emptyList() else before.names.filter { it !in r.names }.map { "The button “$it” was there before this change, and now it's gone." } + Life.lost(before.moments, r.moments)) +
+            first?.let { f -> f.names.filter { it !in r.names }.map { "The button “$it” was there a moment ago, and now it's gone. Fix what went wrong and keep the button." } + Life.lost(f.moments, r.moments) }.orEmpty()).distinctBy { it.substringBefore(" was there") }
         fun bad(r: PageReport) = weight(r) + 4 * gone(r).size
         emit(Work.Line("Opening it and pressing every button"))
         val seed = job.id + 500 + 1_000 * shake++
         if (keptRoot == null) fit(ws)
         var best = opener.check(ws.webRoot()!!); if (best.wide > 8 && fit(ws)) best = opener.check(ws.webRoot()!!)
-        var files = snapshot(ws); var now = best
+        var files = snapshot(ws); var now = best; first = best
         for (round in 1..5) {
-            val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now).map { "The button “$it” was there before this change, and now it's gone." }
+            val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now)
             if (wrong.isEmpty()) break
             emit(Work.Line("${plain(wrong.first()).take(120)} Fixing that, try $round of 5"))
             val ask = buildString {
@@ -122,7 +127,7 @@ internal class WebCoder(
                 appendLine("The page was opened in a browser at ${PageReport.NARROW} px wide. Every empty box was filled in (12 in number boxes, “Test” in text boxes), and ${now.pressed} buttons were pressed. Then it was closed and opened again, and opened once more the next day. This went wrong:")
                 wrong.take(5).forEach { appendLine("- $it"); excerpt(ws, it)?.let { e -> appendLine(e) } }
                 appendLine("Find the cause. Look at the ids, at what starts hidden, and at whether the result is written where it can be seen. Fix all of these.")
-                append(if (round <= 2) "Fix it with <edit>, or write a file whole with <write>. Then write <done/>." else "Small fixes didn't work. Write app.js whole again with <write>, simple and short, for the page that is there. Then write <done/>.")
+                append(if (round <= 2) "Fix it with <edit>, or write a file whole with <write>. Then write <done/>." else "Small fixes didn't work. Write app.js whole again with <write>, simple and short, for the page that is there. Keep everything the app can do now: every button, list and check box. Then write <done/>.")
             }
             val parsed = ActionParser.parse(say(SYSTEM, ask, 4500, if (round <= 1) .15f else .5f, seed + round * 31))
             val did = parsed.actions.filter { it is Action.Write || it is Action.Edit || it is Action.Delete }.map { apply(ws, it, null) }
@@ -133,7 +138,7 @@ internal class WebCoder(
             // Worse than before: go back, and try from there.
             if (bad(now) <= bad(best)) { best = now; files = snapshot(ws) } else { restore(ws, files); now = best }
         }
-        return Outcome(best, before)
+        return Outcome(best, before, removing)
     }
 
     // ---- what it needs for that ----
