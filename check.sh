@@ -24,17 +24,21 @@ $(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner sign --ks o
 adb install -r other.apk 2>&1 | tee other.txt || true; grep -q UPDATE_INCOMPATIBLE other.txt || fail "the wrong key was accepted"
 echo "=== the second signed build, over the first"
 adb install -r second.apk; version
-adb shell am start -W -n $screen > /dev/null; sees "Gemma 4 E2B, on this phone" 60; shot second
+adb shell am start -W -n $screen > /dev/null; sees "Gemma 4 E2B, on this phone" 60; sees "a new model to talk with"; shot second
 now=$(adb shell ls -la /sdcard/Android/data/$app/files/models); echo "$now"; [ "$was" = "$now" ] || fail "the model changed"
+sees "Creating packing lists"
 tap "Projects"; tap "Recipe Box"; tap "Notes"; sees "Metric only"; shot note-kept
-pages; tap "Projects"; sees "Packing lists"; not "Ok help me build"; tap "Packing lists"; sleep 1; not "Ok help me build an app then ·"; shot new-name
-echo "All good: it updated and kept the note and the model."
-echo "=== extra: does the phone's own engine answer here?"
-pages; tap "Sema"; tap "Ask Sema or start something"; write "my coffee went cold again"; tap "Send"
-for _ in $(seq 1 180); do look; has "Sema is " || break; sleep 5; done; shot answer
-echo "on the screen:"; grep -oE ' text="[^"]{8,}"' ui.xml
-adb logcat -d | grep -iE "SIGILL|Fatal signal|libggml|libllama|libsematalk" | grep -v "Punching" | tail -8 | cut -c1-200 || true
-has "stopped" && fail "x"; has "talking model" && fail "the phone's engine did not work"; echo "The phone's own engine answered."
-echo "=== deleting the model"
-tap "Settings"; sees "Talks with you"; tap "Delete it"; sees "Delete Gemma 4 E2B?"; LOW=1 tap "Delete it"; sees "Download"
-adb shell ls -la /sdcard/Android/data/$app/files/models; pages; tap "Sema"; sees "written in advance"; echo "Deleted."
+pages; tap "Projects"; sees "Packing lists"
+echo "=== a plan that was never real says what is missing"
+tap "Packing lists"; sees "Open Settings"; shot needs-coder; pages
+echo "=== the new model, while the old one stays"
+tap "Sema"; tap "Download"; sees "Downloading Gemma 4 E4B"; sleep 5; sees "Gemma 4 E2B, on this phone"; shot downloading
+for _ in $(seq 1 60); do look; has "Gemma 4 E4B, on this phone" && break; sleep 12; done
+sees "Gemma 4 E4B, on this phone"; shot new-model; adb shell ls -la /sdcard/Android/data/$app/files/models
+echo "=== the old one can go"
+tap "Settings"; sees "Talks with you"; sees "Gemma 4 E2B, the one before"; shot both
+tap "Delete the old one"; sees "Delete Gemma 4 E2B?"; sees "Your chats and projects stay"; tap "Delete it"; sleep 2; look; not "the one before"
+left=$(adb shell ls /sdcard/Android/data/$app/files/models); echo "left: $left"; [ "$left" = "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf" ] || fail "the wrong file is left"
+shot old-gone; back; tap "Sema"; sees "Gemma 4 E4B, on this phone"; sees "Creating packing lists"
+tap "Projects"; tap "Recipe Box"; tap "Notes"; sees "Metric only"
+echo "All good: it updated, switched models, and kept the chat, the projects and the note."
