@@ -2,6 +2,14 @@ package com.emilioeh.semachorus.ai
 
 import com.emilioeh.semachorus.*
 import com.emilioeh.semachorus.talk.*
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 
 /**
  * Sema's own voice: Gemma 4 on the phone. It answers you, asks the questions before a plan and names new projects.
@@ -12,7 +20,7 @@ import com.emilioeh.semachorus.talk.*
  * Your request itself is never reworded: the planner gets your exact words.
  */
 class GemmaBrain(
-    private val talker: Talker,
+    private val voice: Talker,
     private val work: Brain,
     private val ready: () -> Boolean,
     private val now: () -> Long = System::currentTimeMillis,
@@ -24,18 +32,92 @@ class GemmaBrain(
     private val looking: (String?) -> Unit = {},
     /** Read-only GitHub status lookup. Null when unavailable. */
     private val githubStatus: GitHubStatus? = null,
+    /** A writes and B checks, when you chose that. Without it, or while a model is missing, [voice] does everything. */
+    private val duo: Duo? = null,
+    /** Say under each answer how long it took and who wrote it. */
+    private val clocks: Boolean = false,
 ) : Brain by work {
+    /** One message on its way to an answer. */
+    private class Round(val said: Msg, val world: World, val scope: CoroutineScope, val wantsDraft: Boolean) {
+        val clock = Clock(); var begun = false; var draft: Deferred<List<String>?>? = null
+        var by = "The app wrote it."
+    }
+    private var round: Round? = null
+
+    /** B, wherever it is loaded. Before its first word A gets to write, because on a phone with room for one, A has to be put away for B. */
+    private val talker = object : Talker {
+        override suspend fun choose(prompt: String, letters: String) = check(false) { it.choose(prompt, letters) }
+        override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = check(true) { it.say(prompt, most, heat, seed) }.also { round?.by = "B wrote it." }
+        private suspend fun <T> check(writing: Boolean, work: suspend (Talker) -> T): T {
+            val r = round; val d = duo?.takeIf { it.on }
+            if (d == null) return if (r == null) work(voice) else r.clock.time(voice, writing, work)
+            if (r != null) begin(r, d)
+            val both = d.together()
+            suspend fun go(who: Talker) = if (r == null) work(who) else r.clock.time(who, writing, work)
+            r?.clock?.both = both
+            return try { go(d.checker(both)) } catch (e: TalkFailed) { if (!both) throw e; note("[fell apart: ${e.message}]"); d.fellApart(e.message!!); r?.clock?.both = false; go(d.checker(false)) }
+        }
+    }
+
+    /** [now] is when an answer from A is needed. Before that it only starts when the message looks like one for A. */
+    private suspend fun begin(r: Round, d: Duo, now: Boolean = false) {
+        if (r.begun || !now && !r.wantsDraft) return
+        r.begun = true
+        val both = d.together(); r.clock.both = both
+        val work = !Moods.isLow(r.said.text) && (aboutTheApp(r.said, r.world) || isAboutWork(r.said, r.world) || Moods.isOpinion(r.said.text) || Moods.isIdea(r.said.text))
+        val prompt = Drafts.ask(r.said, r.world, this@GemmaBrain.now(), work)
+        suspend fun write(who: Talker) = r.clock.time(who, true) { a -> List(2) { n -> a.say(prompt, 130, if (work) .4f else .7f, r.said.id + n * 31) }.distinct() }
+        r.draft = r.scope.async(start = if (both) CoroutineStart.DEFAULT else CoroutineStart.LAZY) {
+            try { write(d.writer(both)) } catch (e: TalkFailed) {
+                note("[A fell: ${e.message}]")
+                if (!both) null else { d.fellApart(e.message!!); r.clock.both = false; try { write(d.writer(false)) } catch (e: TalkFailed) { null } }
+            }
+        }
+        if (!both) r.draft!!.await()
+    }
+
+    /** What A wrote, when the app lets it through and B sees nothing in it that has to be looked up. */
+    private suspend fun passed(said: Msg, world: World, mood: Mood?): String? {
+        val r = round ?: return null; val d = duo?.takeIf { it.on } ?: return null
+        begin(r, d, now = true)
+        val raw = r.draft?.await() ?: return null
+        raw.forEach { note("[A: ${it.replace("\n", " / ")}]") }
+        val two = raw.map { Drafts.tidy(it, mood, said.text) }.filter { Drafts.fits(it, mood) }.distinct()
+        if (two.isEmpty()) { note("[the app says no]"); return null }
+        val letters = "ABC".take(two.size + 1)
+        val likes = talker.choose(Drafts.pick(said, two, mood), letters); val best = likes.indices.maxBy { likes[it] }; note("[picks ${letters[best]} %.2f]".format(likes[best]))
+        if (best == two.size) return null
+        val text = two[best]
+        if (mood == Mood.KNOW && Moods.admits(text)) return null
+        val look = talker.choose(Drafts.needsALook(said, world, text), "AB")[0]; note("[needs a look %.2f]".format(look))
+        if (look >= Drafts.LOOK) return null
+        if (mood == Mood.KNOW) { val sure = talker.choose(Moods.sure(said, text), "AB")[0]; note("[sure %.2f]".format(sure)); if (sure < Moods.SURE) return null }
+        r.by = "A wrote it, and B let it through."
+        return text
+    }
+
+    /** An order starts work, a fresh question goes to the web, and how the work stands is written by the app. None of them needs words from A. */
+    private fun wantsDraft(said: Msg, world: World) = duo?.on == true && !Moods.isChoice(said.text) && Prompts.openQuestion(said, world) == null && !Prompts.wantsApp(said.text) && !(Prompts.isOrder(said.text) && !Prompts.isQuestion(said.text)) &&
+        (Moods.isOpinion(said.text) || Moods.isIdea(said.text) || !aboutTheApp(said, world) && !isAboutWork(said, world)) &&
+        !(look != null && world.settings.online != false && !aboutTheApp(said, world) && Prompts.isQuestion(said.text) && (Lookup.wants(said.text) || Lookup.isFresh(said.text)))
+
+    override suspend fun reply(said: Msg, world: World): Reply = coroutineScope {
+        val r = Round(said, world, this, wantsDraft(said, world)); round = r
+        try { answer(said, world).let { if (!clocks || it.text.isBlank()) it else it.copy(took = r.clock.says(if (it.searched != null) "B wrote it from the pages." else if (r.clock.calls == 0) "The app wrote it." else r.by)) } }
+        finally { withContext(NonCancellable) { r.draft?.cancelAndJoin() }; round = null }
+    }
+
     // Only when that is all you say. "Wait, what does step 2 do?" is a question.
     private val pause = Regex("^(please )?(pause|stop|hold on|wait)( please| now| it| that| the work| working)*[.! ]*$", RegexOption.IGNORE_CASE)
     private val goOn = Regex("^(please )?(resume|continue|go on|carry on|keep going)( please| now| the work| working)*[.! ]*$", RegexOption.IGNORE_CASE)
 
-    override suspend fun reply(said: Msg, world: World): Reply {
+    private suspend fun answer(said: Msg, world: World): Reply {
         // "Build it, or just talking?" takes a yes or a no. Anything else is simply the next thing you say.
         if (Prompts.openQuestion(said, world)?.await == Await.BUILD) return when (Fixed.yesOrNo(said.text)) {
-            true -> Reply("", does = Does.TakeAsAnswer); false -> Reply("Good. Talking is free.", light = true); null -> reply(said.copy(replyTo = null), world)
+            true -> Reply("", does = Does.TakeAsAnswer); false -> Reply("Good. Talking is free.", light = true); null -> answer(said.copy(replyTo = null), world)
         }
         // "May I look that up?" is over as soon as you say anything else.
-        if (Prompts.openQuestion(said, world)?.await == Await.LOOKUP) return if (said.text == Lookup.YES || said.text == Lookup.NO || Fixed.yesOrNo(said.text) != null || Lookup.agrees(said.text)) Reply("", does = Does.TakeAsAnswer) else reply(said.copy(replyTo = null), world)
+        if (Prompts.openQuestion(said, world)?.await == Await.LOOKUP) return if (said.text == Lookup.YES || said.text == Lookup.NO || Fixed.yesOrNo(said.text) != null || Lookup.agrees(said.text)) Reply("", does = Does.TakeAsAnswer) else answer(said.copy(replyTo = null), world)
         if (Moods.inDanger(said.text)) return Reply(Moods.HELP, does = Does.Listen)
         if (!ready()) return work.reply(said, world)
         val question = Prompts.openQuestion(said, world)
@@ -47,7 +129,13 @@ class GemmaBrain(
         if (question?.await == Await.CLARIFY && Interview.unsure(said.text)) return Reply("", does = Does.TakeAsAnswer)
         if (pause.matches(said.text)) return Fixed.paused
         if (goOn.matches(said.text)) return Fixed.goingOn
+        val free = question == null && world.item(said.aboutItem)?.open != true
+        if (free && Gist.isMissed(said.text) && world.chat.any { it.id < said.id && !it.mine }) return Reply(Gist.own(said, world), light = true)
+        if (free && Gist.pointsAtNothing(said, world)) return Reply(Gist.ABOUT_WHAT, light = true)
+        if (free && Gist.isCatchingUp(said.text)) return Reply(Gist.catchUp(said, world), light = true)
+        if (free) Lookup.withPlace(said, world)?.let { asked -> try { lookUp(said.copy(text = asked), world, must = true)?.let { return it } } catch (e: TalkFailed) { return Reply(e.message!!) } }
         if (question == null && Prompts.isOverview(said.text)) return Reply(world.report(said.projectId))
+        if (question == null) Gist.clock(said.text, now())?.let { return Reply(it) }
         return try {
             if (question == null && Moods.isHard(said.text)) return talk(said, world, null)
             if (running(world) == null || question != null) SmallTalk.line(said, world)?.let { return Reply(it + ((if (question == null && !hello.matches(said.text.trim())) null else pickUp(said, world, question, Mood.PLAY))?.let { p -> "\n\n$p" } ?: ""), light = true) }
@@ -156,23 +244,28 @@ class GemmaBrain(
     private val aboutSema = Regex("\\b(you|your|yours|u|ur|sema)\\b", RegexOption.IGNORE_CASE)
 
     private suspend fun talk(said: Msg, world: World, question: Msg?): Reply {
-        Moods.yesAnd(said.text)?.let { return Reply(it) }
+        val duo = duo?.on == true
+        if (!duo) Moods.yesAnd(said.text)?.let { return Reply(it) }
         // "How do I get wine out of a shirt?" can look like a wish for an idea. It wants to know something.
         val mood = Moods.decide(said, talker.choose(Moods.pick(said, world), Moods.letters())).let { if (it == Mood.IDEA && Lookup.isHowTo(said.text)) Mood.KNOW else it }
         if (mood == Mood.CANT) return Reply(cant())
         if (mood == Mood.KNOW && aboutSema.containsMatchIn(said.text)) return aboutWork(said, world)
         if (mood == Mood.KNOW && question == null && nearWork.containsMatchIn(said.text)) known(said, world, sure = false)?.let { return it }
+        val own = if (duo && question == null && !Moods.isChoice(said.text)) passed(said, world, mood) else null
         // Something it can read beats something it thinks it knows.
-        if (mood == Mood.KNOW && question == null && world.settings.online == true) lookUp(said, world, must = false)?.let { return it }
+        if (own == null && mood == Mood.KNOW && question == null && world.settings.online == true) lookUp(said, world, must = false)?.let { return it }
         val before = if (mood == Mood.PLAY) world.chat.filter { !it.mine }.takeLast(6).map { it.text } else emptyList()
-        var text = written(said, Moods.answer(said, world, mood), mood, before) ?: Moods.instead(mood)
+        if (duo && own == null) Moods.yesAnd(said.text)?.let { return Reply(it) }
+        var text = own ?: written(said, Moods.answer(said, world, mood), mood, before) ?: Moods.instead(mood)
         var sure = 1f
-        if (mood == Mood.KNOW && !Moods.admits(text)) {
+        if (own == null && mood == Mood.KNOW && !Moods.admits(text)) {
             sure = talker.choose(Moods.sure(said, text), "AB")[0]
             if (sure < Moods.SURE) { note("[thrown out: $text]"); text = Moods.DONT_KNOW }
         }
         // It doesn't know, and a page might. The first time, it asks whether it may look.
         if (mood == Mood.KNOW && question == null && world.settings.online == null && Moods.admits(text)) lookUp(said, world, must = false)?.let { return it }
+        if (mood == Mood.KNOW && question == null && Moods.admits(text) && !Gist.hasSubject(said.text)) text = Gist.ASK_BACK
+        if (mood == Mood.PLAY && Gist.aboutLast(said, world)) talker.choose(Gist.sense(said, world, text), "AB")[0].let { note("[sense %.2f]".format(it)); if (it < .5f) { note("[a riddle: $text]"); text = Gist.FAIR } }
         note("[$mood${if (sure < 1f) " %.2f".format(sure) else ""}]")
         if (mood == Mood.LOW) return Reply(text, does = Does.Listen)
         return Reply(text + (pickUp(said, world, question, mood)?.let { "\n\n$it" } ?: ""), light = mood == Mood.PLAY)
@@ -188,15 +281,23 @@ class GemmaBrain(
      */
     private suspend fun lookUp(said: Msg, world: World, must: Boolean): Reply? {
         if (look == null || Lookup.isYours(said.text) || !Lookup.wants(said.text) && (world.names(said.text) || inHere.containsMatchIn(said.text)) || Moods.isHard(said.text)) return null
+        // Nothing in the words that a page could answer. Then asking back beats searching for "the situation".
+        if (!Gist.hasSubject(said.text) && !Gist.followsUp(said, world)) {
+            val before = world.chat.lastOrNull { it.id < said.id && it.mine }
+            if (!Lookup.wants(said.text) || before == null || !Gist.hasSubject(before.text)) return if (must) Reply(Gist.ASK_BACK) else null
+        }
+        // Sema can't see where you are. The first shop with that name is somebody else's.
+        if (Lookup.needsPlace(said.text)) return Reply(Lookup.WHERE)
         if (world.settings.online == false) return if (must) Reply(Lookup.OFF) else null
         if (Private.safe(said.text, said, world) == null && !Private.canLeaveOut(said, world)) return if (must) Reply(Lookup.PRIVATE) else null
         if (world.settings.online == null) return Reply(Lookup.ASK, listOf(Lookup.YES, Lookup.NO), Does.AskOnline)
         val raw = Prompts.clean(talker.say(Lookup.words(said, world), 40, .2f, said.id)).lines().first()
         val words = Private.safe(raw, said, world) ?: run { note("[kept in: $raw]"); return if (must) Reply(Lookup.PRIVATE) else null }
+        if (!Gist.hasSubject(words)) { note("[nothing to search for: $words]"); return if (must) Reply(Gist.ASK_BACK) else null }
         note("[looked up: $words]")
         looking(words)
         try {
-            val found = try { look.find(words).filter { Lookup.site(it.address).isNotEmpty() } } catch (e: java.io.IOException) { note("[${e.message}]"); return if (must) Reply(Lookup.OFFLINE) else null }
+            val found = try { searched(look, words).filter { Lookup.site(it.address).isNotEmpty() } } catch (e: java.io.IOException) { note("[${e.message}]"); return if (must) Reply(if ("too many" in e.message.orEmpty()) Lookup.BUSY else Lookup.OFFLINE) else null }
             val read = Lookup.best(found, said, words)
             if (read.isEmpty()) return if (must) Reply(Lookup.NOTHING, searched = words) else null
             val pages = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) }
@@ -210,10 +311,18 @@ class GemmaBrain(
                 }
                 if (holds >= Lookup.HOLDS) return Reply(text, searched = words, pages = pages)
                 note("[again: $text]")
+                // One sentence that says too much threw out the right one next to it, like a price with a coupon that had ended.
+                if (n == 1 && holds > 0f) for (one in Lookup.alone(text)) {
+                    val sure = if (!Lookup.numbersHold(one, said, read)) 0f else talker.choose(Lookup.holds(said, read, one), "AB")[0]
+                    note("[alone %.2f: $one]".format(sure))
+                    if (sure >= Lookup.ALONE) return Reply(one, searched = words, pages = pages)
+                }
             }
             return Reply(Lookup.NOTHING, searched = words, pages = pages)
         } finally { looking(null) }
     }
+
+    private suspend fun searched(look: Looker, words: String): List<Found> { val from = System.nanoTime(); try { return look.find(words) } finally { round?.clock?.let { it.search += System.nanoTime() - from } } }
 
     /** Checks open pull requests and the latest GitHub check run, strictly read-only. */
     private suspend fun checkGitHub(said: Msg, world: World): Reply {

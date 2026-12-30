@@ -136,7 +136,7 @@ template <class T, class F> T guard(JNIEnv * env, T none, F work) {
 
 #define FN(type, name) extern "C" JNIEXPORT type JNICALL Java_com_emilioeh_semachorus_talk_Native_##name
 
-FN(jlong, load)(JNIEnv * env, jobject, jbyteArray path, jbyteArray parts, jint ctx, jint threads, jboolean chip) {
+FN(jlong, load)(JNIEnv * env, jobject, jbyteArray path, jbyteArray parts, jint ctx, jint threads, jboolean chip, jboolean beside) {
     return guard<jlong>(env, 0, [&]() -> jlong {
         llama_log_set(on_log, nullptr);
         // The Fold's engine has its parts built in. The others come with a part for each kind of processor, and load the
@@ -150,6 +150,8 @@ FN(jlong, load)(JNIEnv * env, jobject, jbyteArray path, jbyteArray parts, jint c
         if (chip && !on[0]) throw std::string("the engine found no AI chip");
         mp.devices = on;  // nothing in the list means: only the processor
         mp.n_gpu_layers = chip ? 99 : 0;
+        // The faster copy for the processor is as big as the model, and Android can't drop it. The file itself it can.
+        if (beside) mp.use_extra_bufts = false;
         t->model = llama_model_load_from_file(text_of(env, path).c_str(), mp);
         if (!t->model) throw std::string("could not open the model");
         t->vocab = llama_model_get_vocab(t->model);

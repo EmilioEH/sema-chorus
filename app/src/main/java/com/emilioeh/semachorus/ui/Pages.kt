@@ -14,7 +14,7 @@ import com.emilioeh.semachorus.*
 import com.emilioeh.semachorus.ai.SampleWorld
 
 @Composable
-private fun Choice(options: List<String>, chosen: Int, onPick: (Int) -> Unit) {
+internal fun Choice(options: List<String>, chosen: Int, onPick: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(paint.raised).padding(3.dp)) {
         options.forEachIndexed { i, o ->
             val on = i == chosen
@@ -187,6 +187,9 @@ fun OptionsPage(ui: Ui) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 30.dp).widthIn(max = 520.dp)) {
             part("Look")
             Choice(Shade.entries.map { it.label }, s.theme.ordinal) { i -> d.settings { copy(theme = Shade.entries[i]) } }
+
+            part("How Sema talks")
+            TwoVoicesPart(ui)
 
             part("Who does a new job")
             Choice(listOf("One agent", "A team"), if (s.team) 1 else 0) { i -> d.settings { copy(team = i == 1) } }

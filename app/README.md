@@ -20,6 +20,7 @@ Emilio asked for the full UI with faked replies on December 28, 2026, and said "
 | `ai/Brain.kt` | The only door to an AI: `reply`, `nextQuestion`, `name`, `plan` and `work` |
 | `ai/GemmaBrain.kt` | Sema's own voice: `reply`, `nextQuestion` and `name` with Gemma, the rest from the coding brain |
 | `ai/CoderBrain.kt` | Plans, writes code, opens the result and fixes what breaks, with the coding model. Says `CantStart` when something is missing |
+| `ai/WebCoder.kt` | How the coding model writes a small app: the files it sees, its edits, what gets caught before the app opens, and which version is kept |
 | `work/Workspace.kt`, `work/ActionParser.kt` | The files of one job, what may be changed in them, and the tags the coding model works with |
 | `work/Page.kt`, `work/PageCheck.kt` | Really opens the app that was made, fills in its boxes and presses its buttons. A page can't reach any other site, or what another project saved |
 | `work/GitHubClient.kt`, `work/GitHubVault.kt` | GitHub: the locked-away key, writing only to `chorus/` branches, and merging only the version that was checked |
@@ -157,7 +158,7 @@ The app installs as `com.emilioeh.semachorus.preview`. The font is Inter, under 
 
 ## Looking things up
 
-Sema searches the web when a question needs it (`talk/Lookup.kt`). It asks you once before the first search, and there is a switch in Settings.
+Sema searches the web when a question needs it (`talk/Lookup.kt`). It asks you once before the first search, and there is a switch in Settings. Words that name nothing, like "What's the deal?", never lead to a search (`talk/Gist.kt`): Sema says what is going on, or asks back.
 
 - **What leaves the phone:** only the search words. The app checks them first, in code, and holds back mail addresses, phone and card numbers, plates, street addresses, names of people you mentioned, and the names of your projects. When in doubt it doesn't search. You see the words under the answer.
 - **Where they go:** to [Parallel](https://parallel.ai), a free search service without an account, which may keep them. Questions about Android code go to Google's own docs.

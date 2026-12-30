@@ -27,9 +27,9 @@ sees "Tell Sema what to build" 60; shot welcome
 tap "Look around with sample projects"; sees "4.2 GB"; shot not-there-yet
 echo "=== the download, with the app closed for a part of it"
 tap "Download"; sees "Downloading Gemma 4 E4B"; sleep 6; shot downloading
-adb shell am force-stop $app; sleep 5; adb shell am start -W -n $screen > /dev/null
-for _ in $(seq 1 60); do look; has "Gemma 4 E4B, on this phone" && break; python3 -c 'import re;print("     ",*re.findall(r"text=\"([^\"]*(?:GB|Checking|Wi-Fi|ownload)[^\"]*)",open("ui.xml",errors="ignore").read()))'; sleep 12; done
-sees "Gemma 4 E4B, on this phone"; shot there
+adb shell am force-stop $app; sleep 5; adb shell am start -W -n $screen > /dev/null; sees "Downloading Gemma 4 E4B" 60
+for _ in $(seq 1 60); do look; has "ownload" || has "Checking that" || break; python3 -c 'import re;print("     ",*re.findall(r"text=\"([^\"]*(?:GB|Checking|Wi-Fi|ownload)[^\"]*)",open("ui.xml",errors="ignore").read()))'; sleep 12; done
+not "written in advance"; tap "Settings"; scroll "Gemma 4 E4B, on this phone"; back; shot there
 echo "=== talking"
 ask "What is waiting on me"
 adb shell dumpsys meminfo $app:talker | grep -E "TOTAL (PSS|RSS)|TOTAL:" || true
@@ -41,7 +41,7 @@ ask "What did you find in the dark mode build"
 [ "$(talker)" != "$first" ] || fail "the model was not closed"
 echo "=== asking for work"
 ask "Add a shopping list to the recipe box"; not "Where should this go?"
-tap "Projects"; tap "Recipe Box"; tap "Direct Recipe Box"; adb shell input keyevent BACK; sleep 1; tap "Open the chat"; sees "Add a shopping list to the recipe box" 10; shot recipe-box; back
+tap "Projects"; tap "Recipe Box"; tap "Direct Recipe Box"; adb shell input keyevent BACK; sleep 1; tap "Open the chat"; sees "The plan has"; adb shell input swipe 624 920 624 200 400; sees "Add a shopping list to the recipe box" 10; shot recipe-box; back
 back; tap "Sema"
 echo "=== a new app: questions one at a time, and a name made of what it is for"
 ask "Ok help me build an app then"; sees "that an app could fix"
@@ -51,7 +51,7 @@ tap "Just build it"; sees "calling it" 60; shot named
 echo "=== off topic"
 ask "my coffee went cold again"; ask "tell me a joke"
 echo "=== an emulator has no AI chip, so the processor did all of this"
-tap "Settings"; sees "Talks with you"; sees "It runs on the processor"; sees "The last answer took"; said; shot processor
+tap "Settings"; scroll "It runs on the processor"; sees "Talks with you"; sees "The last answer took"; said; shot processor
 echo "=== deleting it"
 adb shell input swipe 600 1400 600 900 500; sleep 1
 tap "Delete it"; shot delete; tap "Delete it"; sees "Download"

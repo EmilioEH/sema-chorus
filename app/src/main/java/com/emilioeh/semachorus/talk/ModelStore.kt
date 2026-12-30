@@ -23,6 +23,8 @@ data class ModelFile(
     val chip: Boolean = false,
     val context: Int = CONTEXT,
     val style: ChatStyle = ChatStyle.GEMMA4,
+    /** Stays next to another model. It reads its words from the file instead of making a faster copy of them, which saves memory. */
+    val beside: Boolean = false,
 )
 
 /** The voice that was wrong least in the blind test: trial/voice/results.md. Everything in it is Q4_0, so all of it fits the AI chip. */
@@ -42,6 +44,9 @@ val QWEN_9B = ModelFile(
     "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf",
     chip = true, context = 16_384, style = ChatStyle.QWEN,
 )
+
+/** The same file as the coder, with less room, because a chat is short. That saves memory. */
+val WRITER = QWEN_9B.copy(context = CONTEXT)
 
 val ORNITH_9B = ModelFile(
     "Ornith 1.5 9B", "Ornith-1.5-9B-Q4_0.gguf", 5_482_832_768L, "a5d329392574fd050af89231ca64eb004121ed51e373c441c4c748599f3cf489",
@@ -111,6 +116,7 @@ class ModelStore(private val context: Context, val model: ModelFile, private val
     val state: StateFlow<ModelState> = now
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var pace = Pace()
+    private var asked = 0L
 
     init {
         scope.launch {
@@ -131,6 +137,7 @@ class ModelStore(private val context: Context, val model: ModelFile, private val
         id = downloads.enqueue(DownloadManager.Request(Uri.parse(model.url)).setTitle("Sema Chorus: ${model.name}")
             .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI).setAllowedOverMetered(true)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE).setDestinationInExternalFilesDir(context, "models", part.name))
+        asked = System.currentTimeMillis()
         now.value = ModelState.Downloading(0, note = "starting")
         wake.trySend(Unit)
     }
@@ -157,7 +164,7 @@ class ModelStore(private val context: Context, val model: ModelFile, private val
                 DownloadManager.PAUSED_QUEUED_FOR_WIFI, DownloadManager.PAUSED_WAITING_FOR_NETWORK -> "waiting for Wi-Fi"
                 else -> "the connection dropped, trying again"
             })
-            DownloadManager.STATUS_PENDING -> now.value = ModelState.Downloading(bytes, note = "starting")
+            DownloadManager.STATUS_PENDING -> now.value = ModelState.Downloading(bytes, note = if (System.currentTimeMillis() - asked < 60_000) "starting" else "waiting for Wi-Fi, or for the phone to start it")
             else -> now.value = ModelState.Downloading(bytes, pace.secondsLeft(System.currentTimeMillis(), bytes, model.bytes))
         }
     }

@@ -12,7 +12,7 @@ import java.io.File
 class ComputerTalker(model: String, parts: String, context: Int = CONTEXT) : Talker {
     /** Changes what the model happens to say, to hear the same question answered more than once. */
     var again = 0
-    val at = Native.load(model.toByteArray(), parts.toByteArray(), context, Runtime.getRuntime().availableProcessors(), false)
+    val at = Native.load(model.toByteArray(), parts.toByteArray(), context, Runtime.getRuntime().availableProcessors(), false, false)
     var likely = emptyList<Float>()
     var longest = 0
     /** Everything the model had to read, to guess how long the phone takes. */

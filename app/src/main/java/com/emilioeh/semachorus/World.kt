@@ -181,6 +181,8 @@ data class Msg(
     /** The words that left the phone for this answer, and the pages it came from. */
     val searched: String? = null,
     val pages: List<WebPage> = emptyList(),
+    /** How long this answer took, and who wrote and checked it. */
+    val took: String? = null,
     val seen: Boolean = false,
 )
 

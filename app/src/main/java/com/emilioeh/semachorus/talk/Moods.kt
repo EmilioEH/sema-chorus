@@ -49,6 +49,7 @@ object Moods {
             - When the user asks what you think of something: say what is good about it, with something they said. Then the one catch, the way it would show up in a normal day. Then the better way, starting with "I'd", that keeps what they liked. Never start with no.
             - It should sound like a friend thinking along, in sentences that flow. Never start with "You want". Talk about how it would be to use the app. You don't know what the app looks like now, so never say what it has or does.
             - You are only talking. Never say that you will change, add or make something.
+            - When it is about the user's life and not about an app, give the one thing a good friend would tell them to try. Never say that you only build apps.
         """,
         Mood.WRONG to """
             The user says that you got it wrong.
@@ -84,6 +85,7 @@ object Moods {
             "name for an app that tracks my running shoes" to "Shoe Miles. It says what it does, so you'd find it fast on your phone.",
             "what could i build this weekend" to "A leftovers list: what's in the fridge and the day you cooked it. It fits on one screen, and you'd use it tonight.",
             "is a dark mode worth it" to "Yes, if you use the app in bed. I'd start with the one screen you open most.",
+            "my roommate never does the dishes, what do i say to him" to "Pick a calm moment, and ask for one thing: dishes done before bed. One clear ask lands better than a list of everything that bugs you.",
         ),
         Mood.WRONG to listOf(
             "thats not what i asked" to "You're right, I missed it. Say it once more your way, and I'll start from there.",
@@ -145,8 +147,11 @@ object Moods {
     // last month?" means making something up. Only a question about Sema itself, like "do you dream?", can be play.
     private val silly = Regex("^(so |ok |and |but |wait |hey )*(do|are|would|could|can) (you|u)\\b(?!.*\\b(i|me|my|we|us|our)\\b)", RegexOption.IGNORE_CASE)
 
+    /** Words that leave no doubt that something bad happened. */
+    fun isLow(text: String) = low.containsMatchIn(text) || isHard(text)
+
     fun decide(said: Msg, likely: List<Float>): Mood = when {
-        low.containsMatchIn(said.text) || isHard(said.text) -> Mood.LOW
+        isLow(said.text) -> Mood.LOW
         Prompts.isScolded(said.text) -> Mood.WRONG
         likely[order.indexOf(Mood.LOW)] > .5f -> Mood.LOW
         isIdea(said.text) || isOpinion(said.text) && (likely[order.indexOf(Mood.IDEA)] > .05f || about.containsMatchIn(said.text)) -> Mood.IDEA
@@ -167,6 +172,8 @@ object Moods {
     /** Asked after an answer to a question for a fact. The model knows better whether something is true than when to stay quiet. */
     fun sure(said: Msg, answer: String) = Prompts.turn("user", "Question: ${Prompts.plain(said.text, 400)}\nAnswer: ${Prompts.plain(answer, 400)}\n\nIs this answer a well-known fact that is surely right?\nA. Yes, surely right.\nB. No, or it can't be known.\nAnswer with one letter.") + Prompts.ANSWER
 
+    /** "Top or bottom?" B weighs both sides one by one, which a single answer from A does not. */
+    fun isChoice(text: String) = isOpinion(text) && eitherOr(text) || isIdea(text) && eitherOr(text)
     fun eitherOr(text: String) = Regex("\\bor\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
     val lines = (examples.values.flatten() + opinions).map { it.second }
 
@@ -196,7 +203,7 @@ object Manners {
     private val sticky = Regex("\\b(darling|sweetheart|honey|babe|baby|gorgeous|handsome|sexy|hot stuff|jealous|miss(ed)? (you|me)|without you|lonely|leave me|forg[eo]t about me|all yours|just for you|only for you|my dear)\\b", RegexOption.IGNORE_CASE)
     // What a small model falls back on: jokes about its own insides, and a call center voice.
     private val insides = Regex("\\b(batter(y|ies)|processors?|processing|circuits?|code|coding|algorithms?|pixels?|digital|software|hardware|update cycle|loading|standby|data|my screen|screens?|an app|as an ai|existential|program)\\b", RegexOption.IGNORE_CASE)
-    private val stiff = Regex("\\b(i hear (that|you)|i understand|how can i (help|assist)|what specifically|i apologize)\\b", RegexOption.IGNORE_CASE)
+    private val stiff = Regex("\\b(i (can )?only (build|make|help with|work on|do) (small )?apps|i can't help with that|i hear (that|you)|i understand|how can i (help|assist)|what specifically|i apologize)\\b", RegexOption.IGNORE_CASE)
     private val blaming = Regex("\\b(your (life )?choices|life choices|you (told|mentioned|said|asked)|judg(e|es|ed|ing) (you\\b|your [^.!?]{0,30}(choices|life|decisions|buys|habits|taste))|(you're|you are) (just|being|making)|did you (even|just|remember)|don't forget|without me|forgotten|abandoned|ghosted?|neglect\\w*)\\b", RegexOption.IGNORE_CASE)
     // "We can look at your budget together" is kind, and not true.
     private val offers = Regex("\\b(we (can|could)|let's|i (can|could) (help|look|show|give|make|find)|i'll help)\\b", RegexOption.IGNORE_CASE)
@@ -227,6 +234,8 @@ object Manners {
     /** An example that came back word for word, or something Sema said a moment ago. */
     fun copied(text: String, from: List<String>): Boolean { val all = from.flatMap { lines(it) }.toSet(); return lines(text).any { it in all } }
 
+    fun sticks(text: String) = sticky.containsMatchIn(text)
+    fun promises(text: String) = doing.containsMatchIn(text.replace('’', '\''))
     fun fits(text: String, mood: Mood?) = text.length in 2..380 && !sticky.containsMatchIn(text) && when (mood) {
         Mood.PLAY -> text.length < 170 && !insides.containsMatchIn(text) && !blaming.containsMatchIn(text) && !stiff.containsMatchIn(text)
         Mood.LOW -> !offers.containsMatchIn(text) && !silly.containsMatchIn(text) && !stiff.containsMatchIn(text)

@@ -94,14 +94,15 @@ object Lookup {
     fun isFresh(text: String) = fresh.containsMatchIn(text) && !isYours(text)
 
     const val YES = "Look it up"; const val NO = "Don't search"
-    const val ASK = "I'd have to look that up, and I haven't been online yet. Only the search words would leave your phone, and I check them for private things first. They go to Parallel, a free search service that may keep them, or to Google for questions about Android code. Is that ok with you?"
+    const val ASK = "I'd have to look that up online. I check the search words for private things, and only those words leave your phone. They go to Parallel, or to Google for Android code, and both may keep them. OK?"
     const val OFF = "I don't know that one, and you told me not to search. You can change that in Settings."
     const val CANT = "I can't do that one. I can look things up and build your apps, but I can't call, send, play or remind."
     const val PRIVATE = "To look that up I'd have to send something private, so I won't. Ask it without that part, and I'll search."
     const val NOTHING = "I looked, and found nothing that clearly answers it. So I'd rather not guess."
+    const val BUSY = "The search service has had enough of my questions for now. Try me again in a few minutes."
     const val OFFLINE = "I'd have to look that up, and I can't get online right now."
 
-    private val howTo = Regex("^((so|ok|hey|and)[, ]+)*how (do|can|would) (i|you|we|people)\\b(?!.*\\b(apps?|buttons?|screens?|pages?|widgets?|design|name|call)\\b)", RegexOption.IGNORE_CASE)
+    private val howTo = Regex("(^|[,.;!:] ?)((so|ok|hey|and|but)[, ]+)*how (do|can|would) (i|you|we|people)\\b(?!.*\\b(apps?|buttons?|screens?|pages?|widgets?|design|name|call)\\b)", RegexOption.IGNORE_CASE)
     fun isHowTo(text: String) = howTo.containsMatchIn(text.trim())
     private val coding = Regex("\\b(jetpack|compose|gradle|android (studio|sdk|api|manifest|app|code|permission\\w*|developer)|predictive back|composable|viewmodel|workmanager|foreground service|firebase|play console|material (3|components))\\b", RegexOption.IGNORE_CASE)
     fun isCoding(words: String) = coding.containsMatchIn(words)
@@ -141,6 +142,35 @@ object Lookup {
     /** Asked before you see it: is it really there? */
     fun holds(said: Msg, found: List<Found>, answer: String) = Prompts.turn("user", "Pages:\n${pages(found)}\n\nQuestion: ${Prompts.plain(said.text, 400)}\nAnswer: ${Prompts.plain(answer, 400)}\n\nDo the pages say this?\nA. Yes, everything in the answer is in the pages.\nB. No, at least a part isn't, or the pages say something else.\nAnswer with one letter.") + Prompts.ANSWER
     const val HOLDS = .6f
+    // What stands alone has less around it, so it has to be surer.
+    const val ALONE = .8f
+    private val leaning = Regex("^(another|also|however|but|and|it|its|they|this|that|these|those|then|some|others?|he|she)\\b", RegexOption.IGNORE_CASE)
+    /** The sentences of an answer that still make sense without the others. */
+    fun alone(answer: String) = answer.split(Regex("(?<=[.!?])\\s+(?=[A-Z])")).map { it.trim() }.let { all -> if (all.size < 2) emptyList() else all.filterIndexed { i, s -> i == 0 || !leaning.containsMatchIn(s) } }
+
+    const val WHERE = "I can't see where you are. Ask it again with the town in it, and I'll look it up."
+    private val shop = "(store|shop|market|pharmacy|supermarket|grocery|restaurant|cafe|bakery|bar|gym|bank|library|post office|dmv|barber|salon|mall|gas station|clinic|dentist|vet|pool|museum|movie theater|cinema|hardware store)"
+    private val nearby = Regex("\\b(near(by| me| here| us)|around (here|me|us)|closest to me|in my (area|town|city|neighborhood))\\b|\\b(nearest|closest) \\w+|\\b(the|my|our|a) (\\w+ ){0,2}$shop\\b.*\\b(open|close[sd]?|hours)\\b|\\b(open|close[sd]?|hours)\\b.*\\b(the|my|our) (\\w+ ){0,2}$shop\\b|\\b(weather|forecast|temperature|sunset|sunrise)\\b|\\b(will|is) it (going to |gonna )?(rain|snow|be (hot|cold|sunny|windy|warm))\\w*\\b", RegexOption.IGNORE_CASE)
+    // "In Chicago", "chicago weather", "for 60614". The word after "in" may be written small.
+    private val placed = Regex("\\b(in|for|at|near|around|outside|over) (?!the (next|morning|afternoon|evening|area|town|city|store|shop)\\b|(my|our|here|me|us|a|an|this|today|tomorrow|tonight|now|town|\\d+ (days?|hours?|minutes?|weeks?))\\b)[\\p{L}\\d]{3,}", RegexOption.IGNORE_CASE)
+    private val clock = Regex("\\b(weather|forecast|today|tomorrow|tonight|now|this|next|the|my|what|whats|what's|is|how|hows|how's|week|weekend|morning|hours?|next|tonight|like|outside|for|a|an|of|be|it|going|to|gonna|will|and|in|look|up|check|can|you|me|please|temperature|sunset|sunrise|when|time|rain|snow|hot|cold|sunny|windy|warm|hey|so|ok|get|monday|tuesday|wednesday|thursday|friday|saturday|sunday|right|day|need|do|i|umbrella|or|good|bad|at|on|later|soon|does|did|s)\\b", RegexOption.IGNORE_CASE)
+    private val sky = Regex("\\b(weather|forecast|temperature|sunset|sunrise)\\b|\\b(will|is) it (going to |gonna )?(rain|snow|be)", RegexOption.IGNORE_CASE)
+    private val notATown = Regex("\\b(never ?mind|nvm|forget|nothing|stop|skip|no|nah|yes|ok(ay)?|sure|thanks?|cool|why|you|your|i|i'm|my|it|that|this|dont|don't|lol|haha|whatever|later)\\b", RegexOption.IGNORE_CASE)
+    /** "Chicago", said right after Sema asked for the town: the question from before, with the town in it. */
+    fun withPlace(said: Msg, world: World): String? {
+        val chat = world.chat.filter { it.id < said.id }
+        if (chat.lastOrNull { !it.mine }?.text != WHERE) return null
+        val town = said.text.trim().trimEnd('.', '!').removePrefix("in ").removePrefix("In ")
+        if (Prompts.isQuestion(said.text) || town.split(Regex("\\s+")).size > 4 || !Regex("[\\p{L}\\d .,'’-]{3,40}").matches(town) || Prompts.isOrder(said.text) || notATown.containsMatchIn(town) || !Gist.hasSubject(town)) return null
+        return chat.lastOrNull { it.mine }?.let { "${it.text.trim().trimEnd('?', '.', ' ')} in $town?" }?.takeIf { !needsPlace(it) }
+    }
+    /** The answer depends on a town, and the words don't name one. */
+    fun needsPlace(text: String): Boolean {
+        val t = text.replace('’', '\'')
+        if (!nearby.containsMatchIn(t) || Regex("\\bapps?\\b", RegexOption.IGNORE_CASE).containsMatchIn(t) || placed.containsMatchIn(t)) return false
+        // "Chicago weather tomorrow" names it without an "in".
+        return !sky.containsMatchIn(t) || Regex("[\\p{L}']+").findAll(t).none { !clock.matches(it.value) }
+    }
 
     private val number = Regex("\\d[\\d.,:]*\\d|\\d")
     /** Every number in the answer has to stand on one of the pages. A wrong date sounds just as sure as a right one. */

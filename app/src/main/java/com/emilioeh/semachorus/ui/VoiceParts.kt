@@ -42,11 +42,17 @@ fun VoiceState(ui: Ui) {
     }
 }
 
+@Composable
+fun voiceCardShows(ui: Ui): Boolean {
+    val v = ui.model.voice; val old by v.old.collectAsState(); val offer by v.offerToDelete.collectAsState()
+    return ui.voice != ModelState.Ready || offer && old != null
+}
+
 /** On the Sema page, until the model is there. After its first answer, the one before it can go. */
 @Composable
 fun VoiceCard(ui: Ui, modifier: Modifier = Modifier) {
-    val v = ui.model.voice; val old by v.old.collectAsState(); val offer by v.offerToDelete.collectAsState()
-    if (ui.voice == ModelState.Ready && !(offer && old != null)) return
+    if (!voiceCardShows(ui)) return
+    val v = ui.model.voice; val old by v.old.collectAsState()
     Card(modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)) {
         val o = old
         if (ui.voice != ModelState.Ready || o == null) VoiceState(ui) else {
@@ -91,4 +97,37 @@ fun VoicePart(ui: Ui) {
         Pill("Delete it", { sure = false; v.delete() }, Modifier.fillMaxWidth(), Fill.SOLID, big = true)
         Pill("Not now", { sure = false }, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true)
     }
+}
+
+/** B alone, or A writes and B checks. Everything one screenshot has to tell about the test is here. */
+@Composable
+fun TwoVoicesPart(ui: Ui) {
+    val v = ui.model.voice; val two by v.two.collectAsState(); val w by v.writerState.collectAsState(); val pair by v.pair.collectAsState(); val meter by v.meter.collectAsState()
+    val a = v.writer; val b = v.model
+    @Composable fun line(text: String) = Say(text, Type.small, paint.muted, Modifier.padding(top = 10.dp))
+    Choice(listOf("B alone", "A writes, B checks"), if (two) 1 else 0) { v.setTwo(it == 1) }
+    line("A is ${a.name}. B is ${b.name}.")
+    if (!two) line("B reads your message, looks things up and writes the answer.")
+    else {
+        line("A writes the answer. B decides if it has to be checked. If not, you get A's words. If it does, Sema looks it up and B writes the answer from what it found.")
+        val lacks = listOfNotNull(a.takeIf { w != ModelState.Ready }, b.takeIf { ui.voice != ModelState.Ready })
+        if (lacks.isNotEmpty()) line("Still missing: " + lacks.joinToString(" and ") { "${it.name}, ${gb(it.bytes)}" } + "." + (if (b in lacks) "" else " Until then, B answers alone.") + (if (a in lacks) " The part that writes code uses the same file, so it downloads once." else ""))
+        when (val s = w) {
+            ModelState.Ready -> {}
+            ModelState.Missing -> Pill("Download ${a.name}", { v.downloadWriter() }, fill = Fill.OUTLINE)
+            is ModelState.Downloading -> { line(s.says(a.bytes)); Pill("Stop", { v.stopWriter() }, fill = Fill.PLAIN) }
+            ModelState.Checking -> line("Checking that ${a.name} arrived whole.")
+            is ModelState.Broken -> { line(s.why); Pill("Try again", { v.downloadWriter() }, fill = Fill.OUTLINE) }
+        }
+        if (lacks.isEmpty()) {
+            line(when {
+                pair.trying -> "Trying to keep both loaded right now."
+                pair.fits == true -> "Both stay loaded on this phone."
+                pair.fits == false -> "They take turns, because keeping both loaded didn't work: ${pair.why}."
+                else -> "With your next message, Sema tries to keep both loaded. That can take a few minutes, once. If it doesn't work, they take turns."
+            })
+            if (pair.fits == false && !pair.trying) Pill("Try both again", { v.tryBothAgain() }, fill = Fill.OUTLINE)
+        }
+    }
+    if (meter.total > 0) line("Free memory now ${gb(meter.free)}, lowest ${gb(meter.lowest)}, of ${gb(meter.total)}. The phone is ${meter.heatSays}.")
 }
