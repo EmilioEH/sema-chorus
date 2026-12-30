@@ -278,7 +278,7 @@ internal class WebCoder(
             return ws.list(limit = 40).filter { it.substringAfterLast('.') in setOf("html", "js", "css", "json", "svg") && it != Kit.FILE }.sortedBy { listOf("html", "js", "css").indexOf(it.substringAfterLast('.')).let { i -> if (i < 0) 9 else i } }.joinToString("\n") { name ->
                 val text = File(ws.workDir, name).readText(); val part = text.take(left); left -= part.length
                 "===== $name =====\n$part${if (part.length < text.length) "\n(the rest is left out)" else ""}"
-            }
+            } + (if (File(ws.workDir, Kit.FILE).isFile) "\n" + Kit.SEEN else "")
         }
 
         private val used = Regex("getElementById\\(\\s*['\"]([\\w-]+)['\"]\\s*\\)|querySelector(?:All)?\\(\\s*['\"]#([\\w-]+)['\"]\\s*\\)")

@@ -247,13 +247,14 @@ class Workspace(private val rootDir: File) {
             </head>
             <body>
               <main id="app"><h1>$safeTitle</h1></main>
+              <script src="${Kit.FILE}"></script>
               <script src="app.js"></script>
             </body>
             </html>
             """.trimIndent() + "\n",
         )
         write("style.css", "body { font-family: sans-serif; margin: 16px; background: #0e0f11; color: #f2f3f5; }\n")
-        write("app.js", "console.log('ready');\n")
+        write("app.js", "console.log('ready');\n"); write(Kit.FILE, Kit.JS)
         settled()
     }
 

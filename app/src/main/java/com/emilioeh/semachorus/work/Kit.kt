@@ -15,8 +15,20 @@ object Kit {
     val names: Set<String> = Regex("return \\{ ([\\w, ]+) \\};\\n\\}\\)").find(JS)!!.groupValues[1].split(", ").toSet()
 
     private fun code(ws: Workspace) = ws.list(limit = 40).filter { (it.endsWith(".js") || it.endsWith(".html")) && it != FILE }.associateWith { File(ws.workDir, it).readText() }
+    /** The first model that got these parts wrote "const kit = {" and all of them once more by hand, two of them wrong. That copy goes. */
+    fun withoutCopy(js: String): String {
+        val start = Regex("(?m)^[ \\t]*(const|let|var) kit\\s*=").find(js) ?: return js
+        var deep = 0; var quote = ' '; var i = start.range.last + 1
+        while (i < js.length) { val c = js[i]
+            if (quote != ' ') { if (c == '\\') i++ else if (c == quote) quote = ' ' }
+            else when (c) { '\'', '"', '`' -> quote = c; '{', '(', '[' -> deep++; '}', ')', ']' -> { deep--; if (deep < 0) return js }
+                ';', '\n' -> if (deep == 0 && js.substring(start.range.last + 1, i).isNotBlank() && (c == ';' || !js.substring(i).trimStart().startsWith("(") && !js.substring(i).trimStart().startsWith("."))) { return js.substring(0, start.range.first) + js.substring(i + 1).trimStart('\n') } }
+            i++ }
+        return js
+    }
     /** Puts the parts next to a page that uses them, before its own code. Nothing happens to a page that doesn't. */
     fun into(ws: Workspace) {
+        code(ws).forEach { (name, t) -> if (name.endsWith(".js")) withoutCopy(t).let { if (it != t) ws.write(name, it) } }
         val all = code(ws); val page = all["index.html"] ?: return
         if (all.values.none { uses.containsMatchIn(it) } || all.values.any { own.containsMatchIn(it) }) return
         if (File(ws.workDir, FILE).let { !it.isFile || it.readText() != JS }) ws.write(FILE, JS)
@@ -27,6 +39,9 @@ object Kit {
     }
     /** Parts that the page wants and that don't exist. */
     fun unknown(ws: Workspace): List<String> = code(ws).let { all -> if (all.values.any { own.containsMatchIn(it) }) emptyList() else all.flatMap { (name, t) -> uses.findAll(t).map { it.groupValues[1] }.filter { it !in names }.distinct().map { "$name uses kit.$it, and there is no such part. There are only: ${names.joinToString { n -> "kit.$n" }}." } } }
+
+    /** What the coder sees of it. */
+    const val SEEN = "===== kit.js =====\n(ready-made parts, loaded before app.js. This file stays as it is.)\nconst kit = { load, save, newId, today, addDays, daysBetween, sayDay, due, money, clock, startTimer, stopTimer, secondsLeft, everySecond };"
 
     const val JS = """// The parts that every small app needs and that are easy to get wrong. Tested once, used everywhere.
 const kit = (() => {

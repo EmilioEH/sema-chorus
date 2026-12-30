@@ -100,12 +100,15 @@ class WebCoderTest {
 
     @Test fun `a page that uses the ready-made parts gets them, before its own code`() {
         assertTrue(Kit.names.toString(), Kit.names.containsAll(listOf("load", "save", "today", "due", "startTimer", "everySecond", "money"))); assertEquals(14, Kit.names.size)
-        val ws = Workspace(tmp.newFolder()); ws.initWebStarter("Plants"); Kit.into(ws); assertFalse(File(ws.workDir, "kit.js").exists())
+        val ws = Workspace(tmp.newFolder()); ws.initWebStarter("Plants"); assertTrue(File(ws.workDir, "kit.js").exists()); assertTrue(Kit.SEEN in WebCoder.files(ws) && "localStorage" !in WebCoder.files(ws))
         ws.write("app.js", "let items = kit.load('plants', []);\nkit.everySecond(draw);"); Kit.into(ws); val page = File(ws.workDir, "index.html").readText()
         assertTrue(page, page.indexOf("<script src=\"kit.js\">") in 1 until page.indexOf("<script src=\"app.js\">")); assertEquals(Kit.JS, File(ws.workDir, "kit.js").readText())
-        Kit.into(ws); assertEquals("once is enough", page, File(ws.workDir, "index.html").readText()); assertEquals(emptyList<String>(), WebCoder.problems(ws)); assertFalse("kit.js =" in WebCoder.files(ws))
+        Kit.into(ws); assertEquals("once is enough", page, File(ws.workDir, "index.html").readText()); assertEquals(emptyList<String>(), WebCoder.problems(ws)); assertEquals(Kit.names, Regex("\\{ ([\\w, ]+) \\}").find(Kit.SEEN)!!.groupValues[1].split(", ").toSet())
         // The model writes the page again and forgets it, or puts it after its own code.
         ws.write("index.html", page.replace(Regex(".*kit.js.*\\n"), "").replace("</body>", "<script src='kit.js'></script>\n</body>")); Kit.into(ws); assertEquals(1, Regex("kit\\.js").findAll(File(ws.workDir, "index.html").readText()).count()); assertTrue(File(ws.workDir, "index.html").readText().let { it.indexOf("kit.js") < it.indexOf("app.js") })
+        // All of it written once more by hand, with mistakes in it.
+        ws.write("app.js", "const kit = {\n  today: () => new Date().toLocaleDateString('sv'),\n  sayDay: (d) => { return `in ${"$"}{d} days;`; }\n};\n\nlet items = kit.load('plants', []);\n"); Kit.into(ws); assertEquals("let items = kit.load('plants', []);\n", File(ws.workDir, "app.js").readText())
+        for (t in listOf("let items = [];\n", "const kitchen = 1;\n")) assertEquals(t, Kit.withoutCopy(t))
         ws.write("app.js", "kit.nextWeek()"); assertTrue(WebCoder.problems(ws).toString(), WebCoder.problems(ws).single().startsWith("app.js uses kit.nextWeek, and there is no such part."))
     }
 
