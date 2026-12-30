@@ -29,6 +29,7 @@ fun World.facts(projectId: String?, itemId: Int?, now: Long, zone: ZoneId = Zone
     appendLine(if (waiting.isEmpty()) "Nothing in the Inbox needs the user." else "In the Inbox, waiting for the user (${waiting.size}): " + waiting.take(6).joinToString("; ") { "${it.title.trimEnd('.')} (${project(it.projectId)?.name})" } + ".")
     if (projects.isEmpty()) appendLine("There are no projects yet.")
     else appendLine("The user has ${projects.size} ${if (projects.size == 1) "project" else "projects"}. Real builds made so far: ${items.count { it.realBuild }}.")
+    projects.filter { isSample(it.id) }.let { made -> if (made.isNotEmpty()) appendLine("Not real, only samples to look around in: ${made.joinToString(", ") { it.name }}. Everything about them is made up.") }
     val near = projects.filter { projectId == null || it.id == projectId }.take(8)
     near.forEach { p -> append(about(p, detail = projectId != null)) }
     val far = projects - near.toSet()

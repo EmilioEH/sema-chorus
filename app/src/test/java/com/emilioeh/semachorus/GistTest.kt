@@ -70,4 +70,16 @@ class GistTest {
     @Test fun `asking to go online stays short, and says where the words go`() {
         assertTrue(Lookup.ASK.split(' ').size < 40); for (w in listOf("Parallel", "Google", "keep", "private", "leave your phone")) assertTrue(w, w in Lookup.ASK)
     }
+
+    @Test fun `a bare ok agrees only to an offer`() {
+        assertTrue(Agreed.toThat("Ok", "A list with your patches on it. Should I make it?"))
+        assertFalse(Agreed.toThat("Ok", "Your neighbor lost a bet."))
+        assertFalse(Agreed.makeIt("Ok good. I've got a secret app idea then")); assertFalse(Agreed.makeIt("Ha. Ok make me laugh")); assertFalse(Agreed.makeIt("Ok thanks"))
+        for (yes in listOf("Yeah do that", "I like that. Make it", "ok fix it", "Ok yeah do it that way", "yes please")) assertTrue(yes, Agreed.toThat(yes, "Fine."))
+    }
+
+    @Test fun `the samples are named as made up`() {
+        val world = com.emilioeh.semachorus.ai.SampleWorld.make(0)
+        assertTrue(world.facts(null, null, 0).contains("Not real, only samples to look around in: ${world.projects.first().name}"))
+    }
 }

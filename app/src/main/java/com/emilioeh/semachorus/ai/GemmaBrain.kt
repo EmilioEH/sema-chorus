@@ -119,7 +119,8 @@ class GemmaBrain(
 
     private fun World.names(text: String) = (projects.map { it.name } + jobs.filter { it.live }.map { it.title }).any { text.contains(it, ignoreCase = true) }
     private val inHere = Regex("\\b(builds?|inbox|jobs?|steps?|plans?|sema|the check|(this|the|my|our) (app|project|settings|work))\\b", RegexOption.IGNORE_CASE)
-    private fun aboutTheApp(said: Msg, world: World) = world.names(said.text) || !Lookup.wants(said.text) && (Truth.aboutTheWork(said.text) || Truth.names(said, world) || inHere.containsMatchIn(said.text))
+    private val own = Regex("\\bmy (stuff|things|apps?|projects?|builds?|plans?)\\b|\\b(this|that|these|it|any of (this|it)) (is |are )?(all )?(real|fake|made up|pretend)\\b", RegexOption.IGNORE_CASE)
+    private fun aboutTheApp(said: Msg, world: World) = world.names(said.text) || !Lookup.wants(said.text) && (own.containsMatchIn(said.text) || Truth.aboutTheWork(said.text) || Truth.names(said, world) || inHere.containsMatchIn(said.text))
 
     /**
      * The conversation. One call, and the words show while they are being written. Afterwards the app does what the
@@ -134,7 +135,7 @@ class GemmaBrain(
         for (n in 0..2) {
             val raw = write(Conversation.prompt(said, world, now(), can(), told), if (about) .4f else .8f, said.id + n * 31)
             val heard = Conversation.hear(raw); if (raw.trimStart().startsWith("(")) note(raw.substringBefore(")") + ")")
-            if (heard.act == null && !asIs && n < 2 && Agreed.makeIt(said.text) && world.chat.any { it.id < said.id && !it.mine }) { note("[a yes without a line: ${heard.text}]"); saying(null); told = "They just said yes. Write the line in square brackets that starts it: [build: ...] or [change NAME: ...], with what you two settled on. If there is nothing to start, just answer."; continue }
+            if (heard.act == null && !asIs && n < 2 && world.chat.lastOrNull { it.id < said.id && !it.mine }.let { it != null && Agreed.toThat(said.text, it.text) }) { note("[a yes without a line: ${heard.text}]"); saying(null); told = "They just said yes. Write the line in square brackets that starts it: [build: ...] or [change NAME: ...], with what you two settled on. If there is nothing to start, just answer."; continue }
             if (!asIs) heard.act?.let { act -> note("[$act]"); if (n < 2) act(act, heard.text, said, world)?.let { return it } else null }
             if (heard.act != null && !asIs) { saying(null); told = listOfNotNull(extra, "That can't be done this time. Answer with words.").joinToString(" "); continue }
             val text = Conversation.tidy(heard.text, asked = world.chat.lastOrNull { !it.mine && it.id < said.id }?.text?.trim()?.endsWith("?") == true && !sad)
@@ -181,10 +182,11 @@ class GemmaBrain(
         is Conversation.Act.Remember -> if (!Agreed.writeDown(said.text)) null else Recall.toKeep(said.text).let { yours -> val what = yours ?: act.what; Reply(Recall.kept(what), does = Does.Remember(what)) }
         is Conversation.Act.Build -> {
             val named = act.project?.let { p -> world.projects.firstOrNull { it.name.equals(p, ignoreCase = true) } ?: Prompts.near(p, world) ?: Prompts.near(act.what, world) ?: Truth.here(said, world).firstOrNull()?.takeIf { !Interview.hasSubject(said.text) }?.let { world.project(it.projectId) } } ?: world.project(said.projectId)
+                ?: world.projects.firstOrNull { p -> act.what.contains(p.name, ignoreCase = true) }
             // "Make it" means what you two talked about, so the planner gets that and your words. An order that says it all goes as it is.
             val idea = act.what.takeUnless { !Interview.hasSubject(it) || Interview.hasSubject(said.text) && (Prompts.isOrder(said.text) || Prompts.saysBuild(said.text)) }
             when {
-                !Agreed.makeIt(said.text) && Fixed.yesOrNo(said.text) != true && !Prompts.isOrder(said.text) && (!Prompts.saysBuild(said.text) || "?" in said.text) ->
+                !Agreed.toThat(said.text, world.chat.lastOrNull { it.id < said.id && !it.mine }?.text) && !Prompts.isOrder(said.text) && (!Prompts.saysBuild(said.text) || "?" in said.text) ->
                     Reply(listOf(Conversation.tidy(words), "So: ${act.what.trimEnd('.').replaceFirstChar { it.lowercase() }}. Should I make it?").filter { it.isNotBlank() }.joinToString(" "), listOf(Fixed.BUILD_IT, Fixed.JUST_TALKING), Does.AskBuild, idea = act.what)
                 named != null -> Reply("", does = Does.Start(named.id), idea = idea)
                 act.project != null && world.projects.isNotEmpty() -> Fixed.askWhere(world).copy(idea = idea)

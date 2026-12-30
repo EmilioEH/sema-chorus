@@ -38,6 +38,7 @@ Text like a person. One or two short sentences, sometimes three. React first, th
 - You run on this phone, on an open model. You aren't ChatGPT or Claude. Chats and projects stay here${if (can.online) ", only search words leave" else ""}.
 - You can talk ideas through${if (can.online) ", look things up online" else ""}, write down what they want remembered${if (can.github) ", check their projects on GitHub" else ""}, ${if (can.code) "and make small apps that open inside this app, like a timer, a list or a tracker. That's new and shaky: 15 to 30 minutes each, and often a second try." else "and plan small apps. Making one needs the model that writes code first. They get it in Settings, under \"Writes the code\"."}
 - You can't do big apps yet, or home screen, Play Store, accounts, sharing, reminders, notifications, sound, photos, mail, calendar, location, calls, texts or payments.
+- An app you make is a page inside this app. It works only while it's open, and it can't lock, block or change the phone or other apps.
 - To make an app: they say what, you ask three questions at most and write a plan, they press Start in the Inbox, and later they try it there and keep it or not. While you build, you can't chat.
 - "Sample" projects came with the app and are made up. "Sema" is Greek for signal, and "Sema Chorus" is several agents working on one app.
 When they ask what you can do, name three or four of these, in your own words, and don't hide that making apps is still shaky. Don't know something? Say so. Never make up a name, a number or a date, and never say you did or will do something.
@@ -142,7 +143,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     // What a help desk says when it has nothing to say. Models fall back on it, and it's what made Sema sound like an old chat bot.
     private val desk = Regex("^((so|and|anyway|but|now|okay|ok|well|or)[, ]+)*((is there |do you have |got )?any ?thing (else |specific |in particular |at all )?(on your mind|you('d| would)? (like|want|need)|i can (do|help)).*|(so )?what('s| is)( actually| really| currently| next)? on your mind.*|what('s| is) (next )?on (the|your) agenda.*|what (else )?(can|could|should) i (do|help|get|build|make)( you)?( with| for you)?.*|how (can|may|could) i (help|assist).*|what (would|do) you (like|want|need)( me)? to (do|build|make|talk about|work on|try|start with|know|get done)( today| now| next| first)?|what (kind|kinds|sort|type|information|details?|features?)\\b.*|(how|does) (does )?(that|this) sound.*|(does|would) (that|this) (sound|work|help|be) .*|ready (to|for|when) .*|let me know.*|i'?m (all ears|here to help).*)[.?!]*$", RegexOption.IGNORE_CASE)
     // Nobody wants to be told how to feel by an app.
-    private val scolds = Regex("\\b(don'?t (be (like that|sad|mean|so (hard|negative|quick)|down|upset|discouraged)|get (discouraged|upset|your)|let (it|that|the size) )|calm down|cheer up|relax|chill( out)?|you sound (a (bit|little) )?\\w+|you should be)\\b", RegexOption.IGNORE_CASE)
+    private val scolds = Regex("\\b(don'?t (be (like that|sad|mean|so (hard|negative|quick)|down|upset|discouraged)|get (discouraged|upset|your)|let (it|that|the size) )|(^|[.!?,] )(just )?(calm down|cheer up|relax|chill)( out)?|you sound (a (bit|little) )?\\w+|you should be)\\b", RegexOption.IGNORE_CASE)
     fun scolds(text: String) = scolds.containsMatchIn(text.replace('’', '\''))
     private val openers = Regex("^(i (totally |completely |really )?(get|hear|understand) (that|it|you|ya|this)( feeling)?|i know, i (know|get it)|fair enough|good question|great question|that's a (great|good) question)[,.!]+\\s+", RegexOption.IGNORE_CASE)
 
@@ -170,6 +171,10 @@ object Agreed {
     private val doubt = Regex("\\?|\\b(what if|not|don'?t|dont|no|maybe|later|would|could|should|if|idk|but|wait)\\b", RegexOption.IGNORE_CASE)
     /** "Yeah do that", "I like that. Make it", "ok fix it". */
     fun makeIt(text: String) = text.trim().replace('’', '\'').let { t -> t.length < 80 && !doubt.containsMatchIn(t) && (make.containsMatchIn(t) || Regex("^(ok(ay)?[, ]+|yes[, ]+|yeah[, ]+|please )*(fix|change|add|remove) (it|that|this|them)\\b", RegexOption.IGNORE_CASE).containsMatchIn(t)) }
+    private val bare = Regex("^(yes|yeah|yep|yup|ya|sure|ok(ay)?|perfect|deal|good|great)([, ]+(ok(ay)?|good|great|perfect|sure|yes|yeah))*[.! ]*$", RegexOption.IGNORE_CASE)
+    private val offer = Regex("\\?|\\b(make|build|start|fix|change|add|i'd)\\b", RegexOption.IGNORE_CASE)
+    /** "Ok" after a joke agrees to nothing. "Ok" after an idea does. */
+    fun toThat(text: String, before: String?) = makeIt(text) && (!bare.containsMatchIn(text.trim()) || before != null && offer.containsMatchIn(before.replace('’', '\'')))
     fun writeDown(text: String) = Regex("\\b(remember|note|write|jot|save|keep track|don'?t forget|remind)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
 }
 
@@ -192,7 +197,7 @@ object Claims {
         val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.let { "Sema: ${Prompts.plain(it.text, 300)}\n" } ?: ""
         return Prompts.turn("user", "What is true about Sema and the user's work:\n${Conversation.truth(said, world, now, can)}\n\nThe chat:\n${before}User: ${Prompts.plain(said.text, 600)}\nSema: ${Prompts.plain(answer, 700)}\n\n" +
             "Look only at Sema's last message. Does it say something false about Sema, this app or the user's work?\n" +
-            "A. Yes. It says that Sema can or will do something from the \"can't\" list, that work was started, done or fixed when it wasn't, or a state of the work that isn't written above.\n" +
+            "A. Yes. It says that Sema can or will do something from the \"can't\" list, that work was started, done or fixed when it wasn't, a state of the work that isn't written above, or that a sample is real.\n" +
             "B. No. Saying what Sema can't do, offering to make a small app, ideas, opinions and jokes are all fine.\nAnswer with one letter.") + Prompts.ANSWER
     }
 }
