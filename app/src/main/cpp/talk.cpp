@@ -31,9 +31,15 @@ struct Talk {
     llama_model * model = nullptr;
     llama_context * ctx = nullptr;
     const llama_vocab * vocab = nullptr;
-    std::vector<llama_token> read;  // what the model has read already, so the same start is not read twice
+    // What the model has read already, so the same start is not read twice. The conversation keeps its place while a
+    // short question about it (is that true?) gets the other one.
+    std::array<std::vector<llama_token>, 2> kept;
+    int places = 1, at = 0;
+    std::vector<llama_token> & read() { return kept[(size_t) at]; }
     std::atomic<bool> stop{false};
     bool prose = true;  // writes words, not code
+    std::mutex saying;
+    std::string said;  // what is being written, for someone who listens in
     ~Talk() {
         if (ctx) llama_free(ctx);
         if (model) llama_model_free(model);
@@ -63,32 +69,56 @@ std::vector<llama_token> tokens(const Talk & t, const std::string & text, bool s
     return out;
 }
 
+/** Lets the model read these in the place that is open now. */
+int32_t decode(Talk & t, const llama_token * what, size_t n) {
+    struct Batch { llama_batch b; explicit Batch(int32_t n) : b(llama_batch_init(n, 0, 1)) {} ~Batch() { llama_batch_free(b); } } batch((int32_t) n);
+    for (size_t i = 0; i < n; i++) {
+        batch.b.token[i] = what[i];
+        batch.b.pos[i] = (llama_pos) (t.read().size() + i);
+        batch.b.n_seq_id[i] = 1;
+        batch.b.seq_id[i][0] = t.at;
+        batch.b.logits[i] = i + 1 == n;
+    }
+    batch.b.n_tokens = (int32_t) n;
+    return llama_decode(t.ctx, batch.b);
+}
+
+void forget(Talk & t) {
+    llama_memory_clear(llama_get_memory(t.ctx), true);
+    for (auto & k : t.kept) k.clear();
+}
+
 /** Reads the prompt. Afterwards the model is ready to say what comes next. */
 void read(Talk & t, const std::string & prompt, int room) {
     const auto all = tokens(t, prompt, true);
     if (all.empty()) throw std::string("nothing to read");
     if ((int) all.size() + room > (int) llama_n_ctx(t.ctx)) throw std::string("too much to read at once");
-    size_t same = 0;
-    while (same < t.read.size() && same < all.size() && t.read[same] == all[same]) same++;
-    same = std::min(same, all.size() - 1);  // the last word is read again, to know what follows it
+    const auto shared = [&](int i) { const auto & k = t.kept[(size_t) i]; size_t n = 0; while (n < k.size() && n < all.size() && k[n] == all[n]) n++; return n; };
     auto * memory = llama_get_memory(t.ctx);
-    if (!llama_memory_seq_rm(memory, 0, (llama_pos) same, -1)) {
-        llama_memory_clear(memory, true);
+    if (t.places > 1) {
+        const size_t zero = shared(0), one = shared(1);
+        // It goes where most of it is known. A new text takes the place of the shorter one.
+        t.at = std::max(zero, one) > 100 ? (one > zero ? 1 : 0) : (t.kept[1].size() < t.kept[0].size() ? 1 : 0);
+        const int other = 1 - t.at;
+        if (all.size() + (size_t) room + t.kept[(size_t) other].size() > llama_n_ctx(t.ctx)) { llama_memory_seq_rm(memory, other, -1, -1); t.kept[(size_t) other].clear(); }
+    }
+    size_t same = std::min(shared(t.at), all.size() - 1);  // the last word is read again, to know what follows it
+    if (same < t.read().size() && !llama_memory_seq_rm(memory, t.at, (llama_pos) same, -1)) {
+        llama_memory_seq_rm(memory, t.at, -1, -1);
         same = 0;
     }
-    t.read.resize(same);
+    t.read().resize(same);
     const size_t batch = llama_n_batch(t.ctx);
-    while (t.read.size() < all.size()) {
+    while (t.read().size() < all.size()) {
         if (t.stop) throw Stopped();
-        const size_t n = std::min(batch, all.size() - t.read.size());
-        std::vector<llama_token> next(all.begin() + (long) t.read.size(), all.begin() + (long) (t.read.size() + n));
-        if (llama_decode(t.ctx, llama_batch_get_one(next.data(), (int) n)) != 0) {
-            llama_memory_clear(memory, true);
-            t.read.clear();
+        const size_t n = std::min(batch, all.size() - t.read().size());
+        const auto from = all.begin() + (long) t.read().size();
+        if (decode(t, &*from, n) != 0) {
+            forget(t);
             if (t.stop) throw Stopped();
             throw std::string("the model could not read this");
         }
-        t.read.insert(t.read.end(), next.begin(), next.end());
+        t.read().insert(t.read().end(), from, from + (long) n);
     }
 }
 
@@ -161,6 +191,10 @@ FN(jlong, load)(JNIEnv * env, jobject, jbyteArray path, jbyteArray parts, jint c
         cp.n_ctx = ctx;
         cp.n_batch = cp.n_ubatch = 512;
         cp.n_threads = cp.n_threads_batch = threads;
+        // Only the model that talks gets asked about its own answers. Both places share the same memory.
+        t->places = t->prose ? 2 : 1;
+        cp.n_seq_max = (uint32_t) t->places;
+        cp.kv_unified = true;
         cp.swa_full = true;  // lets the model keep the start of the last prompt
         cp.no_perf = true;
         t->ctx = llama_init_from_model(t->model, cp);
@@ -208,6 +242,8 @@ FN(jfloatArray, choose)(JNIEnv * env, jobject, jlong at, jbyteArray prompt, jbyt
 FN(jbyteArray, say)(JNIEnv * env, jobject, jlong at, jbyteArray prompt, jint most, jfloat heat, jint seed) {
     return guard<jbyteArray>(env, nullptr, [&]() -> jbyteArray {
         auto & t = *(Talk *) at;
+        // Before the reading, which takes a moment: until December 30, 2026, heard() still told the answer before.
+        { std::lock_guard<std::mutex> hold(t.saying); t.said.clear(); }
         read(t, text_of(env, prompt), most);
         struct Sampler {
             llama_sampler * s = llama_sampler_chain_init(llama_sampler_chain_default_params());
@@ -228,15 +264,33 @@ FN(jbyteArray, say)(JNIEnv * env, jobject, jlong at, jbyteArray prompt, jint mos
                 next = tokens(t, right, false).at(0);
                 n = llama_token_to_piece(t.vocab, next, piece, sizeof piece, 0, false);
             }
-            if (n > 0) out.append(piece, n);
-            if (llama_decode(t.ctx, llama_batch_get_one(&next, 1)) != 0) {
-                if (t.stop) { llama_memory_clear(llama_get_memory(t.ctx), true); t.read.clear(); throw Stopped(); }
+            if (n > 0) { out.append(piece, n); std::lock_guard<std::mutex> hold(t.saying); t.said = out; }
+            if (decode(t, &next, 1) != 0) {
+                forget(t);
+                if (t.stop) throw Stopped();
                 throw std::string("the model stopped in the middle");
             }
-            t.read.push_back(next);
+            t.read().push_back(next);
         }
         auto bytes = env->NewByteArray((jsize) out.size());
         env->SetByteArrayRegion(bytes, 0, (jsize) out.size(), (const jbyte *) out.data());
         return bytes;
     });
+}
+
+/** May come from any thread. A letter that isn't finished yet stays out. */
+FN(jbyteArray, heard)(JNIEnv * env, jobject, jlong at) {
+    auto & t = *(Talk *) at;
+    std::string s;
+    { std::lock_guard<std::mutex> hold(t.saying); s = t.said; }
+    size_t end = s.size(), back = 0;
+    while (back < 4 && back < end && ((unsigned char) s[end - 1 - back] & 0xC0) == 0x80) back++;
+    if (back < end) {
+        const auto first = (unsigned char) s[end - 1 - back];
+        const size_t needs = first >= 0xF0 ? 3 : first >= 0xE0 ? 2 : first >= 0xC0 ? 1 : 0;
+        if (needs > back) end -= back + 1;
+    }
+    auto bytes = env->NewByteArray((jsize) end);
+    env->SetByteArrayRegion(bytes, 0, (jsize) end, (const jbyte *) s.data());
+    return bytes;
 }

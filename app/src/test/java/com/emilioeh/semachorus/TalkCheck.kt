@@ -20,6 +20,12 @@ class ComputerTalker(model: String, parts: String, context: Int = CONTEXT) : Tal
     private fun sees(prompt: String) = prompt.also { val n = Native.count(at, it.toByteArray()); read += n; longest = maxOf(longest, n) }
     override suspend fun choose(prompt: String, letters: String): List<Float> { Native.ready(at); return Native.choose(at, sees(prompt).toByteArray(), letters.toByteArray())!!.toList().also { likely = it } }
     override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { Native.ready(at); return Native.say(at, sees(prompt).toByteArray(), most, heat, seed + again)!!.toString(Charsets.UTF_8) }
+    override suspend fun until(prompt: String, most: Int, heat: Float, seed: Int, enough: (String) -> Boolean): String {
+        Native.ready(at); val over = java.util.concurrent.atomic.AtomicBoolean(); val cut = java.util.concurrent.atomic.AtomicReference<String?>()
+        val hearing = kotlin.concurrent.thread { while (!over.get()) { Thread.sleep(250); val now = String(Native.heard(at)); if (!over.get() && enough(now)) { cut.set(now); Native.stop(at); break } } }
+        val all = try { Native.say(at, sees(prompt).toByteArray(), most, heat, seed) } finally { over.set(true); hearing.join() }
+        return cut.get() ?: String(all!!)
+    }
 }
 
 /**
@@ -60,7 +66,7 @@ class TalkCheck {
     private fun name(r: Reply) = when (val d = r.does) {
         Does.Nothing -> if (r.text == Prompts.CANT) "can't" else if (Regex("^(If you're happy with it, press|You can throw it away on|Press Start under)").containsMatchIn(r.text)) "button" else "talk"
         Does.AskWhere -> "ask where"; is Does.Start -> "start ${d.projectId}"; Does.StartNewProject -> "new"; Does.AskBuild -> "ask first"; is Does.Pause -> if (d.on) "pause" else "go on"; Does.TakeAsAnswer -> "answer"
-        is Does.Where -> "where ${d.projectId ?: "new"}"; is Does.Choose -> "choose ${d.label}"; is Does.AskAboutLight -> "light"; Does.JustBuild -> "just build"; is Does.Rename -> "rename"; is Does.StartIdea -> "new"; Does.Listen -> "talk"; Does.AskOnline -> "ask to look"; is Does.Remember -> "remember"
+        is Does.Where -> "where ${d.projectId ?: "new"}"; is Does.Choose -> "choose ${d.label}"; is Does.AskAboutLight -> "light"; Does.JustBuild -> "just build"; is Does.Answers -> "answer"; Does.Drop -> "drop"; is Does.Rename -> "rename"; is Does.StartIdea -> "new"; Does.Listen -> "talk"; Does.AskOnline -> "ask to look"; is Does.KnowTown, is Does.Remember -> "remember"
     }
 
     private val routes = listOf(
@@ -205,8 +211,6 @@ class TalkCheck {
             log("the questions for the AI chip: ${answers.map { "%.2f".format(it.max()) }}, right: ${Chip.right(answers)}, ${talker.longest} tokens long")
             assertTrue(Chip.right(answers) && answers.all { it.max() > .8f })
             log("\n=== What does a message mean?")
-            // The words don't matter here, only what Sema would do. So it picks for real, and doesn't write.
-            val quiet = object : Talker by talker { override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = "Fine." }
             var right = 0; var wrong = mutableListOf<String>(); var tuned = 0
             // Several computers share this too: what a message means, and what is true about the work.
             val part = System.getenv("PART")?.substringBefore('-'); val (mine, of) = System.getenv("PART").orEmpty().substringAfter('-', "1of1").split("of").map { it.toInt() }
@@ -216,7 +220,7 @@ class TalkCheck {
                 if (n == known.size) { tuned = right; log("$right of ${known.size} right\n\n=== The same, with messages that were never used to improve it") }
                 val (msg, world) = c.world.with(c.text, c.project, c.item)
                 val t = System.nanoTime(); val heard = mutableListOf<String>()
-                val got = name(GemmaBrain(quiet, SampleBrain(), { true }, { now }, { heard += it }).reply(msg, world))
+                val got = name(GemmaBrain(talker, SampleBrain(), { true }, { now }, { heard += it }).reply(msg, world))
                 val line = "%-5s %4.1fs  %-62s %-22s %s".format(if (got in c.want.split('|')) "ok" else "WRONG", (System.nanoTime() - t) / 1e9, "“${c.text}”", got, if (got in c.want.split('|')) "" else "wanted ${c.want}") + "  ${heard.filter { "again" !in it }.joinToString(" ")}"
                 log(line); if (got in c.want.split('|')) right++ else wrong += line
             }

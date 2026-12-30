@@ -7,5 +7,7 @@ interface ITalk {
     /** Null when it was stopped. */
     float[] choose(int call, in byte[] prompt, in byte[] letters);
     byte[] say(int call, in byte[] prompt, int most, float heat, int seed);
+    /** What say has written so far. */
+    byte[] heard(int call);
     oneway void stop(int call);
 }

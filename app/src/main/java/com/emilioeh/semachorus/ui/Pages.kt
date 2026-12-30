@@ -14,7 +14,7 @@ import com.emilioeh.semachorus.*
 import com.emilioeh.semachorus.ai.SampleWorld
 
 @Composable
-private fun Choice(options: List<String>, chosen: Int, onPick: (Int) -> Unit) {
+internal fun Choice(options: List<String>, chosen: Int, onPick: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(paint.raised).padding(3.dp)) {
         options.forEachIndexed { i, o ->
             val on = i == chosen
@@ -188,6 +188,9 @@ fun OptionsPage(ui: Ui) {
             part("Look")
             Choice(Shade.entries.map { it.label }, s.theme.ordinal) { i -> d.settings { copy(theme = Shade.entries[i]) } }
 
+            part("How Sema talks")
+            TwoVoicesPart(ui)
+
             part("Who does a new job")
             Choice(listOf("One agent", "A team"), if (s.team) 1 else 0) { i -> d.settings { copy(team = i == 1) } }
             Say(if (s.team) "Two agents work side by side on some steps. In our test, one agent did better, so this is here to try." else "One agent does every step. In our test, it did better than a team.", Type.small, paint.muted, Modifier.padding(top = 10.dp))
@@ -200,11 +203,11 @@ fun OptionsPage(ui: Ui) {
             if (ui.talks != null) {
                 part("Looking things up")
                 Toggle("Search the web", s.online == true) { d.settings { copy(online = it) } }
-                Say("Sema searches when it doesn't know something for sure. Only the search words leave your phone, and you see which ones. They go to Parallel, a free search service that may keep them, or to Google for questions about Android code. The app checks them first and holds back things like phone numbers, addresses and the names of your people and projects.", Type.small, paint.muted, Modifier.padding(top = 10.dp))
+                Say("Sema searches when it doesn't know something for sure. Only the search words leave your phone, and you see which ones. They go to Parallel, a free search service that may keep them, to Google for questions about Android code, or to Open-Meteo for the weather, with the name of your town. The app checks them first and holds back things like phone numbers, addresses and the names of your people and projects.", Type.small, paint.muted, Modifier.padding(top = 10.dp))
             }
 
             part("What Sema knows about you")
-            Say(if (ui.world.aboutYou.isEmpty()) "Nothing yet. Say “remember that…” in the chat, or add it here." else "Only what you asked it to remember. It stays on this phone.", Type.small, paint.muted, Modifier.padding(bottom = 6.dp))
+            Say(if (ui.world.aboutYou.isEmpty()) "Nothing yet. Say “remember that…” in the chat, or add it here." else "Only what you asked it to remember, and your town once you've told it. It stays on this phone.", Type.small, paint.muted, Modifier.padding(bottom = 6.dp))
             ui.world.aboutYou.forEach { n ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Say(n.text, modifier = Modifier.weight(1f))

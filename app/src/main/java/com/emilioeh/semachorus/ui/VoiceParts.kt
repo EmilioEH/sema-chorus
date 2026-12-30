@@ -42,11 +42,35 @@ fun VoiceState(ui: Ui) {
     }
 }
 
+@Composable
+fun voiceCardShows(ui: Ui): Boolean {
+    val v = ui.model.voice; val old by v.old.collectAsState(); val offer by v.offerToDelete.collectAsState()
+    return ui.voice != ModelState.Ready || offer && old != null
+}
+
+/** After the app closed by itself. It says so, and lets you pass on why. */
+@Composable
+fun EndedCard(ui: Ui, modifier: Modifier = Modifier) {
+    val ended = ui.model.ended ?: return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Card(modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)) {
+        Say("${if (ended.closed) "I closed by myself" else "Something broke in me"} at ${java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(java.util.Date(ended.at))}. That's a fault of mine, not yours. Your chats and projects are still here.", Type.small)
+        Say("The details say which part broke. They hold nothing you wrote, and they only leave the phone if you share them.", Type.small, paint.muted, Modifier.padding(top = 6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill("Share the details", {
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, ended.details)
+                runCatching { context.startActivity(android.content.Intent.createChooser(send, "What went wrong in Sema Chorus")) }
+            }, fill = Fill.OUTLINE)
+            Pill("OK", { ui.model.knowsWhy() }, fill = Fill.PLAIN)
+        }
+    }
+}
+
 /** On the Sema page, until the model is there. After its first answer, the one before it can go. */
 @Composable
 fun VoiceCard(ui: Ui, modifier: Modifier = Modifier) {
-    val v = ui.model.voice; val old by v.old.collectAsState(); val offer by v.offerToDelete.collectAsState()
-    if (ui.voice == ModelState.Ready && !(offer && old != null)) return
+    if (!voiceCardShows(ui)) return
+    val v = ui.model.voice; val old by v.old.collectAsState()
     Card(modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)) {
         val o = old
         if (ui.voice != ModelState.Ready || o == null) VoiceState(ui) else {
@@ -91,4 +115,28 @@ fun VoicePart(ui: Ui) {
         Pill("Delete it", { sure = false; v.delete() }, Modifier.fillMaxWidth(), Fill.SOLID, big = true)
         Pill("Not now", { sure = false }, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true)
     }
+}
+
+/** B alone, or A writes and B checks. Everything one screenshot has to tell about the test is here. */
+@Composable
+fun TwoVoicesPart(ui: Ui) {
+    val v = ui.model.voice; val two by v.two.collectAsState(); val w by v.writerState.collectAsState(); val meter by v.meter.collectAsState()
+    val a = v.writer; val b = v.model
+    @Composable fun line(text: String) = Say(text, Type.small, paint.muted, Modifier.padding(top = 10.dp))
+    Choice(listOf("B alone", "A writes, B checks"), if (two) 1 else 0) { v.setTwo(it == 1) }
+    line("A is ${a.name}. B is ${b.name}.")
+    if (!two) line("B does all the talking. It answers fastest this way.")
+    else {
+        line("A writes the answer. When it says something about your work or a fact, B checks it first. Your phone has room for one of them at a time, so each check takes a few seconds longer. In whole test conversations it was slower and wrong more often than B alone.")
+        val lacks = listOfNotNull(a.takeIf { w != ModelState.Ready }, b.takeIf { ui.voice != ModelState.Ready })
+        if (lacks.isNotEmpty()) line("Still missing: " + lacks.joinToString(" and ") { "${it.name}, ${gb(it.bytes)}" } + "." + (if (b in lacks) "" else " Until then, B answers alone.") + (if (a in lacks) " The part that writes code uses the same file, so it downloads once." else ""))
+        when (val s = w) {
+            ModelState.Ready -> {}
+            ModelState.Missing -> Pill("Download ${a.name}", { v.downloadWriter() }, fill = Fill.OUTLINE)
+            is ModelState.Downloading -> { line(s.says(a.bytes)); Pill("Stop", { v.stopWriter() }, fill = Fill.PLAIN) }
+            ModelState.Checking -> line("Checking that ${a.name} arrived whole.")
+            is ModelState.Broken -> { line(s.why); Pill("Try again", { v.downloadWriter() }, fill = Fill.OUTLINE) }
+        }
+    }
+    if (meter.total > 0) line("Free memory now ${gb(meter.free)}, lowest ${gb(meter.lowest)}, of ${gb(meter.total)}. The phone is ${meter.heatSays}.")
 }

@@ -20,13 +20,15 @@ Emilio asked for the full UI with faked replies on December 28, 2026, and said "
 | `ai/Brain.kt` | The only door to an AI: `reply`, `nextQuestion`, `name`, `plan` and `work` |
 | `ai/GemmaBrain.kt` | Sema's own voice: `reply`, `nextQuestion` and `name` with Gemma, the rest from the coding brain |
 | `ai/CoderBrain.kt` | Plans, writes code, opens the result and fixes what breaks, with the coding model. Says `CantStart` when something is missing |
+| `ai/WebCoder.kt` | How the coding model writes a small app: the files it sees, its edits, what gets caught before the app opens, and which version is kept |
 | `work/Workspace.kt`, `work/ActionParser.kt` | The files of one job, what may be changed in them, and the tags the coding model works with |
 | `work/Page.kt`, `work/PageCheck.kt` | Really opens the app that was made, fills in its boxes and presses its buttons. A page can't reach any other site, or what another project saved |
 | `work/GitHubClient.kt`, `work/GitHubVault.kt` | GitHub: the locked-away key, writing only to `chorus/` branches, and merging only the version that was checked |
 | `ai/SampleBrain.kt`, `ai/SampleWorld.kt` | The fake AI and the sample projects |
 | `talk/Prompts.kt`, `talk/Facts.kt` | The words around your words, and the true state of the work that Gemma gets to see |
-| `talk/Moods.kt`, `talk/SmallTalk.kt`, `talk/Interview.kt` | How Sema sounds: the rules for each kind of talk, the lines written by hand, and the questions before a plan |
-| `talk/Truth.kt` | Questions that the saved work answers: is it done, why does it wait, what did the check find. The app writes these answers, not the model |
+| `talk/Conversation.kt` | The one call that talks: what the model reads, the lines that get something done, and the checks afterwards |
+| `talk/Moods.kt`, `talk/Interview.kt` | Danger and rough days, and the questions before a plan |
+| `talk/Truth.kt` | When a message is about the work, and the few answers about it that only the app gives |
 | `talk/Engine.kt`, `src/main/cpp/talk.cpp` | Runs the model with llama.cpp, in its own process |
 | `talk/ModelStore.kt` | The download: Wi-Fi only, goes on when you leave the app, checked by its checksum |
 | `ChorusModel.kt` | Where you are and what you typed. It outlives folding and closing the app |
@@ -40,44 +42,48 @@ The Director runs one thing at a time, because the two models can't stay loaded 
 
 `CoderCheck` (the Job workflow) does whole jobs with both real models on GitHub's computer: a request, the questions, a plan, the code, the page in Chrome, and then a change. The results are on the `app-job-*` branches.
 
-## How Sema understands you
+## How Sema talks
 
-A message takes up to two short turns, because a small model is good at picking and bad at doing two things at once.
+**One conversation, one call** (`talk/Conversation.kt`, December 30). Until build 85 the app first sorted every message (what kind is it, which rules fit, which fixed line answers it), and the model only filled in the rest. Emilio: "This just feels like I'm talking to an old school chat bot." Now the model reads the real chat and answers. The words show while they are being written.
 
-1. **What do you mean?** The app writes a short list of everything your message could mean right now: a question about the work, small talk, something Sema can't do, new work in one of your projects, an answer to an open question, pause. Gemma picks a letter. The app does the rest, so Gemma can't do anything that isn't on the list.
-2. **What to say?** Only if you were asking or talking. Gemma gets the saved facts and writes one to three sentences. For anything that isn't about the work, see "How Sema sounds".
+What the model reads, in this order, so that the start stays the same and is only read once:
 
-What the app doesn't leave to Gemma, so it is right every time:
+1. Who Sema is, in a few lines. A page of rules made both models stiff. They talked like the page.
+2. What is true about Sema: what it can do and what it can't.
+3. The lines that get something done: `[look up: ...]`, `[remember: ...]`, `[github]`, `[build: ...]`, `[change NAME: ...]`. One such line is all it takes to add a tool.
+4. Right now: the day, the saved facts about the work, your notes.
+5. A few lines of a chat with "Dana", which show the voice. As real chat turns they leaked: Sema thought that Dana's dog was yours.
+6. The last 16 messages. Old ones go eight at a time.
 
-- **Your exact words** go to the planner. Gemma never rewrites a request.
-- **"How's it going?" and "what's waiting on me?"** get the app's own report from the saved state.
-- **Pause, stop and continue** work without a model.
-- **Keeping a build, throwing it away and starting a plan** stay with the buttons. Sema tells you which one.
-- **A question never starts work.** When it isn't clear where new work belongs, Sema asks.
-- **A new project needs clear words,** like build, make, an app or "something that". Without them Sema asks "Is that something you'd like me to build, or are we just talking?" Words right after a joke are about the joke, unless they clearly ask for work.
-- **The facts about your work** (`Truth.kt`): is it done, why does it wait, what did the check find, what changed, how long, and what happens when you keep a build, throw it away or press Start. Gemma knew the facts and still concluded wrong things from them, so now it only says which question it is, and which job when your words don't name one. The app writes the whole answer, one sentence for each saved thing. When it isn't clear which question it is, Gemma answers from the saved facts, as before. For "which one would you pick?" the model picks and the app gives the reason that was saved with the choice. Words that would start work but aren't an order get one more question first: is this asking, or telling?
+**What the app still decides,** because it has to be right every time (`ai/GemmaBrain.kt`):
 
-## How Sema sounds
+- Danger gets the same plain words and a number to call. Nothing is asked first.
+- Pause, continue, renaming, and every button.
+- Only an order or a yes starts work, and a bare "ok" after a joke isn't a yes (`Agreed`). When the model wants to build something you didn't ask for, Sema asks "Should I make it?" first.
+- Your exact words go to the planner, beside the idea you two settled on.
+- What you want remembered is kept in your words, and a note is quoted when the model gets a number in it wrong.
+- What leaves the phone for a search goes through the privacy filter. A clear question for a fact is looked up and not answered from the model's head.
+- Samples are never called real (`Truth.asksIfReal`).
 
-The guide is [docs/how-sema-talks.md](../docs/how-sema-talks.md). A 2B model can't hold all of it at once, so the work is split three ways: Gemma writes, the app checks, and a few things are written by hand.
+**What the app checks after the answer** (`Conversation.tidy`, `Claims`):
 
-**Gemma writes**, but only ever sees the rules and examples for one kind of talk. It first says which kind it is: just chatting, a bad day, a question for a fact, an idea or opinion, or "you got it wrong" (`Mood`). A question for a fact never sees the playful examples, so there is no joke where an answer should be.
+- The question at the end when the last message had one too, and "let me know if you need anything".
+- Broken words, lines said before, and telling you how to feel. Those get another try.
+- When an answer says something about Sema or the work, the model is asked from outside, with the facts first, if that is untrue. In the same conversation it called everything fine. A false one is written again, and after three tries the app's own report answers.
 
-**The app checks** every reply (`Manners`) and asks again, up to three times, or cuts the sentence:
+**Two ways to talk** (Settings): B alone, or A writes and B checks. With both loaded, the Fold had 0.5 GB of memory left and one answer took 150 seconds. So they take turns, and B is only loaded when the answer says something that could be untrue. In the 18 whole conversations A was wordier than B, took several times as long, and was wrong more often ("Yes, a photo is perfect. But I can't actually see the photo").
 
-- Praise for having an idea, emoji, a second question, pet names, guilt, and promises like "let me look that up".
-- Jokes about its own battery and code, which is what a small model falls back on, and jokes about you.
-- Its own examples coming back word for word.
-- After a fact, Gemma is asked if that is surely right. If not, Sema says it doesn't know.
-- An opinion never promises to change something, and never says what the app has now. Asking Gemma whether its own opinion holds was tried and dropped: it threw out the good ones too.
-- "What if..." and "Good idea?" get someone to think along, with a button to build it. They never start work by themselves.
-- "Did you finish it?" always goes to the saved facts, never to the playful side.
-- Words that sound like a job but aren't an order get a second look, so "I'm supposed to be cleaning the garage" starts nothing.
-- Wander off while a question is open, and Sema plays along and then brings the question back, once.
+**What you see meanwhile** (`talk/Steps.kt`, `ui/Doing.kt`). Emilio asked for this on December 30, 2026:
 
-**The app answers itself** where a small model gave in, argued or made something up: how many projects there are, "you told me it was done", "what did I tell you last month", what broke and what comes next when a step is stuck, and whether a build can be installed.
+- Until the first word, a bubble with moving beads says something in Sema's voice. The app picks the line from the step that really runs (`Waits`). Then the words of the answer grow in the same place.
+- Under the pearl stands the exact step: "Searching “newest Galaxy Z Fold”".
+- A tap on the pearl, or on the seconds under an answer, opens every step with its time, its pages, and what the model wrote and Sema didn't send, with the reason. Nothing in there is made up afterwards. `Did` is saved with the message, for the last sixty or so.
 
-**Written by hand** (`SmallTalk.kt`, and `yesAnd` in `Moods.kt`): hello, thanks, good night, "I'm bored", jokes, app ideas, and the pushback on five ideas that come up a lot. Gemma's own jokes weren't funny. Say yes to one of the ideas and Sema starts on it. Someone who talks about hurting themselves always gets the same plain words and a number to call.
+**The weather** (`talk/Weather.kt`) comes from [Open-Meteo](https://open-meteo.com), without an account or key. Only the town's name leaves the phone, and then its place on the map. Sema asks for the town once and keeps it with what it knows about you. The model only gets the days you asked for. An answer with a number that isn't in the forecast is thrown away, and so is a temperature in any other answer that nobody looked up.
+
+**Explaining** (`talk/Explain.kt`): "walk me through" and "what would it take" get the big picture and three to five parts in plain words, right away. They never start work.
+
+`TalksCheck` holds 18 whole conversations with the real models (the "Whole conversations" workflow) and prints them, to be read by a person. `TalkCheck` and `VoiceCheck` ask single messages (the Talk workflow), `NinetyCheck` the 90 messages that chose the model.
 
 ### Questions before a plan
 
@@ -91,7 +97,6 @@ The app decides what to ask about and when it is enough (`Interview.next`). Gemm
 
 A new project gets its name once you've said what it's for. "Call it Trip Stuff" changes it. A name has to be short and made of your own words, or the app cuts one from what you said.
 
-`TalkCheck` and `VoiceCheck` run all of this against the real model on GitHub (the Talk workflow) and print every reply, to be read by a person. `TalkCheck.freshTalks` were never used to change anything, so the score of their first run is the honest one. When you tune on one, move it to the others and write a new one.
 
 Engine: llama.cpp `b13729`, the official Snapdragon build, the one from the speed tests. The first time, the AI chip gets four test questions. When it answers one wrong, hangs or falls over, the processor takes over and Settings says so. A model loads when it is needed and leaves memory after a few quiet minutes.
 
@@ -157,10 +162,10 @@ The app installs as `com.emilioeh.semachorus.preview`. The font is Inter, under 
 
 ## Looking things up
 
-Sema searches the web when a question needs it (`talk/Lookup.kt`). It asks you once before the first search, and there is a switch in Settings.
+Sema searches the web when a question needs it (`talk/Lookup.kt`). It asks you once before the first search, and there is a switch in Settings. Words that name nothing, like "What's the deal?", never lead to a search (`talk/Gist.kt`): Sema says what is going on, or asks back.
 
 - **What leaves the phone:** only the search words. The app checks them first, in code, and holds back mail addresses, phone and card numbers, plates, street addresses, names of people you mentioned, and the names of your projects. When in doubt it doesn't search. You see the words under the answer.
-- **Where they go:** to [Parallel](https://parallel.ai), a free search service without an account, which may keep them. Questions about Android code go to Google's own docs.
+- **Where they go:** to [Parallel](https://parallel.ai), a free search service without an account, which may keep them. Questions about Android code go to Google's own docs, and the town for the weather goes to Open-Meteo.
 - **What comes back** is text from strangers. The model on the phone reads it and writes the answer. Every number in the answer has to stand on a page, and the model checks its answer against the pages. If that fails, Sema says that it found nothing clear.
 - **GitHub status** (`talk/GitHubLookup.kt`): when you ask about pull requests, GitHub Actions, CI, workflows, or GitHub checks, Sema reads open pull requests and the latest check run from your connected repo directly using your GitHub token. It is strictly read-only and never sends those questions to web search.
 

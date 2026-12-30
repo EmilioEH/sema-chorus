@@ -31,7 +31,7 @@ interface Brain {
 
 data class Question(val text: String, val chips: List<String> = emptyList(), val aim: String = "")
 
-data class Reply(val text: String, val chips: List<String> = emptyList(), val does: Does = Does.Nothing, /** Small talk or a joke. */ val light: Boolean = false, val searched: String? = null, val pages: List<WebPage> = emptyList())
+data class Reply(val text: String, val chips: List<String> = emptyList(), val does: Does = Does.Nothing, /** Small talk or a joke. */ val light: Boolean = false, val searched: String? = null, val pages: List<WebPage> = emptyList(), /** How long it took and who did what, while two voices are being compared. */ val took: String? = null, /** What you two settled on, when your own words are only “make it”. */ val idea: String? = null, /** What Sema did to get here. */ val did: List<Did> = emptyList())
 
 /** What should happen besides the words. The Director does it, so the AI can't do anything that is not listed here. */
 sealed interface Does {
@@ -46,6 +46,8 @@ sealed interface Does {
     data object AskOnline : Does
     /** Writes something down in your words: with the project you are in, or with what Sema knows about you. */
     data class Remember(val what: String) : Does
+    /** You said which town the weather is for, so Sema only has to ask once. */
+    data class KnowTown(val town: String) : Does
     /** You said yes to an idea that Sema gave. */
     data class StartIdea(val idea: String) : Does
     data class Pause(val on: Boolean) : Does
@@ -57,6 +59,10 @@ sealed interface Does {
     data class Choose(val label: String) : Does
     /** You had enough of the questions. The plan gets written with what there is. */
     data object JustBuild : Does
+    /** Answers a question from a little further up. You had talked about something else in between. */
+    data class Answers(val question: Int) : Does
+    /** "Never mind." The questions end, and a project that was only a question goes away. */
+    data object Drop : Does
     /** You said something that matters more than the work, so nothing under the answer pulls you back to it. */
     data object Listen : Does
     /** Sema picked a name, and you have a better one. */
@@ -78,6 +84,10 @@ object Fixed {
     const val JUST_BUILD = "Just build it"
     private val enough = Regex("^(ok(ay)?[, ]+|please |no[, ]+|just |nah[, ]+)*(just )?(build it|make it|start( building)?|go( ahead)?|do it|skip( (it|this|that|the questions?))?|(no more|enough|stop with the|stop) questions?|that's (enough|it|all)|surprise me)( now| already| please| then| for me)*[.! ]*$", RegexOption.IGNORE_CASE)
     fun justBuild(text: String) = enough.matches(text.trim().replace('’', '\''))
+    private val drop = Regex("^(ok(ay)?[, ]+|oh[, ]+|actually[, ]+|um+[, ]+|no[, ]+|nah[, ]+|sorry[, ]+|lol[, ]+|ugh[, ]+|just |please |let'?s |you can )*(never ?mind( (it|that|this|the app))?|nvm|nevermind|forget (it|about (it|that|this|the app)|that|this|the app)|cancel( (it|that|this|the app))?|drop (it|that|this)|scrap (it|that|this)|stop( it| that| asking( me)?( questions)?)?|i (don'?t|do not) (want|need) (it|that|this|an app|the app|one|to)( anymore| any more| right now| after all| build anything)?|i changed my mind|not (doing|building|making) (it|that|this))([, ]+(thanks|sorry|then|for now|please|sema))*[.! ]*$", RegexOption.IGNORE_CASE)
+    /** Ends the questions about an app. */
+    fun drops(text: String) = drop.matches(text.trim().replace('’', '\''))
+    const val NOT_YET = "Not yet"
     const val BUILD_IT = "Build it"; const val JUST_TALKING = "Just talking"
     val askBuild = Reply("Is that something you'd like me to build, or are we just talking?", listOf(BUILD_IT, JUST_TALKING), Does.AskBuild)
     private val yes = Regex("^(ok(ay)?|yes|yeah|yep|yup|sure|please|build (it|that)|do it|go( ahead| for it)?|let's (build|do|make) (it|that))([, ]+(please|build (it|that)|do it|go ahead))*$", RegexOption.IGNORE_CASE)

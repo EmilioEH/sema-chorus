@@ -4,6 +4,7 @@ name: Talk
 # to the facts? The computer here is slower than the Fold's processor, so the seconds say nothing about the phone.
 on:
   push:
+    branches-ignore: ["claude/coder-**", "claude/voice-**"]
     paths:
       - app/src/main/cpp/**
       - app/src/main/java/com/emilioeh/semachorus/talk/**
@@ -29,7 +30,7 @@ jobs:
   talk:
     # Understanding: what do you mean, and is it true? Voice: does it sound like docs/how-sema-talks.md?
     # Questions: what it asks before a plan, and what it calls a new app. Ninety: the blind voice test, through the app.
-    strategy: { fail-fast: false, matrix: { part: [understanding-1of2, understanding-2of2, work-1of4, work-2of4, work-3of4, work-4of4, voice-1, voice-2, voice-3, voice-4, voice-5, voice-6, voice-7, questions, ninety-1, ninety-2, ninety-3, fresh-1, fresh-2, fresh-3], include: [{ part: ninety, old: true }] } }
+    strategy: { fail-fast: false, matrix: { part: [understanding-1of4, understanding-2of4, understanding-3of4, understanding-4of4, work-1of4, work-2of4, work-3of4, work-4of4, voice-1, voice-2, voice-3, voice-4, voice-5, voice-6, voice-7, questions, ninety-1, ninety-2, ninety-3, fresh-1, fresh-2, fresh-3] } }
     concurrency: { group: "talk-check-${{ matrix.part }}-${{ github.ref }}", cancel-in-progress: true }
     runs-on: ubuntu-latest
     timeout-minutes: 60

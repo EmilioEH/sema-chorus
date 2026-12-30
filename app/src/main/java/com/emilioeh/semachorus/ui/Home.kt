@@ -3,6 +3,7 @@ package com.emilioeh.semachorus.ui
 import androidx.compose.foundation.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -129,12 +130,15 @@ private val Readable = Modifier.widthIn(max = 680.dp)
 /** The whole chat, where new work starts. */
 @Composable
 fun SemaPage(ui: Ui) = Column(Modifier.fillMaxSize()) {
-    Header(ui, "Sema", ui.talks?.let { "${it.name}, on this phone" }, pushed = false, home = true, tag = ui.talks == null)
-    // The keyboard takes half of the small screen. What you type comes first, so the card steps aside.
-    if (WindowInsets.ime.getBottom(LocalDensity.current) == 0) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { VoiceCard(ui, Readable) }
     val under = WindowInsets.navigationBars.add(WindowInsets(bottom = if (ui.tabs > 0.dp) ui.tabs + 4.dp else 0.dp)).union(WindowInsets.ime).only(WindowInsetsSides.Bottom)
     Pinned({ Bar(ui, Readable.windowInsetsPadding(under)) }) { below ->
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { Conversation(ui, Readable.fillMaxHeight(), paint.back, below + 12.dp) }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) { 
+            Conversation(ui, Readable.fillMaxHeight(), paint.back, below + 12.dp,
+                corner = { if (!ui.rail) Box(Modifier.padding(end = 10.dp).size(48.dp).clip(CircleShape).background(paint.card).border(1.dp, paint.line, CircleShape), contentAlignment = Alignment.Center) { IconButton(Mark.GEAR, "Settings", { ui.model.open(Place.Options) }, color = paint.muted) } },
+                side = { if (ui.talks == null) Box(Modifier.padding(start = 10.dp)) { SampleTag(ui.explain) } },
+                // The keyboard takes half of the small screen. What you type comes first, so the card steps aside.
+                card = if (WindowInsets.ime.getBottom(LocalDensity.current) != 0) null else if (ui.model.ended != null) { { EndedCard(ui) } } else if (voiceCardShows(ui)) { { VoiceCard(ui) } } else null)
+        }
     }
 }
 

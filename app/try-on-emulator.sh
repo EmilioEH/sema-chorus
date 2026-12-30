@@ -57,7 +57,7 @@ tap "Projects"; tap "Recipe Box"
 echo "=== the rest"
 tap "Plan"; sees "Add a weekly summary"; shot plan-tab; tap "Notes"; tap "Add a note"; write "Metric only"; tap "Add"; sees "Metric only"; back; shot notes
 pages; tap "Settings"; sees "Who does a new job"; tap "Light"; shot settings-light; tap "Dark"
-adb shell input swipe 600 1500 600 400 300; sleep 1; tap "The phone gets too hot"; sees "too hot. Work is paused"; shot hot; tap "The phone gets too hot"
+scroll "The battery is low"; tap "The phone gets too hot"; sees "too hot. Work is paused"; shot hot; tap "The phone gets too hot"
 back; tap "Projects"; tap "New project"; tap "A pantry tracker that warns me before food goes bad"; shot new-project
 back; sees "New project"; back; tap "Projects"; tap "Recipe Box"; tap "Notes"; sees "Metric only"
 echo "=== the chat: pull it up for the history, down to close"
@@ -68,10 +68,11 @@ adb shell input swipe 624 170 624 1800 300; sleep 1; sees "Direct Recipe Box"; n
 echo "=== closing the app keeps everything"
 sleep 1; adb shell am force-stop $app; adb shell am start -W -n $screen > /dev/null; sees "Metric only"; shot back-again; pages
 echo "=== starting with nothing"
-tap "Settings"; adb shell input swipe 600 1600 600 200 200; sleep 1; tap "Start over"; tap "Start over"
+tap "Settings"; scroll "Sema Chorus 0"; tap "Start over"; tap "Start over"
 tap "Start empty"; sees "Say what to build"; shot empty; tap "Inbox"; sees "Nothing here yet"; tap "Sema"
 echo "=== the pearl while it thinks"
 tap "Ask Sema or start something"; write "Build me a pantry tracker"; adb shell dumpsys gfxinfo $app reset > /dev/null; tap "Send"; for i in 1 2 3; do shot thinking; done; sees "What should you see first"; shot first-project
+tap "Sema's pearl"; sees "Nothing yet"; shot pearl-open; tap "Close"; not "Nothing yet"
 adb shell dumpsys gfxinfo $app framestats > frames.txt || true
 python3 - <<'P' || true
 import statistics as st
@@ -83,6 +84,18 @@ for l in open('frames.txt'):
 ms=sorted((r['SyncQueued']-r['DrawStart'])/1e6 for r in rows)
 if ms: print(f"The app's own drawing work per frame, on this slow computer: middle {st.median(ms):.2f} ms, slowest {ms[-1]:.2f} ms, {len(ms)} frames")
 P
+echo "=== a low battery: Sema says so in the chat, waits, and goes on with the charger"
+# On December 30, 2026, build 107 closed on the real Fold right after this tap, with the battery at 6%.
+moving 0; pid() { adb shell pidof $app | tr -d '\r'; }
+adb shell dumpsys battery unplug; adb shell dumpsys battery set level 6; sleep 2; was=$(pid)
+LOW=1 tap "Just build it"; sees "I can't build yet" 20; not "waits until you plug in"; [ "$(pid)" = "$was" ] || fail "the app closed and opened again"; shot no-coder
+echo "=== the same with a model that writes code, so that a real plan starts. This one is a stand-in that can't be loaded"
+models=/sdcard/Android/data/$app/files/models; adb shell mkdir -p $models; adb shell "echo no > $models/Qwen3.5-9B-Q4_0.gguf"
+sleep 1; adb shell am force-stop $app; adb shell am start -W -n $screen > /dev/null; tap "Sema"
+tap "Ask Sema or start something"; write "Make me an app for packing lists"; tap "Send"; sleep 8; sees "What should you see first" 20; was=$(pid)
+LOW=1 tap "Just build it"; sees "waits until you plug in" 20; shot low-battery; adb shell dumpsys battery set ac 1
+sees "I ran into a problem while writing the plan" 60; [ "$(pid)" = "$was" ] || fail "the app closed and opened again"; shot real-plan
+adb shell rm $models/Qwen3.5-9B-Q4_0.gguf; adb shell dumpsys battery reset
 adb logcat -d | grep -q "FATAL EXCEPTION.*" && { adb logcat -d | grep -A30 "FATAL EXCEPTION"; fail "the app crashed"; }
 adb shell wm size reset; adb shell wm density reset
 echo "All good."

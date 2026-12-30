@@ -81,6 +81,8 @@ data class Job(
     val plan: PlanDoc? = null,
     val team: Boolean = false,
     val paused: Boolean = false,
+    /** Sema told you that this one waits for the phone, so it isn't said again. */
+    val held: Boolean = false,
     val look: Look = Look.LIST,
     /** Set once you asked for a fix. The next build has it. */
     val fixing: Boolean = false,
@@ -181,7 +183,29 @@ data class Msg(
     /** The words that left the phone for this answer, and the pages it came from. */
     val searched: String? = null,
     val pages: List<WebPage> = emptyList(),
+    /** How long this answer took, and who wrote and checked it. */
+    val took: String? = null,
+    /** What Sema did for this answer, in the order it happened. Only what really happened, see talk/Steps.kt. */
+    val did: List<Did> = emptyList(),
     val seen: Boolean = false,
+)
+
+/** The kinds of things Sema does for an answer. */
+@Serializable
+enum class What { WAKE, READ, SORT, NOTES, WORDS, SEARCH, GITHUB, WEATHER, WRITE, CHECK, NEED, COMPARE, QUOTE, ASK }
+
+/** One of them. */
+@Serializable
+data class Did(
+    val what: What,
+    /** What it was about: the words it searched for, the town, the repo. */
+    val about: String? = null,
+    /** How it went. */
+    val end: String? = null,
+    /** What the model wrote and Sema didn't say. The model's own words, never the app's. */
+    val thought: String? = null,
+    val pages: List<WebPage> = emptyList(),
+    val ms: Long = 0,
 )
 
 /** A page that Sema read for an answer. */
@@ -202,6 +226,7 @@ data class Trouble(
     val offline: Boolean = false,
     val stickNext: Boolean = false,
 ) {
+    /** Nothing runs in a phone that is too hot. A low battery only stops the long work: talking costs little. */
     val stops get() = hot || lowBattery
 }
 
@@ -212,6 +237,9 @@ fun World.madeUp(job: Job) = isSample(job.projectId) || job.workspaceId == null 
 fun World.madeUp(item: Item) = isSample(item.projectId) || item.kind == Kind.BUILD && !item.realBuild
 /** Two jobs can't change the same app on this phone at once, so the second starts from what you decide about the first. */
 fun World.waitsBehind(job: Job): Job? = jobs.firstOrNull { it.id < job.id && it.projectId == job.projectId && it.live && it.workspaceId != null && it.branch == null }.takeIf { job.workspaceId == null }
+/** The question about an app that still waits, while you talk about something else. After [WAITS] messages it is over. */
+fun World.waitingQuestion(said: Msg? = null): Msg? = chat.lastOrNull { it.await == Await.CLARIFY && job(it.awaitJob)?.phase == Phase.ASKING }?.takeIf { q -> chat.count { it.mine && it.id > q.id && it.id != said?.id } <= WAITS }
+const val WAITS = 8
 /** The build that you can open as this project's app. */
 fun World.keptBuild(project: Project): Item? = project.kept?.let { kept -> items.lastOrNull { i -> i.kind == Kind.BUILD && i.webPreviewPath != null && job(i.jobId)?.workspaceId == kept } }
 /** Goes in front of what a sample project is doing. */

@@ -81,67 +81,31 @@ object Prompts {
     // Typed in a hurry, without the question mark. Only words that hardly ever start anything else.
     private val askingFast = Regex("^((so|ok|okay|and|but|wait|hey|hm+)[, ]+)*(what(?! a\\b)|what's|whats|which|who|why|how|how's|hows|where's|wheres|when is|when will|do (the|my|your|these|those|they|you|i|we) .*(look|looks|work|fit|seem|need|have|know|think)|is|are|did|does|was|were|can i|should i|found any(thing)?|any(thing)? (broken|wrong|new|left|else|problems?|issues?|bugs?|errors?|news|updates?))\\b.*$", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val wishing = Regex("\\b(how about|what about|what if|why not|why don't|will you|is it possible|is there a way|what (i|we) (want|need|mean))\\b", RegexOption.IGNORE_CASE)
-    fun isQuestion(text: String) = text.trim().replace('’', '\'').let { (asking.matches(it) || askingFast.matches(it)) && !wishing.containsMatchIn(it) }
+    // "Do birds sleep" asks for a fact. "Do the icons first" and "do pushups next" don't.
+    private val doThey = Regex("^((so|ok|okay|and|but|wait|hey|hm+)[, ]+)*do (most |all |some |any |many )?(?!this|these|things|its|his|always)([a-z]{2,}s|people|men|women|children|fish|sheep|mice|deer) (?!and\\b|first|next)[a-z]+\\b.*(?<!\\b(first|next|now|again|instead|please|too|later|today|then))$", RegexOption.IGNORE_CASE)
+    fun isQuestion(text: String) = text.trim().replace('’', '\'').let { (asking.matches(it) || askingFast.matches(it) || doThey.matches(it)) && !wishing.containsMatchIn(it) }
 
     // "Show my best streak at the top" is work. "Show me what's waiting" is not.
-    private val order = Regex("^(please |just |now |and |also |can you |could you |can u )*(add|show|make|change|fix|remove|put|move|let|use|hide|turn|rename|replace|sort|save|keep|group|write|draw|create|build)\\b(?! (me|it up|sure|sense|going|up)\\b).+", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+    private val order = Regex("^(please |just |now |and |also |can you |could you |can u )*(add|show|make|change|fix|remove|put|move|let|use|hide|turn|rename|replace|sort|save|keep|group|write|draw|create|build)\\b(?! (me|it up|sure|sense|going|up)\\b).+|^(please |ok |okay |now |and |can you |could you |can u )*(make|build|create|code) me (a|an|another|one|this|that)\\b.+|.{8,}[,.;] ?(please |can you |just )?(fix|change) (it|that|this)( please| now)?[.!]*$|^let me (sort|filter|search|add|pick|choose|hide|group|see|swipe|change)\\b.{6,}", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     private val vague = Regex("^(hm+ |um+ |well |honestly |i |i'm |im |i am )*(not sure|unsure|dunno|idk|don't know|no idea)\\b.{0,24}$", RegexOption.IGNORE_CASE)
     // "Good name for a pantry app" wants a name, not an app.
     private val ideas = Regex("^(any |a |some |got |need |give me |i need |i want )*(good |nice |cool |better |short |new |other |more )*(names?|ideas?|advice|tips?|words?|titles?)\\b.{0,12}\\b(for|about|on|to)\\b.*", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     // "Give me an idea" wants an idea, not an app called Idea.
     private val wantsIdea = Regex("\\b(give me|got|have|need|any|suggest|throw me) (an?y? |some |a few )?(good |cool |fun )?(app )?ideas?\\b|\\bwhat (should|could|can) (i|we) (build|make|create)\\b", RegexOption.IGNORE_CASE)
+    private val asksChange = Regex("^((ok|okay|please|hey|sema)[, ]+)*(can|could|would) (you|u) (please |also |just )*(add|change|fix|remove|move|hide|rename|replace|sort|make (it|the|my))\\b.{4,}", RegexOption.IGNORE_CASE)
+    /** "Can you add a search bar?" is an order with manners. */
+    fun asksToChange(text: String) = asksChange.containsMatchIn(text.trim())
     fun isOrder(text: String) = order.matches(text.trim().replace('’', '\''))
     // A new project needs clear words: build, make, an app, something that... Without them Sema asks first.
     private val build = Regex("\\b(build|make|create|design|code|start (a|the|on)|apps?|projects?|widgets?|games?|tools?|websites?|trackers?|something (to|that|for|where|which|like)|(i|we) (want|need)|i'?d (like|love)|idea for)\\b", RegexOption.IGNORE_CASE)
     fun saysBuild(text: String) = build.containsMatchIn(text.replace('’', '\''))
-    private val workBefore = listOf("im late for the gym again" to "B", "streaks break when i travel" to "A", "i have a headache" to "B", "the letters are too small" to "A", "my kid wont eat anything green" to "B", "something that tells me when the laundry is done" to "A", "supposed to be packing right now haha" to "B", "it should remember my last search" to "A")
-    /** Asked once more before words start any work that don't sound like an order. */
-    fun wantsWork(said: Msg, before: String? = null): String {
-        // "Got a better one?" right after a joke wants a joke.
-        if (before != null) return turn("user", "Sema and the user of an app builder are chatting. Sema just said: ${plain(before, 300)}\nThe user says: ${plain(said.text, 800)}\n\nA. The user wants an app built, changed or fixed.\nB. The user reacts to what Sema said, wants more of the same, or just chats on.\nAnswer with one letter.") + ANSWER
-        fun case(words: String) = "The user of an app builder says: $words\n\nA. The user wants an app built, changed or fixed.\nB. The user is just talking about their day.\nAnswer with one letter."
-        return workBefore.joinToString("") { (w, l) -> turn("user", case(w)) + turn("model", l) } + turn("user", case(plain(said.text, 800))) + ANSWER
-    }
 
-    /** Asked before words start work that don't sound like an order: "will the icons be done today" wants an answer. */
-    fun asksOrTells(said: Msg): String {
-        fun case(words: String) = "The user of an app builder says: $words\n\nA. The user asks something, and wants an answer.\nB. The user wants something built, changed or fixed.\nAnswer with one letter."
-        return listOf("got anything new for me" to "A", "timer needs a louder sound" to "B", "you find out why it was slow" to "A", "the buttons are too close together" to "B", "could the list be sorted by date" to "B", "will this one be ready soon" to "A").joinToString("") { (w, l) -> turn("user", case(w)) + turn("model", l) } + turn("user", case(plain(said.text, 800))) + ANSWER
-    }
 
     private val choosing = Regex("\\b(would|should|do) (you|u|i) (pick|choose|recommend|suggest|prefer|go with|take|use)|\\bwhich (one|is better|do you)\\b|\\bbetter\\b", RegexOption.IGNORE_CASE)
 
-    /** Nothing can be installed yet, and a small model forgets to say so. */
-    private val install = Regex("\\b(install|download|publish|play store|app store|send (it|this|the build)|share (it|this|the build))\\b", RegexOption.IGNORE_CASE)
-    fun wantsToInstall(text: String) = isQuestion(text) && install.containsMatchIn(text) && !Regex("\\b(gemma|model)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) || Regex("^can (i|you|we|my \\w+) (install|download|publish)\\b.*", RegexOption.IGNORE_CASE).matches(text.trim())
-fun install(canCode: Boolean) = "Not yet. What I build opens right here, from the project's page. Putting it on your home screen, in the Play Store or on someone else's phone isn't in this version." + if (canCode) "" else " And to build anything, I first need the model that writes the code. It's in Settings, under “Writes the code”."
 
-    // "You told me it was done" and "that's wrong" are about the work, never new work. "You're useless" is about Sema.
-    private val disputed = Regex("\\b((you|u) (told|said|promised|claimed)|(that|this|it)('s| is|s)? (wrong|not (right|true|correct))|no,? (thats|that's|you're|youre) wrong|(you're|youre|you are|ur) wrong|you got (it|that) wrong)\\b", RegexOption.IGNORE_CASE)
-    private val scolded = Regex("\\b(you|you're|youre|you are|ur|u r|u are) (a |an |so |really |just |kind of |pretty |totally )*(useless|dumb|stupid|bad|terrible|awful|annoying|slow|boring|broken|idiot|suck|sucks|not (listening|helping|helpful))\\b|^(this|that) (sucks|is (useless|stupid|dumb))\\b|\\b(you|u) never (listen|learn|get it)\\b|\\bnot what i (said|asked|meant|wanted)\\b|\\byou('re| are) not (listening|getting it)\\b", RegexOption.IGNORE_CASE)
-    fun isDisputed(text: String) = disputed.containsMatchIn(text.replace('’', '\''))
-    fun isScolded(text: String) = scolded.containsMatchIn(text.replace('’', '\''))
 
-    private val counting = Regex("\\bhow many (apps?|projects?)\\b", RegexOption.IGNORE_CASE)
-    /** Counting is for the app. */
-    fun count(text: String, world: World): String? {
-        if (!counting.containsMatchIn(text) || !Regex("\\b(we|i|you|have|there|made|built|do)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)) return null
-        val names = world.projects.map { it.name }
-        val list = if (names.size < 2) names.joinToString() else names.dropLast(1).joinToString(", ") + " and " + names.last()
-        val samples = world.projects.filter { world.isSample(it.id) }
-        val suffix = when { samples.isEmpty() -> ""; samples.size == names.size -> if (names.size == 1) " It's a sample that came with the app." else " They're samples that came with the app."; else -> " ${samples.joinToString(" and ") { it.name }} ${if (samples.size == 1) "is a sample" else "are samples"} that came with the app." }
-        return if (names.isEmpty()) "None yet. Tell me what to build, and we'll have one." else "You have ${names.size} ${if (names.size == 1) "project" else "projects"}: $list.$suffix"
-    }
 
-    /** A small model gives in or argues. The app just looks, and says what is true now. */
-    fun disputed(text: String, world: World): String? {
-        if (!isDisputed(text)) return null
-        val names = world.projects.map { it.name }
-        if (Regex("\\b(apps?|projects?)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) && Regex("\\b(\\d+|one|two|three|four|five|no|only)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) && names.size > 1)
-            return "I see ${names.size} saved: ${names.dropLast(1).joinToString(", ")} and ${names.last()}. Which one shouldn't be there?"
-        val project = near(text, world) ?: return null
-        return "If I said that, I got it wrong. Here's where ${project.name} really is. ${world.report(project.id)}"
-    }
     /** The one project these words point to. */
     fun near(text: String, world: World) = world.projects.filter { (words(text) intersect words(it.name)).isNotEmpty() }.singleOrNull()
 
@@ -150,19 +114,6 @@ fun install(canCode: Boolean) = "Not yet. What I build opens right here, from th
     private val toldYou = Regex("\\b(i|we) (already |ever )?(told|mentioned|said|showed)( to)? (you|u)\\b|\\b(did|have) (i|we) (already |ever )?(tell|told|mention|mentioned|say|said)\\b", RegexOption.IGNORE_CASE)
     fun isLongAgo(text: String) = isQuestion(text) && toldYou.containsMatchIn(text) || remembering.containsMatchIn(text) && longAgo.containsMatchIn(text) && Regex("\\b(tell|told|say|said|talk|talked|mention|mentioned|ask|asked|discuss|remember)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
 
-    /** Bad news is told the way it was written down by whoever got stuck. */
-    fun stuck(text: String, item: Item): String? {
-        val t = text.trim().replace('’', '\'').trimEnd('?', '!', '.', ' ')
-        fun has(words: String) = Regex("\\b($words)\\b", RegexOption.IGNORE_CASE).containsMatchIn(t)
-        return when {
-            item.kind != Kind.STUCK || item.broke.isEmpty() || t.length > 60 -> null
-            has("gone|lost|lose|safe|delete[d]?") -> "Nothing is lost. Everything from before this step is safe. ${item.next}"
-            has("like i'?m|simpler|simple words|in english|don'?t (get|understand)") -> null
-            has("now what|what now|what next|what's next|whats next|next step") || Regex("^(so )?(what )?(now|next)( what)?$", RegexOption.IGNORE_CASE).matches(t) -> "${item.next} Tap Try another way and I'll do that. Or do you see another way?"
-            has("what happened|what broke|what'?s wrong|what went wrong|why|explain") -> "${item.broke} ${item.why}\n\n${item.next} Or do you see another way?"
-            else -> null
-        }
-    }
 
     /** Says how, and not only "try again". */
     fun ownWay(text: String) = Regex("[\\p{L}']+").findAll(text).count() > 3 && !Regex("\\b(another way|again|once more|different way|try (it|that)|start over)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
@@ -170,7 +121,6 @@ fun install(canCode: Boolean) = "Not yet. What I build opens right here, from th
     // "I can't find my keys" asks for nothing. "I need you to text mom" does.
     private val telling = Regex("^(i|i'm|im|my|the|our|it|it's|its|we|this|that|they|he|she)\\b", RegexOption.IGNORE_CASE)
     private val errand = Regex("\\b(you|u|text|call|email|mail|message|remind\\w*|play|search|google|look up|order|send|alarm|timer|weather|news|book|directions)\\b", RegexOption.IGNORE_CASE)
-    fun isTelling(text: String) = text.trim().replace('’', '\'').let { telling.containsMatchIn(it) && !isQuestion(it) && !errand.containsMatchIn(it) }
 
     const val CANT = "I can't do that one. I stay offline and only work on your apps in here."
 
@@ -228,7 +178,6 @@ fun install(canCode: Boolean) = "Not yet. What I build opens right here, from th
 
     // "How's it going?" and "what's waiting on me?" get the app's own report. It is always right, and it needs no model.
     private val overview = Regex("(how's|how is|how are|hows) (it|everything|things|all|the work|work)( going| coming along| looking)?|(what's|whats|what is) (waiting|running|next|new|left|going on|up|happening|the status|on my plate)( (on|for) me| now| right now)?|(any news|any updates?|anything new|anything for me|status|progress|update)( please)?|what (should|do) i (do|need to do)( first| next| now| today)*|what needs me|where are we", RegexOption.IGNORE_CASE)
-    fun isOverview(text: String) = overview.matches(text.trim().replace('’', '\'').trimEnd('?', '.', '!', ' ').replace(Regex("^((so|ok|okay|hey|hi)[, ]+)+", RegexOption.IGNORE_CASE), ""))
 
     private val unsure = Regex("\\?|\\b(idk|dunno|don't know|not sure|unsure|don't get|don't understand|explain|mean|means|huh|confused|hello|hi|hey|thanks|thank you)\\b", RegexOption.IGNORE_CASE)
 
@@ -294,16 +243,14 @@ fun install(canCode: Boolean) = "Not yet. What I build opens right here, from th
 
     // ---- answers ----
 
-    /** For words about the work. For everything else, see [Moods]. */
-    fun answer(said: Msg, world: World, now: Long, realCoding: Boolean = false) = start(said, world, saved(said, world, now, realCoding), realCoding) +
-        (openQuestion(said, world)?.let { "You asked: “${plain(it.asks ?: it.text, 300)}” The user hasn't answered yet. Say in simple words what the question is about, so they can choose. " } ?: "") +
-        "Answer in one to three short sentences, from the saved facts and how the app works." + (if (choosing.containsMatchIn(said.text)) " Name the one choice you would make, and the reason." else "") + (if (world.item(said.aboutItem)?.let { it.open && it.kind == Kind.STUCK } == true) " This is bad news, so no jokes. Use what's on the user's screen, in the simplest everyday words, and compare it to something in a house or a kitchen if that helps." else "") +
-        (if (isDisputed(said.text)) " The user thinks you have something wrong. Say kindly what you have saved about it, by name. Never say what the user thinks or why, and never say that the user is right or wrong." else "") + "<turn|>\n$ANSWER"
 
     /** What the model wrote, without the marks and habits that don't belong in a chat. */
     fun clean(text: String): String {
         var t = text.substringAfterLast("<channel|>").substringBefore("<turn|>").replace(Regex("<\\|?[a-z_]+\\|?>"), "")
-            .replace("**", "").replace("—", ", ").replace(Regex(" +,"), ",").replace(Regex("^\\s*(Sema|Answer)\\s*:\\s*"), "").trim().trim('"', '“', '”').trim()
+            .replace("**", "").replace(Regex("\\*(\\S[^*\n]{0,60}?)\\*"), "$1").replace("—", ", ").replace(Regex(" +,"), ",").replace(Regex("^\\s*(Sema|Answer)\\s*:\\s*"), "").trim().trim('"', '“', '”').trim()
+        // The quotes around the whole answer go. The one that ends I pick "Rhythm." stays.
+        if (t.count { it == '"' } % 2 == 1) t += '"'
+        if (t.count { it == '“' } > t.count { it == '”' }) t += '”'
         // A long answer that ran out of room: end on the last whole sentence.
         if (t.length > 350 && t.last() !in ".!?”)") t.indexOfLast { it in ".!?" }.let { if (it > 20) t = t.take(it + 1) }
         // The words for the model aren't words for you.

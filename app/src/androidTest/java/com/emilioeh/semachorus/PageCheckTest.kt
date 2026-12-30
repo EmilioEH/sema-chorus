@@ -36,6 +36,13 @@ class PageCheckTest {
         assertTrue(open("<button onclick=\"for(;;){}\">Hang</button>").froze)
     }
 
+    @Test fun aButtonThatDoesNothingIsSeen() {
+        val said = open("<button id=\"b\">Split</button><div id=\"out\" style=\"display:none\"></div>", "b.onclick = () => { out.textContent = '3' }")
+        assertEquals(said.toString(), listOf("Split"), said.quiet); assertEquals(listOf("out"), said.unseen); assertEquals(listOf("Split"), said.names)
+        val fine = open("<button id=\"b\">Split</button><div id=\"out\"></div>", "b.onclick = () => { out.textContent = 0 / 0 }")
+        assertEquals(fine.toString(), emptyList<String>(), fine.quiet); assertEquals(listOf("NaN"), fine.odd)
+    }
+
     @Test fun aPageCanNotReachAnythingOutside() {
         val said = open("<p>Hi</p><img src=\"https://example.com/a.png\">", """
             fetch('https://example.com/').then(() => console.error('GOT OUT by fetch'), () => {});

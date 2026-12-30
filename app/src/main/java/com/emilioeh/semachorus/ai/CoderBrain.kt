@@ -8,6 +8,7 @@ import com.emilioeh.semachorus.work.ActionParser
 import com.emilioeh.semachorus.work.GitHubClient
 import com.emilioeh.semachorus.work.PageCheck
 import com.emilioeh.semachorus.work.PageReport
+import com.emilioeh.semachorus.work.Life
 import com.emilioeh.semachorus.work.Workspace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -16,6 +17,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -80,7 +82,8 @@ class CoderBrain(
 
         val explored = if (connectedRepo != null) explore(ws, job) else emptyList()
         val filesListing = ws.list(limit = 80).joinToString("\n").ifBlank { "(empty)" }
-        val userBrief = formatBrief(job, project, connectedRepo != null, filesListing, explored)
+        val change = connectedRepo == null && project.kept != null
+        val userBrief = if (connectedRepo == null) webBrief(job, project, ws, change) else formatBrief(job, project, true, filesListing, explored)
         val system = if (connectedRepo != null) {
             "You are the planner for a coding agent editing an existing GitHub repository. Return JSON only, no markdown fences."
         } else {
@@ -103,7 +106,7 @@ class CoderBrain(
             candidateA
         }
 
-        var parsed = parsePlanJson(chosenRaw, job, ws, connectedRepo != null)
+        var parsed = parsePlanJson(chosenRaw, job, ws, connectedRepo != null, change)
         if (parsed == null) {
             val retry = timedSay(
                 qwenChat(
@@ -111,17 +114,17 @@ class CoderBrain(
                     listOf(
                         "user" to userBrief,
                         "assistant" to stripThink(chosenRaw).take(1200),
-                        "user" to "That was not valid JSON matching the required keys. Return ONLY a single valid JSON object with keys: title, youGet, notNow, watchFor, steps.",
+                        "user" to "That was not valid JSON matching the required keys. Return ONLY a single valid JSON object with keys: title, youGet, notNow, watchFor, ${if (connectedRepo != null) "steps" else "screen, does, example"}.",
                     ),
                 ),
                 most = 1100,
                 heat = 0.1f,
                 seed = job.id + 99,
             )
-            parsed = parsePlanJson(retry, job, ws, connectedRepo != null)
+            parsed = parsePlanJson(retry, job, ws, connectedRepo != null, change)
         }
 
-        val finalPlan = parsed ?: fallbackPlan(job, ws, connectedRepo != null)
+        val finalPlan = parsed ?: if (connectedRepo != null) fallbackPlan(job, ws, true) else assemblePlan(job.title, web.steps(change, "what the request needs", job.ask, ""), PlanDoc(listOf(job.title), listOf("Anything you didn't ask for"), "Try it before you keep it."), ws, false)
         return finalPlan.copy(
             workspaceId = wsId,
             baseSha = baseSha,
@@ -159,6 +162,8 @@ class CoderBrain(
         try {
             if (step.short == "Build") {
                 runBuildStep(ws, wsId, step, job, world, project, connectedRepo)
+            } else if (connectedRepo == null) {
+                with(web) { edit(ws, step, job, project, change = project.kept != null || step.short.equals("Fix", ignoreCase = true)) }
             } else {
                 runEditStep(ws, step, job, project, connectedRepo != null)
             }
@@ -175,6 +180,9 @@ class CoderBrain(
             )
         }
     }
+
+    private var tries = 0
+    private val web = WebCoder({ system, ask, most, heat, seed, begin, enough -> stripThink(timedSay(qwenChat(system, listOf("user" to ask)) + begin, most, heat, seed) { enough(begin + it) }).let { if (Regex("^\\s*<(write|edit|delete|done)\\b").containsMatchIn(it)) it else begin + it } }, ::applyAction, pageCheck)
 
     private suspend fun kotlinx.coroutines.flow.FlowCollector<Work>.runEditStep(
         ws: Workspace,
@@ -215,10 +223,12 @@ class CoderBrain(
         var repeatErrorCount = 0
         var changed = false
         var askedAgain = false
+        // A new try has to be a different try.
+        val seed = job.id + 1_000 * tries++
 
         for (turn in 1..10) {
             trimTurns(turns, maxChars = 26_000)
-            val raw = timedSay(qwenChat(system, turns), most = 3500, heat = 0.15f, seed = job.id + turn * 17)
+            val raw = timedSay(qwenChat(system, turns), most = 3500, heat = if (repeatErrorCount >= 2) 0.5f else 0.15f, seed = seed + turn * 17)
             val reply = stripThink(raw)
             val parsed = ActionParser.parse(reply)
             val feedback = mutableListOf<String>()
@@ -346,8 +356,21 @@ class CoderBrain(
                 emit(Work.Stuck("There's no page to open", "The app has no index.html any more.", "That is the file a web app opens with, so without it there is nothing to show.", "Try another way, and I'll make it again."))
                 return
             }
-            val report = openAndFix(ws, job)
-            val findings = findings(report)
+            val keptRoot = project.kept?.let { Workspace(File(workspacesDir, it)).webRoot() }
+            val seen = with(web) { openAndFix(ws, job, project, keptRoot) }
+            // A change that breaks what worked isn't a build. You keep the version you have.
+            if (seen.brokeIt) {
+                emit(Work.Stuck("I couldn't make this change without breaking the app", seen.missing.firstOrNull()?.substringBefore(" Bring ") ?: seen.report?.broken?.firstOrNull()?.let { WebCoder.plain(it) } ?: seen.report?.quiet?.firstOrNull()?.let { "Pressing “$it” does nothing anymore." } ?: "Something that worked before doesn't work now.",
+                    "I tried to fix it 5 times. The version you kept is untouched and still works as before.", "Try another way starts this step over. A smaller change, one thing at a time, helps more."))
+                return
+            }
+            // "Put the oldest ones at the top" of a list that has them there already.
+            val order = Life.orderAsked(listOf(job.ask))
+            if (keptRoot != null && order != null && ws.unifiedDiff().isBlank() && seen.before?.let { Life.wrongOrder(listOf(job.ask), it) == null && it.order.size == 3 } == true) {
+                emit(Work.Stuck("It already does that", "I entered three things into the app you kept, and it showed ${order.say}.", "So there was nothing to change, and I left it alone.", "If you see something else, tell me what is at the top and what should be."))
+                return
+            }
+            val findings = findings(seen.report, seen.lost)
             val problemCount = findings.count { it.problem }
             val sub = if (problemCount == 0) "It opens and works as far as I can check." else "It opens, but I found ${if (problemCount == 1) "a problem" else "$problemCount problems"}."
             emit(
@@ -498,28 +521,15 @@ class CoderBrain(
         return changed
     }
 
-    /** Opens the page for real and presses its buttons. What breaks goes back to the coding model, up to three times. */
-    private suspend fun kotlinx.coroutines.flow.FlowCollector<Work>.openAndFix(ws: Workspace, job: Job): PageReport? {
-        val check = pageCheck ?: return null
-        emit(Work.Line("Opening it and pressing every button"))
-        var report = check.check(ws.webRoot()!!)
-        for (round in 1..3) {
-            if (report.broken.isEmpty()) break
-            emit(Work.Line("${report.broken.first().take(120)} Fixing that, try $round of 3"))
-            val told = "The app was opened in a browser at ${PageReport.NARROW} px wide, every box was filled in and ${report.pressed} buttons were pressed. This went wrong:\n" +
-                report.broken.joinToString("\n") { "- $it" } + "\nRead the files it is about, find the cause and fix it.\n$WEB_APP"
-            if (!fixFromError(ws, job, told) || ws.webRoot() == null) break
-            report = check.check(ws.webRoot()!!)
-        }
-        return report
-    }
-
     /** Only what was really seen. Whether it looks right or does what you meant is not something code can tell. */
-    private fun findings(report: PageReport?): List<Finding> {
+    private fun findings(report: PageReport?, lost: List<String> = emptyList()): List<Finding> {
         if (report == null) return listOf(Finding("I couldn't open it myself, so nothing is checked yet"))
         val presses = when (report.pressed) { 0 -> null; 1 -> "I pressed its button, and nothing broke"; else -> "I pressed ${if (report.pressed >= report.buttons) "all ${report.pressed}" else "${report.pressed}"} buttons, and nothing broke" }
-        return if (report.broken.isNotEmpty()) report.broken.map { Finding(it.trimEnd('.'), problem = true) }
-        else listOfNotNull(Finding("It opens without errors", good = true), presses?.let { Finding(it, good = true) }, Finding("I can't tell if it looks right or does what you meant. That part is yours"))
+        val wrong = report.broken.map { WebCoder.plain(it) }.distinct() + report.quiet.map { "Pressing “$it” does nothing that I can see" }
+        val kept = report.moments.size >= 5 && "Test" in report.moments[2] && "Test" in report.moments[3]
+        val gone = lost.map { Finding("The button “$it” isn't there anymore") }
+        return if (wrong.isNotEmpty()) wrong.map { Finding(it.trimEnd('.'), problem = true) } + gone
+        else gone + listOfNotNull(Finding("It opens without errors", good = true), presses?.let { Finding(it, good = true) }, if (kept) Finding("What you enter is still there after closing the app and the next day", good = true) else null, Finding("I can't tell if it looks right or does what you meant. That part is yours"))
     }
 
     private suspend fun explore(ws: Workspace, job: Job): List<String> {
@@ -576,9 +586,9 @@ class CoderBrain(
         return if (avgA >= avgB) 0 to avgA else 1 to avgB
     }
 
-    private suspend fun timedSay(prompt: String, most: Int, heat: Float, seed: Int): String {
+    private suspend fun timedSay(prompt: String, most: Int, heat: Float, seed: Int, enough: ((String) -> Boolean)? = null): String {
         val t0 = System.nanoTime()
-        return talker.say(prompt, most = most, heat = heat, seed = seed).also {
+        return (if (enough == null) talker.say(prompt, most = most, heat = heat, seed = seed) else talker.until(prompt, most, heat, seed, enough)).also {
             onSpeed((System.nanoTime() - t0) / 1e9)
         }
     }
@@ -627,7 +637,28 @@ class CoderBrain(
         )
     }
 
-    private fun parsePlanJson(raw: String, job: Job, ws: Workspace, isRepo: Boolean): Plan? {
+    private fun webBrief(job: Job, project: Project, ws: Workspace, change: Boolean) = buildString {
+        appendLine("The app: ${project.name}")
+        appendLine("The user's request, word for word: ${job.ask}")
+        job.asked.zip(job.answers).forEach { (q, a) -> appendLine("Asked: ${q.take(300)}\nAnswer: $a") }
+        if (project.notes.size > 1) appendLine("Notes:\n" + project.notes.drop(1).takeLast(8).joinToString("\n") { "- ${it.text}" })
+        if (change) appendLine("The app is there and works. These are its files:\n${WebCoder.files(ws)}\nPlan the smallest change that does what the request says. Everything else stays as it is.")
+        else appendLine("Plan the smallest app that does this well: one screen, few boxes, the result big. Leave out whatever wasn't asked for.")
+        WebCoder.knowHow((job.answers + job.ask).joinToString("\n")).forEach { appendLine(it) }
+        appendLine("""
+            Return ONLY JSON with this shape:
+            {
+              "title": "short title (2-5 words)",
+              "youGet": ["what the user can do with it, in plain words"],
+              "notNow": ["what is left out"],
+              "watchFor": "one thing to look at when trying it",
+              "screen": "${if (change) "what looks different on the page" else "what is on the page, from top to bottom: boxes with their labels, buttons with their words, where the result shows"}",
+              "does": "${if (change) "exactly what to change, and in which file" else "what each button does, how the result is worked out, what is saved"}",
+              "example": "one example of using it: what the user types or taps, and which part of the page answers. Don't work out any result."
+            }""".trimIndent())
+    }
+
+    private fun parsePlanJson(raw: String, job: Job, ws: Workspace, isRepo: Boolean, change: Boolean = false): Plan? {
         val obj = extractJson(raw) ?: return null
         val title = obj["title"]?.jsonPrimitive?.contentOrNull?.trim().takeUnless { it.isNullOrBlank() } ?: job.title
         val youGet = (obj["youGet"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }.orEmpty()
@@ -657,6 +688,11 @@ class CoderBrain(
             )
         }.take(4)
 
+        if (!isRepo) {
+            fun words(key: String) = when (val v = obj[key]) { is JsonArray -> v.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.joinToString("; "); is JsonPrimitive -> v.contentOrNull.orEmpty(); else -> v?.toString().orEmpty() }.trim().take(1_200)
+            val does = words("does"); if (does.isEmpty()) return null
+            return assemblePlan(title, web.steps(change, words("screen"), does, words("example")), PlanDoc(youGet, notNow, watchFor), ws, false)
+        }
         if (rawSteps.isEmpty()) return null
         return assemblePlan(title, rawSteps, PlanDoc(youGet, notNow, watchFor), ws, isRepo)
     }

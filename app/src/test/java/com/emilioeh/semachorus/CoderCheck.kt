@@ -4,7 +4,7 @@ import com.emilioeh.semachorus.ai.*
 import com.emilioeh.semachorus.talk.*
 import com.emilioeh.semachorus.work.*
 import kotlinx.coroutines.*
-import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.*
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -16,7 +16,8 @@ class ChromeCheck(private val pictures: File) : PageCheck {
     var opened = 0
     override suspend fun check(root: File): PageReport = withContext(Dispatchers.IO) {
         val probe = File.createTempFile("probe", ".js").apply { writeText(Page.PROBE) }; val rules = File.createTempFile("rules", ".txt").apply { writeText(Page.RULES) }
-        val run = ProcessBuilder("node", File("open-page.mjs").absolutePath, root.canonicalPath, probe.path, rules.path, File(pictures, "page-${++opened}").absolutePath).redirectError(ProcessBuilder.Redirect.INHERIT).start()
+        val life = File.createTempFile("life", ".json").apply { writeText(buildJsonObject { put("clock", Page.CLOCK); put("use", Page.USE); put("order", Page.ORDER); put("tell", Page.TELL); put("again", Page.again(emptyList()).replace("([])", "(NAMES)")); put("watched", Life.WATCHED); put("away", Life.AWAY) }.toString()) }
+        val run = ProcessBuilder("node", File("open-page.mjs").absolutePath, root.canonicalPath, probe.path, rules.path, File(pictures, "page-${++opened}").absolutePath, life.path).redirectError(ProcessBuilder.Redirect.INHERIT).start()
         val said = run.inputStream.bufferedReader().readText(); run.waitFor(2, TimeUnit.MINUTES)
         Json { ignoreUnknownKeys = true }.decodeFromString<PageReport>(said.trim().lines().last())
     }
@@ -33,10 +34,65 @@ class CoderCheck {
         "bill" to Case("I want an app that splits the dinner bill with friends, with the tip", listOf("When we eat out, everybody pays the same share", "Quick, right at the table"), "Make the amount per person much bigger"),
         "plants" to Case("Make me a plant watering list, so I know which plant needs water today", listOf("I forget which one I watered", "About ten plants at home"), "Let me delete a plant"),
         "laundry" to Case("something that tells me how long the laundry still needs", listOf("The washer takes 55 minutes and the dryer 70", "I forget it in the machine"), "Add a button for a 30 minute quick wash"),
+        // Never used to change anything in how the coder works.
+        "tea" to Case("a timer for my tea", listOf("I make green tea and black tea, and I always let it sit too long", "3 minutes for green, 5 for black"), "Add white tea, 2 minutes"),
+        "pushups" to Case("I want to count my pushups every day", listOf("I do them in sets, and lose count over the day", "Seeing today's total big"), "Show yesterday's total too"),
+        // Came out of a whole conversation with Sema, in the words of that evening.
+        "freezer" to Case("make me an app that helps me remember what i put in the freezer, like what it is and when i put it in", listOf("I find a bag in there and have no idea how old it is", "The oldest things"), "Put the oldest ones at the top"),
+        "gifts" to Case("somewhere to keep gift ideas for people", listOf("I hear something in a chat and forget it", "By person"), "Let me check off a gift I already bought"),
     )
     private val out = File("job-check").apply { deleteRecursively(); mkdirs() }
     private val t0 = System.nanoTime()
     private fun log(s: String) { val line = "%6.1f min  %s".format((System.nanoTime() - t0) / 6e10, s); println(line); File(out, "job.txt").appendText(line + "\n") }
+
+    /** Does the check see what is wrong? The first one is what a real job made: it never showed its result again. */
+    @Test fun `the check sees buttons that do nothing`() {
+        assumeTrue("no Chrome here", listOf("google-chrome", "node").all { p -> System.getenv("PATH").split(':').any { File(it, p).canExecute() } })
+        fun open(html: String, js: String) = openIt(html, js)
+        val hidden = "<input type=number id=bill><button id=go>Split Bill</button><div id=out style='display:none'></div>"
+        val bad = open(hidden, "go.onclick=()=>{out.innerHTML='<b>'+bill.value/4+'</b>'}")
+        assertTrue("$bad", bad.quiet == listOf("Split Bill") && bad.names == listOf("Split Bill") && bad.errors.isEmpty() && bad.unseen == listOf("out"))
+        val good = open(hidden + "<button>Reset</button>", "go.onclick=()=>{out.style.display='block';out.innerHTML='<b>'+bill.value/4+'</b>'}")
+        assertTrue("$good", good.quiet.isEmpty() && good.broken.isEmpty() && good.pressed == 2)
+        val odd = open(hidden, "go.onclick=()=>{out.style.display='block';out.textContent=Number('x')}"); assertTrue("$odd", odd.odd == listOf("NaN") && odd.broken.isNotEmpty())
+        val timer = open("<button id=go>Start</button><p id=out>03:00</p>", "let n=180;go.onclick=()=>setInterval(()=>{n--;out.textContent='02:'+(n-120)},1000)"); assertTrue("$timer", timer.quiet.isEmpty() && timer.broken.single().let { "while the app is closed" in it })
+        val never = open("<button id=go>Start</button><p id=out hidden>03:00</p><p id=count>0</p>", "let n=0;go.onclick=()=>{n++;out.textContent='02:59';count.textContent=n}"); assertTrue("$never", never.unseen == listOf("out") && never.broken.isNotEmpty())
+        val opens = open("<button id=go>Add</button><div id=box style='display:none'><b id=name></b><button id=no>Cancel</button></div>", "go.onclick=()=>{name2.textContent='New';box.style.display='block'};no.onclick=()=>{box.style.display='none';name2.textContent=''}".replace("name2", "document.getElementById('name')")); assertTrue("$opens", opens.unseen.isEmpty() && opens.quiet.isEmpty())
+        val saves = open("<button id=go>Save</button>", "go.onclick=()=>localStorage.setItem('a',1)"); assertTrue("$saves", saves.quiet.isEmpty())
+        val says = open("<button id=go>Hello</button>", "go.onclick=()=>alert('hi')"); assertTrue("$says", says.quiet.isEmpty() && says.pressed == 1)
+    }
+
+    private fun openIt(html: String, js: String): PageReport { val root = java.nio.file.Files.createTempDirectory("page").toFile(); File(root, "index.html").writeText("<!doctype html><meta name=viewport content='width=device-width'><body>$html<script src=app.js></script>"); File(root, "app.js").writeText(js); return runBlocking { ChromeCheck(root).check(root) } }
+
+    /** The faults that real jobs handed over on December 30, 2026 as "it opens without errors", and the same apps done right. */
+    @Test fun `the check notices what goes wrong over time`() {
+        assumeTrue("no Chrome here", listOf("google-chrome", "node").all { p -> System.getenv("PATH").split(':').any { File(it, p).canExecute() } })
+        val form = "<input id=m><input type=number id=n><button id=add>Add Load</button><div id=list></div>"
+        val clock = "const f=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');let l=JSON.parse(localStorage.l||'[]');const save=()=>localStorage.l=JSON.stringify(l);"
+        val fast = openIt(form, "let l=JSON.parse(localStorage.l||'[]');const f=m=>String(m).padStart(2,'0')+':00',draw=()=>list.innerHTML=l.map(x=>x.name+' '+f(x.left)+'<button class=r>Remove</button>').join('');add.onclick=()=>{l.push({name:m.value,left:+n.value});localStorage.l=JSON.stringify(l);draw()};setInterval(()=>{l.forEach(x=>x.left--);draw()},1000);draw()")
+        assertTrue("$fast", fast.moments.size == 6 && fast.broken.any { "too fast" in it })
+        val waits = openIt(form, clock + "const draw=()=>list.innerHTML=l.map(x=>x.name+' '+f(x.left)).join('');add.onclick=()=>{l.push({name:m.value,left:n.value*60});save();draw()};setInterval(()=>{l.forEach(x=>x.left--);save();draw()},1000);draw()")
+        assertTrue("$waits", waits.broken.single().let { "while the app is closed" in it })
+        val right = openIt(form, clock + "const draw=()=>list.innerHTML=l.map(x=>{const s=Math.max(0,Math.round((x.end-Date.now())/1000));return x.name+' '+(s?f(s):'Done')}).join('');add.onclick=()=>{l.push({name:m.value,end:Date.now()+n.value*60000});save();draw()};setInterval(draw,1000);draw()")
+        assertTrue("$right", right.moments.size == 6 && right.broken.isEmpty() && "Done" in right.moments[4])
+        val stops = openIt("<button id=go>Start</button><p id=t>03:00</p>", "const f=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');const draw=()=>{const e=+localStorage.e;if(e)t.textContent=e>Date.now()?f(Math.ceil((e-Date.now())/1000)):'Ready'};go.onclick=()=>{localStorage.e=Date.now()+180000;setInterval(draw,1000);draw()};draw()")
+        assertTrue("$stops", stops.broken.single().let { "stands still" in it })
+        val day = "const k=(d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate());"
+        val never = openIt("<b id=t>0</b><button id=go>Add Set</button><p id=d></p>", "let c=+(localStorage.c||0);const draw=()=>{t.textContent=c;d.textContent=new Date().toLocaleDateString()};go.onclick=()=>{c++;localStorage.c=c;draw()};draw()")
+        assertTrue("$never", Life.sameNextDay("I want to count my pushups every day", never.moments) != null && never.broken.isEmpty())
+        val daily = openIt("<b id=t>0</b><button id=go>Add Set</button><p id=d></p>", day + "const c=()=>+(localStorage[k(new Date())]||0),draw=()=>{t.textContent=c();d.textContent=new Date().toLocaleDateString()};go.onclick=()=>{localStorage[k(new Date())]=c()+1;draw()};draw()")
+        assertTrue("$daily", Life.sameNextDay("I want to count my pushups every day", daily.moments) == null && daily.moments[4].startsWith("0"))
+        val forgets = openIt("<input id=m><button id=add>Save</button><ul id=l></ul>", "add.onclick=()=>{l.innerHTML+='<li>'+m.value}"); assertTrue("$forgets", forgets.broken.single().let { "is gone after closing" in it })
+        val watered = openIt("<input id=m><button id=add>Add Plant</button><div id=l></div>", day + "let p=JSON.parse(localStorage.p||'[]');const draw=()=>{localStorage.p=JSON.stringify(p);l.innerHTML='';p.forEach(x=>{const b=document.createElement('button');b.textContent='Mark Watered';b.onclick=()=>{x.d=k(new Date());draw()};l.append(x.n+' '+x.d,b)})};add.onclick=()=>{p.push({n:m.value,d:k(new Date())});draw()};draw()")
+        assertTrue("$watered", watered.quiet.isEmpty() && "Mark Watered" in watered.names)
+        // Two right apps that were blamed: three teas pressed in a row, and a gift that needs a person picked first.
+        val teas = openIt("<button id=a>Green</button><button id=b>White</button><p id=t></p>", "let e=0,i=0;const f=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');const go=m=>{e=Date.now()+m*60000;localStorage.e=e;run()},run=()=>{if(i)return;i=setInterval(()=>{const s=Math.ceil((e-Date.now())/1000);t.textContent=s>0?f(s):'Done'},1000)};a.onclick=()=>go(3);b.onclick=()=>go(2);if(localStorage.e){e=+localStorage.e;run()}")
+        assertTrue("$teas", teas.moments.size == 6 && teas.broken.isEmpty())
+        val gift = openIt("<input id=m><select id=who><option value=''>Pick</option><option value=Mom>Mom</option></select><button id=add>Add</button><ul id=l></ul>", "let g=JSON.parse(localStorage.g||'[]');const draw=()=>l.innerHTML=g.map(x=>'<li>'+x).join('');add.onclick=()=>{if(!m.value||!who.value)return;g.push(who.value+' '+m.value);localStorage.g=JSON.stringify(g);m.value='';who.value='';draw()};draw()")
+        assertTrue("$gift", "Mom Test" in gift.moments[1] && gift.quiet.isEmpty() && Life.unmet("Keep gift ideas for people", gift.moments).isEmpty())
+        val wide = openIt("<main id=app style='width:100%;padding:24px'><button id=go>Go</button><p id=o></p></main>", "go.onclick=()=>o.textContent+=1"); assertTrue("$wide", wide.wide > 8 && "main#app" in wide.sticks)
+        val styled = openIt("<style>#a{background:#123;color:#fff}</style><button id=a>One</button><button id=b>Two</button><p id=o></p>", "a.onclick=()=>o.textContent+='1';b.onclick=()=>o.textContent+='2'"); assertTrue("$styled", styled.bare == listOf("Two"))
+    }
 
     @Test fun job() {
         val voice = System.getenv("GEMMA"); val coder = System.getenv("CODER"); val case = cases[System.getenv("PART")]
@@ -44,10 +100,12 @@ class CoderCheck {
         val engine = System.getenv("ENGINE"); val talks = ComputerTalker(voice!!, engine); val codes = ComputerTalker(coder!!, engine, 16_384)
         val heard = object : Talker by codes {
             var n = 0
-            override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String {
+            override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = noted(prompt, "") { codes.say(prompt, most, heat, seed) }
+            override suspend fun until(prompt: String, most: Int, heat: Float, seed: Int, enough: (String) -> Boolean): String { var cut = false; return noted(prompt, { if (cut) ", cut off" else "" }) { codes.until(prompt, most, heat, seed) { t -> enough(t).also { if (it) cut = true } } } }
+            private suspend fun noted(prompt: String, how: Any, work: suspend () -> String): String {
                 val from = System.nanoTime(); val read = codes.read
-                return codes.say(prompt, most, heat, seed).also {
-                    log("    [coder turn ${++n}: ${codes.read - read} read, ${it.length} letters written, ${(System.nanoTime() - from) / 1_000_000_000} s]")
+                return work().also {
+                    log("    [coder turn ${++n}: ${codes.read - read} read, ${it.length} letters written, ${(System.nanoTime() - from) / 1_000_000_000} s${if (how is Function0<*>) how() else how}]")
                     File(out, "turn-%02d.txt".format(n)).writeText("$prompt\n\n======== the answer ========\n\n$it")
                 }
             }
@@ -70,7 +128,7 @@ class CoderCheck {
                 }
             }
             suspend fun toBuild(first: String, answers: List<String>): Item {
-                val before = d.world.value.items.maxOfOrNull { it.id } ?: 0; val left = answers.toMutableList()
+                var stuck = 0; val before = d.world.value.items.maxOfOrNull { it.id } ?: 0; val left = answers.toMutableList()
                 d.say(first, d.world.value.projects.firstOrNull()?.id)
                 while (true) {
                     until(90) { w -> w.chat.none { it.waiting } && (w.chat.last { !it.mine }.await != null || w.items.any { it.id > before && it.open } || w.jobs.any { it.paused }) }
@@ -81,7 +139,7 @@ class CoderCheck {
                         w.job(item.jobId)!!.let { j -> log("PLAN  ${j.title}: ${j.plan}"); j.steps.forEach { log("      ${it.title} ${it.ownedPaths}: ${it.instructions}") } }
                         d.approve(item.id); until(1) { it.item(item.id)!!.outcome != null }; until(150) { x -> x.items.any { it.id > item.id && it.open } }; continue
                     }
-                    if (item?.kind == Kind.STUCK) { log("STUCK ${item.body}"); d.decide(item.id, item.options[0].label); until(150) { x -> x.items.any { it.id > item.id && it.open } }; continue }
+                    if (item?.kind == Kind.STUCK) { log("STUCK ${item.title}. ${item.body}"); if (++stuck > 2) error("It gave up: ${item.title}"); d.decide(item.id, item.options[0].label); until(150) { x -> x.items.any { it.id > item.id && it.open } }; continue }
                     val asked = w.chat.last { !it.mine }
                     d.say(if (asked.await == Await.BUILD) Fixed.BUILD_IT else left.removeFirstOrNull() ?: Fixed.JUST_BUILD, asked.projectId, replyTo = asked.id)
                     delay(300)

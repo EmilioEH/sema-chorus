@@ -69,8 +69,8 @@ class PhoneHealth(private val context: Context) {
     }
 
     private fun readLowBattery(intent: Intent): Boolean {
-        val status = intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1)
-        val charging = status == BatteryManager.BATTERY_STATUS_CHARGING || status == BatteryManager.BATTERY_STATUS_FULL
+        // The cable counts, not what the battery says about itself: that can still say “charging” a while after.
+        val charging = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0
         val level = intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
         val scale = intent.getIntExtra(BatteryManager.EXTRA_SCALE, 100).coerceAtLeast(1)
         if (level < 0) return false

@@ -13,10 +13,12 @@ import com.emilioeh.semachorus.ai.GemmaBrain
 import com.emilioeh.semachorus.ai.SampleBrain
 import com.emilioeh.semachorus.ai.SampleWorld
 import com.emilioeh.semachorus.talk.EngineSlot
+import com.emilioeh.semachorus.talk.OpenMeteo
 import com.emilioeh.semachorus.talk.LiveGitHubStatus
 import com.emilioeh.semachorus.talk.Looks
 import com.emilioeh.semachorus.talk.ModelState
 import com.emilioeh.semachorus.talk.PhoneVoice
+import com.emilioeh.semachorus.talk.QWEN_9B
 import com.emilioeh.semachorus.talk.Voice
 import com.emilioeh.semachorus.work.Coder
 import com.emilioeh.semachorus.work.GitHubClient
@@ -40,6 +42,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -100,9 +104,9 @@ class ChorusModel(
     constructor(app: Application) : this(app, null, null, File(app.filesDir, "sema.json"))
 
     private val engineSlot = if (still == null) EngineSlot(app, viewModelScope) else null
-    private val phone = if (still == null) PhoneVoice(app, viewModelScope, engineSlot!!) else null
-    val voice: Voice = still ?: phone!!
     private val phoneCoder = if (still == null && coderOverride == null) PhoneCoder(app, viewModelScope, engineSlot!!) else null
+    private val phone = if (still == null) (phoneCoder?.let { PhoneVoice(app, viewModelScope, engineSlot!!, it.store(QWEN_9B)) } ?: PhoneVoice(app, viewModelScope, engineSlot!!)) else null
+    val voice: Voice = still ?: phone!!
     val coder: Coder = coderOverride ?: phoneCoder ?: StillCoder()
 
     private val tokenStore: TokenStore = tokenStoreOverride
@@ -117,9 +121,16 @@ class ChorusModel(
     private val json = Json { ignoreUnknownKeys = true }
     private val saved = file?.takeIf { it.exists() }?.let { runCatching { json.decodeFromString<Saved>(it.readText()) }.getOrNull() }
 
-    private fun online() = director.world.value.settings.online == true
+    /** It asks before the first search, so only a no counts as a no. */
+    private fun online() = director.world.value.settings.online != false
     /** The words Sema is searching for right now. */
     val lookingUp = MutableStateFlow<String?>(null)
+    /** The answer so far, while Sema writes it. */
+    val saying = MutableStateFlow<String?>(null)
+    /** What Sema is doing for this answer, step by step. */
+    val doing = MutableStateFlow<List<Did>>(emptyList())
+
+    private fun able() = Able(phoneCoder?.ready == true, tokenStore.hasToken(), online = online())
 
     private val wiredBrain: Brain = brain ?: run {
         val sample = SampleBrain()
@@ -139,12 +150,14 @@ class ChorusModel(
             sample
         }
         phone?.let {
-            it.timed(GemmaBrain(it.talker, codingDelegate, { it.ready }, can = { Able(phoneCoder?.ready == true, tokenStore.hasToken(), online = online()) }, look = Looks(), looking = { lookingUp.value = it }, githubStatus = LiveGitHubStatus(github)))
+            it.timed(GemmaBrain(it.talker, codingDelegate, { it.ready }, can = ::able, look = Looks(), looking = { lookingUp.value = it }, githubStatus = LiveGitHubStatus(github), duo = it.duo, clocks = true, saying = { s -> saying.value = s }, doing = { d -> doing.value = d }, skies = OpenMeteo()))
         } ?: codingDelegate
     }
 
     val director = Director(viewModelScope, wiredBrain, start ?: saved?.world?.let { if (phoneCoder != null) it.forReal() else it } ?: World())
     val world = director.world
+    // Once the message is there, the bubble that grew has done its part.
+    init { viewModelScope.launch { world.map { it.chat.lastOrNull()?.id }.distinctUntilChanged().collect { saying.value = null; doing.value = emptyList() } } }
     val effectiveTrouble: StateFlow<Trouble> = if (phoneHealth != null) {
         combine(world, phoneHealth.trouble) { w, real ->
             Trouble(
@@ -158,6 +171,12 @@ class ChorusModel(
         combine(world, MutableStateFlow(Trouble())) { w, _ -> w.trouble }
             .stateIn(viewModelScope, SharingStarted.Eagerly, world.value.trouble)
     }
+    /** Set when the app closed by itself last time. Reading that takes a moment, so not while the first screen is drawn. */
+    var ended by mutableStateOf<com.emilioeh.semachorus.work.Ended?>(null)
+    init { if (phoneHealth != null) viewModelScope.launch { ended = withContext(Dispatchers.IO) { com.emilioeh.semachorus.work.Endings.last(app) } } }
+    init { if (phoneCoder != null) director.canBuild = { phoneCoder.ready } }
+    init { director.onBroken = { ended = com.emilioeh.semachorus.work.Endings.caught(getApplication(), it) } }
+    fun knowsWhy() { ended?.let { com.emilioeh.semachorus.work.Endings.known(getApplication(), it) }; ended = null }
     var here by mutableStateOf(saved?.here ?: Here())
 
     /** The last thing you did, for a few seconds. */
@@ -181,8 +200,11 @@ class ChorusModel(
             WorkService.onTimeoutCallback = {
                 director.world.value.jobs.filter { it.working && !it.paused }.forEach { director.pause(it.id, true) }
             }
+            viewModelScope.launch { phoneHealth.trouble.collect { director.phone(it) } }
             viewModelScope.launch {
                 director.busy.collectLatest { busy ->
+                    // Between two steps nothing runs for a moment. That isn't the end of the work.
+                    if (busy != Busy.WORKING) delay(4_000)
                     val active = director.world.value.jobs.firstOrNull { it.working && !it.paused }
                     WorkService.sync(
                         app,
@@ -239,7 +261,7 @@ class ChorusModel(
     fun draft(key: String) = here.drafts[key] ?: ""
     fun type(key: String, text: String) {
         // Loading the model takes a few seconds, so it starts with your first letter.
-        if (text.isNotEmpty() && draft(key).isEmpty() && !key.startsWith("new.") && director.busy.value != Busy.WORKING) voice.wake()
+        if (text.isNotEmpty() && draft(key).isEmpty() && !key.startsWith("new.") && director.busy.value != Busy.WORKING) voice.wake(director.world.value.let { w -> com.emilioeh.semachorus.talk.Conversation.start(chatProject, openItem, w, System.currentTimeMillis(), able()) })
         here = here.copy(drafts = if (text.isEmpty()) here.drafts - key else here.drafts + (key to text)) }
 
     fun showChat(on: Boolean, tall: Boolean = false) { here = here.copy(chat = on, chatTall = on && tall) }
@@ -264,6 +286,7 @@ class ChorusModel(
         forget?.cancel()
         forget = viewModelScope.launch { delay(10_000); undo = null }
     }
+    init { viewModelScope.launch { director.drops.collect { before -> undo = "Dropped it" to before; forget?.cancel(); forget = viewModelScope.launch { delay(10_000); undo = null } } } }
     fun takeBack() { undo?.let { director.replace(it.second) }; settle() }
     private fun settle() { forget?.cancel(); undo = null }
 

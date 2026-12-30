@@ -12,7 +12,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
-import androidx.core.content.ContextCompat
+import com.emilioeh.semachorus.BuildConfig
 import com.emilioeh.semachorus.MainActivity
 import com.emilioeh.semachorus.R
 
@@ -32,16 +32,26 @@ class WorkService : Service() {
         if (intent?.action == ACTION_STOP) {
             releaseWake()
             stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelf()
+            // Only up to this request: work that started again in the meantime keeps its service.
+            stopSelf(startId)
             return START_NOT_STICKY
         }
         val title = intent?.getStringExtra(EXTRA_TITLE) ?: "Sema is working"
         val detail = intent?.getStringExtra(EXTRA_DETAIL) ?: "Running on this phone"
         ensureChannel()
         val notification = buildNotification(title, detail)
+        // If the app closed right after this step the last time, the work goes on without the notification from now on.
+        val tries = getSharedPreferences("work", MODE_PRIVATE)
+        if (tries.getInt("off", 0) == BuildConfig.VERSION_CODE || tries.getInt("trying", 0) == BuildConfig.VERSION_CODE && !here) {
+            tries.edit().putInt("off", BuildConfig.VERSION_CODE).remove("trying").apply(); stopSelf(startId); return START_NOT_STICKY
+        }
+        here = true
+        tries.edit().putInt("trying", BuildConfig.VERSION_CODE).commit()
+        timer.postDelayed({ tries.edit().remove("trying").apply() }, 3_000)
+        // Android may say no, for example after six hours of this in a day. The work then goes on without the notification.
         runCatching {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
-        }
+        }.onFailure { stopSelf(startId); return START_NOT_STICKY }
         timer.removeCallbacks(again)
         again.run()
         return START_NOT_STICKY
@@ -76,7 +86,7 @@ class WorkService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         return Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_launcher_monochrome)
             .setContentTitle(title)
             .setContentText(detail)
             .setOngoing(true)
@@ -98,6 +108,8 @@ class WorkService : Service() {
     }
 
     companion object {
+        /** Set once this run of the app has asked for the notification. */
+        @Volatile private var here = false
         private const val CHANNEL_ID = "sema_work"
         private const val NOTIFICATION_ID = 4102
         private const val ACTION_STOP = "com.emilioeh.semachorus.work.STOP"
@@ -108,13 +120,18 @@ class WorkService : Service() {
         /** Optional hook invoked if Android 17 fires dataSync timeout so Director can pause cleanly. */
         @Volatile var onTimeoutCallback: (() -> Unit)? = null
 
+        /**
+         * Never with startForegroundService: that is a promise, and Android closes the whole app when the service is
+         * stopped before it could keep it. Work often starts and ends within a moment, for example when the model that
+         * writes code isn't there. Work starts while you look at the app, and then a plain start is allowed.
+         */
         fun sync(context: Context, working: Boolean, title: String = "Sema is working", detail: String = "Running on this phone") {
             runCatching {
                 if (working) {
                     val intent = Intent(context, WorkService::class.java)
                         .putExtra(EXTRA_TITLE, title)
                         .putExtra(EXTRA_DETAIL, detail)
-                    ContextCompat.startForegroundService(context, intent)
+                    context.startService(intent)
                 } else {
                     context.startService(Intent(context, WorkService::class.java).setAction(ACTION_STOP))
                 }

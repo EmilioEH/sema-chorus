@@ -26,6 +26,8 @@ object Native {
     external fun count(at: Long, text: ByteArray): Int
     external fun choose(at: Long, prompt: ByteArray, letters: ByteArray): FloatArray?
     external fun say(at: Long, prompt: ByteArray, most: Int, heat: Float, seed: Int): ByteArray?
+    /** What [say] has written so far. May be asked from any thread. */
+    external fun heard(at: Long): ByteArray
 }
 
 /** What a talking model can do. The app has the real one, tests have one that says what they want to hear. */
@@ -33,7 +35,18 @@ interface Talker {
     /** How likely each letter is as the answer. */
     suspend fun choose(prompt: String, letters: String): List<Float>
     suspend fun say(prompt: String, most: Int = 170, heat: Float = .2f, seed: Int = 7): String
+    /** The same as [say], and [heard] gets everything written so far, a few times a second. */
+    suspend fun tell(prompt: String, most: Int, heat: Float, seed: Int, heard: (String) -> Unit): String = say(prompt, most, heat, seed).also(heard)
+    /** The same as [say], but it ends as soon as [enough] is there. A small model that writes code often has what it needs and rambles on for minutes. */
+    suspend fun until(prompt: String, most: Int, heat: Float, seed: Int, enough: (String) -> Boolean): String = say(prompt, most, heat, seed)
+    /** Reads this ahead of time, so an answer that starts the same way comes sooner. Nobody waits for it. */
+    fun warm(prompt: String) {}
+    /** All the time it ever spent on getting loaded, in billionths of a second. */
+    val loading: Long get() = 0
 }
+
+/** What is in memory: the file, its room, and whether the chip has it. */
+data class Loaded(val path: String, val context: Int, val chip: Boolean)
 
 /** The message is for the user: what happened, in plain words. */
 class TalkFailed(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -42,9 +55,9 @@ const val CONTEXT = 4096
 /** The Fold 8 has 8 fast cores. The phone tests used 6, so the screen always has some to itself. More threads than cores is very slow. */
 val THREADS = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 6)
 
-class TalkService : Service() {
+open class TalkService : Service() {
     private var at = 0L
-    private var loaded: Triple<String, Int, Boolean>? = null
+    private var loaded: Loaded? = null
     private val one = Any()
     @Volatile private var now = 0
     @Volatile private var stopped = 0
@@ -59,7 +72,7 @@ class TalkService : Service() {
     private val binder = object : ITalk.Stub() {
         override fun load(path: String, context: Int, threads: Int, chip: Boolean) {
             synchronized(one) {
-                val want = Triple(path, context, chip)
+                val want = Loaded(path, context, chip)
                 if (at != 0L) { if (loaded == want) return; Native.close(at); at = 0 }
                 at = try { Native.load(path.toByteArray(), applicationInfo.nativeLibraryDir.toByteArray(), context, threads, chip) } catch (e: LinkageError) { throw IllegalStateException("this phone can't run the engine") }
                 loaded = want
@@ -67,6 +80,8 @@ class TalkService : Service() {
         }
         override fun choose(call: Int, prompt: ByteArray, letters: ByteArray) = run(call) { Native.choose(at, prompt, letters) }
         override fun say(call: Int, prompt: ByteArray, most: Int, heat: Float, seed: Int) = run(call) { Native.say(at, prompt, most, heat, seed) }
+        // Never waits for the one who writes, or it would only hear the end. The number is taken once, because a new load may come in between.
+        override fun heard(call: Int): ByteArray = if (now == call && at != 0L && stopped != call) Native.heard(at) else ByteArray(0)
         override fun stop(call: Int) { stopped = call; if (now == call && at != 0L) Native.stop(at) }
     }
 
@@ -91,7 +106,7 @@ class EngineSlot(private val context: Context, private val scope: CoroutineScope
     val turn = Mutex()
     var link: ServiceConnection? = null
     var engine: ITalk? = null
-    var loaded: Triple<String, Int, Boolean>? = null
+    var loaded: Loaded? = null
     var owner: PhoneTalker? = null
     var leaving: Job? = null
 
@@ -142,6 +157,8 @@ class PhoneTalker(
     private val chipPatienceMs: Long = 90_000L,
     private val roleName: String = "talking",
 ) : Talker {
+    @Volatile override var loading = 0L
+        private set
     /** Null while the processor does the work. */
     private var chip: Chip? = null
     var calls = 0
@@ -156,8 +173,37 @@ class PhoneTalker(
     override suspend fun choose(prompt: String, letters: String) = use { talk, call -> talk.choose(call, prompt.toByteArray(), letters.toByteArray())?.toList() }
     override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = use { talk, call -> talk.say(call, prompt.toByteArray(), most, heat, seed)?.toString(Charsets.UTF_8) }
 
-    /** Loads the model ahead of time, while you type. */
-    fun wake() { scope.launch { runCatching { slot.turn.withLock { awake(); rest() } } } }
+    override suspend fun tell(prompt: String, most: Int, heat: Float, seed: Int, heard: (String) -> Unit): String = use { talk, call ->
+        val over = java.util.concurrent.atomic.AtomicBoolean()
+        val hearing = kotlin.concurrent.thread(name = "hearing") {
+            var last = 0
+            while (!over.get()) {
+                Thread.sleep(70)
+                val now = runCatching { talk.heard(call) }.getOrNull() ?: break
+                if (now.size > last && !over.get()) { last = now.size; heard(now.toString(Charsets.UTF_8)) }
+            }
+        }
+        try { talk.say(call, prompt.toByteArray(), most, heat, seed)?.toString(Charsets.UTF_8) } finally { over.set(true); hearing.join() }
+    }
+
+    override suspend fun until(prompt: String, most: Int, heat: Float, seed: Int, enough: (String) -> Boolean): String = use { talk, call ->
+        val over = java.util.concurrent.atomic.AtomicBoolean(); val cut = java.util.concurrent.atomic.AtomicReference<String?>()
+        val hearing = kotlin.concurrent.thread(name = "hearing") {
+            while (!over.get()) {
+                Thread.sleep(250)
+                val now = runCatching { talk.heard(call) }.getOrNull()?.toString(Charsets.UTF_8) ?: break
+                if (!over.get() && enough(now)) { cut.set(now); runCatching { talk.stop(call) }; break }
+            }
+        }
+        val all = try { talk.say(call, prompt.toByteArray(), most, heat, seed)?.toString(Charsets.UTF_8) } finally { over.set(true); hearing.join() }
+        cut.get() ?: all
+    }
+
+    /** Loads the model ahead of time, while you type, and lets it read what every answer starts with. */
+    fun wake(start: String? = null) { scope.launch { runCatching { slot.turn.withLock { awake(); rest() }; if (start != null) choose(start, "A") } } }
+
+    // Only while this model is still the one that is loaded.
+    override fun warm(prompt: String) { scope.launch { runCatching { if (slot.owner === this@PhoneTalker && !slot.turn.isLocked) choose(prompt, "A") } } }
 
     private suspend fun <T : Any> use(work: (ITalk, Int) -> T?): T = slot.turn.withLock {
         try {
@@ -197,13 +243,13 @@ class PhoneTalker(
         val (file, what) = model() ?: error("it isn't on the phone anymore")
         val current = slot.loaded
         slot.engine?.let {
-            if (it.asBinder().isBinderAlive && current != null && current.first == file.path && current.second == what.context && (!careful || !current.third)) {
-                chip = if (current.third) chipFor(what) else null
+            if (it.asBinder().isBinderAlive && current != null && current.path == file.path && current.context == what.context && (!careful || !current.chip)) {
+                chip = if (current.chip) chipFor(what) else null
                 slot.owner = this
                 return it
             }
         }
-        wakingNow.value = true
+        wakingNow.value = true; val from = System.nanoTime()
         try {
             val may = chipFor(what)
             if (what.chip && !careful && may.why == null) loadOnChip(file, what, may)?.let { return it }
@@ -211,10 +257,10 @@ class PhoneTalker(
             return slot.connect().also {
                 withContext(Dispatchers.IO) { it.load(file.path, what.context, THREADS, false) }
                 slot.engine = it
-                slot.loaded = Triple(file.path, what.context, false)
+                slot.loaded = Loaded(file.path, what.context, false)
                 slot.owner = this
             }
-        } finally { wakingNow.value = false }
+        } finally { wakingNow.value = false; loading += System.nanoTime() - from }
     }
 
     /** Null when the chip can't do it. Then a fresh process loads the model on the processor. */
@@ -230,7 +276,7 @@ class PhoneTalker(
                 may.passed()
             }
             slot.engine = talk
-            slot.loaded = Triple(file.path, what.context, true)
+            slot.loaded = Loaded(file.path, what.context, true)
             slot.owner = this
             return talk
         } catch (e: RemoteException) { may.fell()

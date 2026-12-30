@@ -13,7 +13,7 @@ class RecallTest {
     private val start = 1_798_531_200_000L // December 29, 2026
     /** A model that would make things up, if anybody asked it. */
     private object Liar : Talker {
-        override suspend fun choose(prompt: String, letters: String) = letters.indices.map { if (it == 0) .9f else .01f }
+        override suspend fun choose(prompt: String, letters: String) = letters.indices.map { if (it == letters.lastIndex) .9f else .01f }
         override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = "It's on May 5."
     }
     private fun play(world: World = SampleWorld.make(start), then: TestScope.(Director) -> Unit) = runTest {
