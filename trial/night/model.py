@@ -16,7 +16,7 @@ class Model:
         self.calls = self.wrote = self.read = self.cached = 0
         self.busy = 0.0
 
-    def chat(self, messages, tools=None, max_tokens=6000, think=3000, schema=None, temperature=None, role="coder", choice="auto"):
+    def chat(self, messages, tools=None, max_tokens=6000, think=3000, schema=None, temperature=None, role="coder", choice="auto", effort=None):
         """Returns the reply as {content, thoughts, tool_calls, finish, used}. used = tokens in memory after it."""
         left = self.deadline - time.time()
         if left < 60:
@@ -24,6 +24,8 @@ class Model:
         kwargs = dict(self.cfg.get("kwargs") or {})
         if not think:
             kwargs.update(enable_thinking=False)
+        if effort and "reasoning_effort" in kwargs:
+            kwargs["reasoning_effort"] = effort
         self.calls += 1
         body = {"messages": messages, "max_tokens": max_tokens + (think or 0), "cache_prompt": True,
                 "temperature": self.cfg.get("temperature", 0.6) if temperature is None else temperature,

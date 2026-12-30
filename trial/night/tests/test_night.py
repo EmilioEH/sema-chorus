@@ -208,11 +208,12 @@ class Series(unittest.TestCase):
         f = "MiniMap.kt"
         edit = lambda a, b: ("Edit", {"file_path": f, "old_string": a, "new_string": b})
         use = ("UseApp", {"steps": [{"do": "wait"}]})
+        verdict = lambda shown: {"content": json.dumps({"wanted": [{"thing": "He sees a pill.", "proof": "step 1", "shown": shown}], "broken": []})}
         plays = {
             "spec": [{"content": json.dumps({"now": "n", "after": ["He taps the map and sees a pill."], "same": []})}],
             "coder": [edit("Text(label)", "Text(label + 1)"), use, ("Finish", {"summary": "one"}), edit("Text(label + 1)", "Text(label + 2)"), use, ("Finish", {"summary": "two"})],
-            "tester": [use, ("Verdict", {"asked_for": "x", "works": False, "problems": ["no pill"]}), use, ("Verdict", {"asked_for": "x", "works": "true", "problems": []}),
-                       use, ("Verdict", {"asked_for": "x", "works": True, "problems": []})],
+            "tester": [use, ("Done", {})] * 4,
+            "judge": [verdict("no"), verdict("yes"), verdict("not tried"), verdict("yes")],
         }
         asked = []
 
@@ -241,7 +242,7 @@ class Series(unittest.TestCase):
         self.assertEqual(len(out["tries"]), 1)
         self.assertEqual([v["works"] for v in out["tries"][0]["verdicts"]], [False, True, True])
         self.assertIn("Text(label + 2)", out["tries"][0]["diff"])
-        self.assertTrue(any("no pill" in text for role, text in asked if role == "coder"))
+        self.assertTrue(any("sees a pill" in text for role, text in asked if role == "coder"))
 
 
 if __name__ == "__main__":
