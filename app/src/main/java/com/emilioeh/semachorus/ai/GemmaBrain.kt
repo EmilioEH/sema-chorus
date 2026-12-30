@@ -112,6 +112,7 @@ class GemmaBrain(
             ordered(said, world)?.let { return it }
 
         val r = converse(said, world, question?.let { "You asked them: “${it.asks ?: it.text}” They haven't answered that yet. Answer what they say now. The question comes back by itself." })
+            ?: Gist.sum(said.text)?.let { Reply(it.substringAfter(": ").replaceFirstChar { c -> c.uppercase() }) } // the app already did the sum
             ?: Reply("Sorry, that came out as nonsense. Say it once more?")
         return r
     }
