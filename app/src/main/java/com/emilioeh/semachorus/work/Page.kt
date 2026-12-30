@@ -132,6 +132,13 @@ object Life {
         return ends(now).filter { (name, e) -> e.first > high && (before[name]?.first ?: return@filter false) <= high }.map { (name, e) -> "$name with “${e.second}” doesn't fit on the first screen anymore: it ends ${e.first} px down, and the screen is $high px high. Before this change it fitted. Fix: only what the user named gets another size, everything else goes back to the size it had. If one number should be big, app.js puts that number in an element of its own, like <span class=\"amount\">, on a line of its own, and only that one gets big." }.take(1)
     }
 
+    private val entry = Regex("^((input|select|textarea)#[^,. ]+)")
+    /** "Add a button for a quick wash" also hid the box for the minutes, and then no other wash could be timed. */
+    fun goneBoxes(was: List<String>, now: List<String>): List<String> {
+        fun boxes(l: List<String>) = l.mapNotNull { entry.find(it)?.value }.distinct()
+        return if (now.size >= 30) emptyList() else (boxes(was) - boxes(now).toSet()).map { "The box “$it” was there before this change, and now it's gone. The user didn't ask for that. Fix: show it again, with its label, and keep the new part too." }
+    }
+
     /** What worked in [was] and doesn't in [now]. A fix once got rid of a lost check mark by getting rid of the check boxes and the list. */
     fun lost(was: List<String>, now: List<String>, asked: String = ""): List<String> {
         if (was.size < 3 || now.size < 3) return emptyList()

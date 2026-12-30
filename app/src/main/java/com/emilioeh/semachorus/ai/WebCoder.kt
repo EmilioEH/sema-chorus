@@ -150,7 +150,7 @@ internal class WebCoder(
         val removing = Regex("\\b(remove|delete|drop|get rid|without|replace|hide|rename|call it|instead)\\b", RegexOption.IGNORE_CASE).containsMatchIn(job.ask)
         // What this change itself brought has to stay too, or the easiest fix for a button is no button.
         var first: PageReport? = null
-        fun gone(r: PageReport): List<String> = ((if (before == null || removing) emptyList() else before.names.filter { it !in r.names }.map { "The button “$it” was there before this change, and now it's gone." } + Life.lost(before.moments, r.moments, job.ask)) +
+        fun gone(r: PageReport): List<String> = ((if (before == null || removing) emptyList() else before.names.filter { it !in r.names }.map { "The button “$it” was there before this change, and now it's gone." } + Life.lost(before.moments, r.moments, job.ask) + (if (before == null || removing) emptyList() else Life.goneBoxes(before.looks, r.looks))) +
             first?.let { f -> f.names.filter { it !in r.names }.map { "The button “$it” was there a moment ago, and now it's gone. Fix what went wrong and keep the button." } + Life.lost(f.moments, r.moments) }.orEmpty()).distinctBy { it.substringBefore(" was there") }
         // "Make it bigger" gave a rule for a part that isn't there. Nothing broke, and nothing changed either.
         fun same(r: PageReport) = before != null && before.looks.isNotEmpty() && !unseenAsk.containsMatchIn(job.ask) && still(r.looks) == still(before.looks) && still(r.moments) == still(before.moments) && r.names == before.names && r.order == before.order

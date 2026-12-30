@@ -227,6 +227,12 @@ class WebCoderTest {
         assertTrue(Life.pushedOut(look(32, 96), look(64, 400)).single().startsWith("div#pays.big with “Each Person Pays \$1.12” doesn't fit")); assertEquals(emptyList<String>(), Life.pushedOut(look(32, 96), look(48, 200))); assertEquals(emptyList<String>(), Life.pushedOut(look(32, 500), look(64, 800)))
     }
 
+    @Test fun `a new button doesn't cost a box`() {
+        val was = listOf("h1, letters 24 px bold, #fff, 348 by 28 px, 16 px down: “Laundry Timer”", "input#loadName, letters 20 px, #fff, 308 by 59 px, 114 px down", "input#minutes, letters 20 px, #fff, 308 by 59 px, 219 px down", "button#startBtn, letters 18 px, #fff, 308 by 50 px, 300 px down: “Start”")
+        val fix = Life.goneBoxes(was, was.filter { "minutes" !in it } + "button#quickBtn, letters 18 px, #fff, 308 by 50 px, 360 px down: “Quick Wash”").single()
+        assertTrue(fix, "input#minutes" in fix && "show it again" in fix); assertEquals(emptyList<String>(), Life.goneBoxes(was, was + "input#x, letters")); assertEquals(emptyList<String>(), Life.goneBoxes(emptyList(), was))
+    }
+
     @Test fun `a plan that goes in circles is cut off and still counts`() = runBlocking {
         val start = "{\"title\":\"Bill Splitter\",\"youGet\":[\"See what each pays with the tip\"],\"screen\":\"a box: \\\"Bill\\\"\",\"does\":\"adds the tip and divides the bill\",\"example\":\"\",\"watchFor\":\"x\",\"notNow\":[\"History\", "
         val coder = object : Talker { var turns = 0; var cut = 0
