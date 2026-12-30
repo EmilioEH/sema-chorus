@@ -121,13 +121,38 @@ class Project:
             return False, f"{path} already has {before.count(chr(10)) + 1} lines, and this would throw most of them away. Use Edit."
         return self._save(path, before, content if content.endswith("\n") else content + "\n")
 
+    @staticmethod
+    def _close_else(before, after):
+        """An edit that ends in "else {" around the rest of a function lacks one bracket at that function's end. Puts it there."""
+        a, b = before.split("\n"), after.split("\n")
+        bare = kt.blank(after)
+        if bare.count("{") - bare.count("}") != 1:
+            return None
+        first = next((n for n, (x, y) in enumerate(zip(a, b)) if x != y), None)
+        if first is None:
+            return None
+        same = next((n for n, (x, y) in enumerate(zip(reversed(a), reversed(b))) if x != y), 0)  # untouched lines at the end
+        if not any(re.search(r"\belse\s*(?:->)?\s*\{\s*$", l) for l in b[first:len(b) - same]):
+            return None
+        end = next((n for n in range(len(b) - same, len(b)) if b[n].rstrip() == "}"), None)
+        if end is None:
+            return None
+        fixed = "\n".join(b[:end] + ["    }"] + b[end:])
+        return None if kt.bracket_problem(fixed) else fixed
+
     def _save(self, path, before, after):
         told = []
         if path.endswith(".kt"):
             after, gone = kt.tidy_imports(after)
             wrong = kt.bracket_problem(after)
+            if wrong and before and kt.bracket_problem(before) is None:
+                closed = self._close_else(before, after)
+                if closed:
+                    after, wrong = closed, None
+                    told.append("Your new else wraps the rest of the function, so its closing bracket was added at the end for you.")
             if wrong and (not before or kt.bracket_problem(before) is None):
-                return False, f"Not saved: after this edit {wrong}, so the file would not compile. Send the edit again with all of its brackets."
+                return False, (f"Not saved, the file is as it was: after this edit {wrong}, so it would not compile. Send the edit again with all of its brackets. "
+                               "To put something in front of the rest of a function, end the new part with return instead of an else around the rest: if (x) { ...; return }")
             after, added = self.fill_imports(path, before, after)
             if added:
                 told.append("Imports added for you: " + ", ".join(added))
