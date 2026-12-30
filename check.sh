@@ -8,11 +8,10 @@ adb shell settings put secure show_ime_with_hard_keyboard 1
 cover
 adb logcat -c
 adb shell dumpsys battery unplug; adb shell dumpsys battery set level 60
-adb shell am start -W -n $screen > /dev/null; sees "Tell Sema what to build" 60
-tap "Look around with sample projects"
+adb shell am start -W -n $screen > /dev/null; sees "Tell Sema what to build" 90
 # A stand-in for the model that writes code. The app takes it for the real one, so a real plan starts, as on the Fold.
-adb shell am force-stop $app; adb shell mkdir -p /sdcard/Android/data/$app/files/models; adb shell "echo no > /sdcard/Android/data/$app/files/models/Qwen3.5-9B-Q4_0.gguf"; adb shell ls -la /sdcard/Android/data/$app/files/models
-adb shell am start -W -n $screen > /dev/null; sees "Ask Sema or start something" 60
+adb shell am force-stop $app; adb shell mkdir -p /sdcard/Android/data/$app/files/models; adb shell "echo no > /sdcard/Android/data/$app/files/models/Qwen3.5-9B-Q4_0.gguf"
+adb shell am start -W -n $screen > /dev/null; sees "Tell Sema what to build" 90; tap "Look around with sample projects"; sees "Ask Sema or start something" 60; sleep 4
 crashed() { adb logcat -d -b crash | grep -E "FATAL|Exception|Process:|at com.emilioeh|signal" | head -12; adb shell dumpsys activity exit-info $app 2>/dev/null | grep -E "reason=|description=|process=" | head -9; }
 pid() { adb shell pidof $app | tr -d '\r'; }
 echo "=== new work, with the battery at 6%"

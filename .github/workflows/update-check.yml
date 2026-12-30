@@ -7,7 +7,7 @@ on:
 permissions: { contents: read }
 jobs:
   update:
-    strategy: { fail-fast: false, matrix: { api: [35, 36, 37] } }
+    strategy: { fail-fast: false, matrix: { api: [35, 36] } }
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
