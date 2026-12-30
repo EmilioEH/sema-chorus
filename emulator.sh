@@ -40,3 +40,4 @@ cover() { adb shell wm density 480; adb shell wm size 1248x1972; sleep 3; echo "
 unfold() { adb shell wm density 445; adb shell wm size 2448x1848; sleep 3; echo "--- unfolded"; }
 pages() { for _ in 1 2 3 4 5; do look; has 'text="Inbox"' && { echo "ok, back at the three pages"; return; }; back; done; fail "no way back to the three pages"; }
 back() { adb shell input keyevent BACK; sleep 1; }
+scroll() { local n=0; while ! { look; has "$1"; }; do adb shell input swipe 600 1400 600 800 400; sleep 1; n=$((n+1)); [ $n -gt 14 ] && fail "can't find: $1"; done; echo "ok, sees: $1"; } # down until it shows
