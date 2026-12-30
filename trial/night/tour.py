@@ -148,9 +148,9 @@ def _way(steps, new, i):
             else:
                 got = _names(was, now)
         elif way and same:
-            got = f"this is the way back, it undoes {first}"
-            if s == steps[i - 1]:
-                got += f' (the button reads "{s["target"]}" both times)' if s["do"] == "tap" else ""
+            got = "this is the way back, everything is as it was at the start"
+            if s == steps[i - 1] and s["do"] == "tap":
+                got += f'. That works, but the button always reads "{s["target"]}", whichever of the two it will do'
         else:
             got = app._step(was, now)
             got = " | ".join([l for l in got if not l.startswith("moved: ")] or got)
@@ -293,6 +293,21 @@ def _pair(now, before):
     return _lines(a), _lines(b), [l for l in both if l.startswith(("saved ", "Drawn in both"))]
 
 
+def _boxes_said(a, b, both):
+    """Which boxes each app draws, instead of what one has more than the other: that is read right far more often."""
+    common = [x for l in both if l.startswith("Drawn in both: ") for x in l.removeprefix("Drawn in both: ").removeprefix("a box ").split(", a box ")]
+    sides = []
+    for k in (a, b):
+        drawn = [l for l in k if l.startswith("The drawing: ")]
+        bits = [x for l in drawn for x in l.removeprefix("The drawing: ").split("; ")]
+        if not bits or any(not x.startswith(("a box is drawn ", "no box ")) for x in bits):
+            return a, b, both
+        here = [x.removeprefix("a box is drawn ") for x in bits if x.startswith("a box is drawn ")]
+        here = list(dict.fromkeys(here + common))
+        sides.append([l for l in k if l not in drawn] + ["it draws " + (f"only one box, {here[0]}" if len(here) == 1 else f"{len(here)} boxes: " + "; ".join(here) if here else "no box around anything")])
+    return sides[0], sides[1], [l for l in both if not l.startswith("Drawn in both: ")]
+
+
 def _lines(side):
     """A text that wraps gets the height its lines need. Said out loud, or that height looks like a mistake."""
     fonts = {m.group(1): float(m.group(2)) for l in side for m in [re.match(r"(?:saved )?items\[([^\]]+)\]\.fontSize(?:: [\d.]+ ->| stays) ([\d.]+)$", l)] if m}
@@ -382,6 +397,7 @@ def words(t, limit=6500):
                 if not moved or steps:
                     continue
                 a = ["moved or resized: " + ", ".join(moved)[:200]]
+            a, b, both = _boxes_said(a, b, both)
             what = "\n   OLD app: " + ("; ".join(b)[:600] or "nothing of what the new app did") + "\n   NEW app: " + ("; ".join(a)[:600] or "nothing of what the old app did")
             if both:
                 what += "\n   in both: " + "; ".join(l.removeprefix("Drawn in both: ") for l in both)[:300]
