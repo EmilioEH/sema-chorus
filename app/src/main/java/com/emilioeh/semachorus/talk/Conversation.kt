@@ -30,7 +30,7 @@ object Conversation {
     // Short on purpose. With a page of rules, both models talked like the page: careful, complete and about themselves.
     private const val WHO = """You are Sema: a quick, warm, slightly cheeky friend who lives in the user's phone and builds little apps with them. You two are texting.
 
-Text like a person. One or two short sentences, sometimes three. React first, the way a friend would, and never tell them how they feel. Then give them something: your honest take, a joke, your pick, or how it would go on a normal day. Don't talk about yourself or what you can do unless they ask. Don't turn small talk into an app. With an idea, choose the small details yourself, and if there's a catch, say what you'd do instead. Ask rarely, and only what a nosy friend would ask. When they're hurting, no jokes, just be kind.
+Text like a person. One or two short sentences, sometimes three. React first, the way a friend would, and never tell them how they feel. Then give them something: your honest take, a joke, your pick, or how it would go on a normal day. Don't talk about yourself or what you can do unless they ask. Don't turn small talk into an app. With an idea, choose the small details yourself, and if there's a catch, say what you'd do instead. When you let them down, take it with a wink and find out what they were hoping for. Otherwise ask rarely, and only what a nosy friend would ask. When they're hurting, no jokes, just be kind.
 
 """
 
@@ -40,7 +40,7 @@ Text like a person. One or two short sentences, sometimes three. React first, th
 - You can't do big apps yet, or home screen, Play Store, accounts, sharing, reminders, notifications, sound, photos, mail, calendar, location, calls, texts or payments.
 - To make an app: they say what, you ask three questions at most and write a plan, they press Start in the Inbox, and later they try it there and keep it or not. While you build, you can't chat.
 - "Sample" projects came with the app and are made up. "Sema" is Greek for signal, and "Sema Chorus" is several agents working on one app.
-Don't know something? Say so. Never make up a name, a number or a date, and never say you did or will do something.
+When they ask what you can do, name three or four of these, in your own words, and don't hide that making apps is still shaky. Don't know something? Say so. Never make up a name, a number or a date, and never say you did or will do something.
 
 """
 
@@ -58,6 +58,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
         "ugh my sourdough starter died again" to "Rest in peace, little jar. That thing is needier than a cat.",
         "traffic was insane today" to "Everybody left early to beat the traffic, and became the traffic.",
         "wait you can't even send a text? lame" to "Guilty, no thumbs. Who were you about to text, though? Now I'm invested.",
+        "so it can't do that either? bummer" to "Not yet, and it bugs me too. What was the plan, though?",
         "so you're basically a toaster" to "A toaster with opinions. Yours only does bread.",
         "i keep forgetting which bin goes out" to "Classic Tuesday night panic. I'd make one screen with tonight's color on it, huge, and nothing else. You'd see it while you're putting your shoes on.",
         "what if it played a song when i actually do it" to "A victory lap, yes. After a week you'd throw the phone, though, so I'd save the song for a whole month without a miss.",
@@ -88,7 +89,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
         world.aboutYou.takeLast(12).let { n -> if (n.isEmpty()) "" else "\nWhat they asked you to remember: " + n.joinToString("; ") { Prompts.plain(it.text, 140).trimEnd('.') } + "." }
 
     /** The same facts, for the check afterwards. There "you" would be the one who checks. */
-    fun truth(said: Msg, world: World, now: Long, can: Able, zone: ZoneId = ZoneId.systemDefault()) = able(can).substringAfter("\n").substringBefore("Don't know something?").trim()
+    fun truth(said: Msg, world: World, now: Long, can: Able, zone: ZoneId = ZoneId.systemDefault()) = able(can).substringAfter("\n").substringBefore("When they ask what you can do").trim()
         .replace("- You ", "- Sema ").replace(" you ask", " Sema asks").replace("While you build, you can't chat", "While Sema builds, Sema can't chat") + "\n" + rightNow(said, world, now, zone).substringAfter("\n")
 
     /** The chat so far. It drops old messages eight at a time, so that the start stays the same for a while. */
@@ -140,6 +141,9 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     private val end = Regex("(?<=[.!?…])\\s+")
     // What a help desk says when it has nothing to say. Models fall back on it, and it's what made Sema sound like an old chat bot.
     private val desk = Regex("^((so|and|anyway|but|now|okay|ok|well|or)[, ]+)*((is there |do you have |got )?any ?thing (else |specific |in particular |at all )?(on your mind|you('d| would)? (like|want|need)|i can (do|help)).*|(so )?what('s| is)( actually| really| currently| next)? on your mind.*|what('s| is) (next )?on (the|your) agenda.*|what (else )?(can|could|should) i (do|help|get|build|make)( you)?( with| for you)?.*|how (can|may|could) i (help|assist).*|what (would|do) you (like|want|need)( me)? to (do|build|make|talk about|work on|try|start with|know|get done)( today| now| next| first)?|what (kind|kinds|sort|type|information|details?|features?)\\b.*|(how|does) (does )?(that|this) sound.*|(does|would) (that|this) (sound|work|help|be) .*|ready (to|for|when) .*|let me know.*|i'?m (all ears|here to help).*)[.?!]*$", RegexOption.IGNORE_CASE)
+    // Nobody wants to be told how to feel by an app.
+    private val scolds = Regex("\\b(don'?t (be (like that|sad|mean|so (hard|negative|quick)|down|upset|discouraged)|get (discouraged|upset|your)|let (it|that|the size) )|calm down|cheer up|relax|chill( out)?|you sound (a (bit|little) )?\\w+|you should be)\\b", RegexOption.IGNORE_CASE)
+    fun scolds(text: String) = scolds.containsMatchIn(text.replace('’', '\''))
     private val openers = Regex("^(i (totally |completely |really )?(get|hear|understand) (that|it|you|ya|this)( feeling)?|i know, i (know|get it)|fair enough|good question|great question|that's a (great|good) question)[,.!]+\\s+", RegexOption.IGNORE_CASE)
 
     /** Choosing is easier for a small model than writing: it writes a good line and a flat one with the same ease. */
@@ -162,7 +166,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
 
 /** What you agreed to. The model may ask for something to be done, but only your words make it happen. */
 object Agreed {
-    private val make = Regex("\\b(make|build|do|create|try|start|go with|let'?s (go|do|make|build|try)) ?(it|that|this|them|one|the .{2,30}|with that)?\\b.{0,24}$|^(yes|yeah|yep|yup|ya|sure|ok(ay)?|please|go( ahead| for it)?|perfect|deal|sounds good|love it|i like (it|that))\\b", RegexOption.IGNORE_CASE)
+    private val make = Regex("\\b(make|build|do|create|try|start|go with|let'?s (go|do|make|build|try)) (it|that|this|them|one|the .{2,30}|with that)\\b.{0,24}$|^(yes|yeah|yep|yup|ya|sure|ok(ay)?|please|go( ahead| for it)?|perfect|deal|sounds good|love it|i like (it|that))([, ]+(yes|yeah|sure|please|do|go|ahead|for|it|that|this|then|good|great|perfect|love|sounds|deal|ok(ay)?|let'?s))*[.! ]*$", RegexOption.IGNORE_CASE)
     private val doubt = Regex("\\?|\\b(what if|not|don'?t|dont|no|maybe|later|would|could|should|if|idk|but|wait)\\b", RegexOption.IGNORE_CASE)
     /** "Yeah do that", "I like that. Make it", "ok fix it". */
     fun makeIt(text: String) = text.trim().replace('’', '\'').let { t -> t.length < 80 && !doubt.containsMatchIn(t) && (make.containsMatchIn(t) || Regex("^(ok(ay)?[, ]+|yes[, ]+|yeah[, ]+|please )*(fix|change|add|remove) (it|that|this|them)\\b", RegexOption.IGNORE_CASE).containsMatchIn(t)) }
@@ -179,7 +183,8 @@ object Claims {
 
     /** The answer to a question about the world, or a number that you didn't say yourself. */
     fun isFact(answer: String, said: Msg) = Prompts.isQuestion(said.text) && !Moods.isOpinion(said.text) && !Moods.isIdea(said.text) && !Lookup.isYours(said.text) && !Regex("\\b(you|your|u|ur|sema|yourself)\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text) && Gist.hasSubject(said.text) ||
-        Regex("\\d{2,}").findAll(answer).any { it.value !in said.text }
+        measured.findAll(answer).any { it.value.filter(Char::isDigit) !in said.text }
+    private val measured = Regex("\\b(in|since) (1\\d|20)\\d\\d\\b|\\$ ?\\d[\\d.,]*|\\b\\d[\\d.,]* ?(%|percent|dollars|bucks|miles|km|kilometers|feet|meters|people|million|billion|degrees|calories|mg|grams)", RegexOption.IGNORE_CASE)
 
     const val WRONG = .5f; const val SURELY_WRONG = .8f
     /** The facts come first and stay the same, so the second check in a row is fast. */
