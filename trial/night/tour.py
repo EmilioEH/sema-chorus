@@ -347,6 +347,11 @@ def words(t, limit=6500):
         else:
             a, b, both = _pair(now, before)
             a, b, moved = _short(a, b, known)
+            idle = [bool(k) and all(l.startswith("No buttons or words changed") or re.search(r" stays \S+$", l) for l in k) for k in (a, b)]
+            if idle == [True, False] and b:
+                a = ["nothing happens here any more"]
+            elif idle == [False, True] and a:
+                b = ["nothing happened here"]
             if not steps:  # what is always there more or less is told once, not again on every way
                 known.update((side, ENTRY.sub("", l)) for side, k in (("new", a), ("old", b)) for l in k if ENTRY.search(l))
             if not steps and not b and a and all(ENTRY.search(l) and any(f'"{k}"' in l for k in pressed) for l in a):

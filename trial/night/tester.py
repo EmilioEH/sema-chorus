@@ -114,7 +114,7 @@ ONE = """Emilio asked for a change to his app. He wrote:
 
 A programmer made the change. The same steps were done in the old app and in the new app. In one way they went differently:
 {row}
-({board})
+{board}
 
 "-" in front of something means it is gone, "+" means it came. Everything that isn't named here is the same in both apps.
 Fill in, in this order, short:
@@ -155,10 +155,10 @@ def _most(ask, good, llm, votes, **kw):
 
 def judge_each(task, told, llm, most=10, think=0, votes=3):
     """The verdict in small steps: each thing he wants, against everything that was seen, and each difference alone for what got lost."""
-    board = next((l for l in told.splitlines() if l.startswith("On the board: ")), "")
+    board = " ".join(re.findall(r"[\w-]+(?: and [\w-]+)+ are a group\.", next((l for l in told.splitlines() if l.startswith("On the board: ")), "")))
     wanted, bad = [], []
     for part in sentences(task["request"]):
-        d = _most(PART.format(request=task["request"], part=part, told="\n".join(rows_of(told)) + ("\n(" + board + ")" if board else "")), lambda d: d.get("there") != "no", llm, votes, think=think, schema=PART_SCHEMA)
+        d = _most(PART.format(request=task["request"], part=part, told="\n".join(rows_of(told)) + "\n" + board), lambda d: d.get("there") != "no", llm, votes, think=think, schema=PART_SCHEMA)
         wanted.append({"thing": part, "shown": d.get("there"), "proof": d.get("shows", "")})
         if d.get("there") == "no":
             bad.append(f"He wants: {part} The app shows: {d.get('shows', '')}")
@@ -168,7 +168,8 @@ def judge_each(task, told, llm, most=10, think=0, votes=3):
         d = _most(ONE.format(request=task["request"], board=board, row=re.sub(r"^\d+\. ", "", row)), lambda d: d.get("kind") in ("asked", "harmless"), llm, votes, think=think, schema=ONE_SCHEMA)
         wanted.append({"thing": row.splitlines()[0], "shown": d.get("kind"), "proof": d.get("shows", "")})
         if d.get("kind") in ("wrong", "lost"):
-            bad.append(f"He wants: {d.get('wants', '')} The app shows: {d.get('shows', '')} (seen here: {row.splitlines()[0][3:]})")
+what = "He didn't ask for this, and it was better before" if d["kind"] == "lost" else f"He wants: {d.get('wants', '')}"
+            bad.append(f"{what}. Seen: {re.sub(r'^[0-9]+[.] ', '', row)[:600]}")
     return {"works": not bad and all(w["shown"] not in ("not seen", None) for w in wanted), "problems": bad, "wanted": wanted}
 
 
