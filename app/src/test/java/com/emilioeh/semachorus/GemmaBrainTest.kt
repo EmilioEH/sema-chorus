@@ -509,6 +509,16 @@ class GemmaBrainTest {
         assertTrue("$said", "The remotes have formed a union." in said.single())
     }
 
+    @Test fun `what can only mean one thing never waits for the model's guess`() {
+        for ((text, item, want) in listOf(Triple("so nothing is building right now?", null, "Nothing is running"), Triple("what would happen to my habits if i dont keep it", 20, "stays as it was"), Triple("is the recipe box stuck", null, "Pick an icon size"), Triple("whats holding up the recipe icons", null, "Pick an icon size"))) {
+            val w = SampleWorld.make(start); val said = Msg(w.nextId, true, text, start, projectId = item?.let { w.item(it)!!.projectId }, aboutItem = item)
+            val answer = kotlinx.coroutines.runBlocking { GemmaBrain(Script(picks = "just talks", mood = Mood.KNOW, says = "I don't know."), SampleBrain(), { true }).reply(said, w.copy(chat = w.chat + said)).text }
+            assertTrue("$text: $answer", want in answer)
+        }
+        val w = SampleWorld.make(start); val sad = Msg(w.nextId, true, "something is going on with my sister", start)
+        assertEquals("I'm here.", kotlinx.coroutines.runBlocking { GemmaBrain(Script(picks = "just talks", mood = Mood.LOW, says = "I'm here."), SampleBrain(), { true }).reply(sad, w.copy(chat = w.chat + sad)).text })
+    }
+
     @Test fun `how Sema works inside stays inside`() {
         assertEquals("I don't have that information. You need to tell me the name.", Prompts.clean("I don't have that information. I can only work with the facts I have saved. You need to tell me the name."))
         assertEquals("I don't know how much battery dark mode will save.", Prompts.clean("I don't know how much battery dark mode will save. The app facts don't track power usage."))
