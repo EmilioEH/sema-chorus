@@ -101,7 +101,7 @@ class WebCoderTest {
     @Test fun `the app itself fixes a page that is a bit too wide`() {
         val check = PageCheck { root -> if (Regex("^\\*.*border-box").containsMatchIn(File(root, "style.css").readText())) PageReport(shows = 20) else PageReport(shows = 20, wide = 48, sticks = "main#app, 428 px wide") }
         val shop = Shop(tmp.newFolder(), Coder("I can't."), check, kept); val turns = shop.coder.prompts.size
-        shop.ws.write("style.css", shop.file("style.css") + "/* new */"); val built = shop.run(shop.build).last() as Work.Built
+        shop.ws.write("index.html", page.replace("<h1>", "<link rel=stylesheet href=style.css><h1>")); val built = shop.run(shop.build).last() as Work.Built
         assertNull(built.fix); assertEquals("no model needed", turns, shop.coder.prompts.size); assertFalse(WebCoder.fit(shop.ws))
     }
 
