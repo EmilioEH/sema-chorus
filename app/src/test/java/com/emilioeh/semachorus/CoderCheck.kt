@@ -48,10 +48,13 @@ class CoderCheck {
         fun open(html: String, js: String): PageReport { val root = java.nio.file.Files.createTempDirectory("page").toFile(); File(root, "index.html").writeText("<!doctype html><meta name=viewport content='width=device-width'><body>$html<script src=app.js></script>"); File(root, "app.js").writeText(js); return runBlocking { ChromeCheck(root).check(root) } }
         val hidden = "<input type=number id=bill><button id=go>Split Bill</button><div id=out style='display:none'></div>"
         val bad = open(hidden, "go.onclick=()=>{out.innerHTML='<b>'+bill.value/4+'</b>'}")
-        assertTrue("$bad", bad.quiet == listOf("Split Bill") && bad.names == listOf("Split Bill") && bad.errors.isEmpty())
+        assertTrue("$bad", bad.quiet == listOf("Split Bill") && bad.names == listOf("Split Bill") && bad.errors.isEmpty() && bad.unseen == listOf("out"))
         val good = open(hidden + "<button>Reset</button>", "go.onclick=()=>{out.style.display='block';out.innerHTML='<b>'+bill.value/4+'</b>'}")
         assertTrue("$good", good.quiet.isEmpty() && good.broken.isEmpty() && good.pressed == 2)
         val odd = open(hidden, "go.onclick=()=>{out.style.display='block';out.textContent=Number('x')}"); assertTrue("$odd", odd.odd == listOf("NaN") && odd.broken.isNotEmpty())
+        val timer = open("<button id=go>Start</button><p id=out>03:00</p>", "let n=180;go.onclick=()=>setInterval(()=>{n--;out.textContent='02:'+(n-120)},1000)"); assertTrue("$timer", timer.quiet.isEmpty() && timer.broken.isEmpty())
+        val never = open("<button id=go>Start</button><p id=out hidden>03:00</p><p id=count>0</p>", "let n=0;go.onclick=()=>{n++;out.textContent='02:59';count.textContent=n}"); assertTrue("$never", never.unseen == listOf("out") && never.broken.isNotEmpty())
+        val opens = open("<button id=go>Add</button><div id=box style='display:none'><b id=name></b><button id=no>Cancel</button></div>", "go.onclick=()=>{name2.textContent='New';box.style.display='block'};no.onclick=()=>{box.style.display='none';name2.textContent=''}".replace("name2", "document.getElementById('name')")); assertTrue("$opens", opens.unseen.isEmpty() && opens.quiet.isEmpty())
         val saves = open("<button id=go>Save</button>", "go.onclick=()=>localStorage.setItem('a',1)"); assertTrue("$saves", saves.quiet.isEmpty())
         val says = open("<button id=go>Hello</button>", "go.onclick=()=>alert('hi')"); assertTrue("$says", says.quiet.isEmpty() && says.pressed == 1)
     }

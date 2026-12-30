@@ -45,7 +45,7 @@ internal class WebCoder(
                 appendLine("The files right now:\n${files(ws)}")
                 appendLine("Your step: ${step.title}\n${step.instructions}")
                 appendLine(when {
-                    change -> "Change only what the request needs. Everything else in the app has to stay and keep working. Use <edit> with old text copied exactly from the files above."
+                    change -> "Change only what the request needs. Everything else in the app has to stay and keep working. Use <edit> with a <find> and a <replace>: a few lines of old text copied exactly from the files above, and the new text. Leave out every file that stays the same."
                     "app.js" in step.ownedPaths -> "Use <write>, and not <edit>. Write index.html and app.js, both whole, in one reply. First index.html, then app.js. Every id that app.js uses has to be in index.html. Show results on the page and not with alert(). What starts hidden, app.js has to show again. Keep it short: only what the request needs. style.css comes in the next step."
                     else -> "Use <write path=\"${step.ownedPaths.first()}\"> to write ${step.ownedPaths.joinToString()} whole, once, and no other file. Use the ids and classes from the files above, and don't change those files. Large text and buttons, clear results, dark text on a light page or the other way round."
                 })
@@ -55,20 +55,21 @@ internal class WebCoder(
             val reply = say(SYSTEM, ask, if (change) 3000 else 5000, if (same > 0) .6f else .15f, seed + turn * 17)
             val parsed = ActionParser.parse(reply); val notes = mutableListOf<String>(); var wrote = false
             // A new file has no old text to find, and an edit without it means the whole file.
-            for (a in parsed.actions + if (change) emptyList() else parsed.whole.filter { it.path in step.ownedPaths }) {
+            for (a in parsed.actions + parsed.whole.filter { change || it.path in step.ownedPaths }) {
+                if (a is Action.Delete) { notes += "ERROR: ${a.path} stays. The app needs its files."; continue }
                 val file = (a as? Action.Write)?.path
-                val said = if (file != null && !rewrite && File(ws.workDir, file).let { it.isFile && it.readLines().size > 15 }) "ERROR: $file is already there and has to stay as it is, apart from your change. Use <edit> for it." else apply(ws, a, owned)
+                val said = if (file != null && !rewrite && File(ws.workDir, file).let { it.isFile && it.readLines().size > 15 && !carriesOver(it.readText(), a.content) }) "ERROR: $file is already there and has to stay as it is, apart from your change. Use <edit> for it." else apply(ws, a, owned)
                 notes += said
                 if (a is Action.Write || a is Action.Edit || a is Action.Delete) { emit(Work.Line(said.take(110))); if (!said.startsWith("ERROR:")) { wrote = true; changed = true } }
             }
-            notes += (if (!change && parsed.whole.isNotEmpty()) emptyList() else parsed.problems).map { "$it Your reply may have been too long. Write one file at a time, and shorter." }
+            notes += (if (parsed.whole.isNotEmpty()) emptyList() else parsed.problems).map { "$it Your reply may have been too long. Write one file at a time, and shorter." }
             val wrong = problems(ws)
             if (changed) fault1 = wrong.firstOrNull().orEmpty()
             if (wrong.isNotEmpty() && changed) { notes += "This is wrong now:\n" + wrong.joinToString("\n") { "- $it" }; emit(Work.Line("Not right yet: ${wrong.first().take(90)}")) }
             val todo = if (change || !changed) emptyList() else snapshot(ws).let { now -> step.ownedPaths.filter { now[it] == begin[it] } }
             if (todo.isNotEmpty()) notes += "Still to write in this step: ${todo.joinToString()}."
             // It likes to send the other files along. Those stay as they are, and that is no reason to do the step again.
-            val failed = notes.any { it.startsWith("ERROR:") && !(changed && !change && todo.isEmpty() && "outside" in it) } || notes.any { "not closed" in it }
+            val failed = notes.any { it.startsWith("ERROR:") && !(changed && !change && todo.isEmpty() && "outside" in it) } || notes.any { "not closed" in it } && (change || todo.isNotEmpty())
             if (changed && wrong.isEmpty() && !failed && todo.isEmpty() && (parsed.done || wrote)) { emit(Work.Line("Finished ${step.title.replaceFirstChar { it.lowercase() }}")); emit(Work.Done); return }
             if (!changed && parsed.done && !failed) {
                 if (askedAgain && !change) { emit(Work.Line("Nothing was left to change here")); emit(Work.Done); return }
@@ -138,6 +139,13 @@ internal class WebCoder(
     }
 
     companion object {
+        /** A file that comes back whole still holds what was in it. A small model often sends all of it for one change. */
+        fun carriesOver(old: String, new: String): Boolean {
+            fun lines(s: String) = s.lines().map { it.trim() }.filter { it.length > 3 }
+            val had = lines(old); val has = lines(new).toSet()
+            return had.isNotEmpty() && had.count { it in has } >= had.size * .75
+        }
+
         val SYSTEM = "You are a careful web developer. You write a small web app for a phone, for someone who can't code.\n${CoderBrain.WEB_APP}\n${ActionParser.EDIT_HELP}\nWrite no explanations outside the tags."
 
         /** All files, whole. A small model invents names for what it can't see. */
@@ -173,7 +181,7 @@ internal class WebCoder(
             return (maxOf(1, n - 3)..minOf(lines.size, n + 3)).joinToString("\n") { "  ${if (it == n) ">>" else "  "} $it: ${lines[it - 1]}" }
         }
 
-        fun weight(r: PageReport) = if (r.froze) 100 else (if (r.shows == 0) 50 else 0) + r.errors.distinct().size.coerceAtMost(4) * 10 + r.odd.size * 5 + r.quiet.size * 4 + (if (r.wide > 8) 2 else 0)
+        fun weight(r: PageReport) = if (r.froze) 100 else (if (r.shows == 0) 50 else 0) + r.errors.distinct().size.coerceAtMost(4) * 10 + r.odd.size * 5 + r.unseen.size * 4 + r.quiet.size * 4 + (if (r.wide > 8) 2 else 0)
 
         /** The same fault in words for someone who doesn't code. */
         fun plain(wrong: String) = when {

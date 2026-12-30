@@ -98,12 +98,12 @@ class PhonePageCheck(private val context: Context) : PageCheck {
             delay(900) // what the app does right after it opens
             page.run(Page.PROBE) ?: return@withContext PageReport(errors, froze = true)
             var last = PageReport(errors)
-            repeat(40) {
+            repeat(130) {
                 delay(150)
                 val said = page.run("JSON.stringify(window.__sema||null)") ?: return@withContext last.copy(errors = errors.toList(), froze = true)
                 // The answer is text inside text. After a reload it is gone, and what was seen before still counts.
                 val now = runCatching { json.decodeFromString<Seen>(json.decodeFromString<String>(said)) }.getOrNull() ?: return@withContext last.copy(errors = errors.toList())
-                last = PageReport(errors.toList(), now.shows, now.wide, now.buttons, now.pressed, names = now.names, quiet = now.quiet, odd = now.odd)
+                last = PageReport(errors.toList(), now.shows, now.wide, now.buttons, now.pressed, names = now.names, quiet = now.quiet, odd = now.odd, unseen = now.unseen)
                 if (now.done) { delay(150); return@withContext last.copy(errors = errors.toList()) }
             }
             last
@@ -113,7 +113,7 @@ class PhonePageCheck(private val context: Context) : PageCheck {
         }
     }
 
-    @Serializable private data class Seen(val shows: Int = 0, val wide: Int = 0, val buttons: Int = 0, val pressed: Int = 0, val names: List<String> = emptyList(), val quiet: List<String> = emptyList(), val odd: List<String> = emptyList(), val done: Boolean = false)
+    @Serializable private data class Seen(val shows: Int = 0, val wide: Int = 0, val buttons: Int = 0, val pressed: Int = 0, val names: List<String> = emptyList(), val quiet: List<String> = emptyList(), val odd: List<String> = emptyList(), val unseen: List<String> = emptyList(), val done: Boolean = false)
 
     /** Null when the page doesn't answer in time. */
     private suspend fun WebView.run(script: String): String? = withTimeoutOrNull(6_000) {

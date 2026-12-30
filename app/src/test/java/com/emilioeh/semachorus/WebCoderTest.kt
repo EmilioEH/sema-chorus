@@ -65,6 +65,9 @@ class WebCoderTest {
             assertEquals(Work.Done, shop.run(Step(3, "Look", "Make it look good", group = 3, ownedPaths = listOf("style.css"), instructions = "style")).last())
             assertEquals(2, shop.coder.prompts.size); assertEquals(css, shop.file("style.css").trim()); assertTrue("id=\"go\"" in shop.file("index.html"))
         }
+        // A second copy that breaks off at the end takes nothing away from the first one.
+        val cut = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", good) + "<done/>", write("style.css", css) + "<write path=\"style.css\">\nbody { fo"), null); cut.run(cut.writes)
+        assertEquals(Work.Done, cut.run(Step(3, "Look", "Make it look good", group = 3, ownedPaths = listOf("style.css"), instructions = "style")).last()); assertEquals(css, cut.file("style.css").trim())
         val change = Shop(tmp.newFolder(), Coder("<edit path=\"app.js\">\nalert(1)\n</edit><done/>", edit("16px", "40px")), null, kept)
         change.run(change.change); assertTrue("a piece never replaces a file that works", good in change.file("app.js"))
     }
@@ -84,6 +87,15 @@ class WebCoderTest {
         val shop = Shop(tmp.newFolder(), Coder(write("app.js", "alert(1)") + "<done/>", edit("  #out {   font-size: 16px; }", "#out { font-size: 40px; }")), PageCheck { PageReport(shows = 20, buttons = 1, pressed = 1, names = listOf("Split")) }, kept)
         assertEquals(Work.Done, shop.run(shop.change).last()); assertTrue("has to stay as it is" in shop.coder.prompts[1]); assertTrue(good in shop.file("app.js")); assertTrue("40px" in shop.file("style.css"))
         val built = shop.run(shop.build).last() as Work.Built; assertNull(built.fix); assertTrue("40px" in built.diff && "app.js" !in built.diff)
+    }
+
+    @Test fun `a file that comes back whole, with the change in it, is a change`() {
+        val whole = kept.getValue("app.js").replace("30.00", "31.00")
+        for (reply in listOf(write("app.js", whole) + "<done/>", "<edit path=\"app.js\">\n$whole\n</edit><done/>")) {
+            val shop = Shop(tmp.newFolder(), Coder(reply), null, kept); assertEquals(Work.Done, shop.run(shop.change).last()); assertTrue("31.00" in shop.file("app.js")); assertEquals(1, shop.coder.prompts.size)
+        }
+        val shop = Shop(tmp.newFolder(), Coder("<delete path=\"index.html\"/><delete path=\"style.css\"/><done/>", edit("16px", "40px")), null, kept)
+        assertEquals(Work.Done, shop.run(shop.change).last()); assertTrue("Split" in shop.file("index.html"))
     }
 
     @Test fun `a change that breaks the app is no build`() {

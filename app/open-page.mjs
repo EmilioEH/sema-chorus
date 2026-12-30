@@ -46,7 +46,7 @@ if (!loaded) await done({ froze: true })
 await wait(900); await shot('')
 if (!await send('Runtime.evaluate', { expression: probe })) await done({ froze: true })
 let last = {}
-for (let i = 0; i < 40; i++) {
+for (let i = 0; i < 130; i++) {
   await wait(150)
   const said = await send('Runtime.evaluate', { expression: 'JSON.stringify(window.__sema||null)' })
   if (!said) await done({ ...last, froze: true })
