@@ -6,7 +6,11 @@ import com.emilioeh.semachorus.*
 object Truth {
     private val real = Regex("\\b(is|are|was|were) (any of |all of |some of )?(this|that|these|those|it|they|them|my projects?|the projects?|the habit app|the recipe box) (stuff |work |projects? |apps? |builds? |things? |all |even |actually |really )*(real|fake|made up|pretend|a sample|samples)\\b", RegexOption.IGNORE_CASE)
     private val madeUp = Regex("\\b(samples?|made up|made-up|fake|pretend|not real|aren't real|isn't real|nothing in them)\\b", RegexOption.IGNORE_CASE)
-    private val news = Regex("\\bwhat('s| is| are)? (going on|happening|new|the status|left|waiting|cooking) (with|on|in|for) (my|the|our|me|all)\\b|\\bhow('s| is| are)? (my|our|the) (stuff|things|projects?|apps?|work|builds?)\\b|\\bany (news|updates?|progress)\\b|\\bwhat('s| is)? (the )?status\\b|\\bwhat (should|do|can) i (work on|do|look at) (next|first|now)\\b|\\bwhat('s| is) waiting\\b|\\bcatch me up\\b|\\bwhat did i miss\\b", RegexOption.IGNORE_CASE)
+    private val news = Regex("\\bwhat('s| is| are)? (going on|happening|new|the status|left|waiting|cooking) (with|on|in|for) (my|the|our|me|all)\\b|\\bhow('s| is| are)? (my|our|the) (stuff|things|projects?|apps?|work|builds?)\\b|\\bany (news|updates?|progress)\\b|\\bwhat('s| is)? (the )?status\\b|\\bwhat (should|do|can) i (work on|do|look at) (next|first|now)\\b|\\bwhat('s| is) waiting\\b|\\b(is )?any ?thing (going on|happening|new|running)\\b|\\bare you still (working|building|at it)\\b|\\bcatch me up\\b|\\bwhat did i miss\\b", RegexOption.IGNORE_CASE)
+    private val did = Regex("\\bwhat (did|have) you (\\w+ ){0,3}(do|done|doing|change|changed|changing|make|made|fix|fixed|build|built|add|added)\\b|\\bwhat('s| is| was| has)? (different|changed|new in)\\b", RegexOption.IGNORE_CASE)
+    fun asksWhatWasDone(text: String) = did.containsMatchIn(text.replace('’', '\''))
+    /** What is really done, step by step. It once said that it had fixed the very thing the check had only found. */
+    fun done(jobs: List<Job>) = jobs.takeLast(4).joinToString(" ") { j -> j.steps.filter { it.state == StepState.DONE }.let { d -> if (d.isEmpty()) "In “${j.title}” nothing is done yet." else "Done in “${j.title}”: ${d.joinToString("; ") { it.title.trimEnd('.') }}." } } + " Nothing else was done. What the check found is not fixed yet."
     fun asksForNews(text: String) = news.containsMatchIn(text.replace('’', '\''))
     fun asksIfReal(text: String) = real.containsMatchIn(text)
     fun saysMadeUp(text: String) = madeUp.containsMatchIn(text.replace('’', '\''))

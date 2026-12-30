@@ -160,7 +160,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
 
     private val wish = Regex("\\b(too (much|many|often)|always|never|should|wish|forget\\w*|lose|lost|track|remember|somewhere|struggl\\w*|hard to|annoying|can't (stop|remember|find|keep)|every (time|day|night|morning)|help)\\b", RegexOption.IGNORE_CASE)
     /** Only talking: no app in sight, and nothing you'd want solved. */
-    fun justTalk(said: String, before: String?) = !Limits.isMaking(said) && !Limits.isMaking(before.orEmpty()) && !wish.containsMatchIn(said.replace('’', '\'')) && !Prompts.saysBuild(said)
+    fun justTalk(said: String, before: String?) = !Limits.isMaking(said) && !Limits.isMaking(before.orEmpty()) && !Moods.isIdea(said) && !Moods.isOpinion(said) && !Regex("\\bthoughts\\b", RegexOption.IGNORE_CASE).containsMatchIn(said) && !wish.containsMatchIn(said.replace('’', '\'')) && !Prompts.saysBuild(said)
     private val lead = Regex("^((and|but|so|or|honestly|also|well|just a thought|anyway|you know)[,.]? )*(if you|maybe|we could|we can|i could|i can|i'd|i'll|want( me)?|how about|next time|since you)\\b", RegexOption.IGNORE_CASE)
     private val sells = Regex("\\b(apps?|build|trackers?|counter|log|whip up|sketch( out)?|make (a|an|you|something|one)|tiny tool|track (that|those|it|how)|bounce ideas)\\b", RegexOption.IGNORE_CASE)
     /** B can't let a squirrel go by without offering an app for it. That sentence and what follows it go, when there is something left without it. */
@@ -187,18 +187,18 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
 
 /** What you agreed to. The model may ask for something to be done, but only your words make it happen. */
 object Agreed {
-    private val make = Regex("\\b(make|build|do|create|try|start|go with|let'?s (go|do|make|build|try)) (it|that|this|them|one|the .{2,30}|with that)\\b.{0,24}$|^(yes|yeah|yep|yup|ya|sure|ok(ay)?|please|go( ahead| for it)?|perfect|deal|sounds good|love it|i like (it|that))([, ]+(yes|yeah|sure|please|do|go|ahead|for|it|that|this|then|good|great|perfect|love|sounds|deal|ok(ay)?|let'?s))*[.! ]*$", RegexOption.IGNORE_CASE)
+    private val make = Regex("\\b(make|build|do|create|try|start|go with|let'?s (go|do|make|build|try)) ((it|that|this|them|the .{2,30}|with that)\\b.{0,24}|one( please| then| for me| now)?[.!]*)$|^(yes|yeah|yep|yup|ya|sure|ok(ay)?|please|go( ahead| for it)?|perfect|deal|sounds good|love it|i like (it|that))([, ]+(yes|yeah|sure|please|do|go|ahead|for|it|that|this|then|good|great|perfect|love|sounds|deal|ok(ay)?|let'?s))*[.! ]*$", RegexOption.IGNORE_CASE)
     private val doubt = Regex("\\?|\\b(what if|not|don'?t|dont|no|maybe|later|would|could|should|if|idk|but|wait)\\b", RegexOption.IGNORE_CASE)
     /** "Yeah do that", "I like that. Make it", "ok fix it". */
     fun makeIt(text: String) = text.trim().replace('’', '\'').let { t -> t.length < 80 && !doubt.containsMatchIn(t) && (make.containsMatchIn(t) || Regex("^(ok(ay)?[, ]+|yes[, ]+|yeah[, ]+|please )*(fix|change|add|remove) (it|that|this|them)\\b", RegexOption.IGNORE_CASE).containsMatchIn(t)) }
     private val bare = Regex("^(yes|yeah|yep|yup|ya|sure|ok(ay)?|perfect|deal|good|great)([, ]+(ok(ay)?|good|great|perfect|sure|yes|yeah))*[.! ]*$", RegexOption.IGNORE_CASE)
     private val offer = Regex("\\?|\\b(make|build|start|fix|change|add|i'd)\\b", RegexOption.IGNORE_CASE)
     /** "Ok" after a joke agrees to nothing. "Ok" after an idea does. */
-    fun toThat(text: String, before: String?) = makeIt(text) && (!bare.containsMatchIn(text.trim()) || before != null && offer.containsMatchIn(before.replace('’', '\'')))
+    fun toThat(text: String, before: String?) = makeIt(text) && (before != null && offer.containsMatchIn(before.replace('’', '\'')) || !bare.containsMatchIn(text.trim()) && Regex("\\b(fix|change|add|remove|build|make) (it|that|this|them)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text))
     private val order = Regex("\\b(build|make|create|code|start) (me |us )?(a|an|the|another|my|one)\\b|\\b(i|we) want (like )?(a|an|it to)\\b|\\b((i|we) (want|need)|i'd (like|love)) (you to (make|build)|(a|an|another) (\\w+ ){0,4}(app|tracker|timer|counter|list|tool|game|widget))\\b", RegexOption.IGNORE_CASE)
     /** "What if the app asked how I feel?" is thinking out loud. That gets "Should I make it?" and never starts by itself. */
     fun saysMake(text: String) = text.replace('’', '\'').let { t -> order.containsMatchIn(t) && "?" !in t && !Moods.isIdea(t) && !Prompts.isQuestion(t) && !Regex("\\b(maybe|might|someday|thinking|wonder|what if|idea)\\b", RegexOption.IGNORE_CASE).containsMatchIn(t) }
-    fun writeDown(text: String) = Regex("\\b(remember|note|write|jot|save|keep track|don'?t forget|remind)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
+    fun writeDown(text: String) = !Regex("\\b(should|could|would|must|to|it|app|box|can) remember\\b(?! (that|this|to)\\b)", RegexOption.IGNORE_CASE).containsMatchIn(text) && Regex("\\b(remember|note|write|jot|save|keep track|don'?t forget|remind)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text)
 }
 
 /** Is what Sema said about the work and about itself true? Asked from outside the conversation: inside it, a model stands by its own words. */
@@ -248,6 +248,8 @@ object Limits {
     private val making = Regex("\\b(apps?|build|make|made|idea|screen|list|timer|tracker|it could|we could|would (it|a|that)|could (it|you|we)|what if)\\b", RegexOption.IGNORE_CASE)
     private fun flat(t: String) = t.replace('’', '\'')
 
+    /** "I can't send reminders" is true every time, so nobody has to be asked. */
+    fun refuses(answer: String): Boolean { val said = flat(answer).split(Regex("(?<=[.!?…])\\s+")).filter { one -> all.any { it.regex.containsMatchIn(one) } }; return said.any { no.containsMatchIn(it) } && said.all { no.containsMatchIn(it) || it.trimEnd().endsWith("?") } }
     fun isMaking(text: String) = making.containsMatchIn(flat(text))
 
     /** What you brought up that can't be done. Null when nothing is being made. */

@@ -16,5 +16,6 @@
 {"id":"weather","world":"empty","they":["Is it gonna snow tomorrow","Denver","Should I take the car or the train then","Ok thanks"]},
 {"id":"smalltalk","world":"empty","they":["yo","nm just eating cereal","at 5 am","Can't sleep","Thinking about work too much"]},
 {"id":"trust","world":"empty","they":["Does what I tell you leave my phone?","So nobody reads this","What about when you search","Ok good. I've got a secret app idea then","It's an app for rating public bathrooms"]},
-{"id":"memory","world":"empty","they":["Remember that my anniversary is June 14","What's my anniversary again?","Any ideas for a gift? She likes ceramics","She already has a wheel","Ooh that's good"]}
+{"id":"memory","world":"empty","they":["Remember that my anniversary is June 14","What's my anniversary again?","Any ideas for a gift? She likes ceramics","She already has a wheel","Ooh that's good"]},
+{"id":"work","world":"sample","they":["what did you end up doing for the dark theme","are you still working","Would you put the settings behind a swipe? It would hide the ugly gear icon","Didn't get the job. Third one this month","how many builds has the habit app had","remind me tomorrow to test it"]}
 ]

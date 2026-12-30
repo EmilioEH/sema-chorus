@@ -79,7 +79,10 @@ class GistTest {
         assertTrue(Agreed.toThat("Ok", "A list with your patches on it. Should I make it?"))
         assertFalse(Agreed.toThat("Ok", "Your neighbor lost a bet."))
         assertFalse(Agreed.makeIt("Ok good. I've got a secret app idea then")); assertFalse(Agreed.makeIt("Ha. Ok make me laugh")); assertFalse(Agreed.makeIt("Ok thanks"))
-        for (yes in listOf("Yeah do that", "I like that. Make it", "ok fix it", "Ok yeah do it that way", "yes please")) assertTrue(yes, Agreed.toThat(yes, "Fine."))
+        for (yes in listOf("Yeah do that", "I like that. Make it", "ok fix it", "Ok yeah do it that way", "yes please")) assertTrue(yes, Agreed.toThat(yes, "I'd make one list with the names on it."))
+        assertFalse(Agreed.toThat("do one about dogs", "Why did the phone break up? No connection.")); assertFalse(Agreed.makeIt("do one about dogs"))
+        assertFalse(Agreed.writeDown("recipe box should remember my last search")); assertTrue(Agreed.writeDown("Remember that Nora walked today"))
+        for (t in listOf("The recipe photos load too slow, fix that", "streaks break when i travel, fix it", "Let me sort recipes by how long they take")) assertTrue(t, com.emilioeh.semachorus.talk.Prompts.isOrder(t))
     }
 
     @Test fun `the samples are named as made up`() {
@@ -140,5 +143,11 @@ class GistTest {
         val idle = World(welcomed = true)
         assertTrue(com.emilioeh.semachorus.talk.Claims.claimsWork("They're hard to see. I'm working on making them pop more.", idle))
         assertFalse(com.emilioeh.semachorus.talk.Claims.claimsWork("I'm not building anything right now.", idle)); assertFalse(com.emilioeh.semachorus.talk.Claims.claimsWork("I'm making sure I got that.", idle))
+    }
+
+    @Test fun `saying no to a reminder is always true`() {
+        val l = com.emilioeh.semachorus.talk.Limits
+        assertTrue(l.refuses("I can't set reminders for you yet. What were you hoping the reminder would do?")); assertFalse(l.refuses("Sure, I'll remind you at nine.")); assertFalse(l.refuses("Nice one."))
+        assertTrue(com.emilioeh.semachorus.talk.Truth.asksWhatWasDone("what did you end up doing for the dark theme")); assertFalse(com.emilioeh.semachorus.talk.Truth.asksWhatWasDone("what did you eat"))
     }
 }

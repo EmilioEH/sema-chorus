@@ -46,8 +46,8 @@ class GemmaBrain(
     }
 
     // Only when that is all you say. "Wait, what does step 2 do?" is a question.
-    private val pause = Regex("^(please )?(pause|stop|hold on|wait)( please| now| it| that| the work| working)*[.! ]*$", RegexOption.IGNORE_CASE)
-    private val goOn = Regex("^(please )?(resume|continue|go on|carry on|keep going)( please| now| the work| working)*[.! ]*$", RegexOption.IGNORE_CASE)
+    private val pause = Regex("^(please |ok(ay)? |you can )*(pause|stop|hold on|wait|take a break)( please| now| it| that| the work| working)*[.! ]*$", RegexOption.IGNORE_CASE)
+    private val goOn = Regex("^(please |ok(ay)? |you can )*(resume|continue|go on|carry on|keep going)( please| now| the work| working)*[.! ]*$", RegexOption.IGNORE_CASE)
 
     private suspend fun answer(said: Msg, world: World): Reply {
         val question = Prompts.openQuestion(said, world)
@@ -136,7 +136,8 @@ class GemmaBrain(
         val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.text
         // "What's going on with my stuff?" once got "Not much", with four things waiting in the Inbox.
         val news = !asIs && world.jobs.isNotEmpty() && Truth.asksForNews(said.text)
-        var told = listOfNotNull(extra, if (asIs) null else Gist.clock(said.text, now()), if (asIs) null else Limits.asked(said.text, before), if (news) "Saved about the work right now: ${world.report(said.projectId)} Tell them that, in your own words." else null).joinToString(" ").ifEmpty { null }
+        var told = listOfNotNull(extra, if (asIs) null else Gist.clock(said.text, now()), if (asIs) null else Limits.asked(said.text, before), if (news) "Saved about the work right now: ${world.report(said.projectId)} Tell them that, in your own words." else null,
+            if (!asIs && Truth.asksWhatWasDone(said.text)) Truth.here(said, world).ifEmpty { world.jobs.filter { j -> j.live && j.steps.any { it.state == StepState.DONE } } }.ifEmpty { null }?.let(Truth::done) else null).joinToString(" ").ifEmpty { null }
         val seen = Conversation.lines + world.chat.filter { !it.mine && it.id < said.id }.takeLast(8).map { it.text }
         val sad = Drafts.soundsHard(said.text)
         // "Didn't get the job" isn't about a job of Sema's.
@@ -155,7 +156,7 @@ class GemmaBrain(
             if (heard.act == null && !asIs && n < 2 && world.chat.lastOrNull { it.id < said.id && !it.mine }.let { it != null && Agreed.toThat(said.text, it.text) }) { note("[a yes without a line: ${heard.text}]"); saying(null); told = "They just said yes. Write the line in square brackets that starts it: [build: ...] or [change NAME: ...], with what you two settled on. If there is nothing to start, just answer."; continue }
             // It promised something that no app here can do. Better one more try than a plan that can't work.
             (if (asIs) null else Limits.offered(heard.text + " " + ((heard.act as? Conversation.Act.Build)?.what?.let { "The app: $it" } ?: ""), before))?.takeIf { n < 2 && !Limits.ordered(said.text) }?.let { cant ->
-                note("[can't be done: ${heard.text} ${heard.act ?: ""}]"); saying(null); told = listOfNotNull(extra, cant).joinToString(" "); return@let true }?.let { continue }
+                note("[can't be done: ${heard.text} ${heard.act ?: ""}]"); saying(null); told = listOfNotNull(extra, if (Limits.isMaking(said.text) || !talking && !about) cant else cant.substringBefore(" Say that plainly") + " Leave that out, and only answer what they said, in a sentence or two.").joinToString(" "); return@let true }?.let { continue }
             if (!asIs) heard.act?.let { act -> note("[$act]"); if (n < 2) act(act, heard.text, said, world)?.let { return it } else null }
             if (heard.act != null && !asIs) { saying(null); told = listOfNotNull(extra, "That can't be done this time. Answer with words.").joinToString(" "); continue }
             val text = Conversation.tidy(if (talking) Conversation.withoutPitch(heard.text) else heard.text, asked = world.chat.lastOrNull { !it.mine && it.id < said.id }?.text?.trim()?.endsWith("?") == true && !sad)
@@ -166,7 +167,7 @@ class GemmaBrain(
                 Manners.copied(text, seen) -> "said before"; text.length > 600 -> "too long"; else -> null
             }
             if (bad != null) { note("[again, $bad: $text]"); saying(null); if ("rough day" in bad) told = listOfNotNull(extra, KIND).joinToString(" "); continue }
-            if (a() == null || Claims.toCheck(text, said, world, about)) {
+            if ((about || !Limits.refuses(text)) && (a() == null || Claims.toCheck(text, said, world, about))) {
                 val wrong = talker.choose(Claims.check(said, world, now(), can(), text), "AB")[0]; note("[untrue %.2f]".format(wrong))
                 if (wrong >= Claims.WRONG) {
                     note("[thrown out: $text]"); saying(null); if (wrong < least.first) least = wrong to text
@@ -203,7 +204,7 @@ class GemmaBrain(
     private suspend fun act(act: Conversation.Act, words: String, said: Msg, world: World): Reply? = when (act) {
         is Conversation.Act.LookUp -> { saying(null); if (Gist.hasSubject(act.words)) lookUp(said, world, must = true, chosen = act.words) else null }
         Conversation.Act.GitHub -> if (githubStatus == null) null else { saying(null); checkGitHub(said, world) }
-        is Conversation.Act.Remember -> if (!Agreed.writeDown(said.text)) null else Recall.toKeep(said.text).let { yours -> val what = yours ?: act.what; Reply(Recall.kept(what), does = Does.Remember(what)) }
+        is Conversation.Act.Remember -> if (!Agreed.writeDown(said.text)) null else Recall.toKeep(said.text).let { yours -> val what = yours ?: act.what; Reply(if (Regex("\\bremind\\w*\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text)) "I wrote it down: “$what”. I can't remind you, though, so that part is still yours." else Recall.kept(what), does = Does.Remember(what)) }
         is Conversation.Act.Build -> {
             val named = act.project?.let { p -> world.projects.firstOrNull { it.name.equals(p, ignoreCase = true) } ?: Prompts.near(p, world) ?: Prompts.near(act.what, world) ?: Truth.here(said, world).firstOrNull()?.takeIf { !Interview.hasSubject(said.text) }?.let { world.project(it.projectId) } } ?: world.project(said.projectId)
                 ?: world.projects.firstOrNull { p -> act.what.contains(p.name, ignoreCase = true) }
