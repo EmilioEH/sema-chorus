@@ -74,7 +74,7 @@ class GemmaBrain(
             if (question == null && Fixed.justBuild(said.text)) return Reply("", does = Does.JustBuild)
             if (waits.aim == Interview.Aim.GO.name && question != null) Fixed.yesOrNo(said.text)?.let { return if (it) Reply("", does = Does.JustBuild) else Reply("OK, it can wait. Say “${Fixed.JUST_BUILD}” when you want it.") }
             if (question != null && Interview.unsure(said.text)) return Reply("", does = Does.TakeAsAnswer)
-            val other = Interview.isAside(said.text) || Prompts.isQuestion(said.text) || said.text.trim().endsWith("?") || fact || Drafts.soundsHard(said.text) || Agreed.saysNew(said.text) || world.projects.any { it.id != waits.projectId && said.text.contains(it.name, ignoreCase = true) }
+            val other = Interview.isAside(said.text) || Interview.asksAboutIt(said.text) || Prompts.isQuestion(said.text) || said.text.trim().endsWith("?") || fact || Drafts.soundsHard(said.text) || Agreed.saysNew(said.text) || world.projects.any { it.id != waits.projectId && said.text.contains(it.name, ignoreCase = true) }
             if (!other) {
                 val likely = talker.choose(Interview.heard(waits.asks ?: waits.text, said, world.job(waits.awaitJob)), "ABC")
                 note("[answer %.2f aside %.2f asks %.2f]".format(likely[0], likely[1], likely[2]))

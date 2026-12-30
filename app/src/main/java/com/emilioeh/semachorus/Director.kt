@@ -144,6 +144,7 @@ class Director(
         // A question about an app stays where it is and waits, whatever else you talk about.
         val away = open?.await == Await.CLARIFY && reply.does !in listOf(Does.TakeAsAnswer, Does.JustBuild, Does.Drop) && reply.does !is Does.Rename
         val question = if ((open?.await == Await.BUILD || open?.await == Await.LOOKUP) && reply.does != Does.TakeAsAnswer) { settled(open); null } else if (away) null else open
+        if (away && Interview.asksAboutIt(said.text)) open?.awaitJob?.let { id -> job(id) { copy(ask = ask + "\n" + said.text) } }
         val asked = if (away && open?.awaitJob?.let { w.job(it) }?.let { it.newProject && w.jobsOf(it.projectId).size == 1 } == true) {
             set { copy(chat = chat.map { if (it.id == said.id) it.copy(projectId = null) else it }) }; said.copy(projectId = null)
         } else said

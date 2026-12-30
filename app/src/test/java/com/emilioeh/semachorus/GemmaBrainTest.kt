@@ -71,6 +71,8 @@ class GemmaBrainTest {
         assertNull("it doesn't belong to the app", d.w.chat.last { it.mine }.projectId); assertNull(d.w.chat.last().projectId)
         gemma.aside = .8f; gemma.says = "Long day?"; d.say("im so tired of this week"); testScheduler.advanceTimeBy(100)
         assertEquals("Long day?", d.w.chat.last().text); assertTrue(d.w.jobs.single().answers.isEmpty())
+        gemma.aside = 0f; gemma.says = "Yes, it works offline."; d.say("can it work without internet", replyTo = d.w.chat.last { it.await != null }.id); testScheduler.advanceTimeBy(100)
+        assertEquals("Yes, it works offline.", d.w.chat.last().text); assertTrue(d.w.jobs.single().ask, "can it work without internet" in d.w.jobs.single().ask)
         // And back to it, without a tap.
         gemma.aside = 0f; gemma.says = "What do you want to see first?"; d.say("it was a slide show for my team, i lost it halfway"); testScheduler.advanceTimeBy(100)
         assertEquals(listOf("it was a slide show for my team, i lost it halfway"), d.w.jobs.single().answers)

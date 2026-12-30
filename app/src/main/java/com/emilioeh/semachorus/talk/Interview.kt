@@ -144,6 +144,9 @@ object Interview {
     const val ANSWERS_LATER = .9f
 
     private val asksSema = Regex("^((ok|okay|so|hey|hi|sema|btw|by the way|wait|oh|also|and|but|actually|first|quick question)[, ]+)*(please |(can|could|will|would) (you|u) )(please |just |maybe )?(?!(make|add|show|put|let|have|include|build|use|keep|sort|save|count|give it|group|list|color|start with) )[a-z]", RegexOption.IGNORE_CASE)
+    private val aboutIt = Regex("^((ok|okay|so|and|but|also|wait|oh|fair|hm+|cool)[, .]+)*(can|could|will|would|does|do|is|are) (it|they|the app)\\b", RegexOption.IGNORE_CASE)
+    /** "Can it work without internet" wants an answer, and the planner has to know it too. */
+    fun asksAboutIt(text: String) = aboutIt.containsMatchIn(text.trim())
     /** Words that surely ask for something else. Nobody has to think about them. */
     fun isAside(text: String) = text.trim().replace('’', '\'').let { t -> Lookup.wants(t) || asksSema.containsMatchIn(t) || Gist.isFun(t) || GitHubAsk.wants(t) || Recall.toKeep(t) != null || Gist.isCatchingUp(t) || Lookup.isFresh(t) && Prompts.isQuestion(t) }
 
