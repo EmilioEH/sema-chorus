@@ -29,6 +29,7 @@ fun World.facts(projectId: String?, itemId: Int?, now: Long, zone: ZoneId = Zone
     appendLine(if (waiting.isEmpty()) "Nothing in the Inbox needs the user." else "In the Inbox, waiting for the user (${waiting.size}): " + waiting.take(6).joinToString("; ") { "${it.title.trimEnd('.')} (${project(it.projectId)?.name})" } + ".")
     if (projects.isEmpty()) appendLine("There are no projects yet.")
     else appendLine("The user has ${projects.size} ${if (projects.size == 1) "project" else "projects"}. Real builds made so far: ${items.count { it.realBuild }}.")
+    projects.filter { isSample(it.id) }.let { made -> if (made.isNotEmpty()) appendLine("Not real, only samples to look around in: ${made.joinToString(", ") { it.name }}. Everything about them is made up.") }
     val near = projects.filter { projectId == null || it.id == projectId }.take(8)
     near.forEach { p -> append(about(p, detail = projectId != null)) }
     val far = projects - near.toSet()
@@ -40,8 +41,8 @@ private fun World.about(p: Project, detail: Boolean) = buildString {
     val latestItem = items.lastOrNull { it.projectId == p.id && it.kind == Kind.BUILD }
     val buildDesc = when {
         p.lastBuild <= 0 -> " No build yet."
-        latestItem?.realBuild == true -> " Newest build: ${buildName(p.lastBuild)}."
-        else -> " Newest build: ${buildName(p.lastBuild)}, made up, so it can't be used."
+        latestItem?.realBuild == true -> " Builds so far: ${p.lastBuild}, the newest is called ${buildName(p.lastBuild)}."
+        else -> " Builds so far: ${p.lastBuild}, the newest is called ${buildName(p.lastBuild)}. It is made up, so it can't be used."
     }
     appendLine("${if (isSample(p.id)) "Sample project" else "Project"} ${p.name}: ${p.about.cut(120)}.$buildDesc")
     val (live, over) = jobsOf(p.id).partition { it.live }

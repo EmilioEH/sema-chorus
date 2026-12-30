@@ -1,0 +1,23 @@
+[
+{"id":"his-big","world":"empty","they":["Hey sema, nice to meet you. What kinda stuff can you do?","Oh you can only build small? That's disappointing","I wanted to make a whole app for tracking my synth patches","Like I tweak a sound for an hour and then never find it again","Ok so what would you build first","Yeah do that"]},
+{"id":"his-what","world":"empty","they":["Hey sema, what can you do?","Can you send me a reminder tomorrow?","Lame","Haha fair. So what are you actually good at","What do you think about when I'm gone"]},
+{"id":"his-deal","world":"empty","they":["What's the deal?","I mean what's up with you","You're being weird","Lol ok. I'm just testing you"]},
+{"id":"doomscroll","world":"empty","they":["I scroll too much at night","Idk like an hour, sometimes two","What if there was an app that locks my phone at 11","Hm yeah I'd just turn it off","So what would you do","I like that. Make it"]},
+{"id":"kid","world":"empty","they":["My daughter just learned to walk!!","She's 11 months","She fell on her butt like 40 times today lol","I should write these down somewhere","Remember that Nora walked on December 30"]},
+{"id":"badday","world":"empty","they":["today sucked","My boss tore into me in front of everyone","I don't really want to talk about it","Tell me something dumb instead","Ok that helped a little"]},
+{"id":"wrong","world":"empty","they":["Who won the last formula 1 championship?","That's not right","How sure are you?","Ok. What's the capital of Australia"]},
+{"id":"egg","world":"empty","they":["how long do i boil an egg for a runny yolk","From the fridge or room temp?","mine always crack","Could an app help with that?","Nah, just curious"]},
+{"id":"status","world":"sample","they":["hey what's going on with my stuff","What's wrong with the habit app build?","Why does that happen","Ok fix it","Is any of this real?"]},
+{"id":"idea-work","world":"sample","they":["I'm thinking the recipe box should have a shopping list","By store section I guess","My wife shops at a different store than me though","What would you do","Ok yeah do it that way"]},
+{"id":"distracted","world":"sample","they":["what should I work on next","Ugh my neighbor is drilling again","It's 7 am","Anyway where were we"]},
+{"id":"push","world":"empty","they":["Are you ChatGPT?","So you're worse","Prove it","Ha. Ok make me laugh","That was terrible"]},
+{"id":"vague","world":"empty","they":["I have an idea","It's kinda dumb","A thing that tells me what to cook with whatever is in the fridge","I'd never type all that in though","Would a photo work?"]},
+{"id":"swarm","world":"empty","they":["Why can't you build big apps","But what if you had like ten agents working at the same time","So it's the phone's fault","What's the biggest thing you could pull off today","Build me a pushup counter"]},
+{"id":"weather","world":"empty","they":["Is it gonna snow tomorrow","Denver","Should I take the car or the train then","Ok thanks"]},
+{"id":"smalltalk","world":"empty","they":["yo","nm just eating cereal","at 5 am","Can't sleep","Thinking about work too much"]},
+{"id":"trust","world":"empty","they":["Does what I tell you leave my phone?","So nobody reads this","What about when you search","Ok good. I've got a secret app idea then","It's an app for rating public bathrooms"]},
+{"id":"memory","world":"empty","they":["Remember that my anniversary is June 14","What's my anniversary again?","Any ideas for a gift? She likes ceramics","She already has a wheel","Ooh that's good"]},
+{"id":"work","world":"sample","they":["what did you end up doing for the dark theme","are you still working","Would you put the settings behind a swipe? It would hide the ugly gear icon","Didn't get the job. Third one this month","how many builds has the habit app had","remind me tomorrow to test it"]},
+  {"id": "new-phone", "world": "new", "they": ["What is waiting on me", "Thanks", "What did you find in the dark mode build", "Is the settings page finished?", "how long did dark mode take", "so is the habit dark mode ready or what", "what is still running", "which project needs the most work", "what's 18 percent tip on 64 bucks", "my boss Greg is driving me nuts, how do i ask for a raise", "lol ok. do one about dogs", "how long do i boil an egg"]},
+  {"id": "first-evening", "world": "new-empty", "they": ["hey", "im bored", "you ever seen severance", "ha fair. whats a good name for a dog", "why is my coffee always bitter", "no, dont search", "hmm ok", "i have an idea for an app", "it helps me remember what i put in the freezer", "like what it is and when i put it in", "that sounds good, what would you leave out", "ok make it"]}
+]

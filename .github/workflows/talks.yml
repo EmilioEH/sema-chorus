@@ -1,0 +1,48 @@
+name: Whole conversations
+
+# Both talking models hold the conversations in app/src/test/resources/talks.json, with the app's own words around them.
+# A computer can't tell whether somebody is good company, so this only writes them down for reading.
+on:
+  push:
+    paths:
+      - app/src/main/java/com/emilioeh/semachorus/talk/Conversation.kt
+      - app/src/test/java/com/emilioeh/semachorus/TalksCheck.kt
+      - app/src/test/resources/talks.json
+      - .github/workflows/talks.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  talk:
+    # B alone. To hear A write and B check, add A-1of6 to A-6of6. On December 30 A was much slower, wordier, and wrong more often.
+    strategy: { fail-fast: false, matrix: { part: [B-1of3, B-2of3, B-3of3] } }
+    concurrency: { group: "talks-${{ matrix.part }}-${{ github.ref }}", cancel-in-progress: true }
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env: { PART: "${{ matrix.part }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - name: Get the models
+        run: |
+          sudo rm -rf /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/dotnet
+          get() { curl -fsSL --retry 5 --retry-all-errors -o "$1" "https://huggingface.co/$2/resolve/main/$1" && echo "$3  $1" | sha256sum -c; }
+          get gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf unsloth/gemma-4-E4B-it-qat-GGUF df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3
+          case $PART in A*) get Qwen3.5-9B-Q4_0.gguf unsloth/Qwen3.5-9B-GGUF 17670346b4260ddcb0173965145155885024f3c9a4a24389a3370751edbcde24 ;; esac
+      - name: Build the app's engine for this computer
+        run: |
+          app/get-engine.sh phone > /dev/null && app/get-engine.sh computer
+          cmake -S app/src/main/cpp -B talk-build -DCMAKE_BUILD_TYPE=Release && cmake --build talk-build
+      - name: Talk
+        working-directory: app
+        run: |
+          export TALK="$GITHUB_WORKSPACE/talk-build" ENGINE="$GITHUB_WORKSPACE/app/src/main/cpp/llama/computer" MODEL="$GITHUB_WORKSPACE/gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf" WEB=1 OUT="$PWD/talks.txt"
+          case $PART in A*) export CODER="$GITHUB_WORKSPACE/Qwen3.5-9B-Q4_0.gguf" ;; esac
+          export PART="${PART#*-}"
+          LD_LIBRARY_PATH="$ENGINE" gradle --no-daemon testDebugUnitTest --tests '*TalksCheck*' > gradle.log 2>&1 || { tail -60 gradle.log; bad=1; }
+          cat talks.txt; exit ${bad:-0}

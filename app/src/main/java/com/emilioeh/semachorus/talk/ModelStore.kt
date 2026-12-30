@@ -23,8 +23,6 @@ data class ModelFile(
     val chip: Boolean = false,
     val context: Int = CONTEXT,
     val style: ChatStyle = ChatStyle.GEMMA4,
-    /** Stays next to another model. It reads its words from the file instead of making a faster copy of them, which saves memory. */
-    val beside: Boolean = false,
 )
 
 /** The voice that was wrong least in the blind test: trial/voice/results.md. Everything in it is Q4_0, so all of it fits the AI chip. */

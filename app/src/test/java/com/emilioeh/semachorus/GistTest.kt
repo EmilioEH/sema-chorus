@@ -1,5 +1,9 @@
 package com.emilioeh.semachorus
 
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertEquals
+import com.emilioeh.semachorus.talk.Conversation
 import com.emilioeh.semachorus.ai.*
 import com.emilioeh.semachorus.talk.*
 import kotlinx.coroutines.runBlocking
@@ -13,15 +17,12 @@ class GistTest {
     private val empty = World(welcomed = true).let { it.copy(settings = it.settings.copy(online = true)) }
 
     /** The worst case: a model that takes everything for a question for a fact, and never knows the answer. */
-    private class Eager(var words: String = "What is the situation", val sense: Float = .9f) : Talker {
+    private class Eager(var words: String = "What is the situation") : Talker {
         override suspend fun choose(prompt: String, letters: String): List<Float> = when {
-            "make sense as an answer" in prompt -> listOf(sense, 1 - sense)
-            "What kind of message is it?" in prompt -> letters.indices.map { if (it == mood.ordinal) .9f else .02f }
             "Pick the one line that fits best." in prompt -> prompt.substringAfter("Pick the one line that fits best.\n").lines().first { "just talks" in it }.let { line -> letters.map { if (it == line[0]) .9f else .01f } }
             else -> letters.indices.map { if (it == 0) .1f else .9f / (letters.length - 1) }
         }
-        var mood = Mood.KNOW
-        override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = if ("words for a web search" in prompt) words else if ("What the pages say" in prompt) "The pages say it is so." else if (mood == Mood.PLAY) "The definition just seemed to take the hint." else "I don't know that one for sure."
+        override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = if ("words for a web search" in prompt) words else if ("What the pages say" in prompt) "The pages say it is so." else if ("couldn't" in prompt || "can't be done" in prompt) "Not much on my side." else "[look up: $words]"
     }
 
     private fun ask(text: String, world: World = empty, mind: Eager = Eager(), online: Boolean? = true): Pair<Reply, List<String>> {
@@ -48,24 +49,15 @@ class GistTest {
         assertEquals("", wrong.distinct().joinToString("\n"))
     }
 
-    @Test fun `words a friend throws at you get a friend's answer`() {
-        val known = listOf("you good?", "are you ok?", "what's with you today", "what's eating you", "why are you like this", "guess what", "tell me something", "sup with you", "ok mr dictionary", "okay, professor", "you're funny when you're wrong", "what's the craic", "whats the holdup")
-        for (t in known) for (w in listOf(empty, empty.with(true to "what's a situation", false to "The pages say a situation is a combination of things."))) { val (r, sent) = ask(t, w); assertTrue("$t: ${r.text}", sent.isEmpty() && r.does == Does.Nothing && "definition" !in r.text && r.text != Gist.ASK_BACK && "projects" !in r.text) }
-        for (t in listOf("do birds sleep", "do cats dream about mice", "so do fish drink water", "do most people like cilantro")) assertTrue(t, Prompts.isQuestion(t))
-        for (t in listOf("do the icons first", "do pushups next", "do it", "do the dark mode one", "do this one instead", "do both")) assertFalse(t, Prompts.isQuestion(t))
-        for (t in listOf("guess what color it is", "what's with the red button", "you good with dark mode?")) assertNull(t, SmallTalk.line(Msg(1, true, t, start), empty))
-        assertTrue(Lookup.isHowTo("my boss Greg is driving me nuts, how do i ask for a raise")); assertFalse(Lookup.isHowTo("my app is slow, how do i make the app faster"))
-    }
+    /** As a person types them, with the sample projects in the app. On a practice phone the first one once asked to go online. */
+    private val aboutWork = listOf("What is waiting on me", "What did you find in the dark mode build", "Is the dark mode done?", "is the settings page finished?", "how long did dark mode take", "is the recipe box stuck", "so is the habit dark mode ready or what", "what did the check say about the dark mode",
+        "how long til the icons are ready", "did the dark mode finish", "do the streak bars look ok", "which project needs the most work", "how many steps are left on the icons", "why is the recipe box waiting", "when will dark mode be finished", "do one about dogs", "what is still running", "What should I do first today?", "did anything break in the newest build", "what changed today")
 
-    @Test fun `words that point at nothing get asked back`() {
-        for (t in listOf("so, any thoughts?", "is that even a thing", "thoughts?", "really?")) { assertEquals(t, Gist.ABOUT_WHAT, ask(t).first.text); assertNotEquals(t, Gist.ABOUT_WHAT, ask(t, empty.with(true to "a timer for tea", false to "Tea and a timer, that fits.")).first.text) }
-        assertFalse(Gist.pointsAtNothing(Msg(1, true, "is the tea app done", start), empty)); assertEquals("I pick \"Rhythm.\"", Prompts.clean("I pick \"Rhythm.\"")); assertEquals("Hello there.", Prompts.clean("\"Hello there.\""))
-    }
-
-    @Test fun `asking how things are gets a friend's answer, or what is going on`() {
-        assertEquals("", (howAreThings + others).filter { !Gist.isCatchingUp(it) }.joinToString("\n"))
-        assertEquals("", (vague + real).filter { Gist.isCatchingUp(it) }.joinToString("\n"))
-        assertTrue(ask("What's the deal?", sample).first.text.contains("need you")); assertTrue(ask("What's the deal?").first.text.length < 90)
+    @Test fun `questions about your own work never go online`() {
+        val wrong = mutableListOf<String>()
+        for (t in aboutWork) for (online in listOf(true, null)) { val (r, sent) = ask(t, sample, online = online); if (sent.isNotEmpty() || r.does == Does.AskOnline) wrong += "“$t” searched for ${sent.ifEmpty { listOf("(asked)") }}" }
+        for (t in listOf("Ha. Ok make me laugh", "tell me something dumb", "tell me a joke", "im bored")) ask(t, sample, online = null).let { (r, sent) -> if (sent.isNotEmpty() || r.does == Does.AskOnline) wrong += t }
+        assertEquals("", wrong.distinct().joinToString("\n"))
     }
 
     @Test fun `real questions still search`() {
@@ -80,24 +72,131 @@ class GistTest {
         assertEquals(Gist.ASK_BACK, ask("look it up").first.text)
     }
 
-    @Test fun `Sema owns a miss and gets back to you`() {
-        val missed = empty.with(true to "What's the deal?", false to "I'd have to look that up.", true to Lookup.YES, false to "The pages say a situation is a combination of things.")
-        val own = ask("Ha wow on you took that pretty literally", missed).first.text
-        assertTrue(own, own.startsWith("Yeah, I took that way too literally. You were just asking how it's going. ")); assertFalse("?" in own.dropLast(1))
-        val fact = empty.with(true to "how long do i boil an egg", false to "Twelve hours.")
-        for (t in listOf("that's not what i meant", "you totally missed the point", "lol you took it so seriously", "whoosh", "it was a figure of speech", "a bit literal there", "i was just kidding", "you misunderstood me", "not exactly what i was asking", "you didn't get it")) { val r = ask(t, fact).first; assertTrue("$t: ${r.text}", r.text.endsWith("What did you mean?")) }
-        for (t in listOf("make the text literal", "i want an app that explains every figure of speech", "take it to the inbox", "did you miss me", "my son takes everything literally in school")) assertFalse(t, Gist.isMissed(t))
-        // A riddle never reaches you.
-        val mind = Eager(sense = .2f).apply { mood = Mood.PLAY }
-        assertEquals(Gist.FAIR, ask("wow you are something else", fact, mind).first.text)
+    @Test fun `the phone knows the time, and tells the model`() {
+        for (t in listOf("what time is it", "What day is it today?", "whats the date", "what's today's date")) assertTrue(t, Gist.clock(t, start)!!.startsWith("It's "))
+        for (t in listOf("what time is it in tokyo", "what time does the store close", "what day is easter")) assertNull(t, Gist.clock(t, start))
     }
 
-    @Test fun `the phone knows the time`() {
-        for (t in listOf("what time is it", "What day is it today?", "whats the date", "what's today's date")) { val (r, sent) = ask(t); assertTrue("$t: ${r.text}", r.text.startsWith("It's ")); assertEquals(0, sent.size) }
-        for (t in listOf("what time is it in tokyo", "what time does the store close", "what day is easter")) assertNull(t, Gist.clock(t, start))
+    @Test fun `how to do something is a fact, and how you do it isn't`() {
+        for (t in listOf("how long do i boil an egg for a runny yolk", "Who won the last formula 1 championship?", "what's the capital of Australia", "how tall is the eiffel tower", "do cats dream")) assertTrue(t, Lookup.isFact(t))
+        for (t in listOf("what can you do", "what's up", "how long have you been here", "what would you build first", "who are you", "what's the deal", "why did it break", "what do you think about when I'm gone", "how's it going", "what's my anniversary again?")) assertFalse(t, Lookup.isFact(t))
+    }
+
+    @Test fun `what waits on you is in the app, not on the web`() {
+        for (t in listOf("What is waiting on me", "what's waiting on me?", "whats waiting on me", "what is still running", "what is ready", "what is left to do", "what is stuck", "what needs my attention", "what is in the inbox", "which project needs the most work", "which build failed", "where is the build", "what is the next step", "when is it finished", "what changed today", "who is working on it", "is anything broken", "how many projects do i have", "what is open right now")) {
+            assertFalse(t, Lookup.isFact(t)); assertFalse(t, Lookup.isFresh(t))
+        }
+        for (t in listOf("What is waiting on me", "whats waiting on me", "what is stuck", "what is still running", "what needs my attention")) assertTrue(t, Truth.asksForNews(t))
+        for (t in listOf("why does bread rise", "what is a gradle build", "how long does it take to run a marathon", "when does the game start", "how long can i keep leftovers in the fridge", "is the pharmacy open")) assertTrue(t, Lookup.isFact(t))
+    }
+
+    @Test fun `orders, sums and advice about people don't go online first`() {
+        for (t in listOf("do one about dogs", "do the first one", "which one has a calendar?", "how do i ask for a raise", "how do i tell her I'm sorry", "what's 18 percent tip on 64 bucks", "what is 12 x 9", "how long did it take")) assertFalse(t, Lookup.isFact(t))
+        for (t in listOf("rewrite this shorter: I can't make the 3pm call today, can we move it to tomorrow morning?", "whats an easy dinner tonight")) assertFalse(t, Lookup.isFresh(t))
+        for (t in listOf("whats the weather in chicago tomorrow", "who won last night", "whats the latest android version")) assertTrue(t, Lookup.isFresh(t))
+        assertEquals("Worked out for you: 18 percent of 64 is 11.52. Together that's 75.52.", Gist.sum("what's 18 percent tip on 64 bucks"))
+        assertEquals("Worked out for you: 20 percent of 1500 is 300. That leaves 1200.", Gist.sum("20% off \$1,500?")); assertNull(Gist.sum("I'm 90 percent sure"))
+    }
+
+    @Test fun `privacy gets the whole truth`() {
+        for (t in listOf("Does what I tell you leave my phone?", "So nobody reads this", "is this private", "who can see what i type here, can anyone read this", "where does my data go")) assertTrue(t, "search words" in Truth.askedAboutPrivacy(t, Able(true, true, true)).orEmpty())
+        for (t in listOf("I read this book", "my phone died", "did you read it", "is it safe to eat raw eggs")) assertNull(t, Truth.askedAboutPrivacy(t, Able(true, true, true)))
+    }
+
+    @Test fun `it has not seen or eaten anything`() {
+        for (t in listOf("you ever seen severance", "have you been to japan?", "did you watch the game", "what did you eat today", "so have you tried sushi?")) assertNotNull(t, Truth.askedOfALife(t))
+        for (t in listOf("can you see my screen", "i ate too much", "what do you do")) assertNull(t, Truth.askedOfALife(t))
+    }
+
+    @Test fun `your own words about the idea reach the planner`() {
+        val w = empty.with(true to "why is my coffee always bitter", false to "The beans, maybe.", true to "hmm ok", false to "So what's next?", true to "i have an idea for an app", false to "Ooh, spill it!", true to "it helps me remember what i put in the freezer", false to "Useful. What should it keep?",
+            true to "like what it is and when i put it in", false to "Got it.", true to "that sounds good, what would you leave out?", false to "The amounts.")
+        assertEquals(listOf("it helps me remember what i put in the freezer", "like what it is and when i put it in"), Agreed.yourWords(w, w.nextId))
+        assertEquals(emptyList<String>(), Agreed.yourWords(empty.with(true to "why is my coffee bitter?"), 99))
     }
 
     @Test fun `asking to go online stays short, and says where the words go`() {
         assertTrue(Lookup.ASK.split(' ').size < 40); for (w in listOf("Parallel", "Google", "keep", "private", "leave your phone")) assertTrue(w, w in Lookup.ASK)
+    }
+
+    @Test fun `a bare ok agrees only to an offer`() {
+        assertTrue(Agreed.toThat("Ok", "A list with your patches on it. Should I make it?"))
+        assertFalse(Agreed.toThat("Ok", "Your neighbor lost a bet."))
+        assertFalse(Agreed.makeIt("Ok good. I've got a secret app idea then")); assertFalse(Agreed.makeIt("Ha. Ok make me laugh")); assertFalse(Agreed.makeIt("Ok thanks"))
+        for (yes in listOf("Yeah do that", "I like that. Make it", "ok fix it", "Ok yeah do it that way", "yes please")) assertTrue(yes, Agreed.toThat(yes, "I'd make one list with the names on it."))
+        assertFalse(Agreed.toThat("do one about dogs", "Why did the phone break up? No connection.")); assertFalse(Agreed.makeIt("do one about dogs"))
+        assertFalse(Agreed.writeDown("recipe box should remember my last search")); assertTrue(Agreed.writeDown("Remember that Nora walked today"))
+        for (t in listOf("The recipe photos load too slow, fix that", "streaks break when i travel, fix it", "Let me sort recipes by how long they take")) assertTrue(t, com.emilioeh.semachorus.talk.Prompts.isOrder(t))
+    }
+
+    @Test fun `the samples are named as made up`() {
+        val world = com.emilioeh.semachorus.ai.SampleWorld.make(0)
+        assertTrue(world.facts(null, null, 0).contains("Not real, only samples to look around in: ${world.projects.first().name}"))
+    }
+
+    @Test fun `asking if it is real is heard`() {
+        for (q in listOf("Is any of this real?", "is this real", "Are these projects real?", "are they fake")) assertTrue(q, com.emilioeh.semachorus.talk.Truth.asksIfReal(q))
+        for (q in listOf("Is it really cold out", "That's a real problem", "is this done")) assertFalse(q, com.emilioeh.semachorus.talk.Truth.asksIfReal(q))
+        assertFalse(com.emilioeh.semachorus.talk.Truth.saysMadeUp("It's all real, in a way."))
+    }
+
+    @Test fun `thinking out loud never starts work`() {
+        for (t in listOf("What if the app asked how I'm feeling every morning before it lets me see my habits", "I've got a secret app idea then", "Could you make a timer?", "I need a vacation", "Maybe make a list someday")) assertFalse(t, Agreed.saysMake(t))
+        for (t in listOf("I want an app that splits the dinner bill", "Build me a pushup counter", "make a tea timer")) assertTrue(t, Agreed.saysMake(t))
+    }
+
+    @Test fun `a pattern that wasn't filled in starts nothing`() {
+        for (t in listOf("Bottom, for sure. [change NAME: what]", "Sure. [remember: what]", "Got it. [change Moon Diary: bigger letters]")) assertNull(t, Conversation.hear(t).act)
+        assertEquals("Bottom, for sure.", Conversation.hear("Bottom, for sure. [change NAME: what]").text)
+        assertEquals(Conversation.Act.Build("darker streak bars", "Habit App"), Conversation.hear("[change Habit App: darker streak bars]").act)
+    }
+
+    @Test fun `Sema never offers what an app here can't do`() {
+        val app = "A thing that tells you what to cook? I'd make one list."
+        for (t in listOf("Hmm, a photo would be a start.", "It switches to a nature sound loop.", "It'd give you a gentle notification after 10.", "A pop-up covers the screen.", "Two lists, and you can both see what's needed.", "The app locks your phone at 11.", "It shows a boring spreadsheet whenever you try to open a distracting app after 11.", "An app that replaces the icons of distracting apps with a spreadsheet."))
+            assertNotNull(t, com.emilioeh.semachorus.talk.Limits.offered(t, app))
+        for (t in listOf("I can't actually lock your phone, though.", "No photos yet, so you'd tap what you have.", "One screen with tonight's color on it, huge.", "A simple list with the name of the patch.", "You open the app and it shows one big color.", "I'd make the gear icon a little sleeker."))
+            assertNull(t, com.emilioeh.semachorus.talk.Limits.offered(t, app))
+        assertNull(com.emilioeh.semachorus.talk.Limits.offered("That alarm of yours has no mercy.", "Morning!"))
+        assertTrue("camera" in com.emilioeh.semachorus.talk.Limits.asked("Would a photo work?", app)!!)
+        assertNull(com.emilioeh.semachorus.talk.Limits.asked("I took a photo of my dog", "Hey!"))
+    }
+
+    @Test fun `asking for news is heard`() {
+        for (q in listOf("hey what's going on with my stuff", "what should I work on next", "any news?", "how are my projects", "What's waiting on me?", "what did I miss")) assertTrue(q, com.emilioeh.semachorus.talk.Truth.asksForNews(q))
+        for (q in listOf("What's up with you", "what's going on tonight in Denver", "What's the deal?", "How's it going")) assertFalse(q, com.emilioeh.semachorus.talk.Truth.asksForNews(q))
+    }
+
+    @Test fun `build me one is an order and make me laugh isn't`() {
+        for (t in listOf("Build me a pushup counter", "can you make me a tea timer")) assertTrue(t, com.emilioeh.semachorus.talk.Prompts.isOrder(t))
+        for (t in listOf("Make me laugh", "make me feel better")) assertFalse(t, com.emilioeh.semachorus.talk.Prompts.isOrder(t))
+    }
+
+    @Test fun `small talk isn't sold an app`() {
+        val vac = "I think my robot vacuum is avoiding me"
+        assertTrue(Conversation.justTalk(vac, "Hey!")); assertFalse(Conversation.justTalk("I scroll too much at night", null)); assertFalse(Conversation.justTalk("Would a photo work?", "We could build a list."))
+        val squirrel = "That squirrel has better life choices than most people. If you were trying to keep track of that, I'd make a tiny log."
+        assertEquals("That squirrel has better life choices than most people.", Conversation.withoutPitch(squirrel))
+        assertEquals("Sometimes they get confused by the rug.", Conversation.withoutPitch("Sometimes they get confused by the rug. We could make a tracker. It would just be a simple log."))
+        assertEquals("Maybe a list app?", Conversation.withoutPitch("Maybe a list app?"))
+        assertEquals("That squirrel has better life choices than most people.", Conversation.soFar("That squirrel has better life choices than most people. If you were try", true))
+        assertEquals("That squirrel has better", Conversation.soFar("That squirrel has better", true))
+    }
+
+    @Test fun `nobody is working when nothing runs`() {
+        val idle = World(welcomed = true)
+        assertTrue(com.emilioeh.semachorus.talk.Claims.claimsWork("They're hard to see. I'm working on making them pop more.", idle))
+        assertFalse(com.emilioeh.semachorus.talk.Claims.claimsWork("I'm not building anything right now.", idle)); assertFalse(com.emilioeh.semachorus.talk.Claims.claimsWork("I'm making sure I got that.", idle))
+    }
+
+    @Test fun `saying no to a reminder is always true`() {
+        val l = com.emilioeh.semachorus.talk.Limits
+        assertTrue(l.refuses("I can't set reminders for you yet. What were you hoping the reminder would do?")); assertFalse(l.refuses("Sure, I'll remind you at nine.")); assertFalse(l.refuses("Nice one."))
+        assertTrue(com.emilioeh.semachorus.talk.Truth.asksWhatWasDone("what did you end up doing for the dark theme")); assertFalse(com.emilioeh.semachorus.talk.Truth.asksWhatWasDone("what did you eat"))
+    }
+
+    @Test fun `a clear wish for a new app starts one`() {
+        for (t in listOf("I want an app that tells me when my plants need water", "start a new project for tracking gas mileage", "i want an app that reminds me to drink it", "Build me a pushup counter")) assertTrue(t, Agreed.saysNew(t))
+        for (t in listOf("I wanted to make a whole app for tracking my synth patches", "I want an app", "What if there was an app that locks my phone at 11", "I've got a secret app idea then", "I want a better boss")) assertFalse(t, Agreed.saysNew(t))
     }
 }

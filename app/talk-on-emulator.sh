@@ -44,8 +44,7 @@ ask "Add a shopping list to the recipe box"; not "Where should this go?"
 tap "Projects"; tap "Recipe Box"; tap "Direct Recipe Box"; adb shell input keyevent BACK; sleep 1; tap "Open the chat"; sees "The plan has"; adb shell input swipe 624 920 624 200 400; sees "Add a shopping list to the recipe box" 10; shot recipe-box; back
 back; tap "Sema"
 echo "=== a new app: questions one at a time, and a name made of what it is for"
-ask "Ok help me build an app then"; sees "that an app could fix"
-ask "Creating packing lists"; sees "Packing"; sees "Just build it"
+ask "Make me an app for packing lists"; sees "Packing"; sees "Just build it"
 ask "last week i forgot my charger and had to buy one"
 tap "Just build it"; sees "calling it" 60; shot named
 echo "=== off topic"

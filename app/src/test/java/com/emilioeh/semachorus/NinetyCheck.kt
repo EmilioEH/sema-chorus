@@ -26,7 +26,7 @@ class NinetyCheck {
         val talker = ComputerTalker(model!!, System.getenv("ENGINE"))
         val notes = mutableListOf<String>()
         // "A writes, B checks", on the same messages. A is the model that writes the code.
-        val duo = if (part.startsWith("duo")) TestDuo(ComputerTalker(System.getenv("CODER")!!, System.getenv("ENGINE"), WRITER.context), talker) else null
+        val duo = if (part.startsWith("duo")) TestDuo(ComputerTalker(System.getenv("CODER")!!, System.getenv("ENGINE"), WRITER.context)) else null
         val brain = GemmaBrain(talker, SampleBrain(), { true }, { now }, { notes += it }, look = if (duo != null) Looks() else null, duo = duo, clocks = duo != null)
         val messages = Json.parseToJsonElement(javaClass.getResource(if ("fresh" in part) "/voice-messages-fresh.json" else "/voice-messages.json")!!.readText()).jsonArray.map { it.jsonObject }
         // One computer for each try.
@@ -49,11 +49,5 @@ class NinetyCheck {
 private operator fun JsonElement.component1() = jsonArray[0]
 private operator fun JsonElement.component2() = jsonArray[1]
 
-/** Two voices for a test. [fits] says whether both can stay loaded. */
-class TestDuo(private val a: Talker, private val b: Talker, var fits: Boolean = false, override var on: Boolean = true) : Duo {
-    var fell: String? = null
-    override suspend fun together() = fits
-    override suspend fun fellApart(why: String) { fell = why; fits = false }
-    override fun writer(together: Boolean) = a
-    override fun checker(together: Boolean) = b
-}
+/** Two voices for a test. */
+class TestDuo(override val writer: Talker, override var on: Boolean = true) : Duo

@@ -31,7 +31,6 @@ class LookupTest {
             prompts += prompt
             if ("Do the pages say this?" in prompt) return listOf(holds, 1 - holds)
             if ("well-known fact" in prompt) return listOf(.9f, .1f)
-            if ("What kind of message is it?" in prompt) return letters.indices.map { if (it == Mood.KNOW.ordinal) .9f else .02f }
             if ("Pick the one line that fits best." in prompt) { val line = prompt.substringAfter("Pick the one line that fits best.\n").lines().first { "just talks" in it }; return letters.map { if (it == line[0]) .9f else .01f } }
             return letters.indices.map { if (it == 0) .1f else .9f / (letters.length - 1) }
         }
@@ -65,6 +64,20 @@ class LookupTest {
         assertEquals(listOf("A costs 5.", "B costs 6."), Lookup.alone("A costs 5. Another one is free. B costs 6.")); assertEquals(emptyList<String>(), Lookup.alone("Just one."))
     }
 
+    @Test fun `which game, when there were ten`() {
+        for (t in listOf("who won the game last night", "Who won last night?", "what was the score")) assertTrue(t, Lookup.whichGame(t)); for (t in listOf("who won the super bowl in 2025", "who won the lakers game last night", "what was the score of the bulls game")) assertFalse(t, Lookup.whichGame(t))
+        val web = Web(); assertEquals(Lookup.WHICH_GAME, ask("who won the game last night", web).text); assertTrue(web.asked.isEmpty())
+    }
+
+    @Test fun `when its own words don't hold, it quotes the page`() {
+        val tip = "Blot the stain right away, then rinse it from the back with cold water."
+        class Quoting(val at: Int) : Talker by Mind(words = "red wine white shirt stain", says = mutableListOf("Use white vinegar and salt on the shirt.")) { override suspend fun choose(prompt: String, letters: String): List<Float> = if ("Do the pages say this?" in prompt) listOf(.1f, .9f) else if ("Which sentence answers" in prompt) letters.map { if (it - 'A' == at) .9f else .02f } else Mind().choose(prompt, letters) }
+        val page = Web(listOf(Found("Wine", "https://www.example.com/wine", "Click here to subscribe to our shirt newsletter. $tip Red wine stains a white shirt fast.")))
+        val m = said("how do i get red wine out of a white shirt"); fun go(at: Int) = runBlocking { GemmaBrain(Quoting(at), SampleBrain(), { true }, { start }, look = page).reply(m, world().let { it.copy(chat = it.chat + m) }) }
+        val all = Lookup.quotes(m, "red wine white shirt stain", page.pages).map { it.second }; assertEquals(setOf(tip, "Red wine stains a white shirt fast."), all.toSet())
+        assertTrue(go(all.indexOf(tip)).text, "example.com says: “$tip”" in go(all.indexOf(tip)).text); assertEquals(Lookup.NOTHING, go(2).text)
+    }
+
     @Test fun `a number that no page has never reaches you`() {
         val made = Mind(says = mutableListOf("It came out on July 25, 2026.", "It came out on July 25, 2026."))
         assertEquals(Lookup.NOTHING, ask("when did the fold 8 come out", Web(), made).text)
@@ -76,9 +89,9 @@ class LookupTest {
     }
 
     @Test fun `no page, no internet, or a no from you is said as it is`() {
-        assertEquals(Lookup.NOTHING, ask("who won the game last night", Web(emptyList())).text)
-        assertEquals(Lookup.OFFLINE, ask("who won the game last night", Web().also { it.down = true }).text)
-        val web = Web(); assertEquals(Lookup.OFF, ask("who won the game last night", web, w = world(false)).text); assertTrue(web.asked.isEmpty())
+        assertEquals(Lookup.NOTHING, ask("who won the lakers game last night", Web(emptyList())).text)
+        assertEquals(Lookup.OFFLINE, ask("who won the lakers game last night", Web().also { it.down = true }).text)
+        val web = Web(); assertEquals(Lookup.OFF, ask("who won the lakers game last night", web, w = world(false)).text); assertTrue(web.asked.isEmpty())
         assertEquals("a plain fact still gets what Sema knows", "Mostly air.", ask("why do planes stay up", web, Mind(alone = "Mostly air."), world(false)).text)
     }
 
@@ -94,10 +107,10 @@ class LookupTest {
 
     @Test fun `a no is kept, and anything else you say is heard`() = runTest {
         val web = Web(); val d = Director(backgroundScope, GemmaBrain(Mind(), SampleBrain(), { true }, { start }, look = web), world(null), { start + testScheduler.currentTime })
-        testScheduler.runCurrent(); d.say("who won the game last night"); testScheduler.advanceTimeBy(100)
+        testScheduler.runCurrent(); d.say("who won the lakers game last night"); testScheduler.advanceTimeBy(100)
         d.say(Lookup.NO, replyTo = d.world.value.chat.last().id); testScheduler.advanceTimeBy(100)
         assertEquals(false, d.world.value.settings.online); assertEquals(Lookup.OFF, d.world.value.chat.last().text); assertTrue(web.asked.isEmpty())
-        d.settings { copy(online = null) }; d.say("who won the game last night"); testScheduler.advanceTimeBy(100)
+        d.settings { copy(online = null) }; d.say("who won the lakers game last night"); testScheduler.advanceTimeBy(100)
         d.say("is the recipe box finished?"); testScheduler.advanceTimeBy(100)
         assertNotEquals(Lookup.ASK, d.world.value.chat.last().text); assertTrue(d.world.value.chat.none { it.waiting || it.await == Await.LOOKUP }); assertNull(d.world.value.settings.online)
     }
@@ -117,7 +130,7 @@ class LookupTest {
     @Test fun `your own life and your own work are never searched`() {
         for (t in listOf("did I already tell you my wife's birthday?", "when is my appointment today", "what did you say about the price", "when is my flight", "do i have a meeting today")) assertTrue(t, Lookup.isYours(t))
         for (t in listOf("Is the recipe box finished?", "what's the latest build?", "is dark mode done today", "My dad's test results came back and it's not good", "what are you building right now?")) { val web = Web(); ask(t, web); assertTrue("$t: ${web.asked}", web.asked.isEmpty()) }
-        for (t in listOf("What time does the hardware store on Main in Ennis close today", "who won the game last night", "What's the best selling phone this month?", "look up the tallest building", "can you look up how long eggs keep", "whats the weather in austin tomorrow", "how do i turn on predictive back in jetpack compose", "how do i clean my oven")) { val web = Web(); ask(t, web); assertEquals(t, 1, web.asked.size) }
+        for (t in listOf("What time does the hardware store on Main in Ennis close today", "who won the lakers game last night", "What's the best selling phone this month?", "look up the tallest building", "can you look up how long eggs keep", "whats the weather in austin tomorrow", "how do i turn on predictive back in jetpack compose", "how do i clean my oven")) { val web = Web(); ask(t, web); assertEquals(t, 1, web.asked.size) }
     }
 
     @Test fun `search in your app is not a search on the web`() {

@@ -106,7 +106,7 @@ class WebCoderTest {
     }
 
     @Test fun `what is known about time and days comes only when it's about that`() {
-        assertEquals(0, WebCoder.knowHow("an app that splits the dinner bill").size); assertEquals(1, WebCoder.knowHow("a timer for my tea").size); assertEquals(2, WebCoder.knowHow("I want to count my pushups every day").size)
+        assertEquals(0, WebCoder.knowHow("an app that splits the dinner bill").size); assertEquals(1, WebCoder.knowHow("a timer for my tea").size); assertEquals(2, WebCoder.knowHow("I want to count my pushups every day").size); assertEquals(1, WebCoder.knowHow("Let me check off a gift I already bought").size)
     }
 
     @Test fun `a change that breaks the app is no build`() {
@@ -114,6 +114,42 @@ class WebCoderTest {
         val shop = Shop(tmp.newFolder(), Coder(edit("16px", "40px"), "I can't."), check, kept)
         shop.run(shop.change); val stuck = shop.run(shop.build).last() as Work.Stuck
         assertEquals("I couldn't make this change without breaking the app", stuck.title); assertTrue("untouched" in stuck.why)
+    }
+
+    /** The gift list, December 30: the check mark was lost after closing, and the "fix" took out the check boxes and the whole list. */
+    @Test fun `bigger letters don't make the bill bigger`() {
+        fun page(sum: String) = listOf("Bill\n[box ]", "Bill\n[box 12]\n[box 1]\n[box 15]\nEach Person Pays\n$sum", "Bill\n[box 12]\n[box 1]\n[box 15]\nEach Person Pays\n$sum", "", "")
+        assertTrue(Life.lost(page("13.80"), page("27.60"), "Make the amount per person much bigger").single().startsWith("With the same things typed in, the page showed 13.80"))
+        assertEquals(emptyList<String>(), Life.lost(page("13.80"), page("13.80"), "Make the amount per person much bigger"))
+        assertEquals(emptyList<String>(), Life.lost(page("13.80"), page("14"), "Round the amount up"))
+        assertEquals(emptyList<String>(), Life.lost(page("13.80"), page("14.40"), "Set the tip to 20"))
+    }
+
+    @Test fun `the easiest fix for a check box isn't no check box`() {
+        val none = List(5) { "Gifts\n[box ]\nSave" }; val lists = listOf("Gifts\n[box ]\nSave", "Gifts\n[box Test]\nSave\nTest", "Gifts\n[box Test]\nSave\nTest", "Gifts\n[box ]\nSave\nTest", "Gifts\n[box ]\nSave\nTest")
+        val lost = lists.mapIndexed { i, m -> if (i == 0) m else if (i < 3) "$m\n[x]" else "$m\n[ ]" }; val right = lists.mapIndexed { i, m -> if (i == 0) m else "$m\n[x]" }
+        val check = PageCheck { root -> File(root, "app.js").readText().let { t -> PageReport(shows = 40, buttons = 1, pressed = 1, names = listOf("Save"), moments = if ("RIGHT" in t) right else if ("GONE" in t) none else if ("LOST" in t) lost else lists) } }
+        val shop = Shop(tmp.newFolder(), Coder(edit("// line 3\n", "// LOST\n", "app.js"), edit("// LOST\n", "// GONE\n", "app.js"), edit("// LOST\n", "// RIGHT\n", "app.js")), check, kept)
+        shop.run(shop.change); val built = shop.run(shop.build).last()
+        assertTrue("$built", built is Work.Built && built.fix == null); assertTrue("RIGHT" in shop.file("app.js"))
+        val never = Shop(tmp.newFolder(), Coder(edit("// line 3\n", "// GONE\n", "app.js"), "I can't."), check, kept); never.run(never.change)
+        val stuck = never.run(never.build).last() as Work.Stuck; assertTrue(stuck.broke, "no longer shows up" in stuck.broke)
+        val ask = "Keep gift ideas for people\nLet me check off a gift I already bought"
+        assertTrue(Life.unmet(ask, lists, listOf("Save")).single().startsWith("There is nothing to check off")); assertEquals(emptyList<String>(), Life.unmet(ask, right, listOf("Save"))); assertEquals(emptyList<String>(), Life.unmet(ask, lists, listOf("Save", "Mark bought")))
+        assertEquals(1, Life.unmet("Keep gift ideas for people", listOf("a", "[box Test]\nSave", "[box Test]\nSave", "", "")).size); assertEquals(emptyList<String>(), Life.unmet("split the bill", listOf("a", "[box Test]\nSave", "[box Test]\nSave", "", "")))
+    }
+
+    /** Really happened: the second edit looked for a line that the first one had just changed, and the step was done four times over. */
+    @Test fun `edits written for the files as they were still fit after each other`() {
+        val js = "const items = [];\nfunction add(name) {\n  items.push({ name: name });\n  draw();\n}\n" + (1..20).joinToString("\n") { "// line $it" }
+        fun e(f: String, find: String, new: String) = "<edit path=\"$f\">\n<find>\n$find\n</find>\n<replace>\n$new\n</replace>\n</edit>\n"
+        val rows = e("index.html", "<li>\${item.name}</li>", "<li>\${item.name} \${item.done}</li>")
+        val reply = rows + e("app.js", "  items.push({ name: name });", "  items.push({ name: name, done: false });") + e("app.js", "function add(name) {\n  items.push({ name: name });\n  draw();\n}", "function add(name) {\n  items.push({ name: name, done: false });\n  draw();\n}\nfunction check(i) { items[i].done = true; }") + e("index.html", "// line 7", "// line 7, changed here now") + "<done/>"
+        val shop = Shop(tmp.newFolder(), Coder(reply), null, kept + ("app.js" to js)); val said = shop.run(shop.change)
+        assertEquals("$said", Work.Done, said.last()); assertEquals("done in one go", 1, shop.coder.prompts.size)
+        shop.file("app.js").let { assertTrue(it, "function check" in it && it.split("done: false").size == 2 && "changed here now" in it) }
+        val twice = Shop(tmp.newFolder(), Coder(e("app.js", "// line 3", "// line 3, and it stays") + e("app.js", "// line 3 was here", "// line 3, and it stays") + "<done/>"), null, kept + ("app.js" to js)); assertEquals(Work.Done, twice.run(twice.change).last())
+        val nowhere = Shop(tmp.newFolder(), Coder(e("app.js", "no such line at all", "x")), null, kept + ("app.js" to js)); assertTrue(nowhere.run(nowhere.change).last() is Work.Stuck)
     }
 
     @Test fun `a button that does nothing goes back to be fixed, and a worse fix is thrown away`() {

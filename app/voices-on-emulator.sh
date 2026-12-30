@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# "A writes, B checks" inside the app, with both real models, on an emulator. With little memory they have to take turns,
-# and with a lot they may both stay loaded. Then Android closes one of them in the middle. Seconds and heat say nothing about the Fold.
+# "A writes, B checks" inside the app, with both real models, on an emulator. They take turns: the phone never holds both. Then Android
+# closes the one that is loaded, in the middle of an answer. Seconds and heat say nothing about the Fold.
 set -euo pipefail
 shots=build/voices; . ./emulator.sh
 of() { adb shell pidof $app:$1 || true; }
@@ -24,22 +24,22 @@ sees "Tell Sema what to build" 60; tap "Look around with sample projects"; tap "
 echo "=== the switch, with A not there yet"
 tap "Settings"; scroll "A writes, B checks"; tap "A writes, B checks"; adb shell input swipe 600 1500 600 1000 400; sleep 1
 sees "Still missing: Qwen3.5 9B"; shot missing; tap "Download Qwen3.5 9B"; sleep 5; look; shot downloading
-gone "Still missing"; sees "Sema tries to keep both loaded"; shot ready; back
+gone "Still missing"; sees "Your phone has room for one of them"; shot ready; back
 echo "=== talking"
-ask "just watched a squirrel steal an entire bagel"; sees "loading"; memory
-echo "processes: talker $(of talker), writer $(of writer)"
+ask "just watched a squirrel steal an entire bagel"; sees "A wrote it"; memory
+echo "processes: talker $(of talker)"
 ask "What is waiting on me"
 ask "Do we need a save button in the recipe box or should it just save by itself"; memory
-tap "Settings"; scroll "Free memory now"; grep -oE "text=\"[^\"]*(loaded|Free memory)[^\"]*\"" ui.xml || true; shot settings; back
+tap "Settings"; scroll "Free memory now"; grep -oE "text=\"[^\"]*(room for one|Free memory)[^\"]*\"" ui.xml || true; shot settings; back
 echo "=== Android closes one of them while they answer"
 tap "Ask Sema or start something"; write "my coffee went cold again"; tap "Send"
-hit=""; for _ in $(seq 1 60); do for p in writer talker; do id=$(of $p); if [ -n "$id" ]; then timeout 20 adb shell su 0 kill -9 $id && hit=$p; break 2; fi; done; sleep .5; done
+hit=""; for _ in $(seq 1 60); do id=$(of talker); if [ -n "$id" ]; then timeout 20 adb shell su 0 kill -9 $id && hit=talker; break; fi; sleep .5; done
 echo "closed: ${hit:-nothing}"; [ -n "$hit" ] || fail "nothing to close"
 quiet; said; not "didn't work this time"; shot closed
 ask "tell me something nice about squirrels"
-tap "Settings"; scroll "Free memory now"; grep -oE "text=\"[^\"]*(loaded|Free memory)[^\"]*\"" ui.xml || true; shot settings-after
+tap "Settings"; scroll "Free memory now"; grep -oE "text=\"[^\"]*(room for one|Free memory)[^\"]*\"" ui.xml || true; shot settings-after
 echo "=== back to B alone"
 adb shell input swipe 600 900 600 1300 400; sleep 1; scroll "B alone"; tap "B alone"; back
-ask "Thanks, that helped a lot today"; ask "my plants look sad"; not "A wrote it, and B let it through. my"; shot alone
+ask "Thanks, that helped a lot today"; ask "my plants look sad"; sees "B wrote it"; shot alone
 adb logcat -d | grep -q "FATAL EXCEPTION.*" && { adb logcat -d | grep -A30 "FATAL EXCEPTION"; fail "the app crashed"; }
 echo "All good."

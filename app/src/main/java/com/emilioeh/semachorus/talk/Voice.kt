@@ -28,8 +28,8 @@ interface Voice {
     fun deleteOld()
     fun keepOld()
     fun tryChip()
-    /** You started typing, so an answer will be needed soon. */
-    fun wake()
+    /** You started typing, so an answer will be needed soon. [start] is what it will begin to read. */
+    fun wake(start: String? = null)
     fun letGo()
 
     // ---- two voices: A writes, B checks ----
@@ -38,17 +38,11 @@ interface Voice {
     val writerState: StateFlow<ModelState>
     /** You chose "A writes, B checks". Without both models Sema still talks with B alone. */
     val two: StateFlow<Boolean>
-    /** What the phone said to keeping both loaded. */
-    val pair: StateFlow<Both>
     val meter: StateFlow<Meter>
     fun setTwo(on: Boolean)
     fun downloadWriter()
     fun stopWriter()
-    fun tryBothAgain()
 }
-
-/** Whether both models fit next to each other. Null until it was tried. */
-data class Both(val fits: Boolean? = null, val why: String? = null, val trying: Boolean = false)
 
 /** The phone while Sema thinks. Sizes in bytes. */
 data class Meter(val free: Long = 0, val lowest: Long = 0, val total: Long = 0, /** 0 is cool, 3 and up is hot. */ val heat: Int = 0) {
@@ -71,12 +65,10 @@ class PhoneVoice(context: Context, scope: CoroutineScope, slot: EngineSlot = Eng
     val duo = PhoneDuo(context, scope, slot, writes, store, talker)
     override val writerState = writes.state
     override val two = duo.chosen
-    override val pair = duo.pair
     override val meter = duo.meter.now
     override fun setTwo(on: Boolean) = duo.choose(on)
     override fun downloadWriter() = writes.download()
     override fun stopWriter() = writes.delete()
-    override fun tryBothAgain() = duo.tryAgain()
     override val model = GEMMA
     override val state = store.state
     override val old = MutableStateFlow(OLD_GEMMA.takeIf { before.state.value == ModelState.Ready })
@@ -91,7 +83,7 @@ class PhoneVoice(context: Context, scope: CoroutineScope, slot: EngineSlot = Eng
     override fun deleteOld() { if (now() === before) talker.letGo(); before.delete(); old.value = null; offerToDelete.value = false }
     override fun keepOld() { prefs.edit().putBoolean("keep old", true).apply(); offerToDelete.value = false }
     override fun tryChip() { chip.tryAgain(); noChip.value = null; talker.letGo() }
-    override fun wake() { if (duo.on) duo.wake() else if (ready) talker.wake() }
+    override fun wake(start: String?) { if (duo.on) duo.writer.wake(start?.let(Conversation::qwen)) else if (ready) talker.wake(start) }
     override fun letGo() { duo.letGo(); talker.letGo() }
 
     /** The same brain, with a stopwatch. Answers that needed no model don't count. */
@@ -110,15 +102,13 @@ class PhoneVoice(context: Context, scope: CoroutineScope, slot: EngineSlot = Eng
 }
 
 /** Stands still. For pictures and tests. */
-class StillVoice(state: ModelState = ModelState.Missing, waking: Boolean = false, old: Boolean = false, offer: Boolean = false, speed: Speed? = null, noChip: String? = null, two: Boolean = false, writer: ModelState = ModelState.Missing, pair: Both = Both(), meter: Meter = Meter()) : Voice {
+class StillVoice(state: ModelState = ModelState.Missing, waking: Boolean = false, old: Boolean = false, offer: Boolean = false, speed: Speed? = null, noChip: String? = null, two: Boolean = false, writer: ModelState = ModelState.Missing, meter: Meter = Meter()) : Voice {
     override val writerState = MutableStateFlow(writer)
     override val two = MutableStateFlow(two)
-    override val pair = MutableStateFlow(pair)
     override val meter = MutableStateFlow(meter)
     override fun setTwo(on: Boolean) { two.value = on }
     override fun downloadWriter() {}
     override fun stopWriter() {}
-    override fun tryBothAgain() {}
     override val model = GEMMA
     override val state = MutableStateFlow(state)
     override val old = MutableStateFlow(OLD_GEMMA.takeIf { old })
@@ -131,6 +121,6 @@ class StillVoice(state: ModelState = ModelState.Missing, waking: Boolean = false
     override fun deleteOld() {}
     override fun keepOld() {}
     override fun tryChip() {}
-    override fun wake() {}
+    override fun wake(start: String?) {}
     override fun letGo() {}
 }

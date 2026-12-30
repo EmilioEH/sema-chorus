@@ -236,7 +236,9 @@ private fun Messages(ui: Ui, all: List<Msg>, project: String?, back: Color, abov
     val list = rememberLazyListState()
     LaunchedEffect(all.last().id) { list.scrollToItem(0) }
     LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(start = 14.dp, end = 14.dp, top = above, bottom = 10.dp + below), reverseLayout = true) {
-        item(key = "waiting") { Waiting(ui, all, thinking) }
+        // The answer grows in its own bubble. When it is done, the real message takes its place.
+        val saying = ui.saying?.takeIf { thinking && ui.busy == Busy.TALKING && ui.looking == null }
+        item(key = "waiting") { if (saying != null) Saying(saying, back) else Waiting(ui, all, thinking) }
         itemsIndexed(all.asReversed(), key = { _, m -> m.id }) { i, msg ->
             val before = all.getOrNull(all.size - 2 - i)
             Column(Modifier.fillMaxWidth()) {
@@ -275,6 +277,13 @@ private fun Line(ui: Ui, msg: Msg, back: Color) {
     }
 }
 
+/** What Sema is saying right now. A screen reader waits for the whole message. */
+@Composable
+private fun Saying(text: String, back: Color) {
+    val shape = RoundedCornerShape(18.dp)
+    Box(Modifier.padding(end = 30.dp, top = 5.dp, bottom = 5.dp).clearAndSetSemantics { contentDescription = "Sema is answering" }.clip(shape).background(if (back == paint.card) paint.back else paint.card).border(1.dp, paint.line, shape).padding(horizontal = Inset, vertical = 9.dp)) { Say(text) }
+}
+
 /** Where the answer comes from. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -311,12 +320,10 @@ private fun ItemCard(ui: Ui, item: Item) {
 private fun Waiting(ui: Ui, all: List<Msg>, thinking: Boolean) {
     if (!thinking && all.none { it.waiting }) return
     val job = ui.world.jobs.firstOrNull { j -> j.phase == Phase.PLANNING || j.steps.any { it.state == StepState.WORKING } }
-    val pair by ui.model.voice.pair.collectAsState()
     Row(Modifier.padding(start = Inset, end = 30.dp, top = 5.dp, bottom = 8.dp)) {
         Column(Modifier.weight(1f)) {
             when {
                 // Not a made-up wait: a model is several gigabytes, and it only stays in memory while you talk.
-                pair.trying && ui.busy == Busy.TALKING -> Say("Sema is trying to keep both models loaded. This happens once and can take a few minutes", Type.small, paint.muted)
                 ui.waking && ui.busy == Busy.TALKING -> Say("Sema is waking up. The first answer takes a bit longer", Type.small, paint.muted)
                 ui.looking != null -> Say("Looking up “${ui.looking}”", Type.small, paint.muted)
                 thinking -> Say("Sema is thinking", Type.small, paint.muted)

@@ -41,6 +41,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -118,9 +120,14 @@ class ChorusModel(
     private val json = Json { ignoreUnknownKeys = true }
     private val saved = file?.takeIf { it.exists() }?.let { runCatching { json.decodeFromString<Saved>(it.readText()) }.getOrNull() }
 
-    private fun online() = director.world.value.settings.online == true
+    /** It asks before the first search, so only a no counts as a no. */
+    private fun online() = director.world.value.settings.online != false
     /** The words Sema is searching for right now. */
     val lookingUp = MutableStateFlow<String?>(null)
+    /** The answer so far, while Sema writes it. */
+    val saying = MutableStateFlow<String?>(null)
+
+    private fun able() = Able(phoneCoder?.ready == true, tokenStore.hasToken(), online = online())
 
     private val wiredBrain: Brain = brain ?: run {
         val sample = SampleBrain()
@@ -140,12 +147,14 @@ class ChorusModel(
             sample
         }
         phone?.let {
-            it.timed(GemmaBrain(it.talker, codingDelegate, { it.ready }, can = { Able(phoneCoder?.ready == true, tokenStore.hasToken(), online = online()) }, look = Looks(), looking = { lookingUp.value = it }, githubStatus = LiveGitHubStatus(github), duo = it.duo, clocks = true))
+            it.timed(GemmaBrain(it.talker, codingDelegate, { it.ready }, can = ::able, look = Looks(), looking = { lookingUp.value = it }, githubStatus = LiveGitHubStatus(github), duo = it.duo, clocks = true, saying = { s -> saying.value = s }))
         } ?: codingDelegate
     }
 
     val director = Director(viewModelScope, wiredBrain, start ?: saved?.world?.let { if (phoneCoder != null) it.forReal() else it } ?: World())
     val world = director.world
+    // Once the message is there, the bubble that grew has done its part.
+    init { viewModelScope.launch { world.map { it.chat.lastOrNull()?.id }.distinctUntilChanged().collect { saying.value = null } } }
     val effectiveTrouble: StateFlow<Trouble> = if (phoneHealth != null) {
         combine(world, phoneHealth.trouble) { w, real ->
             Trouble(
@@ -240,7 +249,7 @@ class ChorusModel(
     fun draft(key: String) = here.drafts[key] ?: ""
     fun type(key: String, text: String) {
         // Loading the model takes a few seconds, so it starts with your first letter.
-        if (text.isNotEmpty() && draft(key).isEmpty() && !key.startsWith("new.") && director.busy.value != Busy.WORKING) voice.wake()
+        if (text.isNotEmpty() && draft(key).isEmpty() && !key.startsWith("new.") && director.busy.value != Busy.WORKING) voice.wake(director.world.value.let { w -> com.emilioeh.semachorus.talk.Conversation.start(chatProject, openItem, w, System.currentTimeMillis(), able()) })
         here = here.copy(drafts = if (text.isEmpty()) here.drafts - key else here.drafts + (key to text)) }
 
     fun showChat(on: Boolean, tall: Boolean = false) { here = here.copy(chat = on, chatTall = on && tall) }

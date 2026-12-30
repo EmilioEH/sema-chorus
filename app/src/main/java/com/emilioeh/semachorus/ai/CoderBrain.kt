@@ -359,7 +359,7 @@ class CoderBrain(
             val seen = with(web) { openAndFix(ws, job, project, keptRoot) }
             // A change that breaks what worked isn't a build. You keep the version you have.
             if (seen.brokeIt) {
-                emit(Work.Stuck("I couldn't make this change without breaking the app", seen.report!!.broken.firstOrNull()?.let { WebCoder.plain(it) } ?: seen.report.quiet.firstOrNull()?.let { "Pressing “$it” does nothing anymore." } ?: "Something that worked before doesn't work now.",
+                emit(Work.Stuck("I couldn't make this change without breaking the app", seen.missing.firstOrNull()?.substringBefore(" Bring ") ?: seen.report?.broken?.firstOrNull()?.let { WebCoder.plain(it) } ?: seen.report?.quiet?.firstOrNull()?.let { "Pressing “$it” does nothing anymore." } ?: "Something that worked before doesn't work now.",
                     "I tried to fix it 5 times. The version you kept is untouched and still works as before.", "Try another way starts this step over. A smaller change, one thing at a time, helps more."))
                 return
             }
