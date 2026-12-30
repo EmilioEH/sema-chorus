@@ -40,6 +40,6 @@ ask "tell me something nice about squirrels"
 tap "Settings"; scroll "Free memory now"; grep -oE "text=\"[^\"]*(room for one|Free memory)[^\"]*\"" ui.xml || true; shot settings-after
 echo "=== back to B alone"
 adb shell input swipe 600 900 600 1300 400; sleep 1; scroll "B alone"; tap "B alone"; back
-ask "Thanks, that helped a lot today"; ask "my plants look sad"; sees "B wrote it"; shot alone
+ask "Thanks, that helped a lot today"; ask "my plants look sad"; sees "See how"; shot alone
 adb logcat -d | grep -q "FATAL EXCEPTION.*" && { adb logcat -d | grep -A30 "FATAL EXCEPTION"; fail "the app crashed"; }
 echo "All good."

@@ -26,6 +26,8 @@ class Clock {
     /** When the first word was there. */
     var first = 0L
     var byA = false
+    /** Told how many thousandths of a second it took to get a model into memory. */
+    var woke: (Long) -> Unit = {}
     var calls = 0; var checks = 0
     val began = System.nanoTime()
 
@@ -33,7 +35,7 @@ class Clock {
         val loaded = who.loading; val from = System.nanoTime(); calls++; if (!writing) checks++
         try { return work(who) } finally {
             val l = who.loading - loaded; val rest = (System.nanoTime() - from - l).coerceAtLeast(0)
-            load += l; if (writing) write += rest else check += rest
+            load += l; woke(l / 1_000_000); if (writing) write += rest else check += rest
         }
     }
 

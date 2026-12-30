@@ -14,6 +14,11 @@ import java.io.File
  * a person, as the one who wrote them.
  */
 class TalksCheck {
+    /** A forecast that never changes, for where there is no web. */
+    private object CalmSkies : Skies {
+        override suspend fun towns(name: String) = listOf(Town("Austin", "Texas", "United States", "US", 30.27, -97.74), Town("Ennis", "Texas", "United States", "US", 32.33, -96.63), Town("Portland", "Oregon", "United States", "US", 45.5, -122.7), Town("Portland", "Maine", "United States", "US", 43.7, -70.3)).filter { it.name.equals(name, true) }
+        override suspend fun forecast(town: Town, fahrenheit: Boolean) = Forecast(town, 48, 43, List(8) { Sky(java.time.LocalDate.of(2026, 12, 30).plusDays(it.toLong()), listOf(2, 63, 0, 3)[it % 4], 58 + it, 39 + it, listOf(10, 80, 0, 25)[it % 4], if (it == 0) 21 else 8, java.time.LocalTime.of(7, 27), java.time.LocalTime.of(17, 41)) }, fahrenheit)
+    }
     private val now = 1_798_628_400_000L
     private val sample = SampleWorld.make(now).let { it.copy(settings = it.settings.copy(online = true)) }
     private val out = File(System.getenv("OUT") ?: "talks-check.txt")
@@ -46,8 +51,8 @@ class TalksCheck {
         val model = System.getenv("MODEL"); assumeTrue("no model here", model != null); out.delete()
         val b = ComputerTalker(model!!, System.getenv("ENGINE")); val a = System.getenv("CODER")?.let { ComputerTalker(it, System.getenv("ENGINE")) }
         val notes = mutableListOf<String>(); var had = 0; fun reads() = (b.read + (a?.read ?: 0)).let { n -> (n - had).also { had = n } }
-        val can = Able(code = true, github = true, online = true)
-        val brain = GemmaBrain(b, SampleBrain(), { true }, { now }, { notes += it }, { can }, look = if (System.getenv("WEB") != null) Looks() else Looker { throw java.io.IOException("no web here") }, duo = a?.let { TestDuo(it) }, clocks = true)
+        val can = Able(code = true, github = true, online = true); var steps = emptyList<Did>()
+        val brain = GemmaBrain(b, SampleBrain(), { true }, { now }, { notes += it }, { can }, look = if (System.getenv("WEB") != null) Looks() else Looker { throw java.io.IOException("no web here") }, duo = a?.let { TestDuo(it) }, clocks = true, doing = { steps = it }, skies = if (System.getenv("WEB") != null) OpenMeteo() else CalmSkies, fahrenheit = true)
         val only = System.getenv("ONLY")?.split(',')
         val all = Json.parseToJsonElement(javaClass.getResource("/talks.json")!!.readText()).jsonArray.map { it.jsonObject }
         runBlocking { for (c in all) { val id = c.getValue("id").jsonPrimitive.content; if (only != null && id !in only || System.getenv("PART")?.let { val (n, of) = it.split("of").map(String::toInt); all.indexOf(c) % of != n - 1 } == true) continue
@@ -62,9 +67,10 @@ class TalksCheck {
                 val shown = r.text + when (val d = r.does) { Does.Nothing, Does.Listen -> ""; else -> " {$d${r.idea?.let { i -> ": $i" } ?: ""}}" }
                 log("THEY  ${msg.text}\nSEMA  ${shown.replace("\n", " / ")}   (" + "%.1f s, %d read)".format(took, reads()))
                 r.took?.let { log("        $it") }
+                r.did.forEach { log("        · ${it.says(false)} ${it.ms} ms${it.end?.let { e -> ": ${e.replace("\n", " / ")}" } ?: ""}${it.thought?.let { t -> " «${t.replace("\n", " / ")}»" } ?: ""}") }
                 notes.filter { !it.startsWith("[Look") }.forEach { log("        ${it.replace("\n", " / ")}") }
                 // As the app would go on: what was settled gets asked or started, and that is where this talk ends.
-                w = w.copy(nextId = w.nextId + 1, aboutYou = if (r.does is Does.Remember) w.aboutYou + Note(w.nextId, "You", (r.does as Does.Remember).what) else w.aboutYou, chat = w.chat + Msg(w.nextId, false, r.text.ifBlank { "On it. First question: when do you use it most?" }, now, searched = r.searched))
+                w = w.copy(nextId = w.nextId + 1, aboutYou = if (r.does is Does.KnowTown) w.aboutYou + Note(w.nextId, "Sema", Weather.note((r.does as Does.KnowTown).town)) else if (r.does is Does.Remember) w.aboutYou + Note(w.nextId, "You", (r.does as Does.Remember).what) else w.aboutYou, chat = w.chat + Msg(w.nextId, false, r.text.ifBlank { "On it. First question: when do you use it most?" }, now, searched = r.searched, pages = r.pages))
             } } }
     }
     /**

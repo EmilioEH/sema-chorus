@@ -71,11 +71,13 @@ class LookupTest {
 
     @Test fun `when its own words don't hold, it quotes the page`() {
         val tip = "Blot the stain right away, then rinse it from the back with cold water."
-        class Quoting(val at: Int) : Talker by Mind(words = "red wine white shirt stain", says = mutableListOf("Use white vinegar and salt on the shirt.")) { override suspend fun choose(prompt: String, letters: String): List<Float> = if ("Do the pages say this?" in prompt) listOf(.1f, .9f) else if ("Which sentence answers" in prompt) letters.map { if (it - 'A' == at) .9f else .02f } else Mind().choose(prompt, letters) }
+        class Quoting(val at: Int, val settles: Float = .9f) : Talker by Mind(words = "red wine white shirt stain", says = mutableListOf("Use white vinegar and salt on the shirt.")) { override suspend fun choose(prompt: String, letters: String): List<Float> = if ("Do the pages say this?" in prompt) listOf(.1f, .9f) else if ("only this sentence" in prompt) listOf(settles, 1 - settles) else if ("Which sentence answers" in prompt) letters.map { if (it - 'A' == at) .9f else .02f } else Mind().choose(prompt, letters) }
         val page = Web(listOf(Found("Wine", "https://www.example.com/wine", "Click here to subscribe to our shirt newsletter. $tip Red wine stains a white shirt fast.")))
-        val m = said("how do i get red wine out of a white shirt"); fun go(at: Int) = runBlocking { GemmaBrain(Quoting(at), SampleBrain(), { true }, { start }, look = page).reply(m, world().let { it.copy(chat = it.chat + m) }) }
+        val m = said("how do i get red wine out of a white shirt"); fun go(at: Int, settles: Float = .9f) = runBlocking { GemmaBrain(Quoting(at, settles), SampleBrain(), { true }, { start }, look = page).reply(m, world().let { it.copy(chat = it.chat + m) }) }
         val all = Lookup.quotes(m, "red wine white shirt stain", page.pages).map { it.second }; assertEquals(setOf(tip, "Red wine stains a white shirt fast."), all.toSet())
-        assertTrue(go(all.indexOf(tip)).text, "example.com says: “$tip”" in go(all.indexOf(tip)).text); assertEquals(Lookup.NOTHING, go(2).text)
+        assertTrue(go(all.indexOf(tip)).text, "Straight from example.com: “$tip”" == go(all.indexOf(tip)).text); assertEquals(Lookup.NOTHING, go(2).text)
+        // It is about the same thing, and leaves the question open.
+        assertEquals(Lookup.NOTHING, go(all.indexOf(tip), .3f).text)
     }
 
     @Test fun `a number that no page has never reaches you`() {
