@@ -102,7 +102,7 @@ class Try:
         self.good = None         # the last files that compiled and passed
         self.used_app = None     # (text of the change, what was seen)
         self.refused = self.same_said = 0
-        self.reads, self.toured, self.idle, self.trouble, self.effort = [], None, 0, False, None
+        self.reads, self.toured, self.idle, self.trouble, self.effort, self.built = [], None, 0, False, None, None
         self.phone = app.Phone(ws.work, old)
         self.stats = {"edits": 0, "refused_edits": 0, "checks": 0, "broken_builds": 0, "app": 0, "restarts": 0, "reviews": []}
 
@@ -174,6 +174,8 @@ class Try:
             self.idle = 0
             return ""
         self.idle += 1
+        if self.change() and (not self.built or self.built[0] != self.change()):
+            return "\n\n(" + self.builds() + ")"
         enough = 14 if not self.stats["restarts"] else 6
         if self.change() and self.idle >= 5 and self.idle % 3 == 2:
             return "\n\n(You don't have to read your own change again. If a part is missing, make that edit now. If it's all there, use Check: it builds the app, tries it and tells you what is wrong.)"
@@ -205,6 +207,8 @@ class Try:
         diff = self.change()
         extra = "\n\nYou already worked on this.\nYour note:\n" + (note or "(none)")
         extra += f"\n\nYour change so far:\n{diff[:9000]}\n\nThese edits are saved, don't read them again. Make the next one of your plan. If nothing is left, use Check." if diff else "\n\nNothing is changed yet. You have read enough to begin: start with the first edit of your plan."
+        if diff and not (self.checked and self.checked[0] == diff):
+            extra += "\n\n" + (self.builds() if not self.built or self.built[0] != diff else ("It does not compile yet:\n" + self.built[1] if self.built[1] else "It compiles."))
         code = self.shown(note)
         if code:
             extra += "\n\nThe code you need, as it is now. Don't read it again:\n" + code
@@ -364,6 +368,22 @@ class Try:
         ok, told = self.repo.write(p, content)
         self.stats["edits" if ok else "refused_edits"] += 1
         return told
+
+    def builds(self):
+        """Only compiles, about 20 seconds. Code does it by itself when the model looks around after an edit."""
+        gradlew = self.ws.work / "gradlew"
+        if not gradlew.is_file():
+            self.built = (self.change(), "")
+            return "Saved."
+        errors = ""
+        for _ in range(3):
+            code, out, err = checks._run([str(gradlew), "-p", str(self.ws.work), ":app:compileDebugKotlin", "--console=plain", *checks.SMALL_GRADLE], 600, env=checks._android_env())
+            errors = "" if code == 0 else self.repo.explain(checks._shorten_gradle_error(out + "\n" + err, self.ws.work))
+            if not errors or not self.repo.fix_imports(errors):
+                break
+        self.built = (self.change(), errors)
+        self.log.append({"tool": "builds", "args": {}, "told": errors or "compiles"})
+        return ("Your change so far does not compile yet. What is still missing or wrong:\n" + errors) if errors else "Your change so far compiles. Make the next edit of your plan, or use Check if nothing is left."
 
     def check(self):
         """Compiles and runs the old tests, once for each version. Missing imports are added first. Returns (passed, report)."""

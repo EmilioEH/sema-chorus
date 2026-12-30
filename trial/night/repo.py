@@ -270,7 +270,7 @@ class Project:
             lines = self.ws.read(path).split("\n")
             if n <= len(lines):
                 out.append(f"     {n}: {lines[n - 1].strip()[:200]}")
-            hint = self._hint(path, lines[n - 1] if n <= len(lines) else "", msg)
+            hint = self._hint(path, lines[n - 1] if n <= len(lines) else "", msg) or self._no_parameter(lines, n, msg)
             if hint:
                 out.append("     hint: " + hint)
         return "\n".join(out)
@@ -295,6 +295,22 @@ class Project:
                     for d in self.decls(f):
                         if d["name"] == call and d["kind"] in ("fun", "class"):
                             return d["sig"][:400]
+        return ""
+
+    def _no_parameter(self, lines, n, msg):
+        """A call that hands over something the function doesn't take: says which function, and where it is."""
+        m = re.search(r"No parameter with name '(\w+)'", msg)
+        if not m or n > len(lines):
+            return ""
+        deep = len(lines[n - 1]) - len(lines[n - 1].lstrip())
+        for l in reversed(lines[max(0, n - 60):n - 1]):
+            if l.strip() and len(l) - len(l.lstrip()) < deep:
+                call = re.search(r"(\w+)\s*\([^()]*$", l.strip())
+                for f in self.kotlin(True) if call else []:
+                    for d in self.decls(f):
+                        if d["name"] == call.group(1) and d["kind"] in ("fun", "class"):
+                            return f"{call.group(1)} doesn't take {m.group(1)} yet. It's in {f}, line {d['start']}. Add {m.group(1)} to its parameters and use it there, or take it out here."
+                return ""
         return ""
 
     def members(self, owner):
