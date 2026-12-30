@@ -58,7 +58,7 @@ class GemmaBrain(
             }
             val calm = question == null && world.item(said.aboutItem)?.open != true
             if (question == null && Prompts.isScolded(said.text)) return Reply(if (said.id % 2 == 0) "That's on me. Tell me what you wanted, and I'll start from there." else "Fair. What did I miss? Say it your way, and I'll go from that.")
-            if (Prompts.wantsToInstall(said.text)) return Reply(Prompts.install(can().code))
+            if (Prompts.wantsToInstall(said.text)) return Reply((if (Truth.jobs(said, world).orEmpty().let { it.isNotEmpty() && it.all(world::madeUp) }) "That one is a sample, made up to look around in, so there's nothing to install. " else "") + Prompts.install(can().code))
             if (calm && Prompts.isDisputed(said.text)) return Prompts.disputed(said.text, world)?.let { Reply(it) } ?: aboutWork(said, world)
             if (calm && Prompts.isLongAgo(said.text)) return Reply(Prompts.NO_MEMORY)
             // "Look up how tall it is" and "who won last night?" need no guessing about what you mean.
