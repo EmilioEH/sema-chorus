@@ -145,7 +145,8 @@ fun TryPage(model: ChorusModel, world: World, itemId: Int) {
     val item = world.item(itemId)
     if (item == null) { LaunchedEffect(Unit) { model.back() }; return }
     val project = world.project(item.projectId)?.name ?: ""
-    var ready by rememberSaveable(itemId) { mutableStateOf(item.tried) }
+    val isWeb = item.webPreviewPath != null
+    var ready by rememberSaveable(itemId) { mutableStateOf(item.tried || isWeb) }
     val bar = remember { Animatable(0f) }
     LaunchedEffect(itemId) {
         if (!ready) { bar.animateTo(1f, tween(1800, easing = LinearEasing)); ready = true }
@@ -155,12 +156,20 @@ fun TryPage(model: ChorusModel, world: World, itemId: Int) {
         Row(Modifier.fillMaxWidth().background(paint.raised).padding(start = 20.dp, end = 6.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                 Say("$project, build ${buildName(item.build)}", Type.row, lines = 1)
-                Say("Pretend build. A real one installs next to your own app.", Type.small, paint.muted)
+                Say(
+                    if (isWeb) "Live preview running locally on this phone."
+                    else "Pretend build. A real one installs next to your own app.",
+                    Type.small,
+                    paint.muted,
+                )
             }
             Pill("Done", { model.back() }, fill = Fill.SOLID)
         }
-        if (ready) Box(Modifier.weight(1f).fillMaxWidth().background(Night), contentAlignment = Alignment.TopCenter) { Box(Modifier.widthIn(max = 640.dp).heightIn(max = 560.dp)) { Toy(world, item, still = false) } }
-        else Column(Modifier.weight(1f).fillMaxWidth().padding(40.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (isWeb) {
+            RealWebPreview(item.webPreviewPath!!, Modifier.weight(1f).fillMaxWidth())
+        } else if (ready) {
+            Box(Modifier.weight(1f).fillMaxWidth().background(Night), contentAlignment = Alignment.TopCenter) { Box(Modifier.widthIn(max = 640.dp).heightIn(max = 560.dp)) { Toy(world, item, still = false) } }
+        } else Column(Modifier.weight(1f).fillMaxWidth().padding(40.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Say("Installing build ${buildName(item.build)}", color = paint.muted)
             Spacer(Modifier.height(16.dp))
             Box(Modifier.width(180.dp).height(4.dp).clip(CircleShape).background(paint.raised)) { Box(Modifier.fillMaxHeight().fillMaxWidth(bar.value).background(paint.text)) }

@@ -67,16 +67,59 @@ private fun Findings(item: Item) {
 @Composable
 private fun Build(ui: Ui, item: Item, job: Job, decide: (String, () -> Unit) -> Unit) {
     var dropping by remember { mutableStateOf(false) }
+    var showDiff by remember { mutableStateOf(false) }
+    var mergeError by remember { mutableStateOf<String?>(null) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val tryIt = { ui.model.open(Place.TryBuild(item.id)) }
-    ToyPicture(ui.world, item, Modifier.height(206.dp).clickable(role = Role.Button, onClickLabel = "Try it", onClick = tryIt))
+    val prLink = item.prUrl ?: job.prUrl
+    if (item.webPreviewPath == null) {
+        ToyPicture(ui.world, item, Modifier.height(206.dp).clickable(role = Role.Button, onClickLabel = "Try it", onClick = tryIt))
+    }
     Findings(item)
+    if (prLink != null) {
+        Spacer(Modifier.height(6.dp))
+        Pill("View pull request on GitHub", {
+            runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(prLink))) }
+        }, fill = Fill.PLAIN)
+    }
+    if (item.diff.isNotBlank()) {
+        Spacer(Modifier.height(4.dp))
+        Pill(if (showDiff) "Hide code changes" else "View code changes", { showDiff = !showDiff }, fill = Fill.PLAIN)
+        if (showDiff) {
+            Box(
+                Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(12.dp))
+                    .background(paint.raised).border(1.dp, paint.line, RoundedCornerShape(12.dp))
+                    .horizontalScroll(rememberScrollState()).padding(12.dp),
+            ) {
+                Say(
+                    item.diff,
+                    Type.small.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                    paint.muted,
+                )
+            }
+        }
+    }
+    mergeError?.let { err ->
+        Say(err, Type.small, Brick, Modifier.padding(top = 8.dp))
+    }
     Spacer(Modifier.height(14.dp))
     if (!item.open) { Pill("Open this build", tryIt, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true); return }
-    if (!item.tried) { Pill("Install and try it", tryIt, Modifier.fillMaxWidth(), Fill.SOLID, big = true); return }
+    val tryLabel = if (item.webPreviewPath != null) "Try live preview" else "Install and try it"
+    if (!item.tried) { Pill(tryLabel, tryIt, Modifier.fillMaxWidth(), Fill.SOLID, big = true); return }
     Say("How did it look?", Type.row)
     Spacer(Modifier.height(6.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        val keep = { decide("Kept") { ui.director.keep(item.id) } }
+        val keep = {
+            if (item.realBuild) {
+                mergeError = null
+                ui.model.keepBuild(item.id) { err ->
+                    if (err != null) mergeError = err
+                    else ui.model.here = ui.here.copy(places = ui.here.places.filterNot { it == Place.Review(item.id) })
+                }
+            } else {
+                decide("Kept") { ui.director.keep(item.id) }
+            }
+        }
         val fix = item.fix
         if (fix != null) {
             Pill("Keep it", keep, Modifier.weight(1f), Fill.OUTLINE, big = true)
@@ -91,7 +134,15 @@ private fun Build(ui: Ui, item: Item, job: Job, decide: (String, () -> Unit) -> 
         Pill("Throw it away", { dropping = true }, fill = Fill.PLAIN)
     }
     if (dropping) Ask("Throw this build away?", "${ui.world.project(item.projectId)?.name} stays as it was before “${job.title}”.", { dropping = false }) {
-        Pill("Throw it away", { dropping = false; decide("Thrown away") { ui.director.drop(item.id) } }, Modifier.fillMaxWidth(), Fill.SOLID, big = true)
+        Pill("Throw it away", {
+            dropping = false
+            if (item.realBuild) {
+                ui.model.dropBuild(item.id)
+                ui.model.here = ui.here.copy(places = ui.here.places.filterNot { it == Place.Review(item.id) })
+            } else {
+                decide("Thrown away") { ui.director.drop(item.id) }
+            }
+        }, Modifier.fillMaxWidth(), Fill.SOLID, big = true)
         Pill("Not now", { dropping = false }, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true)
     }
 }
