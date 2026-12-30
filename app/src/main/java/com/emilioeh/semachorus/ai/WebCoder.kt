@@ -20,6 +20,15 @@ internal class WebCoder(
     /** A new try has to be a different try, or the model writes the same thing again. */
     private var shake = 0
 
+    /** The version you kept, opened once. The plan, the change and the comparison all look at the same one. */
+    private var saw: Pair<Map<String, String>, PageReport>? = null
+    suspend fun look(root: File): PageReport? {
+        val now = snapshot(Workspace(root)); saw?.takeIf { it.first == now }?.let { return it.second }
+        return check?.check(root)?.also { saw = now to it }
+    }
+    /** What is on the page, with the real names. From the files alone it once made “.result-box p” bigger, and there was no p. */
+    suspend fun shown(root: File): String = runCatching { look(root) }.getOrNull()?.looks?.takeIf { it.isNotEmpty() }?.let { "What is really on the page when it's used, with the names to use in style.css:\n" + it.take(24).joinToString("\n") { l -> "- $l" } }.orEmpty()
+
     // ---- the plan ----
 
     fun steps(change: Boolean, screen: String, does: String, example: String): List<Step> {
@@ -35,7 +44,7 @@ internal class WebCoder(
     // ---- one step ----
 
     /** True when the step is done. Otherwise it said why not. */
-    suspend fun FlowCollector<Work>.edit(ws: Workspace, step: Step, job: Job, project: Project, change: Boolean) {
+    suspend fun FlowCollector<Work>.edit(ws: Workspace, step: Step, job: Job, project: Project, change: Boolean, shown: String = "") {
         val seed = job.id + 1_000 * shake++
         val owned = step.ownedPaths.toSet().ifEmpty { null }
         val begin = snapshot(ws)
@@ -44,6 +53,7 @@ internal class WebCoder(
             val ask = buildString {
                 appendLine(request(job, project))
                 appendLine("The files right now:\n${files(ws)}")
+                if (shown.isNotEmpty()) appendLine(shown)
                 appendLine("Your step: ${step.title}\n${step.instructions}")
                 appendLine(when {
                     change -> "Change only what the request needs. Everything else in the app has to stay and keep working. Use <edit> with a <find> and a <replace>: a few lines of old text copied exactly from the files above, and the new text. Leave out every file that stays the same. Add no list, section or button that wasn't asked for."
@@ -62,7 +72,8 @@ internal class WebCoder(
             for (a in parsed.actions + parsed.whole.filter { change || it.path in step.ownedPaths }) {
                 if (a is Action.Delete) { notes += "ERROR: ${a.path} stays. The app needs its files."; continue }
                 val file = (a as? Action.Write)?.path
-                val said = if (file != null && !rewrite && File(ws.workDir, file).let { it.isFile && it.readLines().size > 15 && !carriesOver(it.readText(), a.content) }) "ERROR: $file is already there and has to stay as it is, apart from your change. Use <edit> for it." else put(ws, a, owned, earlier)
+                val mixed = (a as? Action.Write)?.takeIf { change && it.path.endsWith(".css") }?.let { w -> File(ws.workDir, w.path).takeIf { it.isFile }?.readText()?.takeIf { !carriesOver(it, w.content) }?.let { mix(it, w.content) } }
+                val said = if (mixed != null) put(ws, Action.Write(file!!, mixed), owned, earlier).replace(Regex("^Wrote .*"), "Changed how it looks in $file") else if (file != null && !rewrite && File(ws.workDir, file).let { it.isFile && it.readLines().size > 15 && !carriesOver(it.readText(), a.content) }) "ERROR: $file is already there and has to stay as it is, apart from your change. Use <edit> for it." else put(ws, a, owned, earlier)
                 notes += said
                 if (a is Action.Write || a is Action.Edit || a is Action.Delete) { emit(Work.Line(said.take(110))); if (!said.startsWith("ERROR:") && !said.startsWith("Already")) { wrote = true; changed = true } }
             }
@@ -134,26 +145,29 @@ internal class WebCoder(
         val page = check ?: return Outcome(null, null)
         // What the app was made for, and what you asked now.
         val words = (project.notes.map { it.text } + project.name + job.ask + job.answers).joinToString("\n")
-        val opener = PageCheck { root -> page.check(root).let { r -> r.copy(unmet = Life.unmet(words, r.moments, r.names) + listOfNotNull(Life.wrongOrder(listOf(job.ask) + job.answers + project.notes.map { it.text }.reversed(), r))) } }
+        val opener = PageCheck { root -> (if (root == keptRoot) look(root)!! else page.check(root)).let { r -> r.copy(unmet = Life.unmet(words, r.moments, r.names) + listOfNotNull(Life.wrongOrder(listOf(job.ask) + job.answers + project.notes.map { it.text }.reversed(), r))) } }
         val before = keptRoot?.let { opener.check(it) }
         val removing = Regex("\\b(remove|delete|drop|get rid|without|replace|hide|rename|call it|instead)\\b", RegexOption.IGNORE_CASE).containsMatchIn(job.ask)
         // What this change itself brought has to stay too, or the easiest fix for a button is no button.
         var first: PageReport? = null
         fun gone(r: PageReport): List<String> = ((if (before == null || removing) emptyList() else before.names.filter { it !in r.names }.map { "The button “$it” was there before this change, and now it's gone." } + Life.lost(before.moments, r.moments, job.ask)) +
             first?.let { f -> f.names.filter { it !in r.names }.map { "The button “$it” was there a moment ago, and now it's gone. Fix what went wrong and keep the button." } + Life.lost(f.moments, r.moments) }.orEmpty()).distinctBy { it.substringBefore(" was there") }
-        fun bad(r: PageReport) = weight(r) + 4 * gone(r).size
+        // "Make it bigger" gave a rule for a part that isn't there. Nothing broke, and nothing changed either.
+        fun same(r: PageReport) = before != null && before.looks.isNotEmpty() && !unseenAsk.containsMatchIn(job.ask) && r.looks == before.looks && r.moments == before.moments && r.names == before.names && r.order == before.order
+        fun bad(r: PageReport) = weight(r) + 4 * gone(r).size + if (same(r)) 3 else 0
         emit(Work.Line("Opening it and pressing every button"))
         val seed = job.id + 500 + 1_000 * shake++
         if (keptRoot == null) fit(ws)
         var best = opener.check(ws.webRoot()!!); if (best.wide > 8 && fit(ws)) best = opener.check(ws.webRoot()!!)
         var files = snapshot(ws); var now = best; first = best; var unfit = ""
         for (round in 1..5) {
-            val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now)
+            val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now) + (if (same(now)) listOf(SAME) else emptyList())
             if (wrong.isEmpty()) break
             emit(Work.Line("${plain(wrong.first()).take(120)} Fixing that, try $round of 5"))
             val ask = buildString {
                 appendLine(request(job, project)); appendLine("The files right now:\n${files(ws)}")
                 appendLine("The page was opened in a browser at ${PageReport.NARROW} px wide. Every empty box was filled in (12 in number boxes, “Test” in text boxes), and ${now.pressed} buttons were pressed. Then it was closed and opened again, and opened once more the next day. This went wrong:")
+                if (SAME in wrong) appendLine("What is really on the page, with the names to use in style.css:\n" + now.looks.take(24).joinToString("\n") { "  $it" })
                 wrong.take(5).forEach { appendLine("- $it"); excerpt(ws, it)?.let { e -> appendLine(e) } }
                 if (unfit.isNotEmpty()) appendLine(unfit)
                 appendLine("Find the cause. Look at the ids, at what starts hidden, and at whether the result is written where it can be seen. Fix all of these.")
@@ -161,7 +175,7 @@ internal class WebCoder(
             }
             val parsed = ActionParser.parse(say(SYSTEM, ask, if (round <= 2) 2500 else 4500, if (round <= 1) .15f else .5f, seed + round * 31, "") { complete(it, emptyList()) })
             // A right repair once came as an edit with the whole file in it. It was thrown away, and seven minutes with it.
-            val whole = parsed.whole.filter { w -> File(ws.workDir, w.path).let { it.isFile && carriesOver(it.readText(), w.content) } }
+            val whole = parsed.whole.mapNotNull { w -> File(ws.workDir, w.path).takeIf { it.isFile }?.readText()?.let { old -> if (carriesOver(old, w.content)) w else if (w.path.endsWith(".css")) mix(old, w.content)?.let { w.copy(content = it) } else null } }
             val did = (parsed.actions.filter { it is Action.Write || it is Action.Edit || it is Action.Delete } + whole).let { all -> val earlier = mutableListOf<Action.Edit>(); all.map { put(ws, it, null, earlier) } }
             if (did.none { !it.startsWith("ERROR:") }) {
                 unfit = "Your last fix didn't fit, so nothing was changed:\n" + (did + parsed.problems).ifEmpty { listOf("There was no complete <edit> or <write> in it. An <edit> needs a <find> with old text and a <replace>.") }.take(4).joinToString("\n") { "- ${it.take(300)}" }
@@ -195,7 +209,29 @@ internal class WebCoder(
             return had.isNotEmpty() && had.count { it in has } >= had.size * .75
         }
 
+        /** What nobody can see in a picture of the page. */
+        private val unseenAsk = Regex("\\b(sounds?|beeps?|vibrat\\w*|buzz\\w*|notif\\w*|remembers?|saves?|keeps?|offline|faster|sort(ed)?|order|top)\\b", RegexOption.IGNORE_CASE)
+        const val SAME = "This change made no difference on the page: it looks and works exactly as before. The rule or code that was changed belongs to nothing that is shown."
         val SYSTEM = "You are a careful web developer. You write a small web app for a phone, for someone who can't code.\n${CoderBrain.WEB_APP}\n${ActionParser.EDIT_HELP}\nWrite no explanations outside the tags."
+
+        private val rule = Regex("([^{}]+)\\{([^{}]*)\\}")
+        /**
+         * A few rules for a style.css that has many: they go into it, and the rest stays. "A bigger amount" came back as one rule,
+         * twice, was turned down twice, and then replaced everything. Null when [new] isn't only a few rules.
+         */
+        fun mix(old: String, new: String): String? {
+            fun plain(t: String) = t.replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
+            fun key(t: String) = t.trim().replace(Regex("\\s+"), " ")
+            val rules = rule.findAll(plain(new)).toList()
+            if (rules.isEmpty() || rule.replace(plain(new), "").isNotBlank() || rules.size > maxOf(3, rule.findAll(plain(old)).count() / 2)) return null
+            var all = old.trimEnd()
+            for (r in rules) {
+                val at = rule.findAll(all).filter { key(plain(it.groupValues[1])) == key(r.groupValues[1]) }.toList().singleOrNull()
+                val outer = at?.let { a -> all.take(a.range.first).let { t -> t.count { it == '{' } == t.count { it == '}' } } } == true
+                all = if (at != null && outer && r.groupValues[2].count { it == ':' } >= at.groupValues[2].count { it == ':' }) all.replaceRange(at.groups[2]!!.range, r.groupValues[2]) else "$all\n\n${r.value.trim()}"
+            }
+            return "$all\n"
+        }
 
         /** All files, whole. A small model invents names for what it can't see. */
         fun files(ws: Workspace, most: Int = 26_000): String {

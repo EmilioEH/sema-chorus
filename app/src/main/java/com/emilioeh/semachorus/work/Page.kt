@@ -30,6 +30,8 @@ data class PageReport(
     val moments: List<String> = emptyList(),
     /** Three things were entered: Mango of June 15, Apple of September 20, Zebra of February 10. This is how the page lists them. */
     val order: List<String> = emptyList(),
+    /** Every part with words on it, after the page was used once: its real name, its size and its colors. */
+    val looks: List<String> = emptyList(),
     /** Whether the page asked for a date with each. */
     val dated: Boolean = false,
     /** What the user asked for and the page doesn't do, as far as the app can tell. */
@@ -231,6 +233,13 @@ object Page {
     if(n.nodeType!=1||/^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(n.tagName))return;var s=getComputedStyle(n);if(s.display=='none'||s.visibility=='hidden')return;
     if(n.tagName=='INPUT'||n.tagName=='TEXTAREA'||n.tagName=='SELECT'){out.push(/^(checkbox|radio)$/.test(n.type)?(n.checked?'[x]':'[ ]'):/^(button|submit)$/.test(n.type)?n.value:'[box '+n.value+']');return}
     for(var i=0;i<n.childNodes.length;i++)walk(n.childNodes[i])};walk(document.body);return out.join('\n').slice(0,3000)})()"""
+
+    /** What each part really is and how it looks. A model that only reads the files styled “.result-box p”, and there was no p. */
+    const val LOOKS = """(function(){var out=[],hex=function(c){var m=c.match(/[\d.]+/g);return !m||m[3]==='0'?'':'#'+m.slice(0,3).map(function(x){return ('0'+(+x).toString(16)).slice(-2)}).join('')};
+  Array.prototype.slice.call(document.querySelectorAll('body *')).forEach(function(e){if(out.length>=30||/^(SCRIPT|STYLE|TEMPLATE|OPTION)$/.test(e.tagName))return;var r=e.getBoundingClientRect(),s=getComputedStyle(e);if(r.width<2||r.height<2||s.visibility=='hidden')return;
+    var t=Array.prototype.filter.call(e.childNodes,function(n){return n.nodeType==3}).map(function(n){return n.textContent}).join(' ').replace(/\s+/g,' ').trim();if(!t&&!/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName))return;
+    var c=typeof e.className=='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).join('.'):'',b=hex(s.backgroundColor);
+    out.push(e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+c+', letters '+Math.round(parseFloat(s.fontSize))+' px'+(+s.fontWeight>=600?' bold':'')+', '+hex(s.color)+(b?' on '+b:'')+', '+Math.round(r.width)+' by '+Math.round(r.height)+' px'+(t?': “'+t.slice(0,60)+'”':''))});return JSON.stringify(out)})()"""
 
     /** Uses the page once, from the start: fills the boxes, presses every button that adds or starts something, and ticks what can be ticked. */
     const val USE = """(function(){var out={done:false};window.__used=out;

@@ -83,7 +83,7 @@ class CoderBrain(
         val explored = if (connectedRepo != null) explore(ws, job) else emptyList()
         val filesListing = ws.list(limit = 80).joinToString("\n").ifBlank { "(empty)" }
         val change = connectedRepo == null && project.kept != null
-        val userBrief = if (connectedRepo == null) webBrief(job, project, ws, change) else formatBrief(job, project, true, filesListing, explored)
+        val userBrief = if (connectedRepo == null) webBrief(job, project, ws, change, if (change) Workspace(File(workspacesDir, project.kept!!)).webRoot()?.let { web.shown(it) }.orEmpty() else "") else formatBrief(job, project, true, filesListing, explored)
         val system = if (connectedRepo != null) {
             "You are the planner for a coding agent editing an existing GitHub repository. Return JSON only, no markdown fences."
         } else {
@@ -122,6 +122,13 @@ class CoderBrain(
                 seed = job.id + 99,
             )
             parsed = parsePlanJson(retry, job, ws, connectedRepo != null, change)
+        }
+
+        // "With the tip", said the request, and the plan left the tip calculation for later.
+        if (connectedRepo == null && !change) parsed?.let { p -> leftOut(job, p) }?.let { left ->
+            val again = timedSay(qwenChat(system, listOf("user" to userBrief, "assistant" to stripThink(chosenRaw).take(2500),
+                "user" to "Your plan leaves out: ${left.joinToString("; ")}. The user's request says: “${job.ask}” Whatever they named there has to be in the plan: a box or button for it in “screen”, and what it does in “does”. Write the whole JSON again, corrected.")), most = 1100, heat = 0.1f, seed = job.id + 71)
+            parsePlanJson(again, job, ws, false, false)?.let { better -> if (leftOut(job, better).orEmpty().size < left.size) parsed = better }
         }
 
         val finalPlan = parsed ?: if (connectedRepo != null) fallbackPlan(job, ws, true) else assemblePlan(job.title, web.steps(change, "what the request needs", job.ask, ""), PlanDoc(listOf(job.title), listOf("Anything you didn't ask for"), "Try it before you keep it."), ws, false)
@@ -163,7 +170,8 @@ class CoderBrain(
             if (step.short == "Build") {
                 runBuildStep(ws, wsId, step, job, world, project, connectedRepo)
             } else if (connectedRepo == null) {
-                with(web) { edit(ws, step, job, project, change = project.kept != null || step.short.equals("Fix", ignoreCase = true)) }
+                val shown = project.kept?.let { Workspace(File(workspacesDir, it)).webRoot() }?.let { web.shown(it) }.orEmpty()
+                with(web) { edit(ws, step, job, project, change = project.kept != null || step.short.equals("Fix", ignoreCase = true), shown = shown) }
             } else {
                 runEditStep(ws, step, job, project, connectedRepo != null)
             }
@@ -637,13 +645,21 @@ class CoderBrain(
         )
     }
 
-    private fun webBrief(job: Job, project: Project, ws: Workspace, change: Boolean) = buildString {
+    /** What the plan puts off although the request names it, and it stands nowhere else in the plan. */
+    private fun leftOut(job: Job, plan: Plan): List<String>? {
+        fun words(t: String) = Regex("\\p{L}{3,}").findAll(t.lowercase()).map { it.value.removeSuffix("s") }.filter { it !in plain }.toSet()
+        val asked = words(job.ask); val has = words(plan.doc.youGet.joinToString(" ") + " " + plan.steps.joinToString(" ") { it.instructions })
+        return plan.doc.notNow.filter { n -> words(n).any { it in asked && it !in has } }.ifEmpty { null }
+    }
+    private val plain = "want app that the with and for make build something tell show how when what which need from this thing one some any more only simple small".split(" ").toSet()
+
+    private fun webBrief(job: Job, project: Project, ws: Workspace, change: Boolean, shown: String = "") = buildString {
         appendLine("The app: ${project.name}")
         appendLine("The user's request, word for word: ${job.ask}")
         job.asked.zip(job.answers).forEach { (q, a) -> appendLine("Asked: ${q.take(300)}\nAnswer: $a") }
         if (project.notes.size > 1) appendLine("Notes:\n" + project.notes.drop(1).takeLast(8).joinToString("\n") { "- ${it.text}" })
-        if (change) appendLine("The app is there and works. These are its files:\n${WebCoder.files(ws)}\nPlan the smallest change that does what the request says. Everything else stays as it is.")
-        else appendLine("Plan the smallest app that does this well: one screen, few boxes, the result big. Leave out whatever wasn't asked for.")
+        if (change) appendLine("The app is there and works. These are its files:\n${WebCoder.files(ws)}\n$shown\nPlan the smallest change that does what the request says. Everything else stays as it is.")
+        else appendLine("Plan the smallest app that does this well: one screen, few boxes, the result big. Everything the user named in the request has to be in it, word by word. Leave out only what they didn't ask for.")
         WebCoder.knowHow((job.answers + job.ask).joinToString("\n")).forEach { appendLine(it) }
         appendLine("""
             Return ONLY JSON with this shape:

@@ -16,7 +16,7 @@ class ChromeCheck(private val pictures: File) : PageCheck {
     var opened = 0
     override suspend fun check(root: File): PageReport = withContext(Dispatchers.IO) {
         val probe = File.createTempFile("probe", ".js").apply { writeText(Page.PROBE) }; val rules = File.createTempFile("rules", ".txt").apply { writeText(Page.RULES) }
-        val life = File.createTempFile("life", ".json").apply { writeText(buildJsonObject { put("clock", Page.CLOCK); put("use", Page.USE); put("order", Page.ORDER); put("tell", Page.TELL); put("again", Page.again(emptyList()).replace("([])", "(NAMES)")); put("watched", Life.WATCHED); put("away", Life.AWAY) }.toString()) }
+        val life = File.createTempFile("life", ".json").apply { writeText(buildJsonObject { put("clock", Page.CLOCK); put("use", Page.USE); put("order", Page.ORDER); put("looks", Page.LOOKS); put("tell", Page.TELL); put("again", Page.again(emptyList()).replace("([])", "(NAMES)")); put("watched", Life.WATCHED); put("away", Life.AWAY) }.toString()) }
         val run = ProcessBuilder("node", File("open-page.mjs").absolutePath, root.canonicalPath, probe.path, rules.path, File(pictures, "page-${++opened}").absolutePath, life.path).redirectError(ProcessBuilder.Redirect.INHERIT).start()
         val said = run.inputStream.bufferedReader().readText(); run.waitFor(2, TimeUnit.MINUTES)
         Json { ignoreUnknownKeys = true }.decodeFromString<PageReport>(said.trim().lines().last())
@@ -97,6 +97,8 @@ class CoderCheck {
         assertTrue("$tapped", tapped.broken.any { "toString" in it })
         val closes = openIt("<button id=a>Green Tea</button><div id=t></div><div id=r></div>", clock + "let e=+localStorage.e||null;const draw=()=>{const l=e?Math.ceil((e-Date.now())/1000):0;t.textContent=l>0?f(l):'';r.textContent=e&&l<=0?'Tea is ready!':''};a.onclick=()=>{e=Date.now()+180000;localStorage.e=e;draw()};r.addEventListener('click',()=>{e=null;localStorage.removeItem('e');draw()});setInterval(draw,1000);draw()")
         assertTrue("$closes", closes.broken.isEmpty() && closes.moments.size == 6)
+        val named = openIt("<style>.out{font-size:18px;color:#fff;background:#123}</style><input id=n type=number><button id=go>Go</button><div id=res class=out></div>", "go.onclick=()=>res.textContent='Each pays '+n.value")
+        assertTrue("$named", named.looks.any { it.startsWith("div#res.out, letters 18 px, #ffffff on #112233") && "Each pays 12" in it })
         val wide = openIt("<main id=app style='width:100%;padding:24px'><button id=go>Go</button><p id=o></p></main>", "go.onclick=()=>o.textContent+=1"); assertTrue("$wide", wide.wide > 8 && "main#app" in wide.sticks)
         val styled = openIt("<style>#a{background:#123;color:#fff}</style><button id=a>One</button><button id=b>Two</button><p id=o></p>", "a.onclick=()=>o.textContent+='1';b.onclick=()=>o.textContent+='2'"); assertTrue("$styled", styled.bare == listOf("Two"))
     }

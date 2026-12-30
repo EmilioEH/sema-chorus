@@ -176,6 +176,33 @@ class WebCoderTest {
         half.run(half.writes); val lines = half.run(half.build); assertNull((lines.last() as Work.Built).fix)
         assertTrue(half.coder.prompts[2], "Your last fix didn't fit" in half.coder.prompts[2] && "const ten = 10;" in half.coder.prompts[2])
     }
+
+    @Test fun `one rule for the look goes into the style that is there`() {
+        val old = "* { box-sizing: border-box; }\nbody { color: #eee; background: #111 }\nbutton {\n  padding: 12px;\n  font-size: 18px;\n}\n.out p { font-size: 28px; }\n@media (min-width: 600px) {\n  .out p { font-size: 30px; }\n}\nh1 { margin: 0 }\ninput { padding: 8px }\n"
+        val new = WebCoder.mix(old, ".out p {\n  font-size: 48px;\n}\n")!!
+        assertTrue(new, "48px" in new && "28px" !in new || new.indexOf("48px") > new.indexOf("28px")); assertTrue("the rest stays", "30px" in new && "#111" in new && "padding: 12px" in new)
+        assertTrue("half a rule adds to the whole one", WebCoder.mix(old, "button { font-size: 30px }")!!.let { "padding: 12px" in it && it.indexOf("30px", it.indexOf("padding: 12px")) > 0 })
+        assertNull("not only rules", WebCoder.mix(old, "Here you go: make it bigger")); assertNull("a whole new look", WebCoder.mix(old, (1..9).joinToString("\n") { ".n$it { color: red }" }))
+        // The way it went: the same rule twice in the wrong wrapping, turned down, and then everything else was gone.
+        val shop = Shop(tmp.newFolder(), Coder("<edit path=\"style.css\">\n.out p {\n  font-size: 48px;\n}\n</edit>\n<done/>"), null, mapOf("index.html" to page, "app.js" to good, "style.css" to old))
+        val lines = shop.run(shop.change); assertEquals(1, shop.coder.prompts.size); assertTrue("$lines", lines.last() is Work.Done); assertTrue("48px" in shop.file("style.css") && "padding: 12px" in shop.file("style.css"))
+    }
+
+    @Test fun `a change that nobody can see isn't done yet`() {
+        fun look(px: String) = PageReport(shows = 20, buttons = 1, pressed = 1, names = listOf("Split"), looks = listOf("div#out.out, letters $px, #ffffff: “30.00”"))
+        val check = PageCheck { root -> look(if ("#out" in File(root, "style.css").readText()) "48 px" else "18 px") }
+        val shop = Shop(tmp.newFolder(), Coder("<edit path=\"style.css\">\n.out p { font-size: 48px; }\n</edit>\n<done/>", "<edit path=\"style.css\">\n#out { font-size: 48px; }\n</edit>\n<done/>"), check, mapOf("index.html" to page, "app.js" to good, "style.css" to "body { margin: 0 }\nbutton { padding: 9px }\n"))
+        shop.run(shop.change); assertTrue("it sees the page", "div#out.out, letters 18 px" in shop.coder.prompts[0])
+        val built = shop.run(shop.build).last() as Work.Built; assertTrue("made no difference" in shop.coder.prompts[1]); assertNull(built.fix); assertTrue("#out" in shop.file("style.css"))
+    }
+
+    @Test fun `what you asked for can't be left out of the plan`() = runBlocking {
+        fun plan(get: String, not: String, does: String) = "{\"title\":\"Bill\",\"youGet\":[\"$get\"],\"notNow\":[$not],\"watchFor\":\"x\",\"screen\":\"a box for the bill\",\"does\":\"$does\",\"example\":\"\"}"
+        val coder = Coder(plan("See what each person pays", "\"Tip calculation\", \"History\"", "divides the bill"), plan("See what each pays with the tip", "\"History\"", "adds the tip and divides the bill"))
+        val project = Project("p", "Bill", ""); val job = Job(3, "p", "Bill", "I want an app that splits the dinner bill, with the tip")
+        val made = CoderBrain(coder, tmp.newFolder(), GitHubClient({ null }), { false }, ready = { true }).plan(job, World(projects = listOf(project), jobs = listOf(job)))
+        assertEquals(2, coder.prompts.size); assertTrue("Tip calculation" in coder.prompts[1] && "History" !in coder.prompts[1].substringAfter("leaves out").substringBefore("request says")); assertEquals(listOf("History"), made.doc.notNow)
+    }
 }
 
 /** What only shows when time goes by. The first three are what real jobs made on December 30, 2026. */
