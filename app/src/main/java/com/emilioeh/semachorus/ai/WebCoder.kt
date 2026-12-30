@@ -248,7 +248,7 @@ internal class WebCoder(
                 "Days: save numbers under their day, like {\"2026-06-15\": 40}, with a name made from getFullYear(), getMonth() + 1 and getDate(). Work out which day it is each time the page draws itself, not once at the start. Today starts at 0 by itself, and the days before stay saved. What is saved for a day keeps one shape: either always a number, or always a list. Read it back in exactly that shape.",
             Regex("\\b(lists?|check(ing|ed|s)? .{0,25}\\boff|notes?|ideas?|items?|collect\\w*|remember|entries)\\b", RegexOption.IGNORE_CASE) to
                 "Lists: keep the list in one variable for the whole page (let items = load();) and never load a second copy inside a function. Every add, check and delete changes that one variable, saves it in localStorage and draws the list again. Give every entry its own id and find it by that id, because two entries can have the same name. A check box shows what is saved, and changing it saves.",
-            Regex("\\b(count(er|ing)?|track(er|ing)?|sets?|log|tally|how many)\\b", RegexOption.IGNORE_CASE) to
+            Regex("\\b(count(er|ing)?|sets|tally|how (many|much))\\b", RegexOption.IGNORE_CASE) to
                 "Counting: count what the user counts. When it comes in groups, like sets of pushups or glasses of water, the user types or taps how many, and that number is added to the total. Let the user take back the last one.",
         )
     }
