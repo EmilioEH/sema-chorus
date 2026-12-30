@@ -1,5 +1,8 @@
 package com.emilioeh.semachorus
 
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertEquals
+import com.emilioeh.semachorus.talk.Conversation
 import com.emilioeh.semachorus.ai.*
 import com.emilioeh.semachorus.talk.*
 import kotlinx.coroutines.runBlocking
@@ -92,5 +95,11 @@ class GistTest {
     @Test fun `thinking out loud never starts work`() {
         for (t in listOf("What if the app asked how I'm feeling every morning before it lets me see my habits", "I've got a secret app idea then", "Could you make a timer?", "I need a vacation", "Maybe make a list someday")) assertFalse(t, Agreed.saysMake(t))
         for (t in listOf("I want an app that splits the dinner bill", "Build me a pushup counter", "make a tea timer")) assertTrue(t, Agreed.saysMake(t))
+    }
+
+    @Test fun `a pattern that wasn't filled in starts nothing`() {
+        for (t in listOf("Bottom, for sure. [change NAME: what]", "Sure. [remember: what]", "Got it. [change Moon Diary: bigger letters]")) assertNull(t, Conversation.hear(t).act)
+        assertEquals("Bottom, for sure.", Conversation.hear("Bottom, for sure. [change NAME: what]").text)
+        assertEquals(Conversation.Act.Build("darker streak bars", "Habit App"), Conversation.hear("[change Habit App: darker streak bars]").act)
     }
 }

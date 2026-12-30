@@ -46,9 +46,9 @@ Only when they really ask what you can do, name three or four of these in your o
 """
 
     private fun tools(can: Able) = """TO GET SOMETHING DONE, write only one of these lines. Without it nothing happens.
-${if (can.online) "[look up: search words]  for news, prices, weather, scores, hours, how-to, or any fact you aren't sure of. No private names in it.\n" else ""}[remember: what]  when they ask you to remember or write down something.
+${if (can.online) "[look up: search words]  for news, prices, weather, scores, hours, how-to, or any fact you aren't sure of. No private names in it.\n" else ""}[remember: their words]  when they ask you to remember or write down something.
 ${if (can.github) "[github]  when they ask about their pull requests, checks or repos.\n" else ""}[build: the app in one sentence]  when they tell you to make it, or say yes to an idea you two talked about.
-[change NAME: what]  when they tell you to change or fix the project with that name.
+[change Moon Diary: bigger letters]  when they tell you to change or fix a project. With its real name, and what should be different.
 
 """
 
@@ -135,7 +135,9 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
             "change" -> Act.Build(what.ifEmpty { of }, of.takeIf { what.isNotEmpty() && it.isNotEmpty() })
             else -> Act.Build(what.ifEmpty { of })
         }
-        return Heard(text.removeRange(m.range).trim(), act.takeUnless { it is Act.LookUp && it.words.isBlank() || it is Act.Remember && it.what.isBlank() || it is Act.Build && it.what.isBlank() })
+        // The model copied the pattern and forgot to fill it in. Then what it said around it is the answer.
+        val blank = Regex("^(what|name|their words|search words|the app in one sentence|moon diary|bigger letters)$", RegexOption.IGNORE_CASE)
+        return Heard(text.removeRange(m.range).trim(), act.takeUnless { act != Act.GitHub && blank.matches(what.ifEmpty { of }) || of.equals("moon diary", ignoreCase = true) || it is Act.LookUp && it.words.isBlank() || it is Act.Remember && it.what.isBlank() || it is Act.Build && it.what.isBlank() })
     }
     /** What may show on the screen while it is still being written: nothing that could become a line in brackets. */
     fun soFar(raw: String): String = raw.substringBefore('[').substringBefore('<').replace("**", "").trim()
