@@ -286,7 +286,7 @@ class CoderBrainTest {
         ws.initWebStarter("Safe App")
         val step = Step(2, "Write", "Edit allowed", group = 2, ownedPaths = listOf("app.js"))
         val events = brain.work(step, job, World(projects = listOf(project), jobs = listOf(job))).toList()
-        assertTrue(events.any { it is Work.Line && it.text.contains("ERROR:") })
+        assertTrue(events.any { it is Work.Line && ".github/workflows/ci.yml didn't fit" in it.text })
         assertFalse(File(ws.workDir, ".github/workflows/ci.yml").exists())
         assertFalse(File(ws.workDir, "other.js").exists())
 

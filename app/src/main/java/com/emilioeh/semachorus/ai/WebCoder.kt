@@ -75,7 +75,7 @@ internal class WebCoder(
                 val mixed = (a as? Action.Write)?.takeIf { change }?.let { w -> File(ws.workDir, w.path).takeIf { it.isFile }?.readText()?.takeIf { !carriesOver(it, w.content) }?.let { partOf(w.path, it, w.content) } }
                 val said = if (mixed != null) put(ws, Action.Write(file!!, mixed), owned, earlier).replace(Regex("^Wrote .*"), "Changed a part of $file") else if (file != null && !rewrite && File(ws.workDir, file).let { it.isFile && it.readLines().size > 15 && !carriesOver(it.readText(), a.content) }) "ERROR: $file is already there and has to stay as it is, apart from your change. Use <edit> for it." else put(ws, a, owned, earlier)
                 notes += said
-                if (a is Action.Write || a is Action.Edit || a is Action.Delete) { emit(Work.Line(said.take(110))); if (!said.startsWith("ERROR:") && !said.startsWith("Already")) { wrote = true; changed = true } }
+                if (a is Action.Write || a is Action.Edit || a is Action.Delete) { emit(Work.Line(if (said.startsWith("ERROR:")) "A piece for ${file ?: (a as? Action.Edit)?.path ?: "the app"} didn't fit, so I left it out" else said.take(110))); if (!said.startsWith("ERROR:") && !said.startsWith("Already")) { wrote = true; changed = true } }
             }
             notes += (if (parsed.whole.isNotEmpty()) emptyList() else parsed.problems).map { "$it Your reply may have been too long. Write one file at a time, and shorter." }
             if (changed) ownDay(ws)
