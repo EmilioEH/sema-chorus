@@ -53,7 +53,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
     M_CFG = server.models
     out = {"tries": [], "picked": None, "log": log}
     spec, notes = "", ""
-    if options.get("spec", True):
+    if options.get("spec"):
         spec, out["spec"] = understand(task, ws.work, llm(names[0]))
     if options.get("examples") and task.get("bare"):
         found = examples.similar(task["bare"], task["start_commit"], task["request"] + " " + spec)
@@ -89,7 +89,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
             # Somebody else tests it. What they find goes back once or twice, while the change is still fresh.
             for round_ in range(options.get("rounds", 3)):
                 try:
-                    v = tester.test({**task, "request": task["request"] + "\n\n" + spec}, ws.work, llm(checker), log, rec["summary"])
+                    v = tester.test({**task, "request": task["request"] + ("\n\n" + spec if spec else "")}, ws.work, llm(checker), log, rec["summary"])
                 except M.OutOfTime:
                     break
                 rec["verdicts"].append({k: v[k] for k in ("works", "problems", "asked_for")} | {"by": checker, "round": round_})
@@ -113,7 +113,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
         if good and len(names) >= 1 and stop - time.time() > 15 * 60:
             # A second look by the other pair of eyes, because one yes is easily wrong.
             try:
-                v = tester.test({**task, "request": task["request"] + "\n\n" + spec}, ws.work, llm(maker if maker != checker else names[0], 5), log, rec["summary"])
+                v = tester.test({**task, "request": task["request"] + ("\n\n" + spec if spec else "")}, ws.work, llm(maker if maker != checker else names[0], 5), log, rec["summary"])
                 rec["verdicts"].append({k: v[k] for k in ("works", "problems", "asked_for")} | {"by": maker, "round": "second look"})
             except M.OutOfTime:
                 pass

@@ -30,7 +30,8 @@ def main(job, server):
         return M.Model(server.use(name), server.models[name], name, stop, log, seed=job["seed"] + n)
 
     try:
-        spec, d = series.understand(task, work, llm(0))
+        if job["options"].get("spec"):
+            spec, d = series.understand(task, work, llm(0))
         for r in range(job["options"].get("repeats", 2)):
             for i, (title, commit, edit, should) in enumerate(cases):
                 android_repo.prepare_android_workspace(task, fresh, commit_override=commit)
@@ -40,7 +41,7 @@ def main(job, server):
                     f.write_text(f.read_text(encoding="utf-8").replace(edit["find"], edit["replace"], 1), encoding="utf-8")
                 t0 = time.time()
                 try:
-                    v = tester.test({**task, "request": task["request"] + "\n\n" + spec}, work, llm(100 * r + i + 1), log, "The change is done.")
+                    v = tester.test({**task, "request": task["request"] + ("\n\n" + spec if spec else "")}, work, llm(100 * r + i + 1), log, "The change is done.")
                 except M.OutOfTime:
                     return 0
                 rows.append({"case": title, "should": should, "said": v["works"], "problems": v["problems"], "asked_for": v["asked_for"], "seconds": round(time.time() - t0),

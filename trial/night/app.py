@@ -38,6 +38,8 @@ def play(work, scripts, timeout=600):
 # ---------- telling ----------
 
 def _line(n):
+    if n["desc"] == "Board" and n["kind"] == "text" and n["w"] > 300 and n["h"] > 300:
+        return "[board] the open board, behind everything else"
     parts = [f"[{n['kind']}]"]
     if n["text"]:
         parts.append(f'"{n["text"]}"')
@@ -46,7 +48,7 @@ def _line(n):
     if n["kind"] == "input":
         parts.append(f'holds "{n["value"]}"')
     parts += [w for w in ("selected", "disabled") if n.get(w)]
-    return " ".join(parts) + f" ({n['x']},{n['y']} {n['w']}x{n['h']})"
+    return " ".join(parts) + f" at {n['x'] + n['w'] // 2},{n['y'] + n['h'] // 2} ({n['w']}x{n['h']})"
 
 
 def _board(shot):
@@ -62,10 +64,10 @@ def _board(shot):
             rows = []
             for it in b.get("items", [])[:20]:
                 w, h = it.get("w", 0) * z, it.get("h", 0) * z
-                x = (it.get("x", 0) - c.get("centerX", 0)) * z + shot["width"] / 2 - w / 2  # x and y are its middle
-                y = (it.get("y", 0) - c.get("centerY", 0)) * z + shot["height"] / 2 - h / 2
+                x = (it.get("x", 0) - c.get("centerX", 0)) * z + shot["width"] / 2  # x and y are its middle
+                y = (it.get("y", 0) - c.get("centerY", 0)) * z + shot["height"] / 2
                 name = it.get("title") or it.get("text") or ""
-                rows.append(f'  {it.get("kind")} {it.get("id")}' + (f' "{name[:30]}"' if name else "") + f" ({x:.0f},{y:.0f} {w:.0f}x{h:.0f})")
+                rows.append(f'  {it.get("kind")} {it.get("id")}' + (f' "{name[:30]}"' if name else "") + f" at {x:.0f},{y:.0f} ({w:.0f}x{h:.0f})")
             return rows
     return []
 
@@ -174,7 +176,7 @@ def drawn_changes(a, b, most=5):
             # Which lines it is made of: tells one box around two things from a box around each.
             cols, rows = collections.Counter(p[0] for p in got), collections.Counter(p[1] for p in got)
             inside = _lines(cols, hh, "upright lines at x") + _lines(rows, ww, "flat lines at y")
-        out.append((len(got), f"{what} at ({l},{t} {ww}x{hh}), now {_color(col)}{inside}"))
+        out.append((len(got), f"{what} from {l},{t} to {l + ww - 1},{t + hh - 1}, now {_color(col)}{inside}"))
     if len(out) > 60:
         return ["many things moved or were redrawn"]
     out.sort(key=lambda o: -o[0])
@@ -187,33 +189,47 @@ def _lines(count, length, words):
     return f", {words} {', '.join(map(str, firsts))}" if firsts else ""
 
 
-def tell(steps, shots, limit=9000):
-    """What happened, in words: the first screen whole, then only what each step changed."""
+HOW = "Each line: kind, words, the x,y of its middle, (width x height)."
+
+
+def tell(steps, shots, limit=9000, start=True, skip=0):
+    """What happened, in words: the first screen whole, then only what each step changed. The first [skip] steps were told before."""
     if not shots:
         return "Nothing came back."
     first = shots[0]
     if first.get("crash"):
         return first["note"]
-    out = [f"{first['note']} Screen {first['width']}x{first['height']}. Each line: kind, words, (left,top widthxheight)."]
-    out += [_line(n) for n in first["screen"]]
-    board = _board(first)
-    if board:
-        out += ["Things on the board (a tap on one needs x and y):"] + board
+    out = []
+    if start:
+        out += [f"{first['note']} Screen {first['width']}x{first['height']}. {HOW}"] + [_line(n) for n in first["screen"]]
+        board = _board(first)
+        if board:
+            out += ["Things on the board:"] + board
     prev = first
     for i, shot in enumerate(shots[1:]):
-        out.append(f"\nStep {i + 1}: {step_words(steps[i]) if i < len(steps) else ''}")
+        old = i < skip
+        if old and shot["ok"]:
+            prev = shot
+            continue
+        out.append(f"\n{'An earlier step' if old else 'Step ' + str(i - skip + 1)}: {step_words(steps[i]) if i < len(steps) else ''}")
         if not shot["ok"]:
             out.append("FAILED: " + shot["note"])
         if shot.get("crash"):
             break
         a, b = [_line(n) for n in prev["screen"]], [_line(n) for n in shot["screen"]]
-        new, gone = [l for l in b if l not in a], [l for l in a if l not in b]
+        new, gone = [l for l in b if l not in a], [n for n in prev["screen"] if _line(n) not in b]
         if len(new) > 25 or shot["width"] != prev["width"]:
             out += ["The screen now:"] + b[:60]
         elif new or gone:
-            out += ["+ " + l for l in new] + ["- " + l for l in gone[:25]]
+            out += ["+ " + l for l in new]
+            words = [n["text"] or n["desc"] or n["value"] or n["kind"] for n in gone]
+            left = [w for w in words if not any(f'"{w}"' in l for l in new)]
+            if left:
+                out.append("No longer there: " + ", ".join(left[:30]))
         else:
             out.append("No buttons or words changed" + ("." if shot["ok"] else ", because the step did not work."))
+        if not shot["ok"]:
+            out.append("On the screen: " + ", ".join(dict.fromkeys(f'"{n["desc"] or n["text"]}"' for n in shot["screen"] if n["desc"] or n["text"]))[:900])
         drawn = drawn_changes(prev, shot)
         if drawn:
             out.append("The drawing changed: " + "; ".join(drawn))
@@ -221,5 +237,40 @@ def tell(steps, shots, limit=9000):
         if kept:
             out.append("Saved on the phone: " + "; ".join(kept[:14]) + (f"; and {len(kept) - 14} more" if len(kept) > 14 else ""))
         prev = shot
-    text = "\n".join(out)
+    text = "\n".join(out).strip()
     return text if len(text) <= limit else text[:limit - 200] + "\n... (cut)"
+
+
+class Phone:
+    """The app in someone's hand: every use goes on where the last one stopped, until the app is changed or closed.
+    Behind it the app starts fresh each time and does the earlier steps again."""
+
+    def __init__(self, work):
+        self.work, self.done, self.version, self.start = work, [], None, None
+
+    def use(self, steps, version="", fresh=False, limit=9000):
+        """Returns (words, build error or None)."""
+        words = ""
+        if version != self.version:
+            words = "This is the app with your last change, freshly opened.\n" if self.version is not None and self.done else ""
+            self.done, self.version = [], version
+        elif fresh:
+            self.done, words = [], "Freshly opened.\n"
+        before = list(self.done)
+        got, wrong = play(self.work, [before + steps])
+        if wrong:
+            return "", wrong
+        shots = got[0] if got else []
+        now = [_line(n) for n in shots[0]["screen"]] if shots and not shots[0].get("crash") else None
+        show = not before and now != self.start
+        if not before and now is not None:
+            words += "" if show else "It starts with the same screen as before.\n"
+            self.start = now
+        elif before:
+            words = "Going on from where you were."
+        for step, shot in zip(steps, shots[1 + len(before):]):
+            if shot["ok"] and not shot.get("crash"):
+                self.done.append(step)
+        if shots and shots[-1].get("crash"):
+            self.done = []
+        return (words + "\n" + tell(before + steps, shots, limit, start=show, skip=len(before))).strip(), None

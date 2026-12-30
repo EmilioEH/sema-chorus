@@ -53,12 +53,12 @@ TOOLS = [
 ]
 USE_APP = {"type": "function", "function": {
     "name": "UseApp",
-    "description": "Opens the app fresh on a sample board and does your steps one after the other. Use the words of a button as target, or x and y for a place on the board. "
-                   "Shows the screen at the start and what each step changed. An empty list just shows the screen.",
-    "parameters": {"type": "object", "required": ["steps"], "properties": {"steps": {"type": "array", "items": {"type": "object", "required": ["do"], "properties": {
+    "description": "Does steps in the real app, one after the other, and shows what each one changed. The app opens on a sample board. The next use goes on where the last one stopped. "
+                   "Use the words of a button or of a thing on the board as target, or x and y for a place. An empty list just shows the screen.",
+    "parameters": {"type": "object", "required": ["steps"], "properties": {"fresh": {"type": "boolean", "description": "true starts over with a new sample board"}, "steps": {"type": "array", "items": {"type": "object", "required": ["do"], "properties": {
         "do": {"type": "string", "enum": ["tap", "double_tap", "long_press", "drag", "type", "scroll", "back", "reopen", "fold", "unfold", "wait"],
                "description": "reopen closes the app and opens it again, on the list of boards. fold and unfold change the phone's screen."},
-        "target": {"type": "string", "description": "words on the button or field"},
+        "target": {"type": "string", "description": "words on the button, field or thing"},
         "x": {"type": "number"}, "y": {"type": "number"},
         "dx": {"type": "number", "description": "drag: how far to the right"}, "dy": {"type": "number", "description": "drag: how far down"},
         "text": {"type": "string", "description": "type: the text"}, "direction": {"type": "string", "enum": ["up", "down", "left", "right"]}}}}}}}}
@@ -80,6 +80,7 @@ class Try:
         self.used_app = None     # (text of the change, what was seen)
         self.refused = 0
         self.reads = []
+        self.phone = app.Phone(ws.work)
         self.stats = {"edits": 0, "refused_edits": 0, "checks": 0, "broken_builds": 0, "app": 0, "restarts": 0, "reviews": []}
 
     # ---- the conversation ----
@@ -317,23 +318,19 @@ class Try:
     def t_check(self, **_):
         return self.check()[1]
 
-    def t_useapp(self, steps=None, **_):
-        if isinstance(steps, str):
-            steps = M.load(steps) or []
-        steps = [s for s in (steps or []) if isinstance(s, dict) and s.get("do")][:20]
+    def t_useapp(self, steps=None, fresh=False, **_):
         self.stats["app"] += 1
-        got, wrong = app.play(self.ws.work, [steps])
-        if wrong:
-            for _ in range(2):
-                if not self.repo.fix_imports(wrong):
-                    break
-                got, wrong = app.play(self.ws.work, [steps])
-                if not wrong:
-                    break
+        steps = clean_steps(steps)
+        for _ in range(3):
+            told, wrong = self.phone.use(steps, self.change(), str(fresh).lower() == "true")
+            if not wrong:
+                break
+            if not self.repo.fix_imports(wrong):
+                return self.repo.explain(wrong)
         if wrong:
             return self.repo.explain(wrong)
-        told = app.tell(steps, got[0] if got else [])
-        self.used_app = (self.change(), told)
+        if steps:
+            self.used_app = (self.change(), told)
         return told
 
     def t_finish(self, summary="", **_):
@@ -355,6 +352,14 @@ class Try:
                 return "Not done yet. Someone else looked at your change and at what the app showed:\n" + missing + "\nFix it and use the app again. If they are wrong, show it by using the app, then use Finish again."
         self.summary = summary
         return True
+
+
+def clean_steps(steps):
+    if isinstance(steps, str):
+        steps = M.load(steps) or []
+    if isinstance(steps, dict):
+        steps = [steps]
+    return [s for s in (steps or []) if isinstance(s, dict) and s.get("do")][:20]
 
 
 def keep_best(t):

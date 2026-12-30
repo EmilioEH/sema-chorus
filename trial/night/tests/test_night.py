@@ -117,13 +117,35 @@ class Telling(unittest.TestCase):
         board2["items"][0]["w"] = 80
         b = {**a, "note": "", "screen": [{**n, "desc": "Map"}], "saved": {"boards/1/board.json": json.dumps(board2), "p.xml": '<map><boolean name="folded" value="true" /></map>'}}
         told = app.tell([{"do": "tap", "target": "Hide map"}], [a, b])
-        self.assertIn('Text t "hi" (170,290 100x20)', told)
+        self.assertIn('Text t "hi" at 220,300 (100x20)', told)
         self.assertIn('+ [button] "Map"', told)
         self.assertIn("items[t].w: 50 -> 80", told)
         self.assertIn('folded = "true" (new)', told)
 
 
 class Seeing(unittest.TestCase):
+    def test_the_phone_goes_on_where_it_was(self):
+        def shot(word, ok=True):
+            return {"ok": ok, "note": "Open." if word == "a" else "" if ok else "nothing is called z", "width": 9, "height": 9, "saved": {},
+                    "screen": [{"kind": "button", "text": word, "desc": "", "value": "", "x": 1, "y": 1, "w": 2, "h": 2}]}
+        asked = []
+
+        def play(work, scripts):
+            asked.append([s["target"] for s in scripts[0]])
+            return [[shot("a")] + [shot(s["target"], s["target"] != "z") for s in scripts[0]]], None
+        with mock.patch.object(app, "play", play):
+            p = app.Phone("w")
+            self.assertIn('"a" at 2,2', p.use([{"do": "tap", "target": "b"}])[0])
+            told = p.use([{"do": "tap", "target": "c"}, {"do": "tap", "target": "z"}])[0]
+            self.assertIn("Going on", told)
+            self.assertIn('Step 1: tap (target="c")', told)
+            self.assertIn("FAILED", told)
+            self.assertNotIn('target="b"', told)
+            p.use([{"do": "tap", "target": "d"}])
+            told = p.use([{"do": "tap", "target": "e"}], version="new code")[0]
+            self.assertIn("your last change", told)
+        self.assertEqual(asked, [["b"], ["b", "c", "z"], ["b", "c", "d"], ["e"]])
+
     def test_an_outline_is_seen(self):
         import base64
         import zlib
@@ -135,7 +157,7 @@ class Seeing(unittest.TestCase):
                 if px in (20, 59) or py in (10, 39):
                     b[(py * w + px) * 3:(py * w + px) * 3 + 3] = bytes((130, 90, 230))
         pack = lambda x: {"width": w, "height": h, "screen": [], "picture": base64.b64encode(zlib.compress(bytes(x))).decode()}
-        self.assertEqual(app.drawn_changes(pack(a), pack(b)), ["an outline at (20,10 40x30), now purple #825ae6, upright lines at x 20, 59, flat lines at y 10, 39"])
+        self.assertEqual(app.drawn_changes(pack(a), pack(b)), ["an outline from 20,10 to 59,39, now purple #825ae6, upright lines at x 20, 59, flat lines at y 10, 39"])
 
 
 class Fake:

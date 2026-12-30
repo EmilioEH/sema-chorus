@@ -1,11 +1,11 @@
 """Someone who never saw the code: gets the request and the app, uses it like Emilio would, and says what works."""
 from . import app, model as M
-from .coder import USE_APP
+from .coder import USE_APP, clean_steps
 
 SYSTEM = """You test Emilio's Android app for him. A programmer changed it because of his request. You haven't seen the code, and you don't trust it: you find out by using the app.
 
-- UseApp opens the app fresh on a sample board and does your steps. It tells you what is on the screen, what each step changed and what was saved on the phone.
-- First look at the screen. Then try what he asked for the way he would, from start to end. Try it a second way too: on the unfolded screen, after a reopen, or on another item, whichever matters for this request.
+- UseApp does your steps in the app and tells you what each one changed, on the screen, in the drawing and in what the app saved. It goes on where you left it, or starts over with fresh.
+- Try what he asked for the way he would, from start to end. Try it a second way too: on the unfolded screen, after a reopen, or on another item, whichever matters for this request.
 - Things that worked before must still work. Try the one that is closest to the change.
 - When a step fails because you guessed a wrong name or place, that is your mistake and not a problem of the app. Look at the screen and try again.
 - Then use Verdict. A problem is only real when you saw it happen. Say which steps show it."""
@@ -19,8 +19,10 @@ VERDICT = {"type": "function", "function": {"name": "Verdict", "description": "E
 
 def test(task, work, llm, log, summary="", rounds=9):
     """Returns {works, problems, asked_for, seen}. works is None when no verdict came."""
+    phone = app.Phone(work)
+    look, wrong = phone.use([])
     messages = [{"role": "system", "content": SYSTEM},
-                {"role": "user", "content": f"His request:\n{task['request']}\n\nThe programmer says: {summary or '(nothing)'}\n\nTest it now."}]
+                {"role": "user", "content": f"His request:\n{task['request']}\n\nThe programmer says: {summary or '(nothing)'}\n\nThis is the app now.\n{wrong or look}\n\nTest it now."}]
     seen, quiet = [], 0
     for n in range(rounds * 2):
         last = len(seen) >= rounds
@@ -50,11 +52,9 @@ def test(task, work, llm, log, summary="", rounds=9):
                     works = str(works).lower() == "true" if works is not None else None
                     return {"works": bool(works) and not problems, "problems": problems, "asked_for": str(a.get("asked_for", ""))[:600], "seen": seen}
             else:
-                steps = a.get("steps")
-                steps = (M.load(steps) or []) if isinstance(steps, str) else (steps or [])
-                steps = [s for s in steps if isinstance(s, dict) and s.get("do")][:20]
-                got, wrong = app.play(work, [steps])
-                told = wrong or app.tell(steps, got[0] if got else [])
+                steps = clean_steps(a.get("steps"))
+                told, wrong = phone.use(steps, fresh=str(a.get("fresh")).lower() == "true")
+                told = wrong or told
                 seen.append({"steps": steps, "told": told})
             log.append({"tool": "tester " + c["function"]["name"], "args": a, "told": told[:6000]})
             messages.append({"role": "tool", "tool_call_id": c.get("id", ""), "content": told + (f"\n\n({rounds - len(seen)} more times, then give your Verdict.)" if len(seen) >= rounds - 3 else "")})
