@@ -131,6 +131,7 @@ class GemmaBrain(
         if (goOn.matches(said.text)) return Fixed.goingOn
         val free = question == null && world.item(said.aboutItem)?.open != true
         if (free && Gist.isMissed(said.text) && world.chat.any { it.id < said.id && !it.mine }) return Reply(Gist.own(said, world), light = true)
+        if (free && Gist.pointsAtNothing(said, world)) return Reply(Gist.ABOUT_WHAT, light = true)
         if (free && Gist.isCatchingUp(said.text)) return Reply(Gist.catchUp(said, world), light = true)
         if (free) Lookup.withPlace(said, world)?.let { asked -> try { lookUp(said.copy(text = asked), world, must = true)?.let { return it } } catch (e: TalkFailed) { return Reply(e.message!!) } }
         if (question == null && Prompts.isOverview(said.text)) return Reply(world.report(said.projectId))
@@ -296,7 +297,7 @@ class GemmaBrain(
         note("[looked up: $words]")
         looking(words)
         try {
-            val found = try { searched(look, words).filter { Lookup.site(it.address).isNotEmpty() } } catch (e: java.io.IOException) { note("[${e.message}]"); return if (must) Reply(Lookup.OFFLINE) else null }
+            val found = try { searched(look, words).filter { Lookup.site(it.address).isNotEmpty() } } catch (e: java.io.IOException) { note("[${e.message}]"); return if (must) Reply(if ("too many" in e.message.orEmpty()) Lookup.BUSY else Lookup.OFFLINE) else null }
             val read = Lookup.best(found, said, words)
             if (read.isEmpty()) return if (must) Reply(Lookup.NOTHING, searched = words) else null
             val pages = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) }

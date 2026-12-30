@@ -116,6 +116,7 @@ class ModelStore(private val context: Context, val model: ModelFile, private val
     val state: StateFlow<ModelState> = now
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var pace = Pace()
+    private var asked = 0L
 
     init {
         scope.launch {
@@ -136,6 +137,7 @@ class ModelStore(private val context: Context, val model: ModelFile, private val
         id = downloads.enqueue(DownloadManager.Request(Uri.parse(model.url)).setTitle("Sema Chorus: ${model.name}")
             .setAllowedNetworkTypes(DownloadManager.Request.NETWORK_WIFI).setAllowedOverMetered(true)
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE).setDestinationInExternalFilesDir(context, "models", part.name))
+        asked = System.currentTimeMillis()
         now.value = ModelState.Downloading(0, note = "starting")
         wake.trySend(Unit)
     }
@@ -162,7 +164,7 @@ class ModelStore(private val context: Context, val model: ModelFile, private val
                 DownloadManager.PAUSED_QUEUED_FOR_WIFI, DownloadManager.PAUSED_WAITING_FOR_NETWORK -> "waiting for Wi-Fi"
                 else -> "the connection dropped, trying again"
             })
-            DownloadManager.STATUS_PENDING -> now.value = ModelState.Downloading(bytes, note = "starting")
+            DownloadManager.STATUS_PENDING -> now.value = ModelState.Downloading(bytes, note = if (System.currentTimeMillis() - asked < 60_000) "starting" else "waiting for Wi-Fi, or for the phone to start it")
             else -> now.value = ModelState.Downloading(bytes, pace.secondsLeft(System.currentTimeMillis(), bytes, model.bytes))
         }
     }

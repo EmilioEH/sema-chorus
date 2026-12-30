@@ -306,6 +306,9 @@ fun install(canCode: Boolean) = "Not yet. What I build opens right here, from th
     fun clean(text: String): String {
         var t = text.substringAfterLast("<channel|>").substringBefore("<turn|>").replace(Regex("<\\|?[a-z_]+\\|?>"), "")
             .replace("**", "").replace("—", ", ").replace(Regex(" +,"), ",").replace(Regex("^\\s*(Sema|Answer)\\s*:\\s*"), "").trim().trim('"', '“', '”').trim()
+        // The quotes around the whole answer go. The one that ends I pick "Rhythm." stays.
+        if (t.count { it == '"' } % 2 == 1) t += '"'
+        if (t.count { it == '“' } > t.count { it == '”' }) t += '”'
         // A long answer that ran out of room: end on the last whole sentence.
         if (t.length > 350 && t.last() !in ".!?”)") t.indexOfLast { it in ".!?" }.let { if (it > 20) t = t.take(it + 1) }
         // The words for the model aren't words for you.

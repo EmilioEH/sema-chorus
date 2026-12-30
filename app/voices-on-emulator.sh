@@ -12,7 +12,9 @@ P
 }
 quiet() { local end=$((SECONDS + ${1:-900})); sleep 2; while :; do look; has "Sema is " || has "Looking up" || break; [ $SECONDS -ge $end ] && fail "no answer came"; sleep 2; done; }
 ask() { tap "Ask Sema or start something"; write "$1"; tap "Send"; local t=$SECONDS; quiet; echo "answered in about $((SECONDS-t)) s:"; said; shot "answer"; }
-gone() { for _ in $(seq 1 240); do look; has "$1" || return 0; sleep 10; done; fail "still there: $1"; }
+# Now and then Android on the emulator never starts the downloads by itself.
+nudge() { for j in $(adb shell dumpsys jobscheduler < /dev/null | grep -oE "JOB #u0a?[0-9]+/[0-9-]+.*providers.downloads" | grep -oE "/[0-9-]+" | tr -d / | sort -u); do adb shell cmd jobscheduler run -f com.android.providers.downloads $j < /dev/null || true; done; }
+gone() { for i in $(seq 1 240); do look; has "$1" || return 0; [ $((i % 24)) = 0 ] && has "0%, 0.0 GB" && nudge; sleep 10; done; fail "still there: $1"; }
 memory() { adb shell cat /proc/meminfo < /dev/null | grep -E "MemTotal|MemAvailable" | tr '\n' ' '; echo; }
 
 adb shell settings put global hide_error_dialogs 1; memory

@@ -16,7 +16,7 @@ object Gist {
         do does did don't dont doesn't doesnt didn't didnt doing done go goin going gonna goes went get gets got getting have haven't has had having will won't wont would could can can't cant should shall may might must need want wanna and or but not no nope yes yeah yep nah any some something anything nothing everything someone anyone somebody anybody everyone all each other else again still ever never always already yet mean means meant meaning suppose supposed tell explain say says saying said know knows think thinks guess look looks looking see show find search google check give make makes made take takes put try trying
         today tonight tomorrow yesterday lately recently currently moment minute sec second right away later soon day days night morning week weekend time times last next first way ways hell heck fuck fucking damn wtf tf all one ones two if though as by from into than more most less many few lot lots bit little big little small huge good great nice cool fine bad weird crazy funny strange new old same different special better best worse worst real true wrong off ready normal sure possible legit usual common okay""")
     // What people call a thing without saying what it is.
-    private val vague = set("""deal dealio situation situations sitch story stories scoop word haps vibe vibes plan plans move moves matter matters problem problems issue issues point catch verdict status news latest update updates happen happens happened happening happenings hanging hangin shaking shakin cracking crackin crackalackin poppin popping cooking cookin brewing goods idea ideas fuss occasion mood tea skinny buzz gist gives life world state shape affairs holdup hold craic crack use reason thing things thingy stuff kind sort type part side case
+    private val vague = set("""deal dealio situation situations sitch story stories scoop word haps vibe vibes plan plans move moves matter matters problem problems issue issues point catch verdict status news latest update updates happen happens happened happening happenings hanging hangin shaking shakin cracking crackin crackalackin poppin popping cooking cookin brewing goods idea ideas fuss occasion mood tea skinny buzz gist gives life world state shape affairs holdup hold craic crack thought thoughts opinion opinions use reason thing things thingy stuff kind sort type part side case
         score won win wins winner price cost costs answer question name names number result results difference""")
     private val token = Regex("[\\p{L}\\p{N}']+")
     private fun tokens(text: String) = token.findAll(text.lowercase().replace('’', '\'')).map { it.value.trim('\'') }.filter { it.isNotEmpty() }.toList()
@@ -47,6 +47,11 @@ object Gist {
         val seen = world.chat.filter { !it.mine }.takeLast(12).map { it.text }
         return if (busy) world.report(said.projectId) else (quiet.filter { it !in seen }.ifEmpty { quiet }).let { it[said.id % it.size] }
     }
+
+    private val pointing = Regex("^((so|ok|okay|and|but|wait|hey|hm+|well)[, ]+)*((any |your |got any )?(thoughts|opinions?|ideas on (that|it|this))|what do (you|u) (think|say)|(is|was|are|were) (that|this|it|those|these)\\b.*|what about (that|it|this)|how (about|is) (that|it|this)|and|why( not)?|how so|since when|really)$", RegexOption.IGNORE_CASE)
+    const val ABOUT_WHAT = "About what? Give me a little more, and I'm in."
+    /** "So, any thoughts?" as the very first thing. A model makes something up to have thoughts about. */
+    fun pointsAtNothing(said: Msg, world: World) = said.aboutItem == null && said.projectId == null && world.chat.none { it.id < said.id } && !hasSubject(said.text) && pointing.matches(said.text.trim().replace('’', '\'').trimEnd('?', '!', '.', ' '))
 
     const val ASK_BACK = "I'm not sure what you mean. Say a bit more, and I'll go from there."
 

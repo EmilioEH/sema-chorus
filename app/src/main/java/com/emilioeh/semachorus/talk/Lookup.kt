@@ -99,6 +99,7 @@ object Lookup {
     const val CANT = "I can't do that one. I can look things up and build your apps, but I can't call, send, play or remind."
     const val PRIVATE = "To look that up I'd have to send something private, so I won't. Ask it without that part, and I'll search."
     const val NOTHING = "I looked, and found nothing that clearly answers it. So I'd rather not guess."
+    const val BUSY = "The search service has had enough of my questions for now. Try me again in a few minutes."
     const val OFFLINE = "I'd have to look that up, and I can't get online right now."
 
     private val howTo = Regex("(^|[,.;!:] ?)((so|ok|hey|and|but)[, ]+)*how (do|can|would) (i|you|we|people)\\b(?!.*\\b(apps?|buttons?|screens?|pages?|widgets?|design|name|call)\\b)", RegexOption.IGNORE_CASE)

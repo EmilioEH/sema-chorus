@@ -57,6 +57,11 @@ class GistTest {
         assertTrue(Lookup.isHowTo("my boss Greg is driving me nuts, how do i ask for a raise")); assertFalse(Lookup.isHowTo("my app is slow, how do i make the app faster"))
     }
 
+    @Test fun `words that point at nothing get asked back`() {
+        for (t in listOf("so, any thoughts?", "is that even a thing", "thoughts?", "really?")) { assertEquals(t, Gist.ABOUT_WHAT, ask(t).first.text); assertNotEquals(t, Gist.ABOUT_WHAT, ask(t, empty.with(true to "a timer for tea", false to "Tea and a timer, that fits.")).first.text) }
+        assertFalse(Gist.pointsAtNothing(Msg(1, true, "is the tea app done", start), empty)); assertEquals("I pick \"Rhythm.\"", Prompts.clean("I pick \"Rhythm.\"")); assertEquals("Hello there.", Prompts.clean("\"Hello there.\""))
+    }
+
     @Test fun `asking how things are gets a friend's answer, or what is going on`() {
         assertEquals("", (howAreThings + others).filter { !Gist.isCatchingUp(it) }.joinToString("\n"))
         assertEquals("", (vague + real).filter { Gist.isCatchingUp(it) }.joinToString("\n"))
