@@ -234,6 +234,13 @@ def _format_failed_tests(bad, max_tests=5, max_msg=160):
     return shown
 
 
+GRADLE_MEM_FLAGS = [
+    "-Dorg.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8",
+    "-Dkotlin.daemon.jvmargs=-Xmx1024m",
+    "--max-workers=2",
+]
+
+
 def stop_gradle_daemon(work):
     """Best-effort shutdown of any Gradle daemon launched from `work`."""
     gradlew = pathlib.Path(work) / "gradlew"
@@ -252,6 +259,7 @@ def android_visible(task, work, timeout=300):
         "-I", str(TOOLS / "android_test.init.gradle"),
         "-PsemaSkipScreenshots=true",
         "--console=plain",
+        *GRADLE_MEM_FLAGS,
     ]
     excl = [x.strip() for x in (task.get("exclude_existing_tests") or []) if x.strip()]
     if excl:
@@ -297,7 +305,7 @@ def android_hidden(task, work, screenshot_out=None, timeout=300):
         cmd = [str(work / "gradlew"), "-p", str(work), ":app:testDebugUnitTest"]
         for cls in test_classes:
             cmd += ["--tests", cls]
-        cmd.append("--console=plain")
+        cmd += ["--console=plain", *GRADLE_MEM_FLAGS]
         code, out, err = _run(cmd, timeout, env=_android_env())
         results = _parse_junit_xml(results_dir, only_classes=test_classes)
         if screenshot_out and robo_dir.is_dir():

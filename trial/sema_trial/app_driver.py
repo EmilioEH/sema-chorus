@@ -74,11 +74,13 @@ class AppSession:
         self._log_file = open(fd, "w", encoding="utf-8", errors="replace")
 
         test_cls = f"{pkg}.SemaAppDriverTest" if pkg else "SemaAppDriverTest"
+        checks.stop_gradle_daemon(self.work)
         cmd = [
             str(self.work / "gradlew"), "-p", str(self.work),
             ":app:testDebugUnitTest", "--tests", test_cls,
             "-I", str(checks.TOOLS / "android_test.init.gradle"),
             f"-PsemaDriverPort={port}", "--console=plain",
+            *checks.GRADLE_MEM_FLAGS,
         ]
         try:
             self._proc = subprocess.Popen(
@@ -168,6 +170,7 @@ class AppSession:
                     self._proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     self._proc.kill()
+        checks.stop_gradle_daemon(self.work)
         if self._log_file is not None:
             try:
                 self._log_file.close()
