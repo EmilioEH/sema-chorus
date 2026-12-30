@@ -1,5 +1,5 @@
 {
-  "name": "series-9",
+  "name": "series-10",
   "parallel": 5,
   "options": {
     "series": true,
@@ -7,7 +7,7 @@
     "checker": "qwen",
     "past": true,
     "limit": 22000,
-    "try_minutes": 170
+    "try_minutes": 200
   },
   "parts": [
     {
@@ -15,14 +15,34 @@
         "spark"
       ],
       "tasks": [
-        "cudo-map-pill",
+        "cudo-map-pill"
+      ],
+      "minutes": 320,
+      "first_seed": 8,
+      "jobs": 3
+    },
+    {
+      "models": [
+        "spark"
+      ],
+      "tasks": [
         "cudo-text-box",
-        "cudo-group-box",
+        "cudo-group-box"
+      ],
+      "minutes": 320,
+      "first_seed": 8,
+      "jobs": 2
+    },
+    {
+      "models": [
+        "spark"
+      ],
+      "tasks": [
         "cudo-blank-name"
       ],
       "minutes": 320,
-      "first_seed": 6,
-      "jobs": 2
+      "first_seed": 8,
+      "jobs": 1
     }
   ]
 }
