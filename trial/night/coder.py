@@ -221,6 +221,20 @@ class Try:
             extra += f"\n\nThe last check said: {self.checked[2][:1200]}"
         return self.start(extra)
 
+    def stretched(self):
+        """The new lines that make something as big as the screen."""
+        out, path, n = [], "", 0
+        for l in self.change().split("\n"):
+            if l.startswith("+++ "):
+                path = l[4:].strip().removeprefix("b/")
+            elif l.startswith("@@"):
+                n = int(re.search(r"\+(\d+)", l).group(1)) - 1
+            elif not l.startswith("-"):
+                n += 1
+                if l.startswith("+") and "fillMax" in l:
+                    out.append(f"{path}, line {n}: {l[1:].strip()}")
+        return out[:6]
+
     def changed_code(self):
         """The places of the change so far, as they are now, for whoever goes on with it."""
         rows, path = [], ""
@@ -446,9 +460,9 @@ class Try:
         if passed and self.phone.old and self.change():
             told, n = self.tour()
             report += "\n\nWhat he would notice:\n" + told
-            big = sorted(set(re.findall(r"^\+.*\b(fillMax\w+)", self.change(), re.M)))
-            if re.search(r"[Ss]omething new.* lies over", told) and big:
-                report += f"\nYou added {' and '.join(big)}. That stretches a part as far as it can, often over the whole screen. Give it a size of its own instead, or leave it out."
+            big = self.stretched() if re.search(r"[Ss]omething new.* lies over", told) else []
+            if big:
+                report += "\nThe likely reason, in your own new lines:\n" + "\n".join(big) + "\nfillMax... stretches a part as far as it can, here over the whole screen. Take it out, or give the part a width and height of its own."
             if not n:
                 report += "\nSo nothing on the screen leads to what you made. If it needs a button or a tap to start, that is missing: it has to be there on the screen as he sees it when he opens the app."
         return report
