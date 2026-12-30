@@ -241,8 +241,26 @@ def stop_gradle_daemon(work):
         _run([str(gradlew), "-p", str(work), "--stop"], 30, env=_android_env())
 
 
-def android_visible(task, work, timeout=300):
-    """Compiles and runs existing non-screenshot unit tests via Gradle."""
+class Report(str):
+    """What the agent is told, plus how good this version is, so the best one can be kept."""
+    rank = (0, 0)
+
+    @classmethod
+    def of(cls, text, rank):
+        r = cls(text)
+        r.rank = rank
+        return r
+
+
+# The model fills most of a GitHub computer's memory, so Gradle has to stay small beside it.
+SMALL_GRADLE = ["--max-workers=2", "-Pkotlin.compiler.execution.strategy=in-process"]
+
+
+def android_visible(task, work, timeout=900):
+    """Compiles and runs existing non-screenshot unit tests via Gradle.
+
+    With task["with_tests"], the tests written for this request run too and are reported apart.
+    """
     work = pathlib.Path(work)
     results_dir = work / "app" / "build" / "test-results" / "testDebugUnitTest"
     if results_dir.exists():
@@ -251,28 +269,60 @@ def android_visible(task, work, timeout=300):
         str(work / "gradlew"), "-p", str(work), ":app:testDebugUnitTest",
         "-I", str(TOOLS / "android_test.init.gradle"),
         "-PsemaSkipScreenshots=true",
-        "--console=plain",
+        "--console=plain", *SMALL_GRADLE,
     ]
     excl = [x.strip() for x in (task.get("exclude_existing_tests") or []) if x.strip()]
     if excl:
         cmd.append("-PsemaExcludeTest=" + ",".join(excl))
     code, out, err = _run(cmd, timeout, env=_android_env())
     results = _parse_junit_xml(results_dir)
+    ours = {pathlib.PurePosixPath(p).stem for p in task.get("with_tests") or []}
+    wanted = [r for r in results if r["name"].rpartition(".")[0].rpartition(".")[2] in ours]
+    results = [r for r in results if r not in wanted]
     bad = [r for r in results if not r["ok"]]
-    if code != 0 and not bad:
+    if code == -1:
+        return False, Report.of("The tests took too long and were stopped.", (0, 0))
+    if code != 0 and not bad and all(r["ok"] for r in wanted):
         return False, "It does not compile:\n" + _shorten_gradle_error(out + "\n" + err, work)
+    if ours:
+        return _with_request_tests(results, bad, wanted)
     if bad:
         lines = _format_failed_tests(bad)
         return False, "It compiles, but tests that were already in the project now fail:\n" + "\n".join(lines)
     return True, f"It compiles and all {len(results)} tests already in the project pass."
 
 
-def android_hidden(task, work, screenshot_out=None, timeout=300):
+def _with_request_tests(results, bad, wanted):
+    missing = [r for r in wanted if not r["ok"]]
+    lines = [f"It compiles. Tests for this request: {len(wanted) - len(missing)} of {len(wanted)} pass."]
+    for r in missing:
+        why = re.sub(r"\s+", " ", r["error"]).replace("java.lang.AssertionError: ", "")
+        lines.append(f"- {r['name'].split('.')[-1]}: {why[:300]}")
+    if bad:
+        lines += ["Tests that were already in the project now fail:"] + _format_failed_tests(bad)
+    else:
+        lines.append(f"All {len(results)} tests that were already in the project pass.")
+    rank = (0 if bad else 1, len(wanted) - len(missing))
+    return bool(wanted) and not bad and not missing, Report.of("\n".join(lines), rank)
+
+
+def request_test_files(task):
+    return sorted((pathlib.Path(task["dir"]) / "run_tests").glob("*.kt"))
+
+
+def android_request_tests(task, work):
+    """Scores any finished work with the tests that only one group could run."""
+    files = request_test_files(task)
+    total = sum(len(re.findall(r"@Test\b", f.read_text(encoding="utf-8"))) for f in files)
+    return android_hidden({**task, "hidden_checks": total}, work, files=files)
+
+
+def android_hidden(task, work, screenshot_out=None, timeout=900, files=None):
     """Injects hidden test files into src/testDebug/java temporarily, runs them via Gradle, and removes them."""
     work = pathlib.Path(work)
     total = task["hidden_checks"]
     base = pathlib.Path(task["dir"]) / "hidden"
-    hidden_files = sorted(base.glob("*.kt"))
+    hidden_files = files or sorted(base.glob("*.kt"))
     copied, test_classes = [], []
     for src in hidden_files:
         text = src.read_text(encoding="utf-8")
@@ -283,8 +333,9 @@ def android_hidden(task, work, screenshot_out=None, timeout=300):
             dest_dir = dest_dir / pathlib.PurePosixPath(*pkg.split("."))
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest_file = dest_dir / src.name
-        shutil.copy2(src, dest_file)
-        copied.append(dest_file)
+        if not dest_file.exists():
+            shutil.copy2(src, dest_file)
+            copied.append(dest_file)
         test_classes.append(f"{pkg}.{src.stem}" if pkg else src.stem)
 
     results_dir = work / "app" / "build" / "test-results" / "testDebugUnitTest"
@@ -297,7 +348,7 @@ def android_hidden(task, work, screenshot_out=None, timeout=300):
         cmd = [str(work / "gradlew"), "-p", str(work), ":app:testDebugUnitTest"]
         for cls in test_classes:
             cmd += ["--tests", cls]
-        cmd.append("--console=plain")
+        cmd += ["--console=plain", *SMALL_GRADLE]
         code, out, err = _run(cmd, timeout, env=_android_env())
         results = _parse_junit_xml(results_dir, only_classes=test_classes)
         if screenshot_out and robo_dir.is_dir():

@@ -11,7 +11,7 @@ def run(task, ws, llm, keep_good):
     guard = BuildGuard(ws, task)
 
     def fresh(note=""):
-        body = P.SOLO_FIRST.format(request=task["request"], files=P.show_files(ws))
+        body = P.SOLO_FIRST.format(request=task["request"] + P.request_tests(task), files=P.show_files(ws))
         return [system, {"role": "user", "content": body + note}]
 
     messages = fresh()
@@ -58,7 +58,10 @@ def run(task, ws, llm, keep_good):
             should_check = changed or (passed is None and not is_android and not looked_up and not used_app) or (done and passed is None)
             if should_check:
                 passed, report = visible(task, ws.work)
-                keep_good(passed)
+                if task.get("with_tests"):
+                    keep_good(passed, getattr(report, "rank", (0, 0)))
+                else:
+                    keep_good(passed)
                 if changed:
                     _, revert_note = guard.handle(passed, report)
                 fails = 0 if passed else fails + 1
@@ -70,8 +73,9 @@ def run(task, ws, llm, keep_good):
                 if (reviews and not changed) or reviews >= 3:
                     return "finished"
                 reviews += 1
+                files = P.show_files(ws) + ("\n\n" + P.changes_so_far(ws) if is_android else "")
                 messages = [system, {"role": "user", "content": P.SOLO_REVIEW.format(
-                    request=task["request"], files=P.show_files(ws))}]
+                    request=task["request"] + P.request_tests(task), files=files)}]
                 continue
             if idle >= 4:
                 return "stopped: no changes four times in a row"
@@ -81,7 +85,8 @@ def run(task, ws, llm, keep_good):
             messages += [{"role": "assistant", "content": text}, {"role": "user", "content": said}]
             if sum(len(m["content"]) for m in messages) > CONTEXT_CHARS:
                 # Too long to keep: start again from the files as they are now.
-                messages = fresh("\n\nYou have already done part of this. The files above are your work so far.\n"
+                so_far = P.changes_so_far(ws) if is_android else "The files above are your work so far."
+                messages = fresh(f"\n\nYou have already done part of this. {so_far}\n\n"
                                  f"Result of running the project: {report}")
     finally:
         close_session()

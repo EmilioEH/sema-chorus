@@ -1,11 +1,18 @@
 {
-  "name": "2026-12-30-cudo-map-pill-build-helpers",
+  "name": "2026-12-30-many-tries-first-look",
   "llama_cpp": "b13729",
+  "parallel": 2,
   "parts": [
     {
       "model": "qwen3.5-9b-q4_0",
-      "arms": ["solo", "chorus"],
-      "tasks": ["cudo-map-pill"],
+      "arms": [
+        "solo",
+        "solo_tests"
+      ],
+      "tasks": [
+        "cudo-map-pill"
+      ],
+      "first_seed": 101,
       "repeats": 1
     }
   ]

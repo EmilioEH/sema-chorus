@@ -261,6 +261,26 @@ def show_files(ws, paths=None, limit=30000):
     return head + ("\nOther files: " + ", ".join(others) if others else "")
 
 
+def changes_so_far(ws, limit=12_000):
+    """What the agent has changed. Android projects are too big to show whole, so without this an
+    agent that starts a new page has no idea what it already did."""
+    diff = ws.diff()
+    if not diff:
+        return "You have not changed any file yet."
+    if len(diff) > limit:
+        diff = diff[:limit] + "\n... (cut, there is more)"
+    return "Your changes so far, as a diff:\n" + diff
+
+
+def request_tests(task):
+    """Told only to the group that gets tests it can run."""
+    if not task.get("with_tests"):
+        return ""
+    return ("\n\nTests for this request are already in the project: " + ", ".join(task["with_tests"]) + "\n"
+            "Read them before you start. They use the app like a person would. They run after every change, and you "
+            "are told which ones fail. You can't change them. The work is finished when all of them pass.")
+
+
 def system(template, task):
     text = template.format(env=env(task), help=HELP)
     if task["kind"] == "android":

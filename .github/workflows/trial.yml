@@ -22,6 +22,7 @@ jobs:
       models: ${{ steps.p.outputs.models }}
       name: ${{ steps.p.outputs.name }}
       llama: ${{ steps.p.outputs.llama }}
+      parallel: ${{ steps.p.outputs.parallel }}
     steps:
       - uses: actions/checkout@v4
       - id: p
@@ -60,7 +61,7 @@ jobs:
     name: ${{ matrix.job.label }} / ${{ matrix.job.task }} ${{ matrix.job.arm }} ${{ matrix.job.seed }}
     strategy:
       fail-fast: false
-      max-parallel: 16  # leaves room for app builds while a long trial runs
+      max-parallel: ${{ fromJson(needs.plan.outputs.parallel) }}  # leaves room for app builds while a long trial runs
       matrix:
         job: ${{ fromJson(needs.plan.outputs.jobs) }}
     env:
@@ -156,6 +157,12 @@ jobs:
             echo "BUILDER_SERVER_MODEL=${b_file%.gguf}" >> "$GITHUB_ENV"
             echo "CHECKER_SERVER_MODEL=${c_file%.gguf}" >> "$GITHUB_ENV"
           fi
+      - name: Room for Gradle beside the model
+        if: matrix.job.android == true
+        run: |
+          sudo fallocate -l 10G /mnt/more-swap && sudo chmod 600 /mnt/more-swap
+          sudo mkswap /mnt/more-swap >/dev/null && sudo swapon /mnt/more-swap
+          free -h; df -h / /mnt
       - name: Do the job
         env:
           TASK: ${{ matrix.job.task }}

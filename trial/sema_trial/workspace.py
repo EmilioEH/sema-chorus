@@ -95,6 +95,7 @@ class Workspace:
                 shutil.copytree(self.start, self.work)
             else:
                 self.work.mkdir(parents=True)
+        self.locked = set()  # files an agent may read but never change
         self.original = self.snapshot()
 
     def files(self):
@@ -216,6 +217,8 @@ class Workspace:
         return f"{cleaned} (lines {s}-{last} of {total}):\n" + "\n".join(out) + more
 
     def write(self, path, text):
+        if path in self.locked:
+            return f"{path}: refused, these tests can't be changed"
         if len(text) > MAX_FILE:
             return f"{path}: refused, the file is too long"
         text, removed = dedupe_imports(path, text)
@@ -224,6 +227,8 @@ class Workspace:
         return f"{path}: {note}saved, {text.count(chr(10)) + 1} lines"
 
     def edit(self, path, find, replace):
+        if path in self.locked:
+            return f"{path}: refused, these tests can't be changed"
         if path not in self.files():
             return f"{path}: not changed, there is no such file"
         text = self.read(path)
@@ -242,6 +247,8 @@ class Workspace:
         return f"{path}: {note}edited"
 
     def delete(self, path):
+        if path in self.locked:
+            return f"{path}: refused, these tests can't be changed"
         if path not in self.files():
             return f"{path}: not deleted, there is no such file"
         (self.work / path).unlink()
