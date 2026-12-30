@@ -48,9 +48,9 @@ NOTE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["pl
 
 ACT = """You have looked enough. Don't use a tool now. Answer with your next edit: the one that brings the change forward most, small enough to be sure of.
 goal = what this edit changes for him, one sentence. file_path = the file. old_string = the exact lines to replace, as they are in the file, without line numbers. new_string = the new lines, whole.
-Only if every part of the change is already in the code, answer next = "check" and leave the strings empty."""
-ACT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["next", "goal", "file_path", "old_string", "new_string"], "properties": {
-    "next": {"type": "string", "enum": ["edit", "check"]}, "goal": {"type": "string", "maxLength": 300}, "file_path": {"type": "string", "maxLength": 120},
+Only if every part of the change is already in the code, leave the last three empty: then the app gets checked."""
+ACT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", "file_path", "old_string", "new_string"], "properties": {
+    "goal": {"type": "string", "maxLength": 300}, "file_path": {"type": "string", "maxLength": 120},
     "old_string": {"type": "string", "maxLength": 3000}, "new_string": {"type": "string", "maxLength": 5000}}}
 
 
@@ -194,10 +194,11 @@ class Try:
         except RuntimeError:
             return None
         d = M.load(r["content"])
-        if not isinstance(d, dict) or (d.get("next") != "check" and not (d.get("file_path") and d.get("old_string"))):
+        look = isinstance(d, dict) and not d.get("old_string") and not d.get("new_string")
+        if not isinstance(d, dict) or not (look or (d.get("file_path") and d.get("old_string"))) or (look and not self.change()):
             self.idle += 1  # nothing to use, go on the normal way
             return None
-        name, args = ("Check", {}) if d.get("next") == "check" else ("Edit", {k: d[k] for k in ("file_path", "old_string", "new_string")})
+        name, args = ("Check", {}) if look else ("Edit", {k: d[k] for k in ("file_path", "old_string", "new_string")})
         return {**r, "content": d.get("goal") or "", "tool_calls": [{"id": f"act{self.stats['acts']}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}]}
 
     def nudge(self, name):

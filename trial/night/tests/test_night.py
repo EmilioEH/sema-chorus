@@ -201,7 +201,7 @@ class Trying(unittest.TestCase):
         self.assertFalse(t.brooding())
         t.idle = 4
         self.assertTrue(t.brooding())
-        edit = {"next": "edit", "goal": "g", "file_path": "MiniMap.kt", "old_string": "        Text(label)", "new_string": "        Text(label + 1)"}
+        edit = {"goal": "g", "file_path": "MiniMap.kt", "old_string": "        Text(label)", "new_string": "        Text(label + 1)"}
         t.llm = mock.Mock(chat=lambda *a, **k: {"content": json.dumps(edit), "thoughts": "", "tool_calls": [], "finish": "stop", "used": 1})
         call = t.act([], [])["tool_calls"][0]["function"]
         self.assertEqual(call["name"], "Edit")
