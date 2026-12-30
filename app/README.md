@@ -158,7 +158,7 @@ The app installs as `com.emilioeh.semachorus.preview`. The font is Inter, under 
 
 ## Looking things up
 
-Sema searches the web when a question needs it (`talk/Lookup.kt`). It asks you once before the first search, and there is a switch in Settings.
+Sema searches the web when a question needs it (`talk/Lookup.kt`). It asks you once before the first search, and there is a switch in Settings. Words that name nothing, like "What's the deal?", never lead to a search (`talk/Gist.kt`): Sema says what is going on, or asks back.
 
 - **What leaves the phone:** only the search words. The app checks them first, in code, and holds back mail addresses, phone and card numbers, plates, street addresses, names of people you mentioned, and the names of your projects. When in doubt it doesn't search. You see the words under the answer.
 - **Where they go:** to [Parallel](https://parallel.ai), a free search service without an account, which may keep them. Questions about Android code go to Google's own docs.

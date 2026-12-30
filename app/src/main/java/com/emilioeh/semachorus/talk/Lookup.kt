@@ -94,7 +94,7 @@ object Lookup {
     fun isFresh(text: String) = fresh.containsMatchIn(text) && !isYours(text)
 
     const val YES = "Look it up"; const val NO = "Don't search"
-    const val ASK = "I'd have to look that up, and I haven't been online yet. Only the search words would leave your phone, and I check them for private things first. They go to Parallel, a free search service that may keep them, or to Google for questions about Android code. Is that ok with you?"
+    const val ASK = "I'd have to look that up online. I check the search words for private things, and only those words leave your phone. They go to Parallel, or to Google for Android code, and both may keep them. OK?"
     const val OFF = "I don't know that one, and you told me not to search. You can change that in Settings."
     const val CANT = "I can't do that one. I can look things up and build your apps, but I can't call, send, play or remind."
     const val PRIVATE = "To look that up I'd have to send something private, so I won't. Ask it without that part, and I'll search."

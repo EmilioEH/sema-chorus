@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - app/src/main/java/com/emilioeh/semachorus/talk/Lookup.kt
+      - app/src/main/java/com/emilioeh/semachorus/talk/Gist.kt
       - app/src/main/java/com/emilioeh/semachorus/work/Mcp.kt
       - app/src/main/java/com/emilioeh/semachorus/ai/GemmaBrain.kt
       - app/src/test/java/com/emilioeh/semachorus/LookupCheck.kt

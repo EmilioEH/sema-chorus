@@ -47,7 +47,11 @@ class GemmaBrain(
         if (question?.await == Await.CLARIFY && Interview.unsure(said.text)) return Reply("", does = Does.TakeAsAnswer)
         if (pause.matches(said.text)) return Fixed.paused
         if (goOn.matches(said.text)) return Fixed.goingOn
+        val free = question == null && world.item(said.aboutItem)?.open != true
+        if (free && Gist.isMissed(said.text) && world.chat.any { it.id < said.id && !it.mine }) return Reply(Gist.own(said, world), light = true)
+        if (free && Gist.isCatchingUp(said.text)) return Reply(Gist.catchUp(said, world), light = true)
         if (question == null && Prompts.isOverview(said.text)) return Reply(world.report(said.projectId))
+        if (question == null) Gist.clock(said.text, now())?.let { return Reply(it) }
         return try {
             if (question == null && Moods.isHard(said.text)) return talk(said, world, null)
             if (running(world) == null || question != null) SmallTalk.line(said, world)?.let { return Reply(it + ((if (question == null && !hello.matches(said.text.trim())) null else pickUp(said, world, question, Mood.PLAY))?.let { p -> "\n\n$p" } ?: ""), light = true) }
@@ -173,6 +177,8 @@ class GemmaBrain(
         }
         // It doesn't know, and a page might. The first time, it asks whether it may look.
         if (mood == Mood.KNOW && question == null && world.settings.online == null && Moods.admits(text)) lookUp(said, world, must = false)?.let { return it }
+        if (mood == Mood.KNOW && question == null && Moods.admits(text) && !Gist.hasSubject(said.text)) text = Gist.ASK_BACK
+        if (mood == Mood.PLAY && Gist.aboutLast(said, world)) talker.choose(Gist.sense(said, world, text), "AB")[0].let { note("[sense %.2f]".format(it)); if (it < .5f) { note("[a riddle: $text]"); text = Gist.FAIR } }
         note("[$mood${if (sure < 1f) " %.2f".format(sure) else ""}]")
         if (mood == Mood.LOW) return Reply(text, does = Does.Listen)
         return Reply(text + (pickUp(said, world, question, mood)?.let { "\n\n$it" } ?: ""), light = mood == Mood.PLAY)
@@ -188,11 +194,17 @@ class GemmaBrain(
      */
     private suspend fun lookUp(said: Msg, world: World, must: Boolean): Reply? {
         if (look == null || Lookup.isYours(said.text) || !Lookup.wants(said.text) && (world.names(said.text) || inHere.containsMatchIn(said.text)) || Moods.isHard(said.text)) return null
+        // Nothing in the words that a page could answer. Then asking back beats searching for "the situation".
+        if (!Gist.hasSubject(said.text) && !Gist.followsUp(said, world)) {
+            val before = world.chat.lastOrNull { it.id < said.id && it.mine }
+            if (!Lookup.wants(said.text) || before == null || !Gist.hasSubject(before.text)) return if (must) Reply(Gist.ASK_BACK) else null
+        }
         if (world.settings.online == false) return if (must) Reply(Lookup.OFF) else null
         if (Private.safe(said.text, said, world) == null && !Private.canLeaveOut(said, world)) return if (must) Reply(Lookup.PRIVATE) else null
         if (world.settings.online == null) return Reply(Lookup.ASK, listOf(Lookup.YES, Lookup.NO), Does.AskOnline)
         val raw = Prompts.clean(talker.say(Lookup.words(said, world), 40, .2f, said.id)).lines().first()
         val words = Private.safe(raw, said, world) ?: run { note("[kept in: $raw]"); return if (must) Reply(Lookup.PRIVATE) else null }
+        if (!Gist.hasSubject(words)) { note("[nothing to search for: $words]"); return if (must) Reply(Gist.ASK_BACK) else null }
         note("[looked up: $words]")
         looking(words)
         try {
