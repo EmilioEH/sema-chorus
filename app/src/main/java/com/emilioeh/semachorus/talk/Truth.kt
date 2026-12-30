@@ -4,6 +4,11 @@ import com.emilioeh.semachorus.*
 
 /** Which jobs your words are about. Only that: what Sema says about them comes from [facts], and [Claims] looks it over. */
 object Truth {
+    private val real = Regex("\\b(is|are|was|were) (any of |all of |some of )?(this|that|these|those|it|they|them|my projects?|the projects?|the habit app|the recipe box) (stuff |work |projects? |apps? |builds? |things? |all |even |actually |really )*(real|fake|made up|pretend|a sample|samples)\\b", RegexOption.IGNORE_CASE)
+    private val madeUp = Regex("\\b(samples?|made up|made-up|fake|pretend|not real|aren't real|isn't real|nothing in them)\\b", RegexOption.IGNORE_CASE)
+    fun asksIfReal(text: String) = real.containsMatchIn(text)
+    fun saysMadeUp(text: String) = madeUp.containsMatchIn(text.replace('’', '\''))
+
     /** Words that ask about work without saying which. */
     private val general = setOf("them", "they", "then", "none", "turn", "some", "these", "those", "phone", "four", "three", "check", "checked", "found", "find", "build", "built", "step", "plan", "finish", "finished", "done", "ready", "wait", "waiting", "wrong", "broken", "broke", "left", "still", "going", "coming", "along", "thing", "stuff", "work", "working", "work", "today", "going", "happen", "happened", "happening", "change", "changed", "take", "took", "long", "need", "want", "where", "when", "have", "does", "running", "nothing", "stopped", "stuck", "there", "about", "anything", "something", "everything", "already", "yet", "first", "last", "next", "more", "whats", "hows", "whys", "tell", "said", "show", "much", "many", "project", "version", "newest", "right", "really", "actually", "sema", "chorus", "should", "would", "could", "will", "been", "start", "started", "making", "make", "made", "problem", "issue", "bug", "error", "latest", "fail", "failed", "break", "crash", "crashed", "weird", "problems", "pass", "passed", "yesterday", "earlier", "other", "again", "before", "arent", "isnt", "dont", "doesnt", "didnt", "hasnt", "havent", "wasnt", "aren", "doesn", "didn", "hasn", "haven", "doing", "good", "status", "holding", "blocking", "supposed", "step", "until", "just", "whole", "please", "again", "into", "stop", "mess", "messed", "keep", "kept", "close", "open", "feel", "like", "look", "many", "this", "here", "page", "app").map { it.removeSuffix("s") }.toSet()
 

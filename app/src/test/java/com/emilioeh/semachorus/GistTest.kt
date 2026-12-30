@@ -82,4 +82,10 @@ class GistTest {
         val world = com.emilioeh.semachorus.ai.SampleWorld.make(0)
         assertTrue(world.facts(null, null, 0).contains("Not real, only samples to look around in: ${world.projects.first().name}"))
     }
+
+    @Test fun `asking if it is real is heard`() {
+        for (q in listOf("Is any of this real?", "is this real", "Are these projects real?", "are they fake")) assertTrue(q, com.emilioeh.semachorus.talk.Truth.asksIfReal(q))
+        for (q in listOf("Is it really cold out", "That's a real problem", "is this done")) assertFalse(q, com.emilioeh.semachorus.talk.Truth.asksIfReal(q))
+        assertFalse(com.emilioeh.semachorus.talk.Truth.saysMadeUp("It's all real, in a way."))
+    }
 }

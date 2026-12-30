@@ -83,6 +83,12 @@ class GemmaBrain(
             if ((if (fact) !world.names(said.text) && !inHere.containsMatchIn(said.text) else !aboutTheApp(said, world)) && !Moods.isOpinion(said.text) && !Moods.isIdea(said.text) && (must || asks && world.settings.online != false && fact))
                 lookUp(said, world, must)?.let { return it }
         }
+        // Made-up work never looks real. The model may say it its own way, as long as it says it.
+        if (question == null && Truth.asksIfReal(said.text) && world.projects.any { world.isSample(it.id) }) {
+            val real = world.projects.filter { !world.isSample(it.id) }.map { it.name }
+            val truth = "No, " + (if (real.isEmpty()) "these projects are samples that came with the app. Nothing in them was really built." else "not all of it. ${real.joinToString(" and ")} ${if (real.size == 1) "is" else "are"} yours. The rest are samples that came with the app.") + " The talking is real, though."
+            return converse(said, world, "The truth: $truth Say that, in your own words.", asIs = true)?.takeIf { Truth.saysMadeUp(it.text) } ?: Reply(truth)
+        }
         var aside = false
         // Your answer to a question before a plan goes to the planner word for word, so first the app finds out if it is one.
         if (question?.await == Await.CLARIFY && !Prompts.isQuestion(said.text) && world.projects.none { it.id != question.projectId && said.text.contains(it.name, ignoreCase = true) }) {
