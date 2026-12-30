@@ -1,12 +1,12 @@
 {
-  "name": "series-6",
+  "name": "series-7",
   "parallel": 5,
   "options": {
     "series": true,
     "rounds": 3,
     "checker": "qwen",
     "past": true,
-    "limit": 15000,
+    "limit": 22000,
     "try_minutes": 170
   },
   "parts": [
