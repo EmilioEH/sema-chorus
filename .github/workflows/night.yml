@@ -33,6 +33,8 @@ jobs:
         job: ${{ fromJson(needs.plan.outputs.jobs) }}
     steps:
       - uses: actions/checkout@v4
+        with: {ref: "${{ github.ref_name }}"}  # a job that waited hours for a computer takes the newest version
+      - run: git log -1 --format='version %h %s'
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: "17"}
       - name: Android tools
