@@ -120,6 +120,8 @@ class GemmaBrain(
         }
         // "I want an app that tells me when my plants need water" says it all. The questions come next, one at a time.
         if (question == null && screen == null && said.projectId == null && Agreed.saysNew(said.text) && Limits.asked(said.text, null) == null) return Reply("", does = Does.StartNewProject)
+        // "A timer for my tea" doesn't say whether to make it. One tap settles that, and a chat about tea doesn't.
+        if (question == null && screen == null && said.projectId == null && Agreed.namesAThing(said.text, world.chat.lastOrNull { it.id < said.id && !it.mine }?.text) && Limits.asked(said.text, null) == null) return Fixed.askBuild
         if ((!asks || Prompts.asksToChange(said.text)) && (question?.await == Await.WHERE || screen != null || Prompts.isOrder(said.text) && Interview.hasSubject(said.text)))
             ordered(said, world)?.let { return it }
 

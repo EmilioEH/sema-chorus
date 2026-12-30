@@ -202,6 +202,14 @@ object Agreed {
     fun saysNew(text: String) = text.trim().replace('’', '\'').let { t -> fresh.containsMatchIn(t) && Interview.hasSubject(t) && !Moods.isIdea(t) && !Regex("\\b(maybe|might|someday|thinking|wonder|what if|joke|to help|for the (habit|recipe))\\b", RegexOption.IGNORE_CASE).containsMatchIn(t) && t.length < 400 }
     /** "What if the app asked how I feel?" is thinking out loud. That gets "Should I make it?" and never starts by itself. */
     fun saysMake(text: String) = text.replace('’', '\'').let { t -> order.containsMatchIn(t) && "?" !in t && !Moods.isIdea(t) && !Prompts.isQuestion(t) && !Regex("\\b(maybe|might|someday|thinking|wonder|what if|idea)\\b", RegexOption.IGNORE_CASE).containsMatchIn(t) }
+    private val thing = Regex("^((ok|okay|so|hey|hi|sema|please|maybe|just|well|and|or)[, ]+)*(" +
+        "(a|an|another|some kind of|like a) ([\\w'-]+ ){0,3}(apps?|tracker|timer|counter|tool|checklist|planner|calculator|splitter|log|widget|reminder)( app)? (for|that|which|to|where|with|so|of)\\b|" +
+        "(something|somewhere|some ?place|an? ((easy|simple|quick|better|small|little|good) )?(way|place|spot|thing|page)) ((simple|small|easy|quick|little) )?(" +
+        "(that|which|where) ((would|could|can|will|i can|i could) )?(tells?|shows?|reminds?|helps?|counts?|tracks?|lets?|saves?|lists?|splits?|picks?|warns?|times?|logs?|remembers?|keeps? (track|score|count|an eye|all|my|the|our)|works? out|adds? up)|" +
+        "to (help (me|us)|keep (track|score|count|all|my|the|our|\\w+ ideas)|track|count|log|remind (me|us)|tell me|show me|save (my|the|all|\\w+ ideas)|write down|note down|split|time|list|plan|store|collect))\\b)", RegexOption.IGNORE_CASE)
+    private val told = Regex("\\b(is|was|are|were|happened|broke|died|went|said|got|bugs|bothers) \\w+[.!]*$|\\b(someone|somebody) (told|said|gave)\\b", RegexOption.IGNORE_CASE)
+    /** "A timer for my tea" names a thing to make, and says no more. It once got a chat about tea, and nothing was ever built. An answer to a question can sound the same, so then it isn't one. */
+    fun namesAThing(text: String, before: String?) = text.trim().replace('’', '\'').let { t -> t.length < 240 && "?" !in t && before?.trim()?.endsWith("?") != true && thing.containsMatchIn(t) && !told.containsMatchIn(t) && !Moods.isHard(t) && Interview.hasSubject(t) }
     private val opens = Regex("\\b(idea|apps?|i (want|wanted|need|wish|keep|always|never|forget|can never|hate|lose)|help me|helps? me)\\b", RegexOption.IGNORE_CASE)
     /** What you said about an idea before "ok make it". Sema's one sentence for it once left out that it was about the freezer. */
     fun yourWords(world: World, before: Int): List<String> {

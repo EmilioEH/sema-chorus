@@ -89,7 +89,7 @@ object Fixed {
     fun drops(text: String) = drop.matches(text.trim().replace('’', '\''))
     const val NOT_YET = "Not yet"
     const val BUILD_IT = "Build it"; const val JUST_TALKING = "Just talking"
-    val askBuild = Reply("Is that something you'd like me to build, or are we just talking?", listOf(BUILD_IT, JUST_TALKING), Does.AskBuild)
+    val askBuild = Reply("Want me to build that, or are we just talking?", listOf(BUILD_IT, JUST_TALKING), Does.AskBuild)
     private val yes = Regex("^(ok(ay)?|yes|yeah|yep|yup|sure|please|build (it|that)|do it|go( ahead| for it)?|let's (build|do|make) (it|that))([, ]+(please|build (it|that)|do it|go ahead))*$", RegexOption.IGNORE_CASE)
     private val no = Regex("^(no+|nah|nope|not (now|really|yet)|just (talking|chatting|kidding|thinking)|never ?mind|nvm|forget it)([, ]+(just (talking|chatting|kidding|thinking)|thanks|not now|never ?mind))*$", RegexOption.IGNORE_CASE)
     /** Yes, no, or null when you said something else. */

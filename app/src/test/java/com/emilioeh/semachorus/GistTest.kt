@@ -199,6 +199,9 @@ class GistTest {
 
     @Test fun `a clear wish for a new app starts one`() {
         for (t in listOf("I want an app that tells me when my plants need water", "start a new project for tracking gas mileage", "i want an app that reminds me to drink it", "Build me a pushup counter")) assertTrue(t, Agreed.saysNew(t))
+        for (t in listOf("a timer for my tea", "something that tells me how long the laundry still needs", "somewhere to keep gift ideas for people", "maybe a checklist for packing", "just a counter for my pushups", "a simple way to track my water", "some place to save my recipes", "Something to remind me to water the plants")) assertTrue(t, Agreed.namesAThing(t, "Hey."))
+        for (t in listOf("something to eat", "something for dinner", "a way out of this meeting", "a day for the history books", "something that happened at work", "somewhere to go this weekend", "a guy at work told me a joke", "a timer for my tea is broken", "something that matters to me", "a list of regrets", "somewhere to eat with my wife")) assertFalse(t, Agreed.namesAThing(t, "Hey."))
+        assertFalse("an answer isn't a request", Agreed.namesAThing("a timer for my tea", "What did your mom give you?"))
         for (t in listOf("I wanted to make a whole app for tracking my synth patches", "I want an app", "What if there was an app that locks my phone at 11", "I've got a secret app idea then", "I want a better boss")) assertFalse(t, Agreed.saysNew(t))
     }
 }
