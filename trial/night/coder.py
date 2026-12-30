@@ -114,7 +114,7 @@ class Try:
 
     def run(self):
         """Works until the model finishes, gives up or runs out of time. Returns why it ended."""
-        messages, quiet, last = self.start(), 0, []
+        messages, quiet, last, base = self.start(), 0, [], 0
         ts = tools(past=bool(self.past))
         for turn in range(self.max_turns):
             try:
@@ -122,7 +122,7 @@ class Try:
                 calm = self.stats["restarts"] > 0 and not self.trouble
                 r = self.llm.chat(messages, tools=ts, think=900 if calm else 1800, effort="low" if calm else None)
             except M.TooLong:
-                messages = self.restart(messages)
+                messages, base = self.restart(messages), 0
                 continue
             calls = r["tool_calls"]
             said = {"role": "assistant", "content": r["content"]}
@@ -158,7 +158,10 @@ class Try:
                 told += self.nudge(name)
                 messages.append({"role": "tool", "tool_call_id": c.get("id", ""), "content": told})
                 self.log.append({"tool": name, "args": args, "told": told[:6000]})
-            if r["used"] > self.limit:
+            base = base or r["used"]
+            # After a restart the code it needs is already there, so there has to be room left to work.
+            if r["used"] > max(self.limit, base + 7000):
+                base = 0
                 messages = self.restart(messages)
         return "used all its turns"
 
