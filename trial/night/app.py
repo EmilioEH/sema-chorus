@@ -182,33 +182,30 @@ def drawn_changes(a, b, most=5):
         return []
     w, h = b["width"], b["height"]
     x, y = zlib.decompress(base64.b64decode(a["picture"])), zlib.decompress(base64.b64decode(b["picture"]))
+    if x == y:
+        return []
     lines = {json.dumps({k: n[k] for k in ("text", "desc", "value", "selected", "x", "y", "w", "h")}) for n in a["screen"]}
     moved = [n for n in b["screen"] if json.dumps({k: n[k] for k in ("text", "desc", "value", "selected", "x", "y", "w", "h")}) not in lines]
     now = {json.dumps({k: n[k] for k in ("text", "desc", "value", "selected", "x", "y", "w", "h")}) for n in b["screen"]}
     moved += [n for n in a["screen"] if json.dumps({k: n[k] for k in ("text", "desc", "value", "selected", "x", "y", "w", "h")}) not in now]
     skip = [(n["x"] - 8, n["y"] - 8, n["x"] + n["w"] + 8, n["y"] + n["h"] + 8) for n in moved if n["w"] * n["h"] < w * h * 0.4]
     diff = set()
-    for i in range(w * h):
-        j = i * 3
-        if x[j:j + 3] != y[j:j + 3] and abs(x[j] - y[j]) + abs(x[j + 1] - y[j + 1]) + abs(x[j + 2] - y[j + 2]) > 40:
-            px, py = i % w, i // w
-            if not any(l <= px <= r and t <= py <= u for l, t, r, u in skip):
-                diff.add((px, py))
+    for py in range(h):
+        row = py * w * 3
+        if x[row:row + w * 3] == y[row:row + w * 3]:
+            continue
+        for px in range(w):
+            j = row + px * 3
+            if x[j:j + 3] != y[j:j + 3] and abs(x[j] - y[j]) + abs(x[j + 1] - y[j + 1]) + abs(x[j + 2] - y[j + 2]) > 40:
+                if not any(l <= px <= r and t <= py <= u for l, t, r, u in skip):
+                    diff.add((px, py))
     if len(diff) > w * h * 0.6:
         return ["almost the whole picture is different"]
-    ground = collections.Counter(y[i:i + 3] for i in range(0, len(y), 3 * 7)).most_common(1)[0][0]
     out, boxes = [], {"new": [], "gone": []}
-    while diff:
-        todo, got = [diff.pop()], []
-        while todo:
-            px, py = todo.pop()
-            got.append((px, py))
-            for dx in range(-2, 3):
-                for dy in range(-2, 3):
-                    q = (px + dx, py + dy)
-                    if q in diff:
-                        diff.discard(q)
-                        todo.append(q)
+    parts = _parts(diff, 2)
+    if len(parts) > 60:  # dashed and dotted lines fall apart into many pieces
+        parts = _parts(diff, 5)
+    for got in parts:
         if len(got) < 6:
             continue
         l, t = min(p[0] for p in got), min(p[1] for p in got)
@@ -219,7 +216,7 @@ def drawn_changes(a, b, most=5):
         if what == "an outline":
             # Which lines it is made of: tells one box around two things from a box around each.
             for way, side, shot in (("new", y, b), ("gone", x, a)):
-                on = [p for p in got if side[(p[1] * w + p[0]) * 3:(p[1] * w + p[0]) * 3 + 3] != ground]
+                on = _line_points(got, side, w, h)
                 ups, flats = _firsts(collections.Counter(p[0] for p in on), hh), _firsts(collections.Counter(p[1] for p in on), ww)
                 boxes[way] += _boxes(ups, flats, (l, t, l + ww, t + hh), _rects(shot))
             cols, rows = collections.Counter(p[0] for p in got), collections.Counter(p[1] for p in got)
@@ -234,8 +231,51 @@ def drawn_changes(a, b, most=5):
     return [o[1] for o in out[:most] if o[0] >= 25 or o is out[0]]
 
 
+def _parts(diff, reach):
+    """Points that lie close together, group by group."""
+    left, out = set(diff), []
+    while left:
+        todo, got = [left.pop()], []
+        while todo:
+            px, py = todo.pop()
+            got.append((px, py))
+            for dx in range(-reach, reach + 1):
+                for dy in range(-reach, reach + 1):
+                    q = (px + dx, py + dy)
+                    if q in left:
+                        left.discard(q)
+                        todo.append(q)
+        out.append(got)
+    return out
+
+
+def _line_points(got, side, w, h):
+    """The points where this picture has a line: the color there is none that lies between the colors on both sides of it,
+    as it would for the plain edge of a filled thing."""
+    mine, out = set(got), []
+
+    def beside(px, py, dx, dy):
+        for far in range(1, 7):
+            q = (px + dx * far, py + dy * far)
+            if not (0 <= q[0] < w and 0 <= q[1] < h):
+                return None
+            if q not in mine:
+                return side[(q[1] * w + q[0]) * 3:(q[1] * w + q[0]) * 3 + 3]
+        return None
+
+    for px, py in got:
+        c, verdicts = side[(py * w + px) * 3:(py * w + px) * 3 + 3], []
+        for dx, dy in ((1, 0), (0, 1)):
+            m, n = beside(px, py, dx, dy), beside(px, py, -dx, -dy)
+            if m and n:
+                verdicts.append(any(not min(i, j) - 16 <= k <= max(i, j) + 16 for i, j, k in zip(m, n, c)))
+        if verdicts and all(verdicts):
+            out.append((px, py))
+    return out
+
+
 def _firsts(count, length):
-    at = sorted(k for k, n in count.items() if n >= length * 0.4)
+    at = sorted(k for k, n in count.items() if n >= length * 0.3)
     return [k for i, k in enumerate(at) if i == 0 or k - at[i - 1] > 3]
 
 

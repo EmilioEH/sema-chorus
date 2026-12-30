@@ -55,16 +55,49 @@ class Tour:
         return out
 
 
+def _drawn(old, new):
+    """What is drawn differently in the two apps after the same steps: (lines for the new app, lines for the old app)."""
+    now, before = [], []
+    for l in app.drawn_changes(old, new):
+        if l.startswith("a box is drawn "):
+            now.append(l), before.append("no box " + l[15:])
+        elif l.startswith("no box any more "):
+            now.append("no box " + l[16:]), before.append("a box is drawn " + l[16:])
+        else:
+            now.append(l.replace(", now ", ", here "))
+    return now, before
+
+
+def _boxes_in(lines):
+    return {b for l in lines if l.startswith("The drawing") for b in re.findall(r"a box is drawn (around [^;]+)", l)}
+
+
 def differences(steps, new, old):
-    """[(steps up to there, what it does now, what it did before)] for the first step that goes differently, and what it leads to."""
+    """[(steps up to there, what it does now, what it did before)] for every step that goes differently.
+    The drawing is compared between the two apps after the same steps, and each difference in it is told once in a way."""
     if not new or not old:
         return []
     if new[0].get("crash") or old[0].get("crash"):
         return [] if old[0].get("crash") else [([], [new[0]["note"]], ["It opened."])]
-    a, b = app._start(new[0]), app._start(old[0])
-    rows = []
-    if a != b:
-        rows.append(([], [l.strip() for l in a if l not in b], [l.strip() for l in b if l not in a]))
+    rows, told = [], set()
+
+    def compare(i, x, y):
+        now, before = _drawn(old[i], new[i])
+        if set(app._plain(now + before)) <= told:
+            now, before = [], []
+        told.update(app._plain(now + before))
+        # What both draw is worth saying next to what only one of them draws.
+        common = _boxes_in(x) & _boxes_in(y) - {l[l.index("around"):] for l in now + before if "box" in l}
+        x, y = ([l for l in k if not l.startswith("The drawing")] for k in (x, y))
+        same = app.alike(x, y)
+        if same and not now and not before:
+            return
+        xs, ys = app._plain(x), app._plain(y)
+        both = ["Drawn in both: a box " + ", a box ".join(sorted(common))] if common and now else []
+        rows.append((steps[:i], ([] if same else [l.strip() for l, p in zip(x, xs) if p not in ys]) + ["The drawing: " + "; ".join(now)] * bool(now) + both,
+                     ([] if same else [l.strip() for l, p in zip(y, ys) if p not in xs]) + ["The drawing: " + "; ".join(before)] * bool(before) + both))
+
+    compare(0, app._start(new[0]), app._start(old[0]))
     for i in range(1, len(new)):
         if new[i]["ok"] and (i >= len(old) or not old[i]["ok"]):
             # The old app can't go this way at all: tell the whole way in the new one.
@@ -72,10 +105,7 @@ def differences(steps, new, old):
             break
         if i >= len(old):
             break
-        x, y = app._step(new[i - 1], new[i]), app._step(old[i - 1], old[i])
-        if not app.alike(x, y):
-            xs, ys = app._plain(x), app._plain(y)
-            rows.append((steps[:i], [l for l, p in zip(x, xs) if p not in ys], [l for l, p in zip(y, ys) if p not in xs]))
+        compare(i, app._step(new[i - 1], new[i]), app._step(old[i - 1], old[i]))
         if not new[i]["ok"]:
             break
     return rows
@@ -195,7 +225,7 @@ def _pair(now, before):
             m = re.match(r"saved (.+?): (.+) -> ", l)
             if m and not any(k.startswith(f"saved {m.group(1)}") for k in y):
                 y.append(f"{m.group(1)} stays {m.group(2)}")
-    return a, b, [l for l in both if l.startswith("saved ")]
+    return a, b, [l for l in both if l.startswith(("saved ", "Drawn in both"))]
 
 
 def words(t, limit=6500):
@@ -214,7 +244,7 @@ def words(t, limit=6500):
             a, b, both = _pair(now, before)
             what = "\n   OLD app: " + ("; ".join(b)[:600] or "nothing of what the new app did") + "\n   NEW app: " + ("; ".join(a)[:600] or "nothing of what the old app did")
             if both:
-                what += "\n   in both: " + "; ".join(both)[:300]
+                what += "\n   in both: " + "; ".join(l.removeprefix("Drawn in both: ") for l in both)[:300]
         said.setdefault(what, []).append(" > ".join(app.step_words(s) for s in steps) or "opening the board")
     for n, (what, ways) in enumerate(said.items()):
         ways = list(dict.fromkeys(ways))
