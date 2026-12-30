@@ -3,7 +3,7 @@ name: Update check
 # Does a second signed build install over the first and keep everything? With the very files that go to the phone.
 on:
   push:
-    branches: [claude/update-check]
+    branches: ["claude/update-over-*"]
 permissions: { contents: read }
 jobs:
   update:
