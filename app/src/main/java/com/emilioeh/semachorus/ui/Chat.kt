@@ -21,11 +21,13 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.*
@@ -153,53 +155,90 @@ fun BoxScope.ChatSheet(ui: Ui, room: Dp, bar: Dp) {
                 },
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.size(36.dp, 4.dp).clip(CircleShape).background(paint.edge)) }
-        Conversation(ui, Modifier.weight(1f), paint.card)
+        Conversation(ui, Modifier.weight(1f), paint.card, tight = true)
         Spacer(Modifier.height(bar))
     }
 }
 
-private val PearlRoom = 34.dp
+/** How far the words in a bubble sit from the edge of the list. Words without a bubble line up with them. */
+private val Inset = 14.dp
 
-/** The words, drawn on [back]. The list can scroll behind something at the bottom that is [below] high. */
+/**
+ * Sema's one pearl, in a circle at the top of the chat. It stays while the messages scroll under it, and every move plays here.
+ * Smaller in [tight] places: the chat that slides up, the chat beside your work, and while you type.
+ */
 @Composable
-fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp) {
+private fun PearlSpot(pearl: PearlState, tight: Boolean, back: Color, about: String?, doing: String) {
+    val size by androidx.compose.animation.core.animateDpAsState(if (tight) 46.dp else 62.dp, if (LocalMotion.current) androidx.compose.animation.core.tween(220) else androidx.compose.animation.core.snap(), label = "pearl")
+    val fill = if (back == paint.card) paint.back else paint.card
+    Column(
+        Modifier.clearAndSetSemantics { contentDescription = if (about == null) "Sema" else "Sema, about $about"; stateDescription = doing; heading() },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Not clipped: in a big move the lines reach a little over the edge.
+        Box(Modifier.size(size).background(fill, CircleShape).border(1.dp, paint.line, CircleShape), contentAlignment = Alignment.Center) { Pearl(size * .46f, fill, pearl) }
+        if (about != null) Say(about, Type.small, paint.muted, Modifier.padding(top = 3.dp).widthIn(max = 190.dp), lines = 1)
+    }
+}
+
+/**
+ * The words, drawn on [back]. The list scrolls behind the pearl at the top, and can scroll behind something at the bottom that is [below] high.
+ * [corner] goes at the top right, [side] at the top left, and [card] under the pearl.
+ */
+@Composable
+fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp, tight: Boolean = false, corner: @Composable () -> Unit = {}, side: @Composable () -> Unit = {}, card: @Composable () -> Unit = {}) {
     val project = ui.project
     val all = ui.world.chat.filter { project == null || it.projectId == project }
     LaunchedEffect(all.size, project) { ui.director.seen(project) }
-    // One pearl moves: the one next to the newest thing Sema said, or next to what it is about to say.
-    val pearl = rememberPearl(when {
+    val move = when {
         ui.world.trouble.stops -> Move.REST
         ui.busy == Busy.WORKING -> Move.WORK
         ui.looking != null -> Move.SPLIT
         ui.busy == Busy.TALKING || all.any { it.waiting } -> Move.LEAP
         else -> Move.REST
-    })
-    if (all.isEmpty()) {
-        BoxWithConstraints(modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, bottom = below), contentAlignment = Alignment.Center) {
+    }
+    val pearl = rememberPearl(move)
+    var high by remember { mutableIntStateOf(0) }
+    val above = with(LocalDensity.current) { high.toDp() }
+    val typing = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+    Box(modifier.fillMaxWidth()) {
+        if (all.isEmpty()) BoxWithConstraints(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, top = above, bottom = below), contentAlignment = Alignment.Center) {
             val size = min(132.dp, maxHeight * .4f)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Pearl(size, back, pearl)
                 Spacer(Modifier.height(size * .3f))
                 Say("Say what to build, or ask how the work is going.", color = paint.muted, align = TextAlign.Center)
             }
+        } else Messages(ui, all, project, back, above, below)
+        Column(Modifier.fillMaxWidth().onSizeChanged { high = it.height }) {
+            // Solid behind the pearl's upper half, so words fade out under it and never show around it.
+            Box(Modifier.fillMaxWidth().then(if (all.isEmpty()) Modifier else Modifier.background(Brush.verticalGradient(0f to back, .62f to back, 1f to back.copy(alpha = 0f)))).padding(top = 6.dp, bottom = 14.dp)) {
+                Box(Modifier.align(Alignment.TopStart)) { side() }
+                if (all.isNotEmpty()) Box(Modifier.align(Alignment.TopCenter)) {
+                    PearlSpot(pearl, tight || typing, back, ui.world.project(project)?.takeIf { tight && !it.unnamed }?.name, when (move) { Move.REST -> "Resting"; Move.SPLIT -> "Looking something up"; Move.WORK -> "Working"; Move.LEAP -> "Answering" })
+                }
+                Box(Modifier.align(Alignment.TopEnd)) { corner() }
+            }
+            card()
         }
-        return
     }
-    // Your words are read, but nothing is said back yet. The pearl stays, so it never disappears in the middle of a move.
+}
+
+@Composable
+private fun Messages(ui: Ui, all: List<Msg>, project: String?, back: Color, above: Dp, below: Dp) {
     val last = all.last()
     val thinking = last.mine && !last.waiting && (ui.busy == Busy.TALKING || ui.busy == Busy.WORKING && ui.world.jobs.any { it.phase == Phase.PLANNING && !it.paused && it.projectId == last.projectId })
-    val newest = if (thinking || all.any { it.waiting }) null else all.lastOrNull { !it.mine }?.id
     val list = rememberLazyListState()
     LaunchedEffect(all.last().id) { list.scrollToItem(0) }
-    LazyColumn(modifier.fillMaxWidth(), list, PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 10.dp + below), reverseLayout = true) {
-        item(key = "waiting") { Waiting(ui, all, thinking, pearl, back) }
+    LazyColumn(Modifier.fillMaxSize(), list, PaddingValues(start = 14.dp, end = 14.dp, top = above, bottom = 10.dp + below), reverseLayout = true) {
+        item(key = "waiting") { Waiting(ui, all, thinking) }
         itemsIndexed(all.asReversed(), key = { _, m -> m.id }) { i, msg ->
             val before = all.getOrNull(all.size - 2 - i)
             Column(Modifier.fillMaxWidth()) {
                 if (before == null || dayWord(before.at, ui.now) != dayWord(msg.at, ui.now)) Heading(dayWord(msg.at, ui.now), Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 8.dp))
                 if (project == null && msg.projectId != null && msg.projectId != before?.projectId)
-                    ui.world.project(msg.projectId)?.takeIf { !it.unnamed }?.let { Say(it.name, Type.small, paint.faint, Modifier.padding(start = PearlRoom, top = 4.dp, bottom = 4.dp)) }
-                Line(ui, msg, pearl.takeIf { msg.id == newest }, back)
+                    ui.world.project(msg.projectId)?.takeIf { !it.unnamed }?.let { Say(it.name, Type.small, paint.faint, Modifier.padding(start = Inset, top = 4.dp, bottom = 4.dp)) }
+                Line(ui, msg, back)
             }
         }
     }
@@ -207,33 +246,36 @@ fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Line(ui: Ui, msg: Msg, pearl: PearlState?, back: Color) {
+private fun Line(ui: Ui, msg: Msg, back: Color) {
     val focus = LocalFocusManager.current
+    val shape = RoundedCornerShape(18.dp)
+    // The side says who wrote it. A screen reader can't see that, so it hears the name.
+    val who = Modifier.semantics { contentDescription = (if (msg.mine) "You: " else "Sema: ") + msg.text }
     if (msg.mine) {
-        Box(Modifier.fillMaxWidth().padding(start = 40.dp, top = 6.dp, bottom = 8.dp), contentAlignment = Alignment.CenterEnd) {
-            Box(Modifier.clip(RoundedCornerShape(17.dp)).background(paint.raised).padding(horizontal = 14.dp, vertical = 9.dp)) { Say(msg.text) }
+        Box(Modifier.fillMaxWidth().padding(start = 44.dp, top = 5.dp, bottom = 5.dp), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.clip(shape).background(paint.raised).padding(horizontal = Inset, vertical = 9.dp)) { Say(msg.text, modifier = who) }
         }
         return
     }
-    Row(Modifier.padding(top = 5.dp, bottom = 8.dp)) {
-        Box(Modifier.width(PearlRoom)) { Pearl(24.dp, back, pearl) }
-        Column(Modifier.weight(1f).padding(top = 1.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
-            Say(msg.text)
-            if (msg.searched != null) LookedUp(msg)
-            val item = ui.world.item(msg.opens)
-            if (item != null && item.id != ui.item) ItemCard(ui, item)
-            if (msg.chips.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { msg.chips.forEach { c -> Pill(c, { focus.clearFocus(); ui.model.chip(msg, c) }, fill = Fill.OUTLINE) } }
+    Column(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 5.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
+        Column(Modifier.padding(end = 30.dp).clip(shape).background(if (back == paint.card) paint.back else paint.card).border(1.dp, paint.line, shape).padding(horizontal = Inset, vertical = 9.dp)) {
+            Say(msg.text, modifier = who)
+            if (msg.searched != null) Say("I searched for “${msg.searched}”.", Type.small, paint.muted, Modifier.padding(top = 6.dp))
         }
+        if (msg.pages.isNotEmpty()) Pages(msg)
+        val item = ui.world.item(msg.opens)
+        if (item != null && item.id != ui.item) ItemCard(ui, item)
+        if (msg.chips.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { msg.chips.forEach { c -> Pill(c, { focus.clearFocus(); ui.model.chip(msg, c) }, fill = Fill.OUTLINE) } }
+        msg.took?.let { Say(it, Type.small, paint.faint, Modifier.padding(start = Inset, end = 30.dp, top = 4.dp)) }
     }
 }
 
-/** What left the phone for this answer, and where the answer comes from. */
+/** Where the answer comes from. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LookedUp(msg: Msg) {
+private fun Pages(msg: Msg) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    Say("I searched for “${msg.searched}”.", Type.small, paint.muted, Modifier.padding(top = 6.dp))
-    if (msg.pages.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         msg.pages.distinctBy { com.emilioeh.semachorus.talk.Lookup.site(it.address) }.take(3).forEach { p ->
             Pill(com.emilioeh.semachorus.talk.Lookup.site(p.address), { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(p.address))) } }, fill = Fill.OUTLINE)
         }
@@ -261,12 +303,11 @@ private fun ItemCard(ui: Ui, item: Item) {
 
 /** Why there is no answer yet. While the model that writes code is loaded, the one that talks can't be. */
 @Composable
-private fun Waiting(ui: Ui, all: List<Msg>, thinking: Boolean, pearl: PearlState, back: Color) {
+private fun Waiting(ui: Ui, all: List<Msg>, thinking: Boolean) {
     if (!thinking && all.none { it.waiting }) return
     val job = ui.world.jobs.firstOrNull { j -> j.phase == Phase.PLANNING || j.steps.any { it.state == StepState.WORKING } }
-    Row(Modifier.padding(top = 5.dp, bottom = 8.dp)) {
-        Box(Modifier.width(PearlRoom)) { Pearl(24.dp, back, pearl) }
-        Column(Modifier.weight(1f).padding(top = 3.dp)) {
+    Row(Modifier.padding(start = Inset, end = 30.dp, top = 5.dp, bottom = 8.dp)) {
+        Column(Modifier.weight(1f)) {
             when {
                 // Not a made-up wait: the model is 3 GB, and it only stays in memory while you talk.
                 ui.waking && ui.busy == Busy.TALKING -> Say("Sema is waking up. The first answer takes a bit longer", Type.small, paint.muted)

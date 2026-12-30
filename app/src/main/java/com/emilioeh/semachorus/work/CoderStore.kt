@@ -59,6 +59,9 @@ class PhoneCoder(
     override val state: StateFlow<ModelState> = stateFlow
     private var stateWatch: Job? = null
 
+    /** The 9B can also write what Sema says, so one download serves both. */
+    fun store(model: ModelFile): ModelStore = stores.getValue(model.file)
+
     private fun currentStore(): ModelStore = stores.getValue(selectedFlow.value.file)
     private fun currentChip(): Chip = chips.getValue(selectedFlow.value.file)
     private fun currentReadyStore(): ModelStore? = currentStore().takeIf { it.state.value == ModelState.Ready }

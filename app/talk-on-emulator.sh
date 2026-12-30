@@ -27,9 +27,9 @@ sees "Tell Sema what to build" 60; shot welcome
 tap "Look around with sample projects"; sees "4.2 GB"; shot not-there-yet
 echo "=== the download, with the app closed for a part of it"
 tap "Download"; sees "Downloading Gemma 4 E4B"; sleep 6; shot downloading
-adb shell am force-stop $app; sleep 5; adb shell am start -W -n $screen > /dev/null
-for _ in $(seq 1 60); do look; has "Gemma 4 E4B, on this phone" && break; python3 -c 'import re;print("     ",*re.findall(r"text=\"([^\"]*(?:GB|Checking|Wi-Fi|ownload)[^\"]*)",open("ui.xml",errors="ignore").read()))'; sleep 12; done
-sees "Gemma 4 E4B, on this phone"; shot there
+adb shell am force-stop $app; sleep 5; adb shell am start -W -n $screen > /dev/null; sees "Downloading Gemma 4 E4B" 60
+for _ in $(seq 1 60); do look; has "ownload" || has "Checking that" || break; python3 -c 'import re;print("     ",*re.findall(r"text=\"([^\"]*(?:GB|Checking|Wi-Fi|ownload)[^\"]*)",open("ui.xml",errors="ignore").read()))'; sleep 12; done
+not "written in advance"; tap "Settings"; sees "Talks with you"; sees "Gemma 4 E4B, on this phone"; back; shot there
 echo "=== talking"
 ask "What is waiting on me"
 adb shell dumpsys meminfo $app:talker | grep -E "TOTAL (PSS|RSS)|TOTAL:" || true

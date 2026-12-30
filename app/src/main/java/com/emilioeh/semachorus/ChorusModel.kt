@@ -17,6 +17,7 @@ import com.emilioeh.semachorus.talk.LiveGitHubStatus
 import com.emilioeh.semachorus.talk.Looks
 import com.emilioeh.semachorus.talk.ModelState
 import com.emilioeh.semachorus.talk.PhoneVoice
+import com.emilioeh.semachorus.talk.QWEN_9B
 import com.emilioeh.semachorus.talk.Voice
 import com.emilioeh.semachorus.work.Coder
 import com.emilioeh.semachorus.work.GitHubClient
@@ -100,9 +101,9 @@ class ChorusModel(
     constructor(app: Application) : this(app, null, null, File(app.filesDir, "sema.json"))
 
     private val engineSlot = if (still == null) EngineSlot(app, viewModelScope) else null
-    private val phone = if (still == null) PhoneVoice(app, viewModelScope, engineSlot!!) else null
-    val voice: Voice = still ?: phone!!
     private val phoneCoder = if (still == null && coderOverride == null) PhoneCoder(app, viewModelScope, engineSlot!!) else null
+    private val phone = if (still == null) (phoneCoder?.let { PhoneVoice(app, viewModelScope, engineSlot!!, it.store(QWEN_9B)) } ?: PhoneVoice(app, viewModelScope, engineSlot!!)) else null
+    val voice: Voice = still ?: phone!!
     val coder: Coder = coderOverride ?: phoneCoder ?: StillCoder()
 
     private val tokenStore: TokenStore = tokenStoreOverride
@@ -139,7 +140,7 @@ class ChorusModel(
             sample
         }
         phone?.let {
-            it.timed(GemmaBrain(it.talker, codingDelegate, { it.ready }, can = { Able(phoneCoder?.ready == true, tokenStore.hasToken(), online = online()) }, look = Looks(), looking = { lookingUp.value = it }, githubStatus = LiveGitHubStatus(github)))
+            it.timed(GemmaBrain(it.talker, codingDelegate, { it.ready }, can = { Able(phoneCoder?.ready == true, tokenStore.hasToken(), online = online()) }, look = Looks(), looking = { lookingUp.value = it }, githubStatus = LiveGitHubStatus(github), duo = it.duo, clocks = true))
         } ?: codingDelegate
     }
 

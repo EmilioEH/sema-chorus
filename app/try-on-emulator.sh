@@ -57,7 +57,7 @@ tap "Projects"; tap "Recipe Box"
 echo "=== the rest"
 tap "Plan"; sees "Add a weekly summary"; shot plan-tab; tap "Notes"; tap "Add a note"; write "Metric only"; tap "Add"; sees "Metric only"; back; shot notes
 pages; tap "Settings"; sees "Who does a new job"; tap "Light"; shot settings-light; tap "Dark"
-adb shell input swipe 600 1500 600 400 300; sleep 1; tap "The phone gets too hot"; sees "too hot. Work is paused"; shot hot; tap "The phone gets too hot"
+scroll "The battery is low"; tap "The phone gets too hot"; sees "too hot. Work is paused"; shot hot; tap "The phone gets too hot"
 back; tap "Projects"; tap "New project"; tap "A pantry tracker that warns me before food goes bad"; shot new-project
 back; sees "New project"; back; tap "Projects"; tap "Recipe Box"; tap "Notes"; sees "Metric only"
 echo "=== the chat: pull it up for the history, down to close"
@@ -68,7 +68,7 @@ adb shell input swipe 624 170 624 1800 300; sleep 1; sees "Direct Recipe Box"; n
 echo "=== closing the app keeps everything"
 sleep 1; adb shell am force-stop $app; adb shell am start -W -n $screen > /dev/null; sees "Metric only"; shot back-again; pages
 echo "=== starting with nothing"
-tap "Settings"; adb shell input swipe 600 1600 600 200 200; sleep 1; tap "Start over"; tap "Start over"
+tap "Settings"; scroll "Sema Chorus 0"; tap "Start over"; tap "Start over"
 tap "Start empty"; sees "Say what to build"; shot empty; tap "Inbox"; sees "Nothing here yet"; tap "Sema"
 echo "=== the pearl while it thinks"
 tap "Ask Sema or start something"; write "Build me a pantry tracker"; adb shell dumpsys gfxinfo $app reset > /dev/null; tap "Send"; for i in 1 2 3; do shot thinking; done; sees "What should you see first"; shot first-project

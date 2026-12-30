@@ -227,6 +227,8 @@ object Manners {
     /** An example that came back word for word, or something Sema said a moment ago. */
     fun copied(text: String, from: List<String>): Boolean { val all = from.flatMap { lines(it) }.toSet(); return lines(text).any { it in all } }
 
+    fun sticks(text: String) = sticky.containsMatchIn(text)
+    fun promises(text: String) = doing.containsMatchIn(text.replace('’', '\''))
     fun fits(text: String, mood: Mood?) = text.length in 2..380 && !sticky.containsMatchIn(text) && when (mood) {
         Mood.PLAY -> text.length < 170 && !insides.containsMatchIn(text) && !blaming.containsMatchIn(text) && !stiff.containsMatchIn(text)
         Mood.LOW -> !offers.containsMatchIn(text) && !silly.containsMatchIn(text) && !stiff.containsMatchIn(text)

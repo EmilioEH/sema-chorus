@@ -41,6 +41,12 @@
             android:exported="false"
             android:process=":talker" />
 
+        <!-- A second one, for the try to keep both voices loaded. -->
+        <service
+            android:name=".talk.SecondTalkService"
+            android:exported="false"
+            android:process=":writer" />
+
         <!-- Keeps active runs alive with a low-priority notification and stops cleanly on Android 17 timeout. -->
         <service
             android:name=".work.WorkService"

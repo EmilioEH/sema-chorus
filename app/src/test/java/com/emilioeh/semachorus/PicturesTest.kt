@@ -214,4 +214,31 @@ class PicturesTest {
     @Test fun e01() = frames("pearl-large", 52.dp, 104.dp, true)
     @Test fun e02() = frames("pearl-small", 24.dp, 48.dp, true)
     @Test fun e03() = frames("pearl-small-light", 24.dp, 48.dp, false)
+
+    // ---- the one pearl at the top, and the two voices ----
+    private val sampleBig = SampleWorld.make(System.currentTimeMillis())
+    private val chat by lazy {
+        val now = System.currentTimeMillis(); var w = sampleBig
+        fun add(m: (Int) -> Msg) { w = w.copy(nextId = w.nextId + 1, chat = w.chat + m(w.nextId)) }
+        add { Msg(it, true, "just watched a squirrel steal an entire bagel", now) }
+        add { Msg(it, false, "That squirrel has a better breakfast plan than I do.", now, light = true, took = "11.8 s: 6.9 loading, 2.6 writing, 2.1 checking. They took turns. A wrote it, and B let it through.") }
+        add { Msg(it, true, "Did Samsung announce the next Fold yet?", now) }
+        add { Msg(it, false, "Not yet, as far as the news I found says. The last one came out in July.", now, searched = "Samsung next Fold announcement", pages = listOf(WebPage("News", "https://www.example.com/fold")), took = "9.4 s: 0.0 loading, 3.1 writing, 2.9 checking, 3.2 searching. B wrote it from the pages.") }
+        w
+    }
+    private fun moving(m: Move, t: Float) = PearlState().apply { quick = m; quickAt = t }
+    private val pairs = Meter(2_310_000_000, 640_000_000, 11_600_000_000, 1)
+    @Test fun d01() = shoot("cover-60-one-pearl", cover, chat)
+    @Test fun d02() = shoot("cover-61-one-pearl-leap", cover, chat, pearl = moving(Move.LEAP, .45f)) { it.director.say("How is it going?") }
+    @Test fun d03() = shoot("cover-62-one-pearl-split", cover, chat, pearl = moving(Move.SPLIT, .6f))
+    @Test fun d04() = shoot("cover-63-one-pearl-work", cover, chat, pearl = thinking(1.2f))
+    @Test fun d05() = shoot("cover-64-one-pearl-light", cover, chat.copy(settings = chat.settings.copy(theme = Shade.LIGHT)))
+    @Test fun d06() = shoot("cover-65-one-pearl-big-text", cover, chat, font = 1.5f)
+    @Test fun d07() = shoot("open-60-one-pearl", open, chat)
+    @Test fun d08() = shoot("tall-60-one-pearl", tall, chat, pearl = moving(Move.LEAP, .45f))
+    private fun settings(name: String, voice: Voice) = shoot(name, "w416dp-h2600dp-port-xhdpi", here = at(Place.Inbox, Place.Options), voice = voice)
+    @Test fun d10() = settings("settings-60-b-alone", StillVoice(ModelState.Ready, meter = pairs))
+    @Test fun d11() = settings("settings-61-a-missing", StillVoice(ModelState.Ready, two = true, meter = pairs))
+    @Test fun d12() = settings("settings-62-turns", StillVoice(ModelState.Ready, two = true, writer = ModelState.Ready, pair = Both(false, "Android closed one to free memory, with 0.4 GB left at the lowest"), meter = pairs))
+    @Test fun d13() = settings("settings-63-both", StillVoice(ModelState.Ready, two = true, writer = ModelState.Ready, pair = Both(true), meter = pairs))
 }

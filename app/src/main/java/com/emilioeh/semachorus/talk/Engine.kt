@@ -19,7 +19,7 @@ import java.io.File
 /** talk.cpp. Text goes over as bytes, because Java's own way of passing text breaks emoji. */
 object Native {
     init { System.loadLibrary("sematalk") }
-    external fun load(path: ByteArray, parts: ByteArray, context: Int, threads: Int, chip: Boolean): Long
+    external fun load(path: ByteArray, parts: ByteArray, context: Int, threads: Int, chip: Boolean, beside: Boolean): Long
     external fun close(at: Long)
     external fun stop(at: Long)
     external fun ready(at: Long)
@@ -33,7 +33,12 @@ interface Talker {
     /** How likely each letter is as the answer. */
     suspend fun choose(prompt: String, letters: String): List<Float>
     suspend fun say(prompt: String, most: Int = 170, heat: Float = .2f, seed: Int = 7): String
+    /** All the time it ever spent on getting loaded, in billionths of a second. */
+    val loading: Long get() = 0
 }
+
+/** What is in memory: the file, its room, whether the chip has it, and whether it shares the memory. */
+data class Loaded(val path: String, val context: Int, val chip: Boolean, val beside: Boolean)
 
 /** The message is for the user: what happened, in plain words. */
 class TalkFailed(message: String, cause: Throwable? = null) : Exception(message, cause)
@@ -42,9 +47,9 @@ const val CONTEXT = 4096
 /** The Fold 8 has 8 fast cores. The phone tests used 6, so the screen always has some to itself. More threads than cores is very slow. */
 val THREADS = (Runtime.getRuntime().availableProcessors() - 1).coerceIn(1, 6)
 
-class TalkService : Service() {
+open class TalkService : Service() {
     private var at = 0L
-    private var loaded: Triple<String, Int, Boolean>? = null
+    private var loaded: Loaded? = null
     private val one = Any()
     @Volatile private var now = 0
     @Volatile private var stopped = 0
@@ -57,11 +62,11 @@ class TalkService : Service() {
     }
 
     private val binder = object : ITalk.Stub() {
-        override fun load(path: String, context: Int, threads: Int, chip: Boolean) {
+        override fun load(path: String, context: Int, threads: Int, chip: Boolean, beside: Boolean) {
             synchronized(one) {
-                val want = Triple(path, context, chip)
+                val want = Loaded(path, context, chip, beside)
                 if (at != 0L) { if (loaded == want) return; Native.close(at); at = 0 }
-                at = try { Native.load(path.toByteArray(), applicationInfo.nativeLibraryDir.toByteArray(), context, threads, chip) } catch (e: LinkageError) { throw IllegalStateException("this phone can't run the engine") }
+                at = try { Native.load(path.toByteArray(), applicationInfo.nativeLibraryDir.toByteArray(), context, threads, chip, beside) } catch (e: LinkageError) { throw IllegalStateException("this phone can't run the engine") }
                 loaded = want
             }
         }
@@ -83,21 +88,41 @@ class TalkService : Service() {
     override fun onDestroy() { super.onDestroy(); Process.killProcess(Process.myPid()) }
 }
 
+/** A second process, only for the try to keep two models loaded. When memory runs out, Android closes it and not the app. */
+class SecondTalkService : TalkService()
+
 /**
  * Owns the single `:talker` model process so a talking model and a 9B coding model never coexist in RAM.
  * Switching models unbinds and kills the process before binding a fresh one.
  */
-class EngineSlot(private val context: Context, private val scope: CoroutineScope) {
+class EngineSlot(private val context: Context, private val scope: CoroutineScope, private val service: Class<out TalkService> = TalkService::class.java) {
+    /** The other process. A model that needs the memory for itself empties it first. */
+    var other: EngineSlot? = null
+    /** The coder has it, with the long memory it needs. Then there is no room for anything next to it. */
+    @Volatile var heavy = false
+    /** Set on the second process: the first one. */
+    var main: EngineSlot? = null
     val turn = Mutex()
     var link: ServiceConnection? = null
     var engine: ITalk? = null
-    var loaded: Triple<String, Int, Boolean>? = null
+    var loaded: Loaded? = null
     var owner: PhoneTalker? = null
     var leaving: Job? = null
 
-    suspend fun connect(): ITalk {
+    suspend fun connect(what: ModelFile): ITalk {
+        val beside = what.beside
+        if (what.context > CONTEXT) heavy = true
+        // The first process waits for the second one, never the other way around, so they can't both be waiting.
+        other?.let { o ->
+            if (!beside) o.turn.withLock { if (o.link != null) { o.letGo(); delay(350) } }
+        }
+        main?.let { m ->
+            check(!m.heavy) { "the coder needs the memory" }
+            if (m.loaded?.beside == false && m.turn.tryLock()) try { m.letGo(); delay(350) } finally { m.turn.unlock() }
+        }
         val was = link != null
         letGo()
+        heavy = what.context > CONTEXT
         if (was) delay(350) // the old process needs a moment to exit and return its DSP/native RAM
         val here = CompletableDeferred<ITalk>()
         val new = object : ServiceConnection {
@@ -105,7 +130,7 @@ class EngineSlot(private val context: Context, private val scope: CoroutineScope
             override fun onServiceDisconnected(name: ComponentName) { if (link === this) engine = null }
         }
         link = new
-        check(context.bindService(Intent(context, TalkService::class.java), new, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)) { "it would not start" }
+        check(context.bindService(Intent(context, service), new, Context.BIND_AUTO_CREATE or if (beside) Context.BIND_NOT_PERCEPTIBLE else Context.BIND_IMPORTANT)) { "it would not start" }
         return withTimeoutOrNull(15_000) { here.await() } ?: error("it took too long to start")
     }
 
@@ -117,6 +142,7 @@ class EngineSlot(private val context: Context, private val scope: CoroutineScope
         engine = null
         loaded = null
         owner = null
+        heavy = false
     }
 
     fun scheduleRest(quiet: Long, who: PhoneTalker) {
@@ -141,7 +167,11 @@ class PhoneTalker(
     private val slot: EngineSlot = EngineSlot(context, scope),
     private val chipPatienceMs: Long = 90_000L,
     private val roleName: String = "talking",
+    /** No second try. For a model next to another one, where trying again makes the memory worse. */
+    private val once: Boolean = false,
 ) : Talker {
+    @Volatile override var loading = 0L
+        private set
     /** Null while the processor does the work. */
     private var chip: Chip? = null
     var calls = 0
@@ -163,7 +193,7 @@ class PhoneTalker(
         try {
             // Android may close the model, or the chip may fail. Then it is loaded once more, and the processor gets a turn.
             try { ask(awake(), work) } catch (e: Exception) {
-                if (e is CancellationException || e !is RemoteException && chip == null) throw e
+                if (e is CancellationException || once || e !is RemoteException && chip == null) throw e
                 chip?.fell(); slot.letGo(); ask(awake(careful = true), work)
             }.also { chip?.worked(); onChipNow.value = chip != null }
         } catch (e: RemoteException) {
@@ -197,32 +227,32 @@ class PhoneTalker(
         val (file, what) = model() ?: error("it isn't on the phone anymore")
         val current = slot.loaded
         slot.engine?.let {
-            if (it.asBinder().isBinderAlive && current != null && current.first == file.path && current.second == what.context && (!careful || !current.third)) {
-                chip = if (current.third) chipFor(what) else null
+            if (it.asBinder().isBinderAlive && current != null && current.path == file.path && current.context == what.context && current.beside == what.beside && (!careful || !current.chip)) {
+                chip = if (current.chip) chipFor(what) else null
                 slot.owner = this
                 return it
             }
         }
-        wakingNow.value = true
+        wakingNow.value = true; val from = System.nanoTime()
         try {
             val may = chipFor(what)
             if (what.chip && !careful && may.why == null) loadOnChip(file, what, may)?.let { return it }
             chip = null
-            return slot.connect().also {
-                withContext(Dispatchers.IO) { it.load(file.path, what.context, THREADS, false) }
+            return slot.connect(what).also {
+                withContext(Dispatchers.IO) { it.load(file.path, what.context, THREADS, false, what.beside) }
                 slot.engine = it
-                slot.loaded = Triple(file.path, what.context, false)
+                slot.loaded = Loaded(file.path, what.context, false, what.beside)
                 slot.owner = this
             }
-        } finally { wakingNow.value = false }
+        } finally { wakingNow.value = false; loading += System.nanoTime() - from }
     }
 
     /** Null when the chip can't do it. Then a fresh process loads the model on the processor. */
     private suspend fun loadOnChip(file: File, what: ModelFile, may: Chip): ITalk? {
         try {
             chip = may
-            val talk = slot.connect()
-            ask(talk) { it, _ -> it.load(file.path, what.context, THREADS, true) }
+            val talk = slot.connect(what)
+            ask(talk) { it, _ -> it.load(file.path, what.context, THREADS, true, what.beside) }
             if (!may.tested) {
                 val qs = Chip.questionsFor(what.style)
                 val answers = qs.map { (prompt, _) -> ask(talk) { it, call -> it.choose(call, prompt.toByteArray(), "ABCD".toByteArray())?.toList() } }
@@ -230,10 +260,10 @@ class PhoneTalker(
                 may.passed()
             }
             slot.engine = talk
-            slot.loaded = Triple(file.path, what.context, true)
+            slot.loaded = Loaded(file.path, what.context, true, what.beside)
             slot.owner = this
             return talk
-        } catch (e: RemoteException) { may.fell()
+        } catch (e: RemoteException) { may.fell(); if (once) throw e
         } catch (e: IllegalStateException) { if (e is CancellationException) { slot.letGo(); throw e }; may.off("it didn't start (${e.message})") }
         chip = null
         return null

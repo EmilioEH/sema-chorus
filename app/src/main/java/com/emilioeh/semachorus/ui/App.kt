@@ -124,11 +124,7 @@ private fun Shell(model: ChorusModel, world: World, busy: Busy) {
             if (side) {
                 Upright()
                 Column(Modifier.width(ChatWidth).fillMaxHeight().background(paint.card).statusBarsPadding()) {
-                    Row(Modifier.height(56.dp).padding(start = 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Say(world.project(ui.project)?.let { "Sema, about ${it.name}" } ?: "Sema", Type.row, modifier = Modifier.weight(1f), lines = 1)
-                        IconButton(Mark.CLOSE, "Close the chat", { model.showChat(false) }, color = paint.muted)
-                    }
-                    Conversation(ui, Modifier.weight(1f), paint.card)
+                    Conversation(ui, Modifier.weight(1f), paint.card, tight = true, corner = { Box(Modifier.padding(end = 4.dp)) { IconButton(Mark.CLOSE, "Close the chat", { model.showChat(false) }, color = paint.muted) } })
                     Bar(ui, Modifier.windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime).only(WindowInsetsSides.Bottom)))
                 }
             }

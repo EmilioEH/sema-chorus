@@ -14,7 +14,7 @@ import com.emilioeh.semachorus.*
 import com.emilioeh.semachorus.ai.SampleWorld
 
 @Composable
-private fun Choice(options: List<String>, chosen: Int, onPick: (Int) -> Unit) {
+internal fun Choice(options: List<String>, chosen: Int, onPick: (Int) -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(paint.raised).padding(3.dp)) {
         options.forEachIndexed { i, o ->
             val on = i == chosen
@@ -196,6 +196,9 @@ fun OptionsPage(ui: Ui) {
             CoderPart(ui)
             VoicePart(ui)
             GitHubPart(ui)
+
+            part("How Sema talks")
+            TwoVoicesPart(ui)
 
             if (ui.talks != null) {
                 part("Looking things up")
