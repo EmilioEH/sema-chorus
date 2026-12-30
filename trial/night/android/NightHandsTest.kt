@@ -27,6 +27,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.ImeAction
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.emilioeh.cudo.data.BoardStore
@@ -275,6 +276,11 @@ class NightHandsTest {
                 val field = find(target, true)
                 val done = field.config.getOrNull(SemanticsActions.SetText)?.action?.invoke(AnnotatedString(s.optString("text"))) ?: false
                 if (!done) on(field).performTextReplacement(s.optString("text"))
+                // A box outside a window has no Save button: the keyboard's own Done key ends the writing.
+                if (field.id !in extra() && field.config.getOrNull(SemanticsProperties.ImeAction) == ImeAction.Done) {
+                    settle()
+                    nodes().firstOrNull { it.id == field.id }?.config?.getOrNull(SemanticsActions.OnImeAction)?.action?.invoke()
+                }
             }
             "drag" -> {
                 if (s.optDouble("dx", 0.0) == 0.0 && s.optDouble("dy", 0.0) == 0.0) error("a drag needs dx or dy: how far to go")
