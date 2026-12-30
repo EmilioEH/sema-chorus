@@ -119,4 +119,9 @@ class GistTest {
         for (q in listOf("hey what's going on with my stuff", "what should I work on next", "any news?", "how are my projects", "What's waiting on me?", "what did I miss")) assertTrue(q, com.emilioeh.semachorus.talk.Truth.asksForNews(q))
         for (q in listOf("What's up with you", "what's going on tonight in Denver", "What's the deal?", "How's it going")) assertFalse(q, com.emilioeh.semachorus.talk.Truth.asksForNews(q))
     }
+
+    @Test fun `build me one is an order and make me laugh isn't`() {
+        for (t in listOf("Build me a pushup counter", "can you make me a tea timer")) assertTrue(t, com.emilioeh.semachorus.talk.Prompts.isOrder(t))
+        for (t in listOf("Make me laugh", "make me feel better")) assertFalse(t, com.emilioeh.semachorus.talk.Prompts.isOrder(t))
+    }
 }
