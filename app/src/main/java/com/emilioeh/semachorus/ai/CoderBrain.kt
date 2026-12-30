@@ -131,6 +131,9 @@ class CoderBrain(
             parsePlanJson(again, job, ws, false, false)?.let { better -> if (leftOut(job, better).orEmpty().size < left.size) parsed = better }
         }
 
+        // "Not now: the white tea button is missing", in the plan that adds the white tea button.
+        if (connectedRepo == null && change) parsed?.let { p -> val asked = nouns(job.ask); val rest = p.doc.notNow.filter { n -> nouns(n).none { it in asked } }; if (rest.size < p.doc.notNow.size) parsed = p.copy(doc = p.doc.copy(notNow = rest.ifEmpty { listOf("Everything else stays as it is") })) }
+
         val finalPlan = parsed ?: if (connectedRepo != null) fallbackPlan(job, ws, true) else assemblePlan(job.title, web.steps(change, "what the request needs", job.ask, ""), PlanDoc(listOf(job.title), listOf("Anything you didn't ask for"), "Try it before you keep it."), ws, false)
         return finalPlan.copy(
             workspaceId = wsId,
@@ -647,10 +650,10 @@ class CoderBrain(
 
     /** What the plan puts off although the request names it, and it stands nowhere else in the plan. */
     private fun leftOut(job: Job, plan: Plan): List<String>? {
-        fun words(t: String) = Regex("\\p{L}{3,}").findAll(t.lowercase()).map { it.value.removeSuffix("s") }.filter { it !in plain }.toSet()
-        val asked = words(job.ask); val has = words(plan.doc.youGet.joinToString(" ") + " " + plan.steps.joinToString(" ") { it.instructions })
-        return plan.doc.notNow.filter { n -> words(n).any { it in asked && it !in has } }.ifEmpty { null }
+        val asked = nouns(job.ask); val has = nouns(plan.doc.youGet.joinToString(" ") + " " + plan.steps.joinToString(" ") { it.instructions })
+        return plan.doc.notNow.filter { n -> nouns(n).any { it in asked && it !in has } }.ifEmpty { null }
     }
+    private fun nouns(t: String) = Regex("\\p{L}{3,}").findAll(t.lowercase()).map { it.value.removeSuffix("s") }.filter { it !in plain }.toSet()
     private val plain = "want app that the with and for make build something tell show how when what which need from this thing one some any more only simple small".split(" ").toSet()
 
     private fun webBrief(job: Job, project: Project, ws: Workspace, change: Boolean, shown: String = "") = buildString {

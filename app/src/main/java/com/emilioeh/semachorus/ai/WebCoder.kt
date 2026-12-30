@@ -72,8 +72,8 @@ internal class WebCoder(
             for (a in parsed.actions + parsed.whole.filter { change || it.path in step.ownedPaths }) {
                 if (a is Action.Delete) { notes += "ERROR: ${a.path} stays. The app needs its files."; continue }
                 val file = (a as? Action.Write)?.path
-                val mixed = (a as? Action.Write)?.takeIf { change && it.path.endsWith(".css") }?.let { w -> File(ws.workDir, w.path).takeIf { it.isFile }?.readText()?.takeIf { !carriesOver(it, w.content) }?.let { mix(it, w.content) } }
-                val said = if (mixed != null) put(ws, Action.Write(file!!, mixed), owned, earlier).replace(Regex("^Wrote .*"), "Changed how it looks in $file") else if (file != null && !rewrite && File(ws.workDir, file).let { it.isFile && it.readLines().size > 15 && !carriesOver(it.readText(), a.content) }) "ERROR: $file is already there and has to stay as it is, apart from your change. Use <edit> for it." else put(ws, a, owned, earlier)
+                val mixed = (a as? Action.Write)?.takeIf { change }?.let { w -> File(ws.workDir, w.path).takeIf { it.isFile }?.readText()?.takeIf { !carriesOver(it, w.content) }?.let { partOf(w.path, it, w.content) } }
+                val said = if (mixed != null) put(ws, Action.Write(file!!, mixed), owned, earlier).replace(Regex("^Wrote .*"), "Changed a part of $file") else if (file != null && !rewrite && File(ws.workDir, file).let { it.isFile && it.readLines().size > 15 && !carriesOver(it.readText(), a.content) }) "ERROR: $file is already there and has to stay as it is, apart from your change. Use <edit> for it." else put(ws, a, owned, earlier)
                 notes += said
                 if (a is Action.Write || a is Action.Edit || a is Action.Delete) { emit(Work.Line(said.take(110))); if (!said.startsWith("ERROR:") && !said.startsWith("Already")) { wrote = true; changed = true } }
             }
@@ -175,7 +175,7 @@ internal class WebCoder(
             }
             val parsed = ActionParser.parse(say(SYSTEM, ask, if (round <= 2) 2500 else 4500, if (round <= 1) .15f else .5f, seed + round * 31, "") { complete(it, emptyList()) })
             // A right repair once came as an edit with the whole file in it. It was thrown away, and seven minutes with it.
-            val whole = parsed.whole.mapNotNull { w -> File(ws.workDir, w.path).takeIf { it.isFile }?.readText()?.let { old -> if (carriesOver(old, w.content)) w else if (w.path.endsWith(".css")) mix(old, w.content)?.let { w.copy(content = it) } else null } }
+            val whole = parsed.whole.mapNotNull { w -> File(ws.workDir, w.path).takeIf { it.isFile }?.readText()?.let { old -> if (carriesOver(old, w.content)) w else partOf(w.path, old, w.content)?.let { w.copy(content = it) } } }
             val did = (parsed.actions.filter { it is Action.Write || it is Action.Edit || it is Action.Delete } + whole).let { all -> val earlier = mutableListOf<Action.Edit>(); all.map { put(ws, it, null, earlier) } }
             if (did.none { !it.startsWith("ERROR:") }) {
                 unfit = "Your last fix didn't fit, so nothing was changed:\n" + (did + parsed.problems).ifEmpty { listOf("There was no complete <edit> or <write> in it. An <edit> needs a <find> with old text and a <replace>.") }.take(4).joinToString("\n") { "- ${it.take(300)}" }
@@ -213,6 +213,35 @@ internal class WebCoder(
         private val unseenAsk = Regex("\\b(sounds?|beeps?|vibrat\\w*|buzz\\w*|notif\\w*|remembers?|saves?|keeps?|offline|faster|sort(ed)?|order|top)\\b", RegexOption.IGNORE_CASE)
         const val SAME = "This change made no difference on the page: it looks and works exactly as before. The rule or code that was changed belongs to nothing that is shown."
         val SYSTEM = "You are a careful web developer. You write a small web app for a phone, for someone who can't code.\n${CoderBrain.WEB_APP}\n${ActionParser.EDIT_HELP}\nWrite no explanations outside the tags."
+
+        /** [new] is a part of a file, without a word about where it goes. The whole file with that part in it, or null when the place isn't certain. */
+        fun partOf(path: String, old: String, new: String) = (if (path.endsWith(".css")) mix(old, new) else null) ?: blend(old, new)
+
+        private val skips = Regex("(//|/\\*|<!--)\\s*(\\.{3}|…|(the )?(rest|existing|other|same|previous)\\b)", RegexOption.IGNORE_CASE)
+        /**
+         * "Add white tea" came back as the two buttons that were there and the new one, without a word about where. The old
+         * lines in it say where. Only when that is certain: every old line in between is still there, or it is one whole function.
+         */
+        fun blend(old: String, new: String): String? {
+            if (skips.containsMatchIn(new)) return null
+            val o = old.lines(); val n = new.lines().dropWhile { it.isBlank() }.dropLastWhile { it.isBlank() }
+            if (n.size < 2) return null
+            fun same(a: String, b: String) = a.isNotBlank() && a.trim() == b.trim()
+            fun place(l: String) = if (l.trim().length < 4) -1 else o.indices.filter { same(o[it], l) }.singleOrNull() ?: -1
+            var x = n.indexOfFirst { place(it) >= 0 }; if (x < 0) return null
+            var a = place(n[x]); while (x > 0 && a > 0 && same(o[a - 1], n[x - 1])) { a--; x-- }
+            // One whole function, from its first line to the bracket that closes it.
+            if (x == 0 && o[a].trimEnd().endsWith("{") && n.last().trim().startsWith("}")) {
+                val pad = o[a].takeWhile { it.isWhitespace() }
+                val end = (a + 1 until o.size).firstOrNull { o[it].trim() == n.last().trim() && o[it].takeWhile { c -> c.isWhitespace() } == pad }
+                if (end != null && n.drop(1).dropLast(1).none { l -> l.isNotBlank() && l.takeWhile { it.isWhitespace() }.length <= pad.length && n[0].startsWith(pad) }) return (o.take(a) + n + o.drop(end + 1)).joinToString("\n")
+            }
+            var y = n.indices.lastOrNull { place(n[it]) >= a } ?: return null; var b = place(n[y])
+            while (y < n.lastIndex && b < o.lastIndex && same(o[b + 1], n[y + 1])) { b++; y++ }
+            val left = n.toMutableList()
+            for (l in o.subList(a, b + 1)) if (l.isNotBlank()) { val at = left.indexOfFirst { same(it, l) }; if (at < 0) return null; left.subList(0, at + 1).clear() }
+            return (o.take(a) + n + o.drop(b + 1)).joinToString("\n").takeIf { it.trim() != old.trim() }
+        }
 
         private val rule = Regex("([^{}]+)\\{([^{}]*)\\}")
         /**

@@ -188,6 +188,16 @@ class WebCoderTest {
         val lines = shop.run(shop.change); assertEquals(1, shop.coder.prompts.size); assertTrue("$lines", lines.last() is Work.Done); assertTrue("48px" in shop.file("style.css") && "padding: 12px" in shop.file("style.css"))
     }
 
+    @Test fun `a part without a word about where it goes finds its place`() {
+        val html = "<main>\n  <div id=\"tea\">\n    <button id=\"g\">Green</button>\n    <button id=\"b\">Black</button>\n  </div>\n  <p id=\"t\"></p>\n</main>\n"
+        assertEquals(html.replace("Black</button>\n", "Black</button>\n    <button id=\"w\">White</button>\n"), WebCoder.blend(html, "  <div id=\"tea\">\n    <button id=\"g\">Green</button>\n    <button id=\"b\">Black</button>\n    <button id=\"w\">White</button>\n  </div>"))
+        val js = "let n = 0;\nfunction draw() {\n  if (n) {\n    show(n);\n  }\n  log();\n}\nfunction save() {\n  keep(n);\n}\nstart(3);\nstart(5);\n"
+        assertEquals("a line after others", js.replace("start(5);\n", "start(5);\nstart(2);\n"), WebCoder.blend(js, "start(3);\nstart(5);\nstart(2);"))
+        assertEquals("one whole function", js.replace("  if (n) {\n    show(n);\n  }\n  log();\n", "  show(n || 1);\n"), WebCoder.blend(js, "function draw() {\n  show(n || 1);\n}"))
+        assertNull("nothing to go by", WebCoder.blend(js, "show(8);\nshow(9);")); assertNull("lines got lost", WebCoder.blend(js, "let n = 0;\nstart(5);")); assertNull("left out", WebCoder.blend(js, "let n = 0;\n// ... rest\nstart(5);"))
+        assertNull("nothing new", WebCoder.blend(js, "start(3);\nstart(5);"))
+    }
+
     @Test fun `a change that nobody can see isn't done yet`() {
         fun look(px: String) = PageReport(shows = 20, buttons = 1, pressed = 1, names = listOf("Split"), looks = listOf("div#out.out, letters $px, #ffffff: “30.00”"))
         val check = PageCheck { root -> look(if ("#out" in File(root, "style.css").readText()) "48 px" else "18 px") }
