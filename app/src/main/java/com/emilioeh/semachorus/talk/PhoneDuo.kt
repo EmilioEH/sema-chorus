@@ -98,13 +98,13 @@ class PhoneDuo(
                 withTimeoutOrNull(300_000) {
                     runCatching {
                         main.turn.withLock { main.letGo() }
-                        val qwen = Drafts.qwen(QUESTION); val limit = 60_000L
+                        val a = Chip.questionsFor(WRITER.style); val b = Chip.questionsFor(GEMMA.style); val limit = 60_000L
                         // A first, because it needs the most. Then B, and then both once more, because the kill often comes a moment later.
-                        check(right(writerBeside.choose(qwen, "ABCD"))) { "the writing model got a test question wrong" }
-                        check(right(checkerBeside.choose(QUESTION, "ABCD"))) { "the checking model got a test question wrong" }
+                        check(right(writerBeside.choose(a[0].first, "ABCD"), a[0])) { "the writing model got a test question wrong" }
+                        check(right(checkerBeside.choose(b[0].first, "ABCD"), b[0])) { "the checking model got a test question wrong" }
                         delay(2_000)
                         val t = System.nanoTime()
-                        writerBeside.say(qwen, 12); checkerBeside.choose("$QUESTION ", "ABCD")
+                        check(right(writerBeside.choose(a[0].first, "ABCD"), a[0]) && right(checkerBeside.choose(b[0].first, "ABCD"), b[0])) { "they got a test question wrong once both were loaded" }
                         check((System.nanoTime() - t) / 1_000_000 < limit) { "both fit, but they got too slow" }
                     }
                 } ?: Result.failure(IllegalStateException("it took longer than five minutes"))
@@ -130,6 +130,5 @@ class PhoneDuo(
             ?.let { "Android closed one to free memory, with ${gb(meter.now.value.lowest)} left at the lowest" }
     }.getOrNull()
 
-    private fun right(likely: List<Float>) = likely.size == 4 && likely.none { it.isNaN() } && likely.indices.maxBy { likely[it] } == 2
-    private companion object { val QUESTION = Prompts.turn("user", "Which one is a fruit?\nA. A chair\nB. A river\nC. An apple\nD. A cloud\nAnswer with one letter.") + Prompts.ANSWER }
+    private fun right(likely: List<Float>, q: kotlin.Pair<String, Char>) = Chip.right(listOf(likely), listOf(q))
 }
