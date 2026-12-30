@@ -155,7 +155,7 @@ internal class WebCoder(
                 appendLine("Find the cause. Look at the ids, at what starts hidden, and at whether the result is written where it can be seen. Fix all of these.")
                 append(if (round <= 2) "Fix it with <edit>, or write a file whole with <write>. Then write <done/>." else "Small fixes didn't work. Write app.js whole again with <write>, simple and short, for the page that is there. Keep everything the app can do now: every button, list and check box. Then write <done/>.")
             }
-            val parsed = ActionParser.parse(say(SYSTEM, ask, 4500, if (round <= 1) .15f else .5f, seed + round * 31))
+            val parsed = ActionParser.parse(say(SYSTEM, ask, if (round <= 2) 2500 else 4500, if (round <= 1) .15f else .5f, seed + round * 31))
             val did = parsed.actions.filter { it is Action.Write || it is Action.Edit || it is Action.Delete }.let { all -> val earlier = mutableListOf<Action.Edit>(); all.map { put(ws, it, null, earlier) } }
             if (did.none { !it.startsWith("ERROR:") }) continue
             if (problems(ws).any { "no page" in it } || ws.webRoot() == null) { restore(ws, files); continue }
