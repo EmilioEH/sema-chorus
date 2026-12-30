@@ -130,7 +130,7 @@ internal class WebCoder(
         val page = check ?: return Outcome(null, null)
         // What the app was made for, and what you asked now.
         val words = (project.notes.map { it.text } + project.name + job.ask + job.answers).joinToString("\n")
-        val opener = PageCheck { root -> page.check(root).let { r -> r.copy(unmet = Life.unmet(words, r.moments, r.names)) } }
+        val opener = PageCheck { root -> page.check(root).let { r -> r.copy(unmet = Life.unmet(words, r.moments, r.names) + listOfNotNull(Life.wrongOrder(listOf(job.ask) + job.answers + project.notes.map { it.text }.reversed(), r))) } }
         val before = keptRoot?.let { opener.check(it) }
         val removing = Regex("\\b(remove|delete|drop|get rid|without|replace|hide|rename|call it|instead)\\b", RegexOption.IGNORE_CASE).containsMatchIn(job.ask)
         // What this change itself brought has to stay too, or the easiest fix for a button is no button.

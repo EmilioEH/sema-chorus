@@ -16,7 +16,7 @@ class ChromeCheck(private val pictures: File) : PageCheck {
     var opened = 0
     override suspend fun check(root: File): PageReport = withContext(Dispatchers.IO) {
         val probe = File.createTempFile("probe", ".js").apply { writeText(Page.PROBE) }; val rules = File.createTempFile("rules", ".txt").apply { writeText(Page.RULES) }
-        val life = File.createTempFile("life", ".json").apply { writeText(buildJsonObject { put("clock", Page.CLOCK); put("use", Page.USE); put("tell", Page.TELL); put("again", Page.again(emptyList()).replace("([])", "(NAMES)")); put("watched", Life.WATCHED); put("away", Life.AWAY) }.toString()) }
+        val life = File.createTempFile("life", ".json").apply { writeText(buildJsonObject { put("clock", Page.CLOCK); put("use", Page.USE); put("order", Page.ORDER); put("tell", Page.TELL); put("again", Page.again(emptyList()).replace("([])", "(NAMES)")); put("watched", Life.WATCHED); put("away", Life.AWAY) }.toString()) }
         val run = ProcessBuilder("node", File("open-page.mjs").absolutePath, root.canonicalPath, probe.path, rules.path, File(pictures, "page-${++opened}").absolutePath, life.path).redirectError(ProcessBuilder.Redirect.INHERIT).start()
         val said = run.inputStream.bufferedReader().readText(); run.waitFor(2, TimeUnit.MINUTES)
         Json { ignoreUnknownKeys = true }.decodeFromString<PageReport>(said.trim().lines().last())

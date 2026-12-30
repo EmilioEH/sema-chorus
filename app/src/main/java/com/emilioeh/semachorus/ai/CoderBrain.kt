@@ -8,6 +8,7 @@ import com.emilioeh.semachorus.work.ActionParser
 import com.emilioeh.semachorus.work.GitHubClient
 import com.emilioeh.semachorus.work.PageCheck
 import com.emilioeh.semachorus.work.PageReport
+import com.emilioeh.semachorus.work.Life
 import com.emilioeh.semachorus.work.Workspace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -361,6 +362,12 @@ class CoderBrain(
             if (seen.brokeIt) {
                 emit(Work.Stuck("I couldn't make this change without breaking the app", seen.missing.firstOrNull()?.substringBefore(" Bring ") ?: seen.report?.broken?.firstOrNull()?.let { WebCoder.plain(it) } ?: seen.report?.quiet?.firstOrNull()?.let { "Pressing “$it” does nothing anymore." } ?: "Something that worked before doesn't work now.",
                     "I tried to fix it 5 times. The version you kept is untouched and still works as before.", "Try another way starts this step over. A smaller change, one thing at a time, helps more."))
+                return
+            }
+            // "Put the oldest ones at the top" of a list that has them there already.
+            val order = Life.orderAsked(listOf(job.ask))
+            if (keptRoot != null && order != null && ws.unifiedDiff().isBlank() && seen.before?.let { Life.wrongOrder(listOf(job.ask), it) == null && it.order.size == 3 } == true) {
+                emit(Work.Stuck("It already does that", "I entered three things into the app you kept, and it showed ${order.say}.", "So there was nothing to change, and I left it alone.", "If you see something else, tell me what is at the top and what should be."))
                 return
             }
             val findings = findings(seen.report, seen.lost)
