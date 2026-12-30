@@ -90,11 +90,13 @@ object Lookup {
     private val yours = Regex("\\b(did|have|had) (i|we|you)\\b|\\bdo (i|we) (have|own|know|like)\\b|\\b(i|we) (told|said|mentioned|saved|wrote|asked)\\b|\\b(when|what|where|who|which|how old|how tall)('s|s| is| are| was| were)? (my|our)\\b(?! (area|city|town|phone))|\\b(my|our) (\\w+ )?(birthday|appointment|meeting|schedule|address|password|calendar|account)\\b|\\bmy (stuff|things|apps?|projects?|builds?|work|plans?)\\b|\\bremember\\b|\\b(you|your|sema)\\b(?! (know|think|look|tell))", RegexOption.IGNORE_CASE)
 
     fun wants(text: String) = asked.containsMatchIn(text.trim())
-    fun isYours(text: String) = !wants(text) && yours.containsMatchIn(text.replace('’', '\''))
-    fun isFresh(text: String) = fresh.containsMatchIn(text) && !isYours(text)
+    fun isYours(text: String) = !wants(text) && (yours.containsMatchIn(text.replace('’', '\'')) || Gist.isWork(text))
+    // Your own words to work on, or an idea to give: a page has neither.
+    private val writing = Regex("^((hey|ok|please|can you|could you|sema)[, ]+)*(rewrite|rephrase|reword|translate|shorten|summari[sz]e|proofread|fix (this|my)|make (this|it)|write|help me (write|say|word))\\b|\\bwhat('s|s| is) (a|an|some|something) (easy|good|fun|nice|quick|cheap|simple)\\b", RegexOption.IGNORE_CASE)
+    fun isFresh(text: String) = fresh.containsMatchIn(text) && !isYours(text) && !writing.containsMatchIn(text.trim())
 
     const val YES = "Look it up"; const val NO = "Don't search"
-    const val ASK = "I'd have to look that up online. I check the search words for private things, and only those words leave your phone. They go to Parallel, or to Google for Android code, and both may keep them. OK?"
+    const val ASK = "I'd rather look that up than guess. Only the search words leave your phone, and I check them for private things first. They go to Parallel, or to Google for Android code, and both may keep them. OK?"
     const val OFF = "I don't know that one, and you told me not to search. You can change that in Settings."
     const val CANT = "I can't do that one. I can look things up and build your apps, but I can't call, send, play or remind."
     const val PRIVATE = "To look that up I'd have to send something private, so I won't. Ask it without that part, and I'll search."
@@ -104,10 +106,12 @@ object Lookup {
 
     private val howTo = Regex("(^|[,.;!:] ?)((so|ok|hey|and|but)[, ]+)*how (do|can|would) (i|you|we|people)\\b(?!.*\\b(apps?|buttons?|screens?|pages?|widgets?|design|name|call)\\b)", RegexOption.IGNORE_CASE)
     // A question about the world that has one answer. A small model says one with the same calm when it's wrong, like ten minutes for a runny egg.
-    private val fact = Regex("^((so|ok|okay|hey|and|but|well|wait|sema|do you know|any idea|quick question)[, ]+)*(who|when (did|does|do|is|are|was|were|will)|where|why (do|does|are|is|did|was|were) (?!(you|u|i|we|it|this|that|my|your|our|there|he|she|they|everything|nothing)\\b)|how (long|many|much|old|tall|far|big|hot|high|deep|fast|often|late|early|cold|heavy)|what('s| is| are| was| were| does| do| did) (the |a |an )?(?!(up|new|your|my|our|you|we|i|it|this|that|next|wrong|going|happening|good|best|worst|point|deal|plan|matter|biggest)\\b)|what (year|day|time|country|city|temperature|kind|language|color|size)|which|is (it|there) (safe|true|legal|ok|bad|good|possible)|(is|are|was|were|does|do|did|can) (?!(you|u|i|we|it|this|that|these|those|my|your|our|sema|there|they|he|she)\\b)\\w+)", RegexOption.IGNORE_CASE)
+    private val fact = Regex("^((so|ok|okay|hey|and|but|well|wait|sema|do you know|any idea|quick question)[, ]+)*(who|when (did|does|do|is|are|was|were|will)|where|why (do|does|are|is|did|was|were) (?!(you|u|i|we|it|this|that|my|your|our|there|he|she|they|everything|nothing)\\b)|how (long|many|much|old|tall|far|big|hot|high|deep|fast|often|late|early|cold|heavy)|what('s| is| are| was| were| does| do| did) (the |a |an )?(?!(up|new|your|my|our|you|we|i|it|this|that|next|wrong|going|happening|good|best|worst|point|deal|plan|matter|biggest)\\b)|what (year|day|time|country|city|temperature|kind|language|color|size)|which(?! (one|of|project|app|build)\\b)|is (it|there) (safe|true|legal|ok|bad|good|possible)|(is|are|was|were|does|do|did|can) (?!(the (first|other|same|rest)|one|both|all|some|another|a|an|not|gone|everything|anything|anybody|anyone|nothing|you|u|i|we|it|this|that|these|those|my|your|our|sema|there|they|he|she)\\b)\\w+)", RegexOption.IGNORE_CASE)
     private val pointing = Regex("\\b(you|your|u|sema|we|our|this app|i (should|do|say|tell|make|build)|should i|do i (tell|say))\\b", RegexOption.IGNORE_CASE)
-    fun isFact(text: String) = text.replace('’', '\'').trim().let { t -> (isHowTo(t) || fact.containsMatchIn(t) && !pointing.containsMatchIn(t) && !isYours(t)) && Gist.hasSubject(t) }
-    fun isHowTo(text: String) = howTo.containsMatchIn(text.trim())
+    fun isFact(text: String) = text.replace('’', '\'').trim().let { t -> (isHowTo(t) || fact.containsMatchIn(t) && !pointing.containsMatchIn(t) && !isYours(t)) && Gist.hasSubject(t) && !Gist.isSum(t) }
+    // "How do I ask for a raise?" is for a friend, and "do the icons first" is work.
+    private val people = Regex("\\bhow (do|can|would|should) (i|you|we|people) (even |ever |just )?(ask|tell|talk|say|deal|get over|stop (feeling|being|thinking)|make (him|her|them|it up)|convince|break up|feel|forgive|apologi[sz]e|cope|move on)\\b", RegexOption.IGNORE_CASE)
+    fun isHowTo(text: String) = howTo.containsMatchIn(text.trim()) && !people.containsMatchIn(text)
     private val coding = Regex("\\b(jetpack|compose|gradle|android (studio|sdk|api|manifest|app|code|permission\\w*|developer)|predictive back|composable|viewmodel|workmanager|foreground service|firebase|play console|material (3|components))\\b", RegexOption.IGNORE_CASE)
     fun isCoding(words: String) = coding.containsMatchIn(words)
     private val errand = Regex("\\b(remind\\w*|text|call|email|mail|message|send|play|order|book|alarm|set a|directions|calendar)\\b", RegexOption.IGNORE_CASE)

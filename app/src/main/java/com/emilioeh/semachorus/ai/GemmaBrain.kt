@@ -80,7 +80,7 @@ class GemmaBrain(
         if (question == null && screen == null) {
             Lookup.withPlace(said, world)?.let { asked -> lookUp(said.copy(text = asked), world, must = true)?.let { return it } }
             val must = Lookup.wants(said.text) || asks && Lookup.isFresh(said.text)
-            if ((if (fact) !world.names(said.text) && !inHere.containsMatchIn(said.text) else !aboutTheApp(said, world)) && !Moods.isOpinion(said.text) && !Moods.isIdea(said.text) && (must || asks && world.settings.online != false && fact))
+            if ((if (fact) !world.names(said.text) && !inHere.containsMatchIn(said.text) && (Lookup.isHowTo(said.text) || !Truth.names(said, world)) else !aboutTheApp(said, world) && !Truth.asksForNews(said.text)) && !Moods.isOpinion(said.text) && !Moods.isIdea(said.text) && (must || asks && world.settings.online != false && fact))
                 lookUp(said, world, must)?.let { return it }
         }
         // Made-up work never looks real. The model may say it its own way, as long as it says it.
@@ -126,8 +126,10 @@ class GemmaBrain(
     }
 
     private fun World.names(text: String) = (projects.map { it.name } + jobs.filter { it.live }.map { it.title }).any { text.contains(it, ignoreCase = true) }
-    private val inHere = Regex("\\b(builds?|inbox|jobs?|steps?|plans?|sema|the check|(this|the|my|our) (app|project|settings|work))\\b", RegexOption.IGNORE_CASE)
+    private val inHere = Regex("\\b(which projects?|builds?|inbox|jobs?|steps?|plans?|sema|the check|(this|the|my|our) (app|project|settings|work))\\b", RegexOption.IGNORE_CASE)
     private val own = Regex("\\bmy (stuff|things|apps?|projects?|builds?|plans?)\\b|\\b(this|that|these|it|any of (this|it)) (is |are )?(all )?(real|fake|made up|pretend)\\b", RegexOption.IGNORE_CASE)
+    /** Only the app knows how your own projects are doing, so nobody else gets asked. */
+    private fun aboutWork(said: Msg, world: World) = !Lookup.wants(said.text) && !Lookup.isHowTo(said.text) && (Gist.isWork(said.text) || Truth.asksForNews(said.text) || Truth.names(said, world))
     private fun aboutTheApp(said: Msg, world: World) = world.names(said.text) || !Lookup.wants(said.text) && (own.containsMatchIn(said.text) || Truth.aboutTheWork(said.text) || Truth.names(said, world) || inHere.containsMatchIn(said.text))
 
     /**
@@ -138,7 +140,7 @@ class GemmaBrain(
         val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.text
         // "What's going on with my stuff?" once got "Not much", with four things waiting in the Inbox.
         val news = !asIs && world.jobs.isNotEmpty() && Truth.asksForNews(said.text)
-        var told = listOfNotNull(extra, if (asIs) null else Gist.clock(said.text, now()), if (asIs) null else Limits.asked(said.text, before), if (news) "Saved about the work right now: ${world.report(said.projectId)} Tell them that, in your own words." else null,
+        var told = listOfNotNull(extra, if (asIs) null else Gist.clock(said.text, now()) ?: Gist.sum(said.text), if (asIs) null else Limits.asked(said.text, before), if (news) "Saved about the work right now: ${world.report(said.projectId)} Tell them that, in your own words." else null,
             if (!asIs && Truth.asksWhatWasDone(said.text)) Truth.here(said, world).ifEmpty { world.jobs.filter { j -> j.live && j.steps.any { it.state == StepState.DONE } } }.ifEmpty { null }?.let(Truth::done) else null).joinToString(" ").ifEmpty { null }
         val seen = Conversation.lines + world.chat.filter { !it.mine && it.id < said.id }.takeLast(8).map { it.text }
         val sad = Drafts.soundsHard(said.text) && !Moods.isIdea(said.text) && !Moods.isOpinion(said.text) // "I'm worried I'd swipe it by accident" is about a button
@@ -204,7 +206,7 @@ class GemmaBrain(
 
     /** Does what the model asked for, when you asked for it too. Null when it can't, and then Sema answers with words. */
     private suspend fun act(act: Conversation.Act, words: String, said: Msg, world: World): Reply? = when (act) {
-        is Conversation.Act.LookUp -> { saying(null); if (Gist.hasSubject(act.words)) lookUp(said, world, must = true, chosen = act.words) else null }
+        is Conversation.Act.LookUp -> { saying(null); if (Gist.hasSubject(act.words) && !aboutWork(said, world)) lookUp(said, world, must = true, chosen = act.words) else null }
         Conversation.Act.GitHub -> if (githubStatus == null) null else { saying(null); checkGitHub(said, world) }
         is Conversation.Act.Remember -> if (!Agreed.writeDown(said.text)) null else Recall.toKeep(said.text).let { yours -> val what = yours ?: act.what; Reply(if (Regex("\\bremind\\w*\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text)) "I wrote it down: “$what”. I can't remind you, though, so that part is still yours." else Recall.kept(what), does = Does.Remember(what)) }
         is Conversation.Act.Build -> {

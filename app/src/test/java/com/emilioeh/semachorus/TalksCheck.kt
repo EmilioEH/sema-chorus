@@ -51,7 +51,9 @@ class TalksCheck {
         val only = System.getenv("ONLY")?.split(',')
         val all = Json.parseToJsonElement(javaClass.getResource("/talks.json")!!.readText()).jsonArray.map { it.jsonObject }
         runBlocking { for (c in all) { val id = c.getValue("id").jsonPrimitive.content; if (only != null && id !in only || System.getenv("PART")?.let { val (n, of) = it.split("of").map(String::toInt); all.indexOf(c) % of != n - 1 } == true) continue
-            var w = if (c.getValue("world").jsonPrimitive.content == "sample") sample else World(welcomed = true, settings = sample.settings)
+            val kind = c.getValue("world").jsonPrimitive.content
+            // "new" is the app as it is right after the install: nobody has said yet that it may go online.
+            var w = if (kind == "sample") sample else if (kind == "new") sample.copy(settings = sample.settings.copy(online = null)) else World(welcomed = true, settings = sample.settings)
             log("\n## $id")
             for (line in c.getValue("they").jsonArray) { val msg = Msg(w.nextId, true, line.jsonPrimitive.content, now)
                 w = w.copy(nextId = w.nextId + 1, chat = w.chat + msg)

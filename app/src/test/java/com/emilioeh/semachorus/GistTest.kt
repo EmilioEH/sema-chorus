@@ -49,6 +49,16 @@ class GistTest {
         assertEquals("", wrong.distinct().joinToString("\n"))
     }
 
+    /** As a person types them, with the sample projects in the app. On a practice phone the first one once asked to go online. */
+    private val aboutWork = listOf("What is waiting on me", "What did you find in the dark mode build", "Is the dark mode done?", "is the settings page finished?", "how long did dark mode take", "is the recipe box stuck", "so is the habit dark mode ready or what", "what did the check say about the dark mode",
+        "how long til the icons are ready", "did the dark mode finish", "do the streak bars look ok", "which project needs the most work", "how many steps are left on the icons", "why is the recipe box waiting", "when will dark mode be finished", "do one about dogs", "what is still running", "What should I do first today?", "did anything break in the newest build", "what changed today")
+
+    @Test fun `questions about your own work never go online`() {
+        val wrong = mutableListOf<String>()
+        for (t in aboutWork) for (online in listOf(true, null)) { val (r, sent) = ask(t, sample, online = online); if (sent.isNotEmpty() || r.does == Does.AskOnline) wrong += "“$t” searched for ${sent.ifEmpty { listOf("(asked)") }}" }
+        assertEquals("", wrong.distinct().joinToString("\n"))
+    }
+
     @Test fun `real questions still search`() {
         assertEquals("", real.filter { !Gist.hasSubject(it) }.joinToString("\n"))
         for (t in real.filter { "workout" !in it }) { val (r, sent) = ask(t, mind = Eager("eiffel tower height")); assertTrue("$t: ${r.text}", sent.size == 1) }
@@ -69,6 +79,22 @@ class GistTest {
     @Test fun `how to do something is a fact, and how you do it isn't`() {
         for (t in listOf("how long do i boil an egg for a runny yolk", "Who won the last formula 1 championship?", "what's the capital of Australia", "how tall is the eiffel tower", "do cats dream")) assertTrue(t, Lookup.isFact(t))
         for (t in listOf("what can you do", "what's up", "how long have you been here", "what would you build first", "who are you", "what's the deal", "why did it break", "what do you think about when I'm gone", "how's it going", "what's my anniversary again?")) assertFalse(t, Lookup.isFact(t))
+    }
+
+    @Test fun `what waits on you is in the app, not on the web`() {
+        for (t in listOf("What is waiting on me", "what's waiting on me?", "whats waiting on me", "what is still running", "what is ready", "what is left to do", "what is stuck", "what needs my attention", "what is in the inbox", "which project needs the most work", "which build failed", "where is the build", "what is the next step", "when is it finished", "what changed today", "who is working on it", "is anything broken", "how many projects do i have", "what is open right now")) {
+            assertFalse(t, Lookup.isFact(t)); assertFalse(t, Lookup.isFresh(t))
+        }
+        for (t in listOf("What is waiting on me", "whats waiting on me", "what is stuck", "what is still running", "what needs my attention")) assertTrue(t, Truth.asksForNews(t))
+        for (t in listOf("why does bread rise", "what is a gradle build", "how long does it take to run a marathon", "when does the game start", "how long can i keep leftovers in the fridge", "is the pharmacy open")) assertTrue(t, Lookup.isFact(t))
+    }
+
+    @Test fun `orders, sums and advice about people don't go online first`() {
+        for (t in listOf("do one about dogs", "do the first one", "which one has a calendar?", "how do i ask for a raise", "how do i tell her I'm sorry", "what's 18 percent tip on 64 bucks", "what is 12 x 9", "how long did it take")) assertFalse(t, Lookup.isFact(t))
+        for (t in listOf("rewrite this shorter: I can't make the 3pm call today, can we move it to tomorrow morning?", "whats an easy dinner tonight")) assertFalse(t, Lookup.isFresh(t))
+        for (t in listOf("whats the weather in chicago tomorrow", "who won last night", "whats the latest android version")) assertTrue(t, Lookup.isFresh(t))
+        assertEquals("Worked out for you: 18 percent of 64 is 11.52. Together that's 75.52.", Gist.sum("what's 18 percent tip on 64 bucks"))
+        assertEquals("Worked out for you: 20 percent of 1500 is 300. That leaves 1200.", Gist.sum("20% off \$1,500?")); assertNull(Gist.sum("I'm 90 percent sure"))
     }
 
     @Test fun `asking to go online stays short, and says where the words go`() {
