@@ -180,7 +180,7 @@ def _signature(lines, bare, i):
         if depth <= 0:
             break
     sig = re.sub(r"\s+", " ", " ".join(got))
-    return re.sub(r"\s*(\{|=)\s*.*$", "", sig) if re.search(r"\bfun\b", sig) and "{" in sig[-3:] else sig.rstrip(" {")[:400]
+    return sig.rstrip(" {")[:400]
 
 
 def imports(text):
