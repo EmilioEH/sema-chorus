@@ -100,7 +100,7 @@ class TwoVoicesTest {
     @Test fun `top or bottom is weighed by B`() { ask("Should the add button go at the top or the bottom? I mostly use my phone with one hand", A(), B(mood = Mood.IDEA)); assertFalse("A" in order) }
 
     @Test fun `a hard day gets nothing cold`() {
-        for (cold in listOf("That's a lot of misses in one month. I'd focus on the next step instead of trying to fix the whole thing at once.", "Moving on is the best thing to do.")) assertFalse(cold, Drafts.fits(cold, Mood.LOW))
+        for (cold in listOf("That's a lot of misses in one month. I'd focus on the next step instead of trying to fix the whole thing at once.", "Moving on is the best thing to do.", "I'm so sorry your dog is sick, it makes no sense that you can't focus right now.")) assertFalse(cold, Drafts.fits(cold, Mood.LOW))
         assertTrue(Drafts.fits("I'm so sorry. Three in a month is a lot to take. I'm here if you want to talk.", Mood.LOW))
         assertFalse(Drafts.fits("It's way too late for buying instruments. I hope you put the phone down and sleep soon.", Mood.PLAY))
     }

@@ -132,7 +132,7 @@ What the app knows right now. Anything about projects, jobs, steps, builds or ti
 
     // On a rough day a wrong tone does more harm than a dull one. "That's a lot of misses in one month" is what A once said to someone who didn't get a job.
     private val kind = Regex("\\b(sorry|hard|tough|rough|awful|hurts?|stinks|here (if|for|when)|with you)\\b", RegexOption.IGNORE_CASE)
-    private val cold = Regex("\\b(i'd|you should|try (to|not)|focus on|next (step|time)|misses|at least|logs?|terrible mistake|move on|cheer up|calm down)\\b", RegexOption.IGNORE_CASE)
+    private val cold = Regex("\\b(makes no sense|doesn't make sense|no reason to|why (can't|don't|didn't) you|your (own )?fault|should have|i'd|you should|try (to|not)|focus on|next (step|time)|misses|at least|logs?|terrible mistake|move on|cheer up|calm down)\\b", RegexOption.IGNORE_CASE)
     /** A friend doesn't send you to bed. */
     private val scolds = Regex("\\b(you should|no progress|(go|get) to (bed|sleep)|put (the|your) phone (down|away)|close this|terrible mistake|actually start|judging you|waste of (time|money)|i hope you (can )?(finally|sit|put|stop|start))\\b", RegexOption.IGNORE_CASE)
 
