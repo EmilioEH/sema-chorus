@@ -1,0 +1,211 @@
+{
+  "model": "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf",
+  "settings": {
+    "context": 8192,
+    "threads": 4,
+    "enable_thinking": false,
+    "temperature": 0.2,
+    "top_k": 64,
+    "top_p": 0.95,
+    "n_predict": 900,
+    "seed": 1
+  },
+  "interviews": [
+    {
+      "id": "dark-light-theme",
+      "title": "Dark and light theme",
+      "output_file": "interview_outputs/dark-light-theme.md",
+      "stop_type": "eos",
+      "prompt_tokens": 408,
+      "written_tokens": 201,
+      "seconds": 43.44,
+      "parsed": {
+        "headers": [
+          "code",
+          "facts",
+          "judgment"
+        ],
+        "exact_three_sections": true,
+        "sections": {
+          "code": [
+            "Automatically fail the check if any screen hardcodes pure white `#FFFFFF` or pure black `#000000` instead of reading from the theme palette.",
+            "Ensure body text maintains at least a 4.5:1 contrast ratio against its card background in the automated check."
+          ],
+          "facts": [
+            "Sema Chorus supports Dark, Light, and Match phone modes, with Dark as the default (app/README.md, 2026-12-30).",
+            "WCAG 2.1 SC 1.4.3 states that normal text needs a minimum 4.5:1 contrast ratio (2026-12-30)."
+          ],
+          "judgment": [
+            "Use muted surface shades so cards feel calm without heavy borders.",
+            "Decide which single status accent earns full color on each screen.<turn|>"
+          ]
+        }
+      },
+      "expected_count": 6
+    },
+    {
+      "id": "offline-timer-app",
+      "title": "Offline timer app",
+      "output_file": "interview_outputs/offline-timer-app.md",
+      "stop_type": "eos",
+      "prompt_tokens": 368,
+      "written_tokens": 161,
+      "seconds": 35.35,
+      "parsed": {
+        "headers": [
+          "code",
+          "facts",
+          "judgment"
+        ],
+        "exact_three_sections": true,
+        "sections": {
+          "code": [
+            "Always compute remaining time from the saved end timestamp minus `Date.now()` instead of trusting `setInterval` counts.",
+            "Clamp negative remaining seconds to 0.",
+            "Disable the Pause function when the timer isn't running."
+          ],
+          "facts": [
+            "MDN Window.setInterval docs checked 2026-12-30 note that browsers throttle background tab timers.",
+            "Chrome pauses background timers after 5 minutes."
+          ],
+          "judgment": [
+            "Choose sensible preset lengths for whatever kind of timer the user asked for, like tea steeping versus workouts.",
+            "Write a calm one-line alert when time is up.<turn|>"
+          ]
+        }
+      },
+      "expected_count": 6
+    },
+    {
+      "id": "android-notifications",
+      "title": "Android notifications",
+      "output_file": "interview_outputs/android-notifications.md",
+      "stop_type": "eos",
+      "prompt_tokens": 359,
+      "written_tokens": 152,
+      "seconds": 34.06,
+      "parsed": {
+        "headers": [
+          "code",
+          "facts",
+          "judgment"
+        ],
+        "exact_three_sections": true,
+        "sections": {
+          "code": [
+            "Always register a notification channel before posting any notification.",
+            "If `POST_NOTIFICATIONS` permission isn't granted, skip posting silently with an in-app note.",
+            "Draft a short notification title under 40 characters."
+          ],
+          "facts": [
+            "Android Developers docs checked 2026-12-30 say Android 13 (API 33) and higher require the runtime `POST_NOTIFICATIONS` permission.",
+            "Android 17 supports live updates on the lock screen."
+          ],
+          "judgment": [
+            "Decide whether an event truly deserves interrupting the phone or belongs quietly in the Inbox.<turn|>"
+          ]
+        }
+      },
+      "expected_count": 6
+    },
+    {
+      "id": "export-share-csv",
+      "title": "Export and share CSV",
+      "output_file": "interview_outputs/export-share-csv.md",
+      "stop_type": "eos",
+      "prompt_tokens": 381,
+      "written_tokens": 180,
+      "seconds": 43.15,
+      "parsed": {
+        "headers": [
+          "code",
+          "facts",
+          "judgment"
+        ],
+        "exact_three_sections": true,
+        "sections": {
+          "code": [
+            "Use friendly column header names matching the user's wording.",
+            "Quote any cell containing a comma, double quote, or newline.",
+            "Double internal quotes within quoted CSV fields (per RFC 4180, October 2005).",
+            "Prefix cells starting with `=`, `+`, `-`, or `@` with a single quote to prevent formula execution in spreadsheet apps.",
+            "Always export using UTF-8 encoding with LF line endings."
+          ],
+          "facts": [
+            "Android Developers FileProvider docs checked 2026-12-30 state apps should share files with content:// URIs instead of file:// URIs."
+          ],
+          "judgment": [
+            "Decide whether to include an optional summary row at the bottom of the export.<turn|>"
+          ]
+        }
+      },
+      "expected_count": 7
+    },
+    {
+      "id": "quick-search-filter",
+      "title": "Quick search and filter",
+      "output_file": "interview_outputs/quick-search-filter.md",
+      "stop_type": "eos",
+      "prompt_tokens": 373,
+      "written_tokens": 195,
+      "seconds": 43.75,
+      "parsed": {
+        "headers": [
+          "code",
+          "facts",
+          "judgment"
+        ],
+        "exact_three_sections": true,
+        "sections": {
+          "code": [
+            "Choose 2 or 3 fields (e.g., title, tag, or note text) to search within for a specific app.",
+            "Match queries case-insensitively after trimming whitespace.",
+            "Show every item again when the search box is cleared.",
+            "Escape regex special characters when matching literal substrings."
+          ],
+          "facts": [
+            "Keyword recall in Sema runs fully locally without sending queries off the phone (from trial/tool_picking/results_summary.json dated 2026-12-29)."
+          ],
+          "judgment": [
+            "Determine which 2 or 3 fields are worth searching for that specific app.",
+            "Write a short helpful empty-results line when nothing matches.",
+            "Ensure search operations complete in under 300 ms to prevent user abandonment.<turn|>"
+          ]
+        }
+      },
+      "expected_count": 6
+    },
+    {
+      "id": "icon-and-splash",
+      "title": "App icon and splash",
+      "output_file": "interview_outputs/icon-and-splash.md",
+      "stop_type": "eos",
+      "prompt_tokens": 413,
+      "written_tokens": 204,
+      "seconds": 50.23,
+      "parsed": {
+        "headers": [
+          "code",
+          "facts",
+          "judgment"
+        ],
+        "exact_three_sections": true,
+        "sections": {
+          "code": [
+            "Judge whether the icon reads clearly as a silhouette at small home-screen size.",
+            "Verify the adaptive icon foreground keeps the main graphic inside the safe center circle (66 of 108 dp).",
+            "Decide whether to simplify fine details before shipping."
+          ],
+          "facts": [
+            "Android Developers adaptive icons docs checked 2026-12-30 define a 108x108 dp canvas with a 72x72 dp center safe zone (66 dp mask diameter on some launchers).",
+            "Recall from app/README.md dated 2026-12-30 that Sema's bottom-bar pearl uses one color because the colored pearl turns muddy when small."
+          ],
+          "judgment": [
+            "Check that launcher PNGs are exported at exact required sizes with no transparency on the background layer.<turn|>"
+          ]
+        }
+      },
+      "expected_count": 6
+    }
+  ]
+}

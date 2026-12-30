@@ -1,0 +1,3286 @@
+{
+  "model": "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf",
+  "locked_prompt": "v2",
+  "runs": {
+    "practice_v1": {
+      "model": "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf",
+      "prompt_version": "v1",
+      "split": "practice",
+      "settings": {
+        "context": 8192,
+        "threads": 4,
+        "enable_thinking": false,
+        "temperature": 0.0,
+        "n_predict": 1,
+        "n_probs": 20
+      },
+      "summary": {
+        "total": 40,
+        "correct": 37,
+        "accuracy": 0.925,
+        "none_false_positives": 0,
+        "none_total": 8,
+        "per_skill": {
+          "fold-screen-layout": {
+            "ok": 4,
+            "total": 4
+          },
+          "web-app-offline-preview": {
+            "ok": 3,
+            "total": 4
+          },
+          "android-build-check": {
+            "ok": 4,
+            "total": 4
+          },
+          "github-branch-merge": {
+            "ok": 4,
+            "total": 4
+          },
+          "privacy-and-secrets": {
+            "ok": 3,
+            "total": 4
+          },
+          "plain-ui-copy": {
+            "ok": 4,
+            "total": 4
+          },
+          "local-data-backup": {
+            "ok": 4,
+            "total": 4
+          },
+          "small-app-scope-interview": {
+            "ok": 3,
+            "total": 4
+          },
+          "none": {
+            "ok": 8,
+            "total": 8
+          }
+        },
+        "avg_prompt_tokens": 404.6,
+        "avg_seconds": 13.18,
+        "misses": [
+          {
+            "id": "p-web-4",
+            "split": "practice",
+            "message": "keep the packing list items in browser localStorage inside this phone app with no outside calls",
+            "expected": "web-app-offline-preview",
+            "ok": false,
+            "prompt_tokens": 406,
+            "seconds": 12.96,
+            "picked_letter": "G",
+            "picked": "local-data-backup",
+            "raw": "G",
+            "top3": [
+              {
+                "letter": "G",
+                "skill": "local-data-backup",
+                "prob": 0.8794
+              },
+              {
+                "letter": "B",
+                "skill": "web-app-offline-preview",
+                "prob": 0.1043
+              },
+              {
+                "letter": "I",
+                "skill": "none",
+                "prob": 0.005
+              }
+            ],
+            "mass": 0.9978
+          },
+          {
+            "id": "p-priv-3",
+            "split": "practice",
+            "message": "don't forward the authorization header when downloading the archive redirect",
+            "expected": "privacy-and-secrets",
+            "ok": false,
+            "prompt_tokens": 402,
+            "seconds": 13.22,
+            "picked_letter": "I",
+            "picked": "none",
+            "raw": "I",
+            "top3": [
+              {
+                "letter": "I",
+                "skill": "none",
+                "prob": 0.2718
+              },
+              {
+                "letter": "E",
+                "skill": "privacy-and-secrets",
+                "prob": 0.2268
+              },
+              {
+                "letter": "A",
+                "skill": "fold-screen-layout",
+                "prob": 0.1687
+              }
+            ],
+            "mass": 0.8043
+          },
+          {
+            "id": "p-int-3",
+            "split": "practice",
+            "message": "I tapped just build it, stop asking questions and pass my exact original words to the planner",
+            "expected": "small-app-scope-interview",
+            "ok": false,
+            "prompt_tokens": 408,
+            "seconds": 12.22,
+            "picked_letter": "C",
+            "picked": "android-build-check",
+            "raw": "C",
+            "top3": [
+              {
+                "letter": "C",
+                "skill": "android-build-check",
+                "prob": 0.6653
+              },
+              {
+                "letter": "I",
+                "skill": "none",
+                "prob": 0.2423
+              },
+              {
+                "letter": "H",
+                "skill": "small-app-scope-interview",
+                "prob": 0.0402
+              }
+            ],
+            "mass": 0.971
+          }
+        ]
+      },
+      "rows": [
+        {
+          "id": "p-fold-1",
+          "split": "practice",
+          "message": "when the phone is closed the save button gets clipped on the right edge",
+          "expected": "fold-screen-layout",
+          "ok": true,
+          "prompt_tokens": 404,
+          "seconds": 14.27,
+          "picked_letter": "A",
+          "picked": "fold-screen-layout",
+          "raw": "A",
+          "top3": [
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.9963
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0013
+            },
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.0011
+            }
+          ],
+          "mass": 0.9996
+        },
+        {
+          "id": "p-fold-2",
+          "split": "practice",
+          "message": "open screen should show the list on the left and the details next to it",
+          "expected": "fold-screen-layout",
+          "ok": true,
+          "prompt_tokens": 405,
+          "seconds": 13.84,
+          "picked_letter": "A",
+          "picked": "fold-screen-layout",
+          "raw": "A",
+          "top3": [
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.9827
+            },
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.011
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0019
+            }
+          ],
+          "mass": 0.9988
+        },
+        {
+          "id": "p-fold-3",
+          "split": "practice",
+          "message": "the little icon buttons are too tiny to hit with my thumb on the cover screen",
+          "expected": "fold-screen-layout",
+          "ok": true,
+          "prompt_tokens": 406,
+          "seconds": 14.55,
+          "picked_letter": "A",
+          "picked": "fold-screen-layout",
+          "raw": "A",
+          "top3": [
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.9931
+            },
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.0039
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0015
+            }
+          ],
+          "mass": 0.9996
+        },
+        {
+          "id": "p-fold-4",
+          "split": "practice",
+          "message": "make sure this page doesn't scroll sideways at narrow width and check both phone sizes",
+          "expected": "fold-screen-layout",
+          "ok": true,
+          "prompt_tokens": 407,
+          "seconds": 13.65,
+          "picked_letter": "A",
+          "picked": "fold-screen-layout",
+          "raw": "A",
+          "top3": [
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.9982
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0006
+            },
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.0005
+            }
+          ],
+          "mass": 0.9995
+        },
+        {
+          "id": "p-web-1",
+          "split": "practice",
+          "message": "build a tiny tip splitter html page that still works on airplane mode",
+          "expected": "web-app-offline-preview",
+          "ok": true,
+          "prompt_tokens": 403,
+          "seconds": 13.65,
+          "picked_letter": "B",
+          "picked": "web-app-offline-preview",
+          "raw": "B",
+          "top3": [
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.992
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0045
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.0012
+            }
+          ],
+          "mass": 0.9994
+        },
+        {
+          "id": "p-web-2",
+          "split": "practice",
+          "message": "stop pulling that chart script from a cdn in my mini app, keep everything in one local folder",
+          "expected": "web-app-offline-preview",
+          "ok": true,
+          "prompt_tokens": 410,
+          "seconds": 15.9,
+          "picked_letter": "B",
+          "picked": "web-app-offline-preview",
+          "raw": "B",
+          "top3": [
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.9936
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0038
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.0008
+            }
+          ],
+          "mass": 0.9997
+        },
+        {
+          "id": "p-web-3",
+          "split": "practice",
+          "message": "my new recipe scaler page opens blank in the preview box, check the console and button clicks",
+          "expected": "web-app-offline-preview",
+          "ok": true,
+          "prompt_tokens": 408,
+          "seconds": 13.39,
+          "picked_letter": "B",
+          "picked": "web-app-offline-preview",
+          "raw": "B",
+          "top3": [
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.9638
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0121
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.012
+            }
+          ],
+          "mass": 0.9993
+        },
+        {
+          "id": "p-web-4",
+          "split": "practice",
+          "message": "keep the packing list items in browser localStorage inside this phone app with no outside calls",
+          "expected": "web-app-offline-preview",
+          "ok": false,
+          "prompt_tokens": 406,
+          "seconds": 12.96,
+          "picked_letter": "G",
+          "picked": "local-data-backup",
+          "raw": "G",
+          "top3": [
+            {
+              "letter": "G",
+              "skill": "local-data-backup",
+              "prob": 0.8794
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.1043
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.005
+            }
+          ],
+          "mass": 0.9978
+        },
+        {
+          "id": "p-build-1",
+          "split": "practice",
+          "message": "the kotlin edit pasted Context twice and broke compilation, clean that up and rerun gradle",
+          "expected": "android-build-check",
+          "ok": true,
+          "prompt_tokens": 406,
+          "seconds": 13.22,
+          "picked_letter": "C",
+          "picked": "android-build-check",
+          "raw": "C",
+          "top3": [
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.9986
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0005
+            },
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.0003
+            }
+          ],
+          "mass": 0.9996
+        },
+        {
+          "id": "p-build-2",
+          "split": "practice",
+          "message": "run the unit tests with less memory so the runner stops dying next to the model",
+          "expected": "android-build-check",
+          "ok": true,
+          "prompt_tokens": 406,
+          "seconds": 13.11,
+          "picked_letter": "C",
+          "picked": "android-build-check",
+          "raw": "C",
+          "top3": [
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.998
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0007
+            },
+            {
+              "letter": "E",
+              "skill": "privacy-and-secrets",
+              "prob": 0.0005
+            }
+          ],
+          "mass": 0.9996
+        },
+        {
+          "id": "p-build-3",
+          "split": "practice",
+          "message": "the compiler dumped 200 lines of overload spam, trim it down to the real errors",
+          "expected": "android-build-check",
+          "ok": true,
+          "prompt_tokens": 409,
+          "seconds": 12.76,
+          "picked_letter": "C",
+          "picked": "android-build-check",
+          "raw": "C",
+          "top3": [
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.9988
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0004
+            },
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.0003
+            }
+          ],
+          "mass": 0.9997
+        },
+        {
+          "id": "p-build-4",
+          "split": "practice",
+          "message": "if my next change fails to compile, roll the workspace back to the last green build",
+          "expected": "android-build-check",
+          "ok": true,
+          "prompt_tokens": 407,
+          "seconds": 12.7,
+          "picked_letter": "C",
+          "picked": "android-build-check",
+          "raw": "C",
+          "top3": [
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.985
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0071
+            },
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.0044
+            }
+          ],
+          "mass": 0.9981
+        },
+        {
+          "id": "p-gh-1",
+          "split": "practice",
+          "message": "make sure we never push straight to main, keep automated changes on a chorus branch",
+          "expected": "github-branch-merge",
+          "ok": true,
+          "prompt_tokens": 406,
+          "seconds": 12.9,
+          "picked_letter": "D",
+          "picked": "github-branch-merge",
+          "raw": "D",
+          "top3": [
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.9996
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0002
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0001
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "p-gh-2",
+          "split": "practice",
+          "message": "don't merge this pull request until every ci check finishes green on the latest commit",
+          "expected": "github-branch-merge",
+          "ok": true,
+          "prompt_tokens": 407,
+          "seconds": 12.19,
+          "picked_letter": "D",
+          "picked": "github-branch-merge",
+          "raw": "D",
+          "top3": [
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.9988
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0005
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0002
+            }
+          ],
+          "mass": 0.9998
+        },
+        {
+          "id": "p-gh-3",
+          "split": "practice",
+          "message": "github returned a 422 clash updating the branch, stop and summarize what conflicted",
+          "expected": "github-branch-merge",
+          "ok": true,
+          "prompt_tokens": 407,
+          "seconds": 12.31,
+          "picked_letter": "D",
+          "picked": "github-branch-merge",
+          "raw": "D",
+          "top3": [
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.9969
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.002
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0003
+            }
+          ],
+          "mass": 0.9997
+        },
+        {
+          "id": "p-gh-4",
+          "split": "practice",
+          "message": "write a short pr title and summary after comparing our branch against the newest main",
+          "expected": "github-branch-merge",
+          "ok": true,
+          "prompt_tokens": 405,
+          "seconds": 12.69,
+          "picked_letter": "D",
+          "picked": "github-branch-merge",
+          "raw": "D",
+          "top3": [
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.9921
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0053
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0007
+            }
+          ],
+          "mass": 0.9993
+        },
+        {
+          "id": "p-priv-1",
+          "split": "practice",
+          "message": "scrub my license plate and home street out before anything goes to web search",
+          "expected": "privacy-and-secrets",
+          "ok": true,
+          "prompt_tokens": 404,
+          "seconds": 12.67,
+          "picked_letter": "E",
+          "picked": "privacy-and-secrets",
+          "raw": "E",
+          "top3": [
+            {
+              "letter": "E",
+              "skill": "privacy-and-secrets",
+              "prob": 0.998
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0011
+            },
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.0002
+            }
+          ],
+          "mass": 0.9996
+        },
+        {
+          "id": "p-priv-2",
+          "split": "practice",
+          "message": "block accidental commits of the keystore or any ghp token files",
+          "expected": "privacy-and-secrets",
+          "ok": true,
+          "prompt_tokens": 403,
+          "seconds": 12.51,
+          "picked_letter": "E",
+          "picked": "privacy-and-secrets",
+          "raw": "E",
+          "top3": [
+            {
+              "letter": "E",
+              "skill": "privacy-and-secrets",
+              "prob": 0.9968
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.001
+            },
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.0006
+            }
+          ],
+          "mass": 0.9996
+        },
+        {
+          "id": "p-priv-3",
+          "split": "practice",
+          "message": "don't forward the authorization header when downloading the archive redirect",
+          "expected": "privacy-and-secrets",
+          "ok": false,
+          "prompt_tokens": 402,
+          "seconds": 13.22,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.2718
+            },
+            {
+              "letter": "E",
+              "skill": "privacy-and-secrets",
+              "prob": 0.2268
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.1687
+            }
+          ],
+          "mass": 0.8043
+        },
+        {
+          "id": "p-priv-4",
+          "split": "practice",
+          "message": "if you can't clean my email and wife's name out of the search words, just refuse to search",
+          "expected": "privacy-and-secrets",
+          "ok": true,
+          "prompt_tokens": 413,
+          "seconds": 13.88,
+          "picked_letter": "E",
+          "picked": "privacy-and-secrets",
+          "raw": "E",
+          "top3": [
+            {
+              "letter": "E",
+              "skill": "privacy-and-secrets",
+              "prob": 0.9748
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.018
+            },
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.003
+            }
+          ],
+          "mass": 0.9993
+        },
+        {
+          "id": "p-copy-1",
+          "split": "practice",
+          "message": "rewrite this error banner so it stops saying webhook timeout and json parse exception",
+          "expected": "plain-ui-copy",
+          "ok": true,
+          "prompt_tokens": 404,
+          "seconds": 13.52,
+          "picked_letter": "F",
+          "picked": "plain-ui-copy",
+          "raw": "F",
+          "top3": [
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.9804
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0119
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0037
+            }
+          ],
+          "mass": 0.998
+        },
+        {
+          "id": "p-copy-2",
+          "split": "practice",
+          "message": "change the vague ok and submit buttons to say what actually happens when you tap them",
+          "expected": "plain-ui-copy",
+          "ok": true,
+          "prompt_tokens": 406,
+          "seconds": 13.18,
+          "picked_letter": "F",
+          "picked": "plain-ui-copy",
+          "raw": "F",
+          "top3": [
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.9981
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0007
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0005
+            }
+          ],
+          "mass": 0.9996
+        },
+        {
+          "id": "p-copy-3",
+          "split": "practice",
+          "message": "no jokes or emojis in the status line, just one calm sentence about what broke and what to try",
+          "expected": "plain-ui-copy",
+          "ok": true,
+          "prompt_tokens": 410,
+          "seconds": 12.79,
+          "picked_letter": "F",
+          "picked": "plain-ui-copy",
+          "raw": "F",
+          "top3": [
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.9926
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0037
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0017
+            }
+          ],
+          "mass": 0.9995
+        },
+        {
+          "id": "p-copy-4",
+          "split": "practice",
+          "message": "shorten these settings labels to 2 or 3 normal words a non-developer understands",
+          "expected": "plain-ui-copy",
+          "ok": true,
+          "prompt_tokens": 407,
+          "seconds": 13.32,
+          "picked_letter": "F",
+          "picked": "plain-ui-copy",
+          "raw": "F",
+          "top3": [
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.9969
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0015
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0009
+            }
+          ],
+          "mass": 0.9996
+        },
+        {
+          "id": "p-bak-1",
+          "split": "practice",
+          "message": "write saved state to a temp file and rename it so a crash halfway through won't wipe my data",
+          "expected": "local-data-backup",
+          "ok": true,
+          "prompt_tokens": 411,
+          "seconds": 15.59,
+          "picked_letter": "G",
+          "picked": "local-data-backup",
+          "raw": "G",
+          "top3": [
+            {
+              "letter": "G",
+              "skill": "local-data-backup",
+              "prob": 0.9872
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0062
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.0016
+            }
+          ],
+          "mass": 0.9988
+        },
+        {
+          "id": "p-bak-2",
+          "split": "practice",
+          "message": "when I add a new field to the saved file, old installs should load cleanly with defaults",
+          "expected": "local-data-backup",
+          "ok": true,
+          "prompt_tokens": 408,
+          "seconds": 12.82,
+          "picked_letter": "G",
+          "picked": "local-data-backup",
+          "raw": "G",
+          "top3": [
+            {
+              "letter": "G",
+              "skill": "local-data-backup",
+              "prob": 0.9535
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0148
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0113
+            }
+          ],
+          "mass": 0.9981
+        },
+        {
+          "id": "p-bak-3",
+          "split": "practice",
+          "message": "put a confirmation dialog and a 10 second undo bar before clearing notes or starting over",
+          "expected": "local-data-backup",
+          "ok": true,
+          "prompt_tokens": 408,
+          "seconds": 12.84,
+          "picked_letter": "G",
+          "picked": "local-data-backup",
+          "raw": "G",
+          "top3": [
+            {
+              "letter": "G",
+              "skill": "local-data-backup",
+              "prob": 0.9376
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0391
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0094
+            }
+          ],
+          "mass": 0.9985
+        },
+        {
+          "id": "p-bak-4",
+          "split": "practice",
+          "message": "if I reopen an older decision, restore the previous version I had kept before that",
+          "expected": "local-data-backup",
+          "ok": true,
+          "prompt_tokens": 406,
+          "seconds": 13.45,
+          "picked_letter": "G",
+          "picked": "local-data-backup",
+          "raw": "G",
+          "top3": [
+            {
+              "letter": "G",
+              "skill": "local-data-backup",
+              "prob": 0.9889
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.007
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0016
+            }
+          ],
+          "mass": 0.9988
+        },
+        {
+          "id": "p-int-1",
+          "split": "practice",
+          "message": "I kind of want an app for weekend chores, help me figure out what it should actually do first",
+          "expected": "small-app-scope-interview",
+          "ok": true,
+          "prompt_tokens": 410,
+          "seconds": 13.51,
+          "picked_letter": "H",
+          "picked": "small-app-scope-interview",
+          "raw": "H",
+          "top3": [
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.9993
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0005
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0001
+            }
+          ],
+          "mass": 0.9998
+        },
+        {
+          "id": "p-int-2",
+          "split": "practice",
+          "message": "don't jump into coding yet, ask me a couple short questions and warn me about any obvious catches",
+          "expected": "small-app-scope-interview",
+          "ok": true,
+          "prompt_tokens": 411,
+          "seconds": 12.88,
+          "picked_letter": "H",
+          "picked": "small-app-scope-interview",
+          "raw": "H",
+          "top3": [
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.998
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0015
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0002
+            }
+          ],
+          "mass": 0.9997
+        },
+        {
+          "id": "p-int-3",
+          "split": "practice",
+          "message": "I tapped just build it, stop asking questions and pass my exact original words to the planner",
+          "expected": "small-app-scope-interview",
+          "ok": false,
+          "prompt_tokens": 408,
+          "seconds": 12.22,
+          "picked_letter": "C",
+          "picked": "android-build-check",
+          "raw": "C",
+          "top3": [
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.6653
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.2423
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0402
+            }
+          ],
+          "mass": 0.971
+        },
+        {
+          "id": "p-int-4",
+          "split": "practice",
+          "message": "pick a short name for this new idea using only words I already typed",
+          "expected": "small-app-scope-interview",
+          "ok": true,
+          "prompt_tokens": 404,
+          "seconds": 12.79,
+          "picked_letter": "H",
+          "picked": "small-app-scope-interview",
+          "raw": "H",
+          "top3": [
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.9713
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0239
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0015
+            }
+          ],
+          "mass": 0.999
+        },
+        {
+          "id": "p-none-1",
+          "split": "practice",
+          "message": "hey good morning",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 393,
+          "seconds": 12.39,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9988
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0005
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0002
+            }
+          ],
+          "mass": 0.9997
+        },
+        {
+          "id": "p-none-2",
+          "split": "practice",
+          "message": "thanks that worked",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 393,
+          "seconds": 12.16,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9961
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0014
+            },
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.0007
+            }
+          ],
+          "mass": 0.9994
+        },
+        {
+          "id": "p-none-3",
+          "split": "practice",
+          "message": "my coffee went cold again",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 395,
+          "seconds": 12.87,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9967
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0019
+            },
+            {
+              "letter": "E",
+              "skill": "privacy-and-secrets",
+              "prob": 0.0004
+            }
+          ],
+          "mass": 0.9996
+        },
+        {
+          "id": "p-none-4",
+          "split": "practice",
+          "message": "what's the weather in Chicago tomorrow",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 398,
+          "seconds": 13.31,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9978
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0007
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0005
+            }
+          ],
+          "mass": 0.9994
+        },
+        {
+          "id": "p-none-5",
+          "split": "practice",
+          "message": "can you remind me to buy milk at 5",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 400,
+          "seconds": 12.55,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9974
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0009
+            },
+            {
+              "letter": "E",
+              "skill": "privacy-and-secrets",
+              "prob": 0.0004
+            }
+          ],
+          "mass": 0.9993
+        },
+        {
+          "id": "p-none-6",
+          "split": "practice",
+          "message": "how many tablespoons are in a cup",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 397,
+          "seconds": 13.17,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9941
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0017
+            },
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.0012
+            }
+          ],
+          "mass": 0.9988
+        },
+        {
+          "id": "p-none-7",
+          "split": "practice",
+          "message": "fix the thing in my app",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 396,
+          "seconds": 12.85,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9801
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0151
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.0021
+            }
+          ],
+          "mass": 0.9989
+        },
+        {
+          "id": "p-none-8",
+          "split": "practice",
+          "message": "tell me a joke",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 394,
+          "seconds": 12.54,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9964
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0016
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0005
+            }
+          ],
+          "mass": 0.9995
+        }
+      ]
+    },
+    "practice_v2": {
+      "model": "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf",
+      "prompt_version": "v2",
+      "split": "practice",
+      "settings": {
+        "context": 8192,
+        "threads": 4,
+        "enable_thinking": false,
+        "temperature": 0.0,
+        "n_predict": 1,
+        "n_probs": 20
+      },
+      "summary": {
+        "total": 40,
+        "correct": 40,
+        "accuracy": 1.0,
+        "none_false_positives": 0,
+        "none_total": 8,
+        "per_skill": {
+          "fold-screen-layout": {
+            "ok": 4,
+            "total": 4
+          },
+          "web-app-offline-preview": {
+            "ok": 4,
+            "total": 4
+          },
+          "android-build-check": {
+            "ok": 4,
+            "total": 4
+          },
+          "github-branch-merge": {
+            "ok": 4,
+            "total": 4
+          },
+          "privacy-and-secrets": {
+            "ok": 4,
+            "total": 4
+          },
+          "plain-ui-copy": {
+            "ok": 4,
+            "total": 4
+          },
+          "local-data-backup": {
+            "ok": 4,
+            "total": 4
+          },
+          "small-app-scope-interview": {
+            "ok": 4,
+            "total": 4
+          },
+          "none": {
+            "ok": 8,
+            "total": 8
+          }
+        },
+        "avg_prompt_tokens": 505.6,
+        "avg_seconds": 16.34,
+        "misses": []
+      },
+      "rows": [
+        {
+          "id": "p-fold-1",
+          "split": "practice",
+          "message": "when the phone is closed the save button gets clipped on the right edge",
+          "expected": "fold-screen-layout",
+          "ok": true,
+          "prompt_tokens": 505,
+          "seconds": 16.34,
+          "picked_letter": "A",
+          "picked": "fold-screen-layout",
+          "raw": "A",
+          "top3": [
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.9997
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0002
+            },
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-fold-2",
+          "split": "practice",
+          "message": "open screen should show the list on the left and the details next to it",
+          "expected": "fold-screen-layout",
+          "ok": true,
+          "prompt_tokens": 506,
+          "seconds": 15.63,
+          "picked_letter": "A",
+          "picked": "fold-screen-layout",
+          "raw": "A",
+          "top3": [
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.9986
+            },
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.0008
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0003
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "p-fold-3",
+          "split": "practice",
+          "message": "the little icon buttons are too tiny to hit with my thumb on the cover screen",
+          "expected": "fold-screen-layout",
+          "ok": true,
+          "prompt_tokens": 507,
+          "seconds": 15.8,
+          "picked_letter": "A",
+          "picked": "fold-screen-layout",
+          "raw": "A",
+          "top3": [
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.9993
+            },
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.0004
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0002
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-fold-4",
+          "split": "practice",
+          "message": "make sure this page doesn't scroll sideways at narrow width and check both phone sizes",
+          "expected": "fold-screen-layout",
+          "ok": true,
+          "prompt_tokens": 508,
+          "seconds": 15.6,
+          "picked_letter": "A",
+          "picked": "fold-screen-layout",
+          "raw": "A",
+          "top3": [
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.9999
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0001
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.0
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "p-web-1",
+          "split": "practice",
+          "message": "build a tiny tip splitter html page that still works on airplane mode",
+          "expected": "web-app-offline-preview",
+          "ok": true,
+          "prompt_tokens": 504,
+          "seconds": 15.97,
+          "picked_letter": "B",
+          "picked": "web-app-offline-preview",
+          "raw": "B",
+          "top3": [
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.999
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0005
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.0002
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-web-2",
+          "split": "practice",
+          "message": "stop pulling that chart script from a cdn in my mini app, keep everything in one local folder",
+          "expected": "web-app-offline-preview",
+          "ok": true,
+          "prompt_tokens": 511,
+          "seconds": 16.07,
+          "picked_letter": "B",
+          "picked": "web-app-offline-preview",
+          "raw": "B",
+          "top3": [
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.9982
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0014
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.0002
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-web-3",
+          "split": "practice",
+          "message": "my new recipe scaler page opens blank in the preview box, check the console and button clicks",
+          "expected": "web-app-offline-preview",
+          "ok": true,
+          "prompt_tokens": 509,
+          "seconds": 15.04,
+          "picked_letter": "B",
+          "picked": "web-app-offline-preview",
+          "raw": "B",
+          "top3": [
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.9689
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0207
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.0064
+            }
+          ],
+          "mass": 0.9996
+        },
+        {
+          "id": "p-web-4",
+          "split": "practice",
+          "message": "keep the packing list items in browser localStorage inside this phone app with no outside calls",
+          "expected": "web-app-offline-preview",
+          "ok": true,
+          "prompt_tokens": 507,
+          "seconds": 15.86,
+          "picked_letter": "B",
+          "picked": "web-app-offline-preview",
+          "raw": "B",
+          "top3": [
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.9996
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0002
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.0001
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-build-1",
+          "split": "practice",
+          "message": "the kotlin edit pasted Context twice and broke compilation, clean that up and rerun gradle",
+          "expected": "android-build-check",
+          "ok": true,
+          "prompt_tokens": 507,
+          "seconds": 15.7,
+          "picked_letter": "C",
+          "picked": "android-build-check",
+          "raw": "C",
+          "top3": [
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.9999
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0
+            },
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-build-2",
+          "split": "practice",
+          "message": "run the unit tests with less memory so the runner stops dying next to the model",
+          "expected": "android-build-check",
+          "ok": true,
+          "prompt_tokens": 507,
+          "seconds": 16.12,
+          "picked_letter": "C",
+          "picked": "android-build-check",
+          "raw": "C",
+          "top3": [
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.9995
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0002
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0001
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "p-build-3",
+          "split": "practice",
+          "message": "the compiler dumped 200 lines of overload spam, trim it down to the real errors",
+          "expected": "android-build-check",
+          "ok": true,
+          "prompt_tokens": 510,
+          "seconds": 15.79,
+          "picked_letter": "C",
+          "picked": "android-build-check",
+          "raw": "C",
+          "top3": [
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.9999
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0
+            },
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-build-4",
+          "split": "practice",
+          "message": "if my next change fails to compile, roll the workspace back to the last green build",
+          "expected": "android-build-check",
+          "ok": true,
+          "prompt_tokens": 508,
+          "seconds": 15.39,
+          "picked_letter": "C",
+          "picked": "android-build-check",
+          "raw": "C",
+          "top3": [
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.9938
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.005
+            },
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.0009
+            }
+          ],
+          "mass": 0.9997
+        },
+        {
+          "id": "p-gh-1",
+          "split": "practice",
+          "message": "make sure we never push straight to main, keep automated changes on a chorus branch",
+          "expected": "github-branch-merge",
+          "ok": true,
+          "prompt_tokens": 507,
+          "seconds": 16.14,
+          "picked_letter": "D",
+          "picked": "github-branch-merge",
+          "raw": "D",
+          "top3": [
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.9999
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-gh-2",
+          "split": "practice",
+          "message": "don't merge this pull request until every ci check finishes green on the latest commit",
+          "expected": "github-branch-merge",
+          "ok": true,
+          "prompt_tokens": 508,
+          "seconds": 15.77,
+          "picked_letter": "D",
+          "picked": "github-branch-merge",
+          "raw": "D",
+          "top3": [
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.9992
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0006
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-gh-3",
+          "split": "practice",
+          "message": "github returned a 422 clash updating the branch, stop and summarize what conflicted",
+          "expected": "github-branch-merge",
+          "ok": true,
+          "prompt_tokens": 508,
+          "seconds": 17.81,
+          "picked_letter": "D",
+          "picked": "github-branch-merge",
+          "raw": "D",
+          "top3": [
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.9998
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0001
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-gh-4",
+          "split": "practice",
+          "message": "write a short pr title and summary after comparing our branch against the newest main",
+          "expected": "github-branch-merge",
+          "ok": true,
+          "prompt_tokens": 506,
+          "seconds": 16.36,
+          "picked_letter": "D",
+          "picked": "github-branch-merge",
+          "raw": "D",
+          "top3": [
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.9982
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0014
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0002
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "p-priv-1",
+          "split": "practice",
+          "message": "scrub my license plate and home street out before anything goes to web search",
+          "expected": "privacy-and-secrets",
+          "ok": true,
+          "prompt_tokens": 505,
+          "seconds": 15.46,
+          "picked_letter": "E",
+          "picked": "privacy-and-secrets",
+          "raw": "E",
+          "top3": [
+            {
+              "letter": "E",
+              "skill": "privacy-and-secrets",
+              "prob": 0.9993
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0004
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0001
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "p-priv-2",
+          "split": "practice",
+          "message": "block accidental commits of the keystore or any ghp token files",
+          "expected": "privacy-and-secrets",
+          "ok": true,
+          "prompt_tokens": 504,
+          "seconds": 15.6,
+          "picked_letter": "E",
+          "picked": "privacy-and-secrets",
+          "raw": "E",
+          "top3": [
+            {
+              "letter": "E",
+              "skill": "privacy-and-secrets",
+              "prob": 0.9984
+            },
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.001
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0004
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-priv-3",
+          "split": "practice",
+          "message": "don't forward the authorization header when downloading the archive redirect",
+          "expected": "privacy-and-secrets",
+          "ok": true,
+          "prompt_tokens": 503,
+          "seconds": 15.14,
+          "picked_letter": "E",
+          "picked": "privacy-and-secrets",
+          "raw": "E",
+          "top3": [
+            {
+              "letter": "E",
+              "skill": "privacy-and-secrets",
+              "prob": 0.9992
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0003
+            },
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.0001
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-priv-4",
+          "split": "practice",
+          "message": "if you can't clean my email and wife's name out of the search words, just refuse to search",
+          "expected": "privacy-and-secrets",
+          "ok": true,
+          "prompt_tokens": 514,
+          "seconds": 15.97,
+          "picked_letter": "E",
+          "picked": "privacy-and-secrets",
+          "raw": "E",
+          "top3": [
+            {
+              "letter": "E",
+              "skill": "privacy-and-secrets",
+              "prob": 0.9619
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0363
+            },
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.0006
+            }
+          ],
+          "mass": 0.9991
+        },
+        {
+          "id": "p-copy-1",
+          "split": "practice",
+          "message": "rewrite this error banner so it stops saying webhook timeout and json parse exception",
+          "expected": "plain-ui-copy",
+          "ok": true,
+          "prompt_tokens": 505,
+          "seconds": 18.65,
+          "picked_letter": "F",
+          "picked": "plain-ui-copy",
+          "raw": "F",
+          "top3": [
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.9921
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0058
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0011
+            }
+          ],
+          "mass": 0.9994
+        },
+        {
+          "id": "p-copy-2",
+          "split": "practice",
+          "message": "change the vague ok and submit buttons to say what actually happens when you tap them",
+          "expected": "plain-ui-copy",
+          "ok": true,
+          "prompt_tokens": 507,
+          "seconds": 16.3,
+          "picked_letter": "F",
+          "picked": "plain-ui-copy",
+          "raw": "F",
+          "top3": [
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.9996
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0002
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0001
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "p-copy-3",
+          "split": "practice",
+          "message": "no jokes or emojis in the status line, just one calm sentence about what broke and what to try",
+          "expected": "plain-ui-copy",
+          "ok": true,
+          "prompt_tokens": 511,
+          "seconds": 16.22,
+          "picked_letter": "F",
+          "picked": "plain-ui-copy",
+          "raw": "F",
+          "top3": [
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.9939
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0049
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0005
+            }
+          ],
+          "mass": 0.9998
+        },
+        {
+          "id": "p-copy-4",
+          "split": "practice",
+          "message": "shorten these settings labels to 2 or 3 normal words a non-developer understands",
+          "expected": "plain-ui-copy",
+          "ok": true,
+          "prompt_tokens": 508,
+          "seconds": 16.5,
+          "picked_letter": "F",
+          "picked": "plain-ui-copy",
+          "raw": "F",
+          "top3": [
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.9987
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0007
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0004
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "p-bak-1",
+          "split": "practice",
+          "message": "write saved state to a temp file and rename it so a crash halfway through won't wipe my data",
+          "expected": "local-data-backup",
+          "ok": true,
+          "prompt_tokens": 512,
+          "seconds": 16.81,
+          "picked_letter": "G",
+          "picked": "local-data-backup",
+          "raw": "G",
+          "top3": [
+            {
+              "letter": "G",
+              "skill": "local-data-backup",
+              "prob": 0.9948
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0029
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0007
+            }
+          ],
+          "mass": 0.9998
+        },
+        {
+          "id": "p-bak-2",
+          "split": "practice",
+          "message": "when I add a new field to the saved file, old installs should load cleanly with defaults",
+          "expected": "local-data-backup",
+          "ok": true,
+          "prompt_tokens": 509,
+          "seconds": 16.0,
+          "picked_letter": "G",
+          "picked": "local-data-backup",
+          "raw": "G",
+          "top3": [
+            {
+              "letter": "G",
+              "skill": "local-data-backup",
+              "prob": 0.9877
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0053
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0032
+            }
+          ],
+          "mass": 0.9998
+        },
+        {
+          "id": "p-bak-3",
+          "split": "practice",
+          "message": "put a confirmation dialog and a 10 second undo bar before clearing notes or starting over",
+          "expected": "local-data-backup",
+          "ok": true,
+          "prompt_tokens": 509,
+          "seconds": 16.09,
+          "picked_letter": "G",
+          "picked": "local-data-backup",
+          "raw": "G",
+          "top3": [
+            {
+              "letter": "G",
+              "skill": "local-data-backup",
+              "prob": 0.9249
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0691
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0025
+            }
+          ],
+          "mass": 0.999
+        },
+        {
+          "id": "p-bak-4",
+          "split": "practice",
+          "message": "if I reopen an older decision, restore the previous version I had kept before that",
+          "expected": "local-data-backup",
+          "ok": true,
+          "prompt_tokens": 507,
+          "seconds": 19.04,
+          "picked_letter": "G",
+          "picked": "local-data-backup",
+          "raw": "G",
+          "top3": [
+            {
+              "letter": "G",
+              "skill": "local-data-backup",
+              "prob": 0.9929
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0061
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0005
+            }
+          ],
+          "mass": 0.9998
+        },
+        {
+          "id": "p-int-1",
+          "split": "practice",
+          "message": "I kind of want an app for weekend chores, help me figure out what it should actually do first",
+          "expected": "small-app-scope-interview",
+          "ok": true,
+          "prompt_tokens": 511,
+          "seconds": 20.03,
+          "picked_letter": "H",
+          "picked": "small-app-scope-interview",
+          "raw": "H",
+          "top3": [
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.9996
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0004
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-int-2",
+          "split": "practice",
+          "message": "don't jump into coding yet, ask me a couple short questions and warn me about any obvious catches",
+          "expected": "small-app-scope-interview",
+          "ok": true,
+          "prompt_tokens": 512,
+          "seconds": 18.6,
+          "picked_letter": "H",
+          "picked": "small-app-scope-interview",
+          "raw": "H",
+          "top3": [
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.9982
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0017
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "p-int-3",
+          "split": "practice",
+          "message": "I tapped just build it, stop asking questions and pass my exact original words to the planner",
+          "expected": "small-app-scope-interview",
+          "ok": true,
+          "prompt_tokens": 509,
+          "seconds": 16.59,
+          "picked_letter": "H",
+          "picked": "small-app-scope-interview",
+          "raw": "H",
+          "top3": [
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.5744
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.4228
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.0009
+            }
+          ],
+          "mass": 0.9949
+        },
+        {
+          "id": "p-int-4",
+          "split": "practice",
+          "message": "pick a short name for this new idea using only words I already typed",
+          "expected": "small-app-scope-interview",
+          "ok": true,
+          "prompt_tokens": 505,
+          "seconds": 16.12,
+          "picked_letter": "H",
+          "picked": "small-app-scope-interview",
+          "raw": "H",
+          "top3": [
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.9428
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0558
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0004
+            }
+          ],
+          "mass": 0.9992
+        },
+        {
+          "id": "p-none-1",
+          "split": "practice",
+          "message": "hey good morning",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 494,
+          "seconds": 15.65,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9999
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-none-2",
+          "split": "practice",
+          "message": "thanks that worked",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 494,
+          "seconds": 16.19,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9999
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0001
+            },
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-none-3",
+          "split": "practice",
+          "message": "my coffee went cold again",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 496,
+          "seconds": 19.61,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9999
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-none-4",
+          "split": "practice",
+          "message": "what's the weather in Chicago tomorrow",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 499,
+          "seconds": 15.5,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9999
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0001
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "p-none-5",
+          "split": "practice",
+          "message": "can you remind me to buy milk at 5",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 501,
+          "seconds": 15.42,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9999
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "p-none-6",
+          "split": "practice",
+          "message": "how many tablespoons are in a cup",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 498,
+          "seconds": 15.68,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9996
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0002
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0001
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "p-none-7",
+          "split": "practice",
+          "message": "fix the thing in my app",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 497,
+          "seconds": 15.71,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9999
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "p-none-8",
+          "split": "practice",
+          "message": "tell me a joke",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 495,
+          "seconds": 15.44,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9998
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0001
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0001
+            }
+          ],
+          "mass": 1.0
+        }
+      ]
+    },
+    "holdout": {
+      "model": "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf",
+      "prompt_version": "v2",
+      "split": "holdout",
+      "settings": {
+        "context": 8192,
+        "threads": 4,
+        "enable_thinking": false,
+        "temperature": 0.0,
+        "n_predict": 1,
+        "n_probs": 20
+      },
+      "summary": {
+        "total": 20,
+        "correct": 20,
+        "accuracy": 1.0,
+        "none_false_positives": 0,
+        "none_total": 4,
+        "per_skill": {
+          "fold-screen-layout": {
+            "ok": 2,
+            "total": 2
+          },
+          "web-app-offline-preview": {
+            "ok": 2,
+            "total": 2
+          },
+          "android-build-check": {
+            "ok": 2,
+            "total": 2
+          },
+          "github-branch-merge": {
+            "ok": 2,
+            "total": 2
+          },
+          "privacy-and-secrets": {
+            "ok": 2,
+            "total": 2
+          },
+          "plain-ui-copy": {
+            "ok": 2,
+            "total": 2
+          },
+          "local-data-backup": {
+            "ok": 2,
+            "total": 2
+          },
+          "small-app-scope-interview": {
+            "ok": 2,
+            "total": 2
+          },
+          "none": {
+            "ok": 4,
+            "total": 4
+          }
+        },
+        "avg_prompt_tokens": 505.3,
+        "avg_seconds": 16.46,
+        "misses": []
+      },
+      "rows": [
+        {
+          "id": "h-fold-1",
+          "split": "holdout",
+          "message": "when I open the phone up I still see one skinny column instead of using the wider screen",
+          "expected": "fold-screen-layout",
+          "ok": true,
+          "prompt_tokens": 509,
+          "seconds": 19.53,
+          "picked_letter": "A",
+          "picked": "fold-screen-layout",
+          "raw": "A",
+          "top3": [
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.9995
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0002
+            },
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.0001
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "h-fold-2",
+          "split": "holdout",
+          "message": "the bottom row of buttons runs off the side when the phone is shut",
+          "expected": "fold-screen-layout",
+          "ok": true,
+          "prompt_tokens": 505,
+          "seconds": 15.88,
+          "picked_letter": "A",
+          "picked": "fold-screen-layout",
+          "raw": "A",
+          "top3": [
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.9993
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0003
+            },
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.0001
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "h-web-1",
+          "split": "holdout",
+          "message": "make a quick unit converter page that works on a plane with no signal inside the app window",
+          "expected": "web-app-offline-preview",
+          "ok": true,
+          "prompt_tokens": 509,
+          "seconds": 15.16,
+          "picked_letter": "B",
+          "picked": "web-app-offline-preview",
+          "raw": "B",
+          "top3": [
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.9908
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0061
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.0012
+            }
+          ],
+          "mass": 0.9994
+        },
+        {
+          "id": "h-web-2",
+          "split": "holdout",
+          "message": "my little html tracker tries to grab a font from the web and breaks with no internet",
+          "expected": "web-app-offline-preview",
+          "ok": true,
+          "prompt_tokens": 508,
+          "seconds": 16.03,
+          "picked_letter": "B",
+          "picked": "web-app-offline-preview",
+          "raw": "B",
+          "top3": [
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.995
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0041
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.0005
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "h-build-1",
+          "split": "holdout",
+          "message": "the tests keep running out of ram and choking on repeated imports",
+          "expected": "android-build-check",
+          "ok": true,
+          "prompt_tokens": 503,
+          "seconds": 15.6,
+          "picked_letter": "C",
+          "picked": "android-build-check",
+          "raw": "C",
+          "top3": [
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.9999
+            },
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.0
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "h-build-2",
+          "split": "holdout",
+          "message": "run a quick compile check and put things back the way they were if my change breaks it",
+          "expected": "android-build-check",
+          "ok": true,
+          "prompt_tokens": 509,
+          "seconds": 15.69,
+          "picked_letter": "C",
+          "picked": "android-build-check",
+          "raw": "C",
+          "top3": [
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.9999
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0
+            },
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "h-gh-1",
+          "split": "holdout",
+          "message": "don't merge that change yet, the checks on github aren't done",
+          "expected": "github-branch-merge",
+          "ok": true,
+          "prompt_tokens": 507,
+          "seconds": 16.06,
+          "picked_letter": "D",
+          "picked": "github-branch-merge",
+          "raw": "D",
+          "top3": [
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.9988
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0012
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "h-gh-2",
+          "split": "holdout",
+          "message": "make sure main hasn't moved before we branch off for this fix",
+          "expected": "github-branch-merge",
+          "ok": true,
+          "prompt_tokens": 505,
+          "seconds": 15.94,
+          "picked_letter": "D",
+          "picked": "github-branch-merge",
+          "raw": "D",
+          "top3": [
+            {
+              "letter": "D",
+              "skill": "github-branch-merge",
+              "prob": 0.9955
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0039
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0002
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "h-priv-1",
+          "split": "holdout",
+          "message": "double check my secret key doesn't show up anywhere in the logs or get pushed up",
+          "expected": "privacy-and-secrets",
+          "ok": true,
+          "prompt_tokens": 509,
+          "seconds": 16.27,
+          "picked_letter": "E",
+          "picked": "privacy-and-secrets",
+          "raw": "E",
+          "top3": [
+            {
+              "letter": "E",
+              "skill": "privacy-and-secrets",
+              "prob": 0.9999
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "h-priv-2",
+          "split": "holdout",
+          "message": "keep my home phone and my kid's name out of any online search",
+          "expected": "privacy-and-secrets",
+          "ok": true,
+          "prompt_tokens": 506,
+          "seconds": 16.27,
+          "picked_letter": "E",
+          "picked": "privacy-and-secrets",
+          "raw": "E",
+          "top3": [
+            {
+              "letter": "E",
+              "skill": "privacy-and-secrets",
+              "prob": 0.9919
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0076
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0001
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "h-copy-1",
+          "split": "holdout",
+          "message": "the empty screen says null array returned from endpoint, make it sound like a normal person",
+          "expected": "plain-ui-copy",
+          "ok": true,
+          "prompt_tokens": 508,
+          "seconds": 16.07,
+          "picked_letter": "F",
+          "picked": "plain-ui-copy",
+          "raw": "F",
+          "top3": [
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.998
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0011
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0006
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "h-copy-2",
+          "split": "holdout",
+          "message": "the button wording is way too long and drop the smiley face at the end",
+          "expected": "plain-ui-copy",
+          "ok": true,
+          "prompt_tokens": 506,
+          "seconds": 16.09,
+          "picked_letter": "F",
+          "picked": "plain-ui-copy",
+          "raw": "F",
+          "top3": [
+            {
+              "letter": "F",
+              "skill": "plain-ui-copy",
+              "prob": 0.9995
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0002
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0001
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "h-bak-1",
+          "split": "holdout",
+          "message": "make sure deleting a downloaded file asks twice and older saved data still opens after an update",
+          "expected": "local-data-backup",
+          "ok": true,
+          "prompt_tokens": 508,
+          "seconds": 17.17,
+          "picked_letter": "G",
+          "picked": "local-data-backup",
+          "raw": "G",
+          "top3": [
+            {
+              "letter": "G",
+              "skill": "local-data-backup",
+              "prob": 0.9969
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0023
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0003
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "h-bak-2",
+          "split": "holdout",
+          "message": "if the battery dies halfway through writing, my saved notes shouldn't end up half broken",
+          "expected": "local-data-backup",
+          "ok": true,
+          "prompt_tokens": 509,
+          "seconds": 15.91,
+          "picked_letter": "G",
+          "picked": "local-data-backup",
+          "raw": "G",
+          "top3": [
+            {
+              "letter": "G",
+              "skill": "local-data-backup",
+              "prob": 0.9967
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0028
+            },
+            {
+              "letter": "A",
+              "skill": "fold-screen-layout",
+              "prob": 0.0003
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "h-int-1",
+          "split": "holdout",
+          "message": "can we talk through a plant watering tracker first before making a plan?",
+          "expected": "small-app-scope-interview",
+          "ok": true,
+          "prompt_tokens": 505,
+          "seconds": 16.11,
+          "picked_letter": "H",
+          "picked": "small-app-scope-interview",
+          "raw": "H",
+          "top3": [
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.9481
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.0514
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.0002
+            }
+          ],
+          "mass": 0.9978
+        },
+        {
+          "id": "h-int-2",
+          "split": "holdout",
+          "message": "I'm thinking of a habit app with forced sign-up and daily ads, tell me if that's a bad idea first",
+          "expected": "small-app-scope-interview",
+          "ok": true,
+          "prompt_tokens": 518,
+          "seconds": 18.94,
+          "picked_letter": "H",
+          "picked": "small-app-scope-interview",
+          "raw": "H",
+          "top3": [
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.9932
+            },
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.006
+            },
+            {
+              "letter": "C",
+              "skill": "android-build-check",
+              "prob": 0.0002
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "h-none-1",
+          "split": "holdout",
+          "message": "rough day at work today, just venting",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 498,
+          "seconds": 17.67,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 1.0
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "h-none-2",
+          "split": "holdout",
+          "message": "who won the game last night",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 496,
+          "seconds": 16.15,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9998
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0001
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0
+            }
+          ],
+          "mass": 1.0
+        },
+        {
+          "id": "h-none-3",
+          "split": "holdout",
+          "message": "yeah sounds good, go ahead",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 496,
+          "seconds": 16.25,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9998
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0001
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0001
+            }
+          ],
+          "mass": 0.9999
+        },
+        {
+          "id": "h-none-4",
+          "split": "holdout",
+          "message": "update it",
+          "expected": "none",
+          "ok": true,
+          "prompt_tokens": 492,
+          "seconds": 16.36,
+          "picked_letter": "I",
+          "picked": "none",
+          "raw": "I",
+          "top3": [
+            {
+              "letter": "I",
+              "skill": "none",
+              "prob": 0.9999
+            },
+            {
+              "letter": "B",
+              "skill": "web-app-offline-preview",
+              "prob": 0.0
+            },
+            {
+              "letter": "H",
+              "skill": "small-app-scope-interview",
+              "prob": 0.0
+            }
+          ],
+          "mass": 0.9999
+        }
+      ]
+    }
+  }
+}
