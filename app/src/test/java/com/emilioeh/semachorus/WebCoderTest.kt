@@ -98,6 +98,16 @@ class WebCoderTest {
         assertEquals(Work.Done, shop.run(shop.change).last()); assertTrue("Split" in shop.file("index.html"))
     }
 
+    @Test fun `a clock that only a button gets going also goes on after opening again`() {
+        val tea = "(function() {\n  let id = null, ends = +localStorage.getItem('ends');\n  function draw() {\n    if (ends) { out.textContent = ends - Date.now(); }\n  }\n  function start(m) {\n    id = setInterval(draw, 1000);\n    draw();\n  }\n  btn.addEventListener('click', () => start(3));\n  draw();\n})();"
+        fun shown(back: String) = listOf("Tea", "Tea\n02:59", "Tea\n02:55", "Tea\n00:54", "Tea\nDone!", "Tea\n$back")
+        val check = PageCheck { root -> PageReport(shows = 20, moments = shown(if ("goes on" in File(root, "app.js").readText()) "00:50" else "00:54")) }
+        val shop = Shop(tmp.newFolder(), Coder("I can't."), check); shop.ws.write("index.html", page); shop.ws.write("app.js", tea); val turns = shop.coder.prompts.size
+        val built = shop.run(shop.build).last() as Work.Built; assertNull(built.fix); assertEquals("no model needed", turns, shop.coder.prompts.size)
+        assertTrue(shop.file("app.js"), "  draw();\n  setInterval(draw, 1000); // goes on after the app was closed\n})();" in shop.file("app.js")); assertFalse(WebCoder.tick(shop.ws))
+        shop.ws.write("app.js", tea.replace("  draw();\n})", "})")); assertFalse("nothing draws when it opens", WebCoder.tick(shop.ws))
+    }
+
     @Test fun `the app itself fixes a page that is a bit too wide`() {
         val check = PageCheck { root -> if (Regex("^\\*.*border-box").containsMatchIn(File(root, "style.css").readText())) PageReport(shows = 20) else PageReport(shows = 20, wide = 48, sticks = "main#app, 428 px wide") }
         val shop = Shop(tmp.newFolder(), Coder("I can't."), check, kept); val turns = shop.coder.prompts.size

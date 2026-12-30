@@ -161,6 +161,10 @@ internal class WebCoder(
         if (keptRoot == null) fit(ws)
         var best = opener.check(ws.webRoot()!!); if (best.wide > 8 && fit(ws)) best = opener.check(ws.webRoot()!!)
         if (best.bare.isNotEmpty() && dress(ws)) best = opener.check(ws.webRoot()!!)
+        // Three of three tea timers stood still after opening again. The line that is missing is always the same one, so code puts it in.
+        suspend fun goesOn(r: PageReport): PageReport { if (r.broken.none { STILL in it }) return r; val had = snapshot(ws); if (!tick(ws)) return r
+            val next = opener.check(ws.webRoot()!!); return if (bad(next) < bad(r)) next else { restore(ws, had); r } }
+        best = goesOn(best)
         var files = snapshot(ws); var now = best; first = best; var unfit = ""
         for (round in 1..5) {
             val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now) + (if (same(now)) listOf(SAME) else emptyList()) + pushed(now)
@@ -188,6 +192,7 @@ internal class WebCoder(
             if (keptRoot == null || best.wide > 8) fit(ws)
             ownDay(ws)
             now = opener.check(ws.webRoot()!!); if (now.bare.isNotEmpty() && dress(ws)) now = opener.check(ws.webRoot()!!)
+            now = goesOn(now)
             // Worse than before: go back, and try from there.
             if (bad(now) <= bad(best)) { best = now; files = snapshot(ws) } else { restore(ws, files); now = best }
         }
@@ -309,6 +314,18 @@ internal class WebCoder(
             ws.write("style.css", PLAIN + css.readText()); return true
         }
         private const val PLAIN = "button { min-height: 44px; padding: 8px 16px; font: inherit; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 10px; }\n"
+
+        const val STILL = "the clock stands still"
+        /** The page draws itself when it opens, but only a button gets its clock going. Then the clock starts there too. */
+        fun tick(ws: Workspace): Boolean {
+            val file = File(ws.workDir, "app.js"); if (!file.isFile) return false
+            val js = file.readText(); val draw = Regex("setInterval\\(\\s*(\\w+)\\s*,\\s*\\d{2,4}\\s*\\)").find(js)?.groupValues?.get(1) ?: return false
+            val lines = js.lines(); val wrapped = lines.firstOrNull { it.isNotBlank() && !it.trim().startsWith("//") }.orEmpty().let { it.trimEnd().endsWith("{") && ("function" in it || "=>" in it) && !Regex("^\\s*(async )?function \\w").containsMatchIn(it) }
+            var deep = 0; var at = -1
+            lines.forEachIndexed { i, line -> if (deep == (if (wrapped) 1 else 0) && Regex("^\\s*$draw\\(\\);?\\s*$").matches(line)) at = i; deep += line.count { it == '{' } - line.count { it == '}' } }
+            if (at < 0 || lines.any { "setInterval($draw, 1000); // goes on" in it }) return false
+            ws.write("app.js", (lines.take(at + 1) + (lines[at].takeWhile { it == ' ' || it == '\t' } + "setInterval($draw, 1000); // goes on after the app was closed") + lines.drop(at + 1)).joinToString("\n")); return true
+        }
 
         fun problems(ws: Workspace) = ws.staticSyntaxCheck() + missing(ws)
 
