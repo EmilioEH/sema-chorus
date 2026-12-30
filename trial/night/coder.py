@@ -279,11 +279,22 @@ class Try:
             a, b = fits[0]["start"], fits[0]["end"]
             if offset:
                 a = max(a, int(offset))
-        b = min(b or len(lines), a + int(limit or 200) - 1, a + 249, len(lines))
         if a > len(lines):
             return f"{p} has only {len(lines)} lines."
+        # The list of imports says nothing and costs a lot of reading, so it is one line here.
+        where = [i for i, l in enumerate(lines, 1) if l.startswith("import ")]
+        first, last = (where[0], where[-1]) if len(where) > 5 else (0, -1)
+        end, most = b or len(lines), min(int(limit or 200), 250)
+        out, n, told = [], max(1, a), 0
+        while n <= min(end, len(lines)) and told < most:
+            if first <= n <= last:
+                out.append(f"{n:>5}\t(imports up to line {last}, Edit adds what you need)")
+                n = last
+            else:
+                out.append(f"{n:>5}\t{lines[n - 1]}")
+            n, told = n + 1, told + 1
+        b, out = n - 1, "\n".join(out)
         self.reads.append((p, a, b))
-        out = "\n".join(f"{n:>5}\t{lines[n - 1]}" for n in range(max(1, a), b + 1))
         return f"{p}, lines {a} to {b} of {len(lines)}\n{out}"
 
     def t_edit(self, file_path="", old_string="", new_string="", replace_all=False, path="", **_):
