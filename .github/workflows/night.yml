@@ -77,7 +77,7 @@ jobs:
         run: for i in $(seq 150); do [ -f trial/done.txt ] && break; sleep 10; done; tail -5 trial/work.log
       - uses: actions/upload-artifact@v4
         with:
-          name: peek-1-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
+          name: peek-1-${{ matrix.job.kind }}-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
           path: |
             trial/results/
             trial/work.log
@@ -85,7 +85,7 @@ jobs:
         run: for i in $(seq 210); do [ -f trial/done.txt ] && break; sleep 10; done; tail -5 trial/work.log
       - uses: actions/upload-artifact@v4
         with:
-          name: peek-2-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
+          name: peek-2-${{ matrix.job.kind }}-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
           path: |
             trial/results/
             trial/work.log
@@ -93,7 +93,7 @@ jobs:
         run: for i in $(seq 300); do [ -f trial/done.txt ] && break; sleep 10; done; tail -5 trial/work.log
       - uses: actions/upload-artifact@v4
         with:
-          name: peek-3-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
+          name: peek-3-${{ matrix.job.kind }}-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
           path: |
             trial/results/
             trial/work.log
@@ -101,7 +101,7 @@ jobs:
         run: for i in $(seq 360); do [ -f trial/done.txt ] && break; sleep 10; done; tail -5 trial/work.log
       - uses: actions/upload-artifact@v4
         with:
-          name: peek-4-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
+          name: peek-4-${{ matrix.job.kind }}-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
           path: |
             trial/results/
             trial/work.log
@@ -109,7 +109,7 @@ jobs:
         run: for i in $(seq 360); do [ -f trial/done.txt ] && break; sleep 10; done; tail -5 trial/work.log
       - uses: actions/upload-artifact@v4
         with:
-          name: peek-5-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
+          name: peek-5-${{ matrix.job.kind }}-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
           path: |
             trial/results/
             trial/work.log
@@ -121,7 +121,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: night-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
+          name: night-${{ matrix.job.kind }}-${{ matrix.job.model }}-${{ matrix.job.task }}-${{ matrix.job.seed }}
           path: trial/results/
 
   keep:

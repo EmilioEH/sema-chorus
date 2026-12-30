@@ -1,0 +1,29 @@
+name: Night shift peek
+
+# Puts the notes of a run that is still working on the branch claude/night-live. Starts when trial/night/peek.json changes.
+on:
+  push:
+    branches: [claude/night-shift]
+    paths: ["trial/night/peek.json"]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  peek:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch the notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN=$(python3 -c "import json; print(json.load(open('trial/night/peek.json'))['run'])")
+          WHAT=$(python3 -c "import json; print(json.load(open('trial/night/peek.json'))['what'])")
+          mkdir -p got && gh run download "$RUN" --pattern "$WHAT*" --dir got
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -q --orphan live && git rm -rfq --cached . 
+          git add -f got && git commit -qm "Notes of run $RUN, $WHAT" && git push -qf origin live:claude/night-live
