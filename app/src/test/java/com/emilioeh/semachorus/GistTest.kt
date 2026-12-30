@@ -124,4 +124,14 @@ class GistTest {
         for (t in listOf("Build me a pushup counter", "can you make me a tea timer")) assertTrue(t, com.emilioeh.semachorus.talk.Prompts.isOrder(t))
         for (t in listOf("Make me laugh", "make me feel better")) assertFalse(t, com.emilioeh.semachorus.talk.Prompts.isOrder(t))
     }
+
+    @Test fun `small talk isn't sold an app`() {
+        val vac = "I think my robot vacuum is avoiding me"
+        assertTrue(Conversation.justTalk(vac, "Hey!")); assertFalse(Conversation.justTalk("I scroll too much at night", null)); assertFalse(Conversation.justTalk("Would a photo work?", "We could build a list."))
+        val squirrel = "That squirrel has better life choices than most people. If you were trying to keep track of that, I'd make a tiny log."
+        assertEquals("That squirrel has better life choices than most people.", Conversation.withoutPitch(squirrel))
+        assertEquals("Maybe a list app?", Conversation.withoutPitch("Maybe a list app?"))
+        assertEquals("That squirrel has better life choices than most people.", Conversation.soFar("That squirrel has better life choices than most people. If you were try", true))
+        assertEquals("That squirrel has better", Conversation.soFar("That squirrel has better", true))
+    }
 }

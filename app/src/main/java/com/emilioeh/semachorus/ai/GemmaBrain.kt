@@ -140,9 +140,13 @@ class GemmaBrain(
         val seen = Conversation.lines + world.chat.filter { !it.mine && it.id < said.id }.takeLast(8).map { it.text }
         val sad = Drafts.soundsHard(said.text)
         val about = aboutTheApp(said, world)
+        val talking = !about && !asIs && !sad && world.item(said.aboutItem) == null && Conversation.justTalk(said.text, before)
+        if (sad && !about) told = listOfNotNull(told, KIND).joinToString(" ")
+        // Words of the work that have no business in an answer to a lost job, like "recipe" and "icons".
+        val work = if (!sad || about) emptySet() else (world.projects.map { it.name } + world.items.filter { it.open }.map { it.title }).flatMap { it.lowercase().split(Regex("\\W+")) }.filter { it.length > 4 && it !in said.text.lowercase() }.toSet()
         var least = 1f to ""
         for (n in 0..2) {
-            val raw = write(Conversation.prompt(said, world, now(), can(), told), if (about) .4f else .8f, said.id + n * 31)
+            val raw = write(Conversation.prompt(said, world, now(), can(), told), if (about) .4f else .8f, said.id + n * 31, talking)
             // "[change Habit App]" doesn't say what to change, so there is nothing to start.
             val heard = Conversation.hear(raw).let { h -> val a = h.act; if (a is Conversation.Act.Build && world.projects.any { p -> a.what.trim().equals(p.name, ignoreCase = true) }) h.copy(act = null) else h }; if (raw.trimStart().startsWith("(")) note(raw.substringBefore(")") + ")")
             if (heard.act == null && !asIs && n < 2 && world.chat.lastOrNull { it.id < said.id && !it.mine }.let { it != null && Agreed.toThat(said.text, it.text) }) { note("[a yes without a line: ${heard.text}]"); saying(null); told = "They just said yes. Write the line in square brackets that starts it: [build: ...] or [change NAME: ...], with what you two settled on. If there is nothing to start, just answer."; continue }
@@ -151,13 +155,13 @@ class GemmaBrain(
                 note("[can't be done: ${heard.text} ${heard.act ?: ""}]"); saying(null); told = listOfNotNull(extra, cant).joinToString(" "); return@let true }?.let { continue }
             if (!asIs) heard.act?.let { act -> note("[$act]"); if (n < 2) act(act, heard.text, said, world)?.let { return it } else null }
             if (heard.act != null && !asIs) { saying(null); told = listOfNotNull(extra, "That can't be done this time. Answer with words.").joinToString(" "); continue }
-            val text = Conversation.tidy(heard.text, asked = world.chat.lastOrNull { !it.mine && it.id < said.id }?.text?.trim()?.endsWith("?") == true && !sad)
+            val text = Conversation.tidy(if (talking) Conversation.withoutPitch(heard.text) else heard.text, asked = world.chat.lastOrNull { !it.mine && it.id < said.id }?.text?.trim()?.endsWith("?") == true && !sad)
             val bad = when {
-                text.isBlank() -> "nothing"; Manners.broken(text) != null -> "a broken word"; Manners.sticks(text) -> "sticky"; Conversation.scolds(text) -> "tells you how to feel"; sad && !about && Conversation.pitches(text) -> "sells something on a rough day"
+                text.isBlank() -> "nothing"; Manners.broken(text) != null -> "a broken word"; Manners.sticks(text) -> "sticky"; Conversation.scolds(text) -> "tells you how to feel"; sad && !about && (Conversation.pitches(text) || text.lowercase().split(Regex("\\W+")).any { it in work || it.trimEnd('s') in work }) -> "sells something on a rough day"
                 news && world.waitingItems(said.projectId).isNotEmpty() && world.projects.none { text.contains(it.name, ignoreCase = true) } && !Regex("\\b(inbox|waiting|waits?|needs? you)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "leaves out what waits"
                 Manners.copied(text, seen) -> "said before"; text.length > 600 -> "too long"; else -> null
             }
-            if (bad != null) { note("[again, $bad: $text]"); saying(null); if ("rough day" in bad) told = listOfNotNull(extra, "They are having a hard time. Only be there for them: no apps, no projects, no offers to make something.").joinToString(" "); continue }
+            if (bad != null) { note("[again, $bad: $text]"); saying(null); if ("rough day" in bad) told = listOfNotNull(extra, KIND).joinToString(" "); continue }
             if (a() == null || Claims.toCheck(text, said, world, about)) {
                 val wrong = talker.choose(Claims.check(said, world, now(), can(), text), "AB")[0]; note("[untrue %.2f]".format(wrong))
                 if (wrong >= Claims.WRONG) {
@@ -182,8 +186,10 @@ class GemmaBrain(
         return null
     }
 
-    private suspend fun write(prompt: String, heat: Float, seed: Int): String {
-        val hears: (String) -> Unit = { raw -> if (clock.first == 0L) clock.first = System.nanoTime() - clock.began; Conversation.soFar(raw).let { if (it.isNotBlank()) saying(it) } }
+    private companion object { const val KIND = "They are having a hard time. Only be there for them, in one or two short sentences. Nothing about apps, projects, the Inbox or the work." }
+
+    private suspend fun write(prompt: String, heat: Float, seed: Int, talking: Boolean = false): String {
+        val hears: (String) -> Unit = { raw -> if (clock.first == 0L) clock.first = System.nanoTime() - clock.began; Conversation.soFar(raw, talking).let { if (it.isNotBlank()) saying(it) } }
         val a = a() ?: return clock.time(voice, true) { it.tell(prompt, 180, heat, seed, hears) }
         clock.byA = true
         return clock.time(a, true) { it.tell(Conversation.qwen(prompt), 180, heat, seed, hears) }

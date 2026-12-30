@@ -140,7 +140,12 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
         return Heard(text.removeRange(m.range).trim(), act.takeUnless { act != Act.GitHub && blank.matches(what.ifEmpty { of }) || of.equals("moon diary", ignoreCase = true) || it is Act.LookUp && it.words.isBlank() || it is Act.Remember && it.what.isBlank() || it is Act.Build && it.what.isBlank() })
     }
     /** What may show on the screen while it is still being written: nothing that could become a line in brackets. */
-    fun soFar(raw: String): String = raw.substringBefore('[').substringBefore('<').replace("**", "").trim()
+    fun soFar(raw: String, talking: Boolean = false): String { val t = raw.substringBefore('[').substringBefore('<').replace("**", "").trim()
+        if (!talking) return t
+        // What may turn into an offer waits until its sentence is complete, so that nothing on the screen disappears again.
+        val all = t.split(end); val open = all.last().takeIf { !Regex("[.!?…]$").containsMatchIn(it) }
+        val done = all.dropLast(if (open == null) 0 else 1).filter { !(lead.containsMatchIn(it.trim().replace('’', '\'')) && sells.containsMatchIn(it)) }
+        return (done + listOfNotNull(open?.takeIf { it.length > 14 && !lead.containsMatchIn(it.trim().replace('’', '\'')) })).joinToString(" ") }
 
     private val end = Regex("(?<=[.!?…])\\s+")
     // What a help desk says when it has nothing to say. Models fall back on it, and it's what made Sema sound like an old chat bot.
@@ -151,6 +156,14 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     // A bad day is no reason for an app.
     private val pitch = Regex("\\b(apps?|build(ing)?|dark mode|projects?|trackers?|whip up|(make|create|set up) (you |us )?(a|an|something)|inbox)\\b", RegexOption.IGNORE_CASE)
     fun pitches(text: String) = pitch.containsMatchIn(text)
+
+    private val wish = Regex("\\b(too (much|many|often)|always|never|should|wish|forget\\w*|lose|lost|track|remember|somewhere|struggl\\w*|hard to|annoying|can't (stop|remember|find|keep)|every (time|day|night|morning)|help)\\b", RegexOption.IGNORE_CASE)
+    /** Only talking: no app in sight, and nothing you'd want solved. */
+    fun justTalk(said: String, before: String?) = !Limits.isMaking(said) && !Limits.isMaking(before.orEmpty()) && !wish.containsMatchIn(said.replace('’', '\'')) && !Prompts.saysBuild(said)
+    private val lead = Regex("^((and|but|so|or|honestly|also|well|just a thought|anyway|you know)[,.]? )*(if you|maybe|we could|we can|i could|i can|i'd|i'll|want( me)?|how about|next time|since you)\\b", RegexOption.IGNORE_CASE)
+    private val sells = Regex("\\b(apps?|build|trackers?|counter|log|whip up|sketch( out)?|make (a|an|you|something|one)|tiny tool|track (that|those|it|how)|bounce ideas)\\b", RegexOption.IGNORE_CASE)
+    /** B can't let a squirrel go by without offering an app for it. That sentence goes, when there is something left without it. */
+    fun withoutPitch(text: String): String { val kept = text.split(end).filter { !(lead.containsMatchIn(it.trim().replace('’', '\'')) && sells.containsMatchIn(it)) }.joinToString(" ").trim(); return if (kept.length < 12) text else kept }
     private val openers = Regex("^(i (totally |completely |really )?(get|hear|understand) (that|it|you|ya|this)( feeling)?|i know, i (know|get it)|fair enough|good question|great question|that's a (great|good) question)[,.!]+\\s+", RegexOption.IGNORE_CASE)
 
     /** Choosing is easier for a small model than writing: it writes a good line and a flat one with the same ease. */
@@ -222,14 +235,16 @@ object Limits {
         Limit("notifications?|notif(y|ies)|remind(s|ers?|ing)? (you|me|us|them)|reminders?|alerts?|pop[- ]?ups?|push (message|alert)s?|goes off|wakes? (you|me) up|alarms?", "send reminders or notifications, or do anything while it's closed"),
         Limit("(play|plays|playing) (a |an |some |the )?(\\w+ )?(sounds?|songs?|music|noises?|beeps?|chimes?)|sounds? loops?|(nature|calming|soothing|gentle) sounds?|beeps?|chimes?|with (a )?sound", "play sound"),
         Limit("(lock|locks|locking|block|blocks|blocking|close|closes) (up |out )?(the |your |my |you out of |other |all )?(\\w+ )?(phone|screen|apps?|feed|instagram|tiktok|internet)|locks? you out|(takes?|taking) over (the|your) (whole )?(screen|phone)|covers? (the|your) (whole )?screen", "lock or block the phone or other apps, or see what you do in them"),
-        Limit("(track|tracks|tracking|count|counts) how (many|much|long|often)( times)? (you|i) (open|scroll|use|are on|'re on|look at|pick up)[^.]{0,30}|(your|my) screen time", "see how you use the phone or other apps"),
+        Limit("(track|tracks|tracking|count|counts) how (many|much|long|often)( times)? (you|i) (open|scroll|use|are on|'re on|look at|pick up)[^.]{0,30}|(your|my) screen time|(your|my|the) (phone|battery)('s)? (usage|use)|usage or battery", "see how you use the phone or other apps"),
         Limit("sync(s|ed|ing)?|share(d|s)? (it |the |a |them )?(\\w+ )?(with|between|list|pool)|you('d| can| could|'ll)? both (can |could )?(see|add|edit|use)|both of you (can |could )?(see|add|edit)|(her|his|their|both) phones?", "share anything between two phones"),
         Limit("gps|(your|my) location|where you are|calendar", "know where you are or read the calendar"),
-        Limit("home ?screen|widgets?", "go on the home screen"),
+        Limit("(on|to|onto|from) (the |my |your )?home ?screen|widgets?", "go on the home screen"),
     )
     private val no = Regex("\\b(can't|cannot|can not|won't|not|no|never|without|isn't|doesn't|don't|wish|yet|instead of|out of reach|off the table)\\b", RegexOption.IGNORE_CASE)
     private val making = Regex("\\b(apps?|build|make|made|idea|screen|list|timer|tracker|it could|we could|would (it|a|that)|could (it|you|we)|what if)\\b", RegexOption.IGNORE_CASE)
     private fun flat(t: String) = t.replace('’', '\'')
+
+    fun isMaking(text: String) = making.containsMatchIn(flat(text))
 
     /** What you brought up that can't be done. Null when nothing is being made. */
     fun asked(text: String, before: String?): String? { val t = flat(text)
