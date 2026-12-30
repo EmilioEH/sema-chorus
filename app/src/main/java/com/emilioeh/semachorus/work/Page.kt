@@ -58,8 +58,9 @@ object Page {
     ['input','change'].forEach(function(n){e.dispatchEvent(new Event(n,{bubbles:true}))})})};
   var talked=0;['alert','confirm','prompt'].forEach(function(n){var was=window[n];window[n]=function(){talked++;return was.apply(window,arguments)}});
   var label=function(e){return (e.innerText||e.value||e.getAttribute('aria-label')||e.title||'').trim().replace(/\s+/g,' ').slice(0,40)};
+  // Only what can be seen counts: a result written into a hidden box is the very thing to catch.
   var look=function(){var s='';try{s=JSON.stringify(localStorage)}catch(x){}
-    return [talked,document.body.innerText,all('input,textarea,select').map(function(e){return e.type=='checkbox'||e.type=='radio'?e.checked:e.value}).join('~'),all('body,body *').map(function(e){return (seen(e)?1:0)+e.className+(e.getAttribute('style')||'')}).join('~'),s].join('|')};
+    return [talked,document.body.innerText,all('input,textarea,select').map(function(e){return e.type=='checkbox'||e.type=='radio'?e.checked:e.value}).join('~'),all('body,body *').filter(seen).map(function(e){return e.tagName+(e.getAttribute('class')||'')+(e.getAttribute('style')||'')}).join('~'),s].join('|')};
   var slips=function(){(document.body.innerText.match(/\b(NaN|undefined|Infinity)\b|\[object Object\]/g)||[]).forEach(function(w){if(out.odd.indexOf(w)<0)out.odd.push(w)})};
   // Some buttons may do nothing: there is nothing to clear, or it only makes a sound or draws.
   var mayRest=/^(reset|clear|cancel|close|delete|remove|undo|stop|pause|back|ok|x|×|play|sound)\b/i;
