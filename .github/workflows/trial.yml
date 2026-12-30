@@ -162,6 +162,7 @@ jobs:
         run: |
           sudo fallocate -l 10G /mnt/more-swap && sudo chmod 600 /mnt/more-swap
           sudo mkswap /mnt/more-swap >/dev/null && sudo swapon /mnt/more-swap
+          sudo sysctl -q vm.swappiness=10  # drop file copies first, keep the model in memory
           free -h; df -h / /mnt
       - name: Do the job
         env:
@@ -190,6 +191,11 @@ jobs:
           fi
           python3 -m sema_trial.run --task "$TASK" --arm "$ARM" --seed "$SEED" --model "$MODEL" --label "$LABEL" \
             --budget-scale "$SCALE" --max-seconds 18900 --out results --work work "${extra[@]}"
+      - name: Show the try
+        if: always()
+        run: |
+          free -h; grep -E "pswp|oom_kill " /proc/vmstat
+          python3 trial/tools/show_try.py trial/results || true
       - name: Model speed
         if: always()
         run: grep -E "eval time|tokens per second" server.log | tail -6 || true
