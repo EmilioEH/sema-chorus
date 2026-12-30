@@ -50,7 +50,7 @@ USE_APP = {"type": "function", "function": {
                    "Shows the screen at the start and what each step changed. An empty list just shows the screen.",
     "parameters": {"type": "object", "required": ["steps"], "properties": {"steps": {"type": "array", "items": {"type": "object", "required": ["do"], "properties": {
         "do": {"type": "string", "enum": ["tap", "double_tap", "long_press", "drag", "type", "scroll", "back", "reopen", "fold", "unfold", "wait"],
-               "description": "reopen closes the app and opens it again. fold and unfold change the phone's screen."},
+               "description": "reopen closes the app and opens it again, on the list of boards. fold and unfold change the phone's screen."},
         "target": {"type": "string", "description": "words on the button or field"},
         "x": {"type": "number"}, "y": {"type": "number"},
         "dx": {"type": "number", "description": "drag: how far to the right"}, "dy": {"type": "number", "description": "drag: how far down"},

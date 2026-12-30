@@ -192,9 +192,11 @@ class NightHandsTest {
             "back" -> scenario?.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             "reopen" -> launch()
             "fold", "unfold" -> {
+                val onBoard = nodes().any { it.words().second == "Board" }
                 folded = what == "fold"
                 RuntimeEnvironment.setQualifiers(if (folded) "w416dp-h657dp-xxhdpi" else "w711dp-h942dp-xxhdpi")
                 launch()
+                if (onBoard) on(find("Sample Board", false)).performClick()
             }
             else -> error("there is no step called \"$what\"")
         }

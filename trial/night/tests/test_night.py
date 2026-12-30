@@ -135,7 +135,7 @@ class Seeing(unittest.TestCase):
                 if px in (20, 59) or py in (10, 39):
                     b[(py * w + px) * 3:(py * w + px) * 3 + 3] = bytes((130, 90, 230))
         pack = lambda x: {"width": w, "height": h, "screen": [], "picture": base64.b64encode(zlib.compress(bytes(x))).decode()}
-        self.assertEqual(app.drawn_changes(pack(a), pack(b)), ["an outline at (20,10 40x30), now purple #825ae6"])
+        self.assertEqual(app.drawn_changes(pack(a), pack(b)), ["an outline at (20,10 40x30), now purple #825ae6, upright lines at x 20, 59, flat lines at y 10, 39"])
 
 
 class Fake:

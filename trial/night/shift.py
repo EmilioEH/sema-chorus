@@ -93,6 +93,9 @@ def main():
     job = json.loads(os.environ["JOB"])
     server = Server(os.environ["SERVER"], "../model", run.MODELS)
     try:
+        if job["options"].get("eval_tester"):
+            from . import eval_tester
+            return eval_tester.main(job, server)
         if job["options"].get("series"):
             return series_job(job, server)
         server.use(job["model"].split("+")[0])

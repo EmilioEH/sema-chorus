@@ -131,7 +131,7 @@ def _color(c):
     return f"{name} #{c[0]:02x}{c[1]:02x}{c[2]:02x}"
 
 
-def drawn_changes(a, b, most=8):
+def drawn_changes(a, b, most=5):
     """What changed in the drawing itself, away from buttons and words: outlines, dots and filled areas."""
     if not a.get("picture") or not b.get("picture") or a["width"] != b["width"]:
         return []
@@ -169,9 +169,22 @@ def drawn_changes(a, b, most=8):
         ww, hh = max(p[0] for p in got) - l + 1, max(p[1] for p in got) - t + 1
         col = collections.Counter(tuple(y[(q[1] * w + q[0]) * 3:(q[1] * w + q[0]) * 3 + 3]) for q in got).most_common(1)[0][0]
         what = "a dot" if ww <= 18 and hh <= 18 else "a line" if min(ww, hh) <= 5 else "an outline" if len(got) < ww * hh * 0.3 else "an area"
-        out.append((len(got), f"{what} at ({l},{t} {ww}x{hh}), now {_color(col)}"))
+        inside = ""
+        if what == "an outline":
+            # Which lines it is made of: tells one box around two things from a box around each.
+            cols, rows = collections.Counter(p[0] for p in got), collections.Counter(p[1] for p in got)
+            inside = _lines(cols, hh, "upright lines at x") + _lines(rows, ww, "flat lines at y")
+        out.append((len(got), f"{what} at ({l},{t} {ww}x{hh}), now {_color(col)}{inside}"))
+    if len(out) > 60:
+        return ["many things moved or were redrawn"]
     out.sort(key=lambda o: -o[0])
-    return [o[1] for o in out[:most]] + ([f"and {len(out) - most} smaller ones"] if len(out) > most else [])
+    return [o[1] for o in out[:most] if o[0] >= 25 or o is out[0]]
+
+
+def _lines(count, length, words):
+    at = sorted(k for k, n in count.items() if n >= length * 0.4)
+    firsts = [k for i, k in enumerate(at) if i == 0 or k - at[i - 1] > 3]
+    return f", {words} {', '.join(map(str, firsts))}" if firsts else ""
 
 
 def tell(steps, shots, limit=9000):
