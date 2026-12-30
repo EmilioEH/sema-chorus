@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: trial
+  group: trial-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -23,6 +23,7 @@ jobs:
       name: ${{ steps.p.outputs.name }}
       llama: ${{ steps.p.outputs.llama }}
       parallel: ${{ steps.p.outputs.parallel }}
+      live: ${{ steps.p.outputs.live }}
     steps:
       - uses: actions/checkout@v4
       - id: p
@@ -57,6 +58,8 @@ jobs:
   run:
     needs: [plan, model]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # only for the live branch
     timeout-minutes: 350
     name: ${{ matrix.job.label }} / ${{ matrix.job.task }} ${{ matrix.job.arm }} ${{ matrix.job.seed }}
     strategy:
@@ -164,6 +167,12 @@ jobs:
           sudo mkswap /mnt/more-swap >/dev/null && sudo swapon /mnt/more-swap
           sudo sysctl -q vm.swappiness=10  # drop file copies first, keep the model in memory
           free -h; df -h / /mnt
+      - name: Let people read the try while it works
+        if: needs.plan.outputs.live != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LIVE_BRANCH: ${{ needs.plan.outputs.live }}
+        run: nohup python3 trial/tools/push_live.py trial/work/live > /tmp/live.log 2>&1 &
       - name: Do the job
         env:
           TASK: ${{ matrix.job.task }}
@@ -195,6 +204,7 @@ jobs:
         if: always()
         run: |
           free -h; grep -E "pswp|oom_kill " /proc/vmstat
+          cat /tmp/live.log || true
           python3 trial/tools/show_try.py trial/results || true
       - name: Model speed
         if: always()

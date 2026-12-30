@@ -46,6 +46,21 @@ def all_real_tasks():
     return sorted(p.parent.name for p in REAL_TASKS.glob("*/task.json"))
 
 
+class LiveLog(list):
+    """The log of a try, also written to a file as it grows, so a long try can be read while it works."""
+
+    def __init__(self, path):
+        super().__init__()
+        self.path = path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("", encoding="utf-8")
+
+    def append(self, entry):
+        super().append(entry)
+        with open(self.path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": time.strftime("%H:%M:%S"), **entry}) + "\n")
+
+
 def add_request_tests(task, folder):
     """Puts the tests written for this request into the project, where the agent can read and run them."""
     paths = []
@@ -84,7 +99,7 @@ def run_one(name, arm, seed, url, model, out, work, scale=1.0, max_seconds=None,
             can_think=True, label=None, plan_file=None, role_llms=None):
     out_dir = pathlib.Path(out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    log, stats = [], {}
+    log, stats = LiveLog(pathlib.Path(work) / "live" / f"{name}__{arm}__{seed}.jsonl"), {}
 
     if arm in ("check_suite", "real_check_code", "real_check_app"):
         if arm == "check_suite":

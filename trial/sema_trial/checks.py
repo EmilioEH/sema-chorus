@@ -253,7 +253,7 @@ class Report(str):
 
 
 # The model fills most of a GitHub computer's memory, so Gradle has to stay small beside it.
-SMALL_GRADLE = ["--max-workers=2", "-Pkotlin.compiler.execution.strategy=in-process"]
+SMALL_GRADLE = ["-Dorg.gradle.jvmargs=-Xmx2560m -Dfile.encoding=UTF-8", "--max-workers=2", "-Pkotlin.compiler.execution.strategy=in-process"]
 
 
 def android_visible(task, work, timeout=900):

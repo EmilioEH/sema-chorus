@@ -1,4 +1,6 @@
 """Arm A: one agent does everything, with the same budget, checks and rules as the team."""
+import time
+
 from . import app_driver, prompts as P
 from .actions import apply, has_app_actions, has_lookups, parse
 from .checks import BuildGuard, visible
@@ -57,7 +59,11 @@ def run(task, ws, llm, keep_good):
             revert_note = ""
             should_check = changed or (passed is None and not is_android and not looked_up and not used_app) or (done and passed is None)
             if should_check:
+                started = time.time()
                 passed, report = visible(task, ws.work)
+                llm_log = getattr(llm, "log", None)
+                if llm_log:
+                    llm_log[-1]["check_seconds"] = round(time.time() - started)
                 if task.get("with_tests"):
                     keep_good(passed, getattr(report, "rank", (0, 0)))
                 else:
