@@ -150,4 +150,9 @@ class GistTest {
         assertTrue(l.refuses("I can't set reminders for you yet. What were you hoping the reminder would do?")); assertFalse(l.refuses("Sure, I'll remind you at nine.")); assertFalse(l.refuses("Nice one."))
         assertTrue(com.emilioeh.semachorus.talk.Truth.asksWhatWasDone("what did you end up doing for the dark theme")); assertFalse(com.emilioeh.semachorus.talk.Truth.asksWhatWasDone("what did you eat"))
     }
+
+    @Test fun `a clear wish for a new app starts one`() {
+        for (t in listOf("I want an app that tells me when my plants need water", "start a new project for tracking gas mileage", "i want an app that reminds me to drink it", "Build me a pushup counter")) assertTrue(t, Agreed.saysNew(t))
+        for (t in listOf("I wanted to make a whole app for tracking my synth patches", "I want an app", "What if there was an app that locks my phone at 11", "I've got a secret app idea then", "I want a better boss")) assertFalse(t, Agreed.saysNew(t))
+    }
 }

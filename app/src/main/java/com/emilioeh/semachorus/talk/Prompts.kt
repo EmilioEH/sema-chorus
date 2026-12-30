@@ -92,6 +92,9 @@ object Prompts {
     private val ideas = Regex("^(any |a |some |got |need |give me |i need |i want )*(good |nice |cool |better |short |new |other |more )*(names?|ideas?|advice|tips?|words?|titles?)\\b.{0,12}\\b(for|about|on|to)\\b.*", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
     // "Give me an idea" wants an idea, not an app called Idea.
     private val wantsIdea = Regex("\\b(give me|got|have|need|any|suggest|throw me) (an?y? |some |a few )?(good |cool |fun )?(app )?ideas?\\b|\\bwhat (should|could|can) (i|we) (build|make|create)\\b", RegexOption.IGNORE_CASE)
+    private val asksChange = Regex("^((ok|okay|please|hey|sema)[, ]+)*(can|could|would) (you|u) (please |also |just )*(add|change|fix|remove|move|hide|rename|replace|sort|make (it|the|my))\\b.{4,}", RegexOption.IGNORE_CASE)
+    /** "Can you add a search bar?" is an order with manners. */
+    fun asksToChange(text: String) = asksChange.containsMatchIn(text.trim())
     fun isOrder(text: String) = order.matches(text.trim().replace('’', '\''))
     // A new project needs clear words: build, make, an app, something that... Without them Sema asks first.
     private val build = Regex("\\b(build|make|create|design|code|start (a|the|on)|apps?|projects?|widgets?|games?|tools?|websites?|trackers?|something (to|that|for|where|which|like)|(i|we) (want|need)|i'?d (like|love)|idea for)\\b", RegexOption.IGNORE_CASE)

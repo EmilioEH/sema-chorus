@@ -46,7 +46,7 @@ class GemmaBrain(
     }
 
     // Only when that is all you say. "Wait, what does step 2 do?" is a question.
-    private val pause = Regex("^(please |ok(ay)? |you can )*(pause|stop|hold on|wait|take a break)( please| now| it| that| the work| working)*[.! ]*$", RegexOption.IGNORE_CASE)
+    private val pause = Regex("^(please |ok(ay)? |you can )*(hang on,? |hold on,? |wait,? )?(pause|stop|hold on|hang on|wait|take a break)( everything| all of it)?( please| now| it| that| the work| working)*[.! ]*$", RegexOption.IGNORE_CASE)
     private val goOn = Regex("^(please |ok(ay)? |you can )*(resume|continue|go on|carry on|keep going)( please| now| the work| working)*[.! ]*$", RegexOption.IGNORE_CASE)
 
     private suspend fun answer(said: Msg, world: World): Reply {
@@ -89,6 +89,8 @@ class GemmaBrain(
             val truth = "No, " + (if (real.isEmpty()) "these projects are samples that came with the app. Nothing in them was really built." else "not all of it. ${real.joinToString(" and ")} ${if (real.size == 1) "is" else "are"} yours. The rest are samples that came with the app.") + " The talking is real, though."
             return converse(said, world, "The truth: $truth Say that, in your own words.", asIs = true)?.takeIf { Truth.saysMadeUp(it.text) } ?: Reply(truth)
         }
+        // "I want an app that tells me when my plants need water" says it all. The questions come next, one at a time.
+        if (question == null && screen == null && said.projectId == null && Agreed.saysNew(said.text) && Limits.asked(said.text, null) == null) return Reply("", does = Does.StartNewProject)
         var aside = false
         // Your answer to a question before a plan goes to the planner word for word, so first the app finds out if it is one.
         if (question?.await == Await.CLARIFY && !Prompts.isQuestion(said.text) && world.projects.none { it.id != question.projectId && said.text.contains(it.name, ignoreCase = true) }) {
@@ -96,7 +98,7 @@ class GemmaBrain(
             note("[answer %.2f aside %.2f asks %.2f]".format(likely[0], likely[1], likely[2]))
             aside = Interview.heard(likely) == Interview.Heard.ASIDE
             if (Interview.heard(likely) == Interview.Heard.ANSWER) return Reply("", does = Does.TakeAsAnswer)
-        } else if (!asks && (question?.await == Await.WHERE || question?.await == Await.CLARIFY || screen != null || Prompts.isOrder(said.text) && Interview.hasSubject(said.text)))
+        } else if ((!asks || Prompts.asksToChange(said.text)) && (question?.await == Await.WHERE || question?.await == Await.CLARIFY || screen != null || Prompts.isOrder(said.text) && Interview.hasSubject(said.text)))
             ordered(said, world)?.let { return it }
 
         val r = converse(said, world, question?.let { "You asked them: “${it.asks ?: it.text}” They haven't answered that yet. Answer what they say now. The question comes back by itself." })
