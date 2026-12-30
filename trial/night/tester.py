@@ -104,10 +104,10 @@ A programmer made the change. Code used the old app and the new app in every way
 
 Is this part there in the new app, as he would mean it? Fill in, short:
 "shows": Emilio tries this part in the new app. What happens, from first to last? One or two sentences in your own words, only from the facts above. Say it when something doesn't stay or doesn't come back.
-"there": what follows from that. "no" if this part doesn't work, doesn't stay, or works only half. "yes" if it does all he means by it. "not seen" if no fact above is about it."""
+"verdict": what follows from that. "it works" if the new app does what he means by this part. "it fails" if it doesn't, doesn't stay, or does only half of it. "not seen" if no fact above is about it."""
 
-PART_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["shows", "there"], "properties": {
-    "shows": {"type": "string", "minLength": 15, "maxLength": 350}, "there": {"type": "string", "enum": ["no", "yes", "not seen"]}}}
+PART_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["shows", "verdict"], "properties": {
+    "shows": {"type": "string", "minLength": 15, "maxLength": 350}, "verdict": {"type": "string", "enum": ["it works", "it fails", "not seen"]}}}
 
 ONE = """Emilio asked for a change to his app. He wrote:
 {request}
@@ -159,7 +159,7 @@ def judge_each(task, told, llm, most=10, think=0, votes=3):
     wanted, bad, parts, rows = [], [], [], []
 
     def part_of(part, votes, looks):
-        return _most(PART.format(request=task["request"], part=part, told="\n".join(rows_of(told)) + "\n" + board), lambda d: d.get("there") != "no", llm, votes, looks, think=think, schema=PART_SCHEMA)
+        return _most(PART.format(request=task["request"], part=part, told="\n".join(rows_of(told)) + "\n" + board), lambda d: d.get("verdict") != "it fails", llm, votes, looks, think=think, schema=PART_SCHEMA)
 
     def one(row, votes, looks):
         return _most(ONE.format(request=task["request"], board=board, row=re.sub(r"^\d+\. ", "", row)), lambda d: d.get("kind") in ("asked", "harmless"), llm, votes, looks, think=think, schema=ONE_SCHEMA)
@@ -173,16 +173,16 @@ def judge_each(task, told, llm, most=10, think=0, votes=3):
         looks = []
         rows.append([row, looks, one(row, votes, looks)])
     # When the two kinds of answers don't fit together, the ones that said no are asked again, more often.
-    no, off = [p for p in parts if p[2].get("there") == "no"], [r for r in rows if r[2].get("kind") in ("wrong", "lost")]
+    no, off = [p for p in parts if p[2].get("verdict") == "it fails"], [r for r in rows if r[2].get("kind") in ("wrong", "lost")]
     if no and rows and not off and any(r[2].get("kind") == "asked" for r in rows):
         for p in no:
             p[2] = part_of(p[0], votes * 2 + 1, p[1])
-    elif off and not no and all(p[2].get("there") == "yes" for p in parts):
+    elif off and not no and all(p[2].get("verdict") == "it works" for p in parts):
         for r in off:
             r[2] = one(r[0], votes * 2 + 1, r[1])
     for part, _, d in parts:
-        wanted.append({"thing": part, "shown": d.get("there"), "proof": d.get("shows", "")})
-        if d.get("there") == "no":
+        wanted.append({"thing": part, "shown": {"it works": "yes", "it fails": "no"}.get(d.get("verdict"), d.get("verdict")), "proof": d.get("shows", "")})
+        if d.get("verdict") == "it fails":
             bad.append(f"He wants: {part} The app shows: {d.get('shows', '')}")
     for row, _, d in rows:
         wanted.append({"thing": row.splitlines()[0], "shown": d.get("kind"), "proof": d.get("shows", "")})

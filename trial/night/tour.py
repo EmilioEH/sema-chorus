@@ -320,6 +320,10 @@ def _lines(side):
                 lines = "one line" if round(n) == 1 else f"{round(n)} lines"
                 l = re.sub(r"(?: and)? (?:taller|less tall) \([\d.]+ -> \d+\)", "", l) + f", as tall as its words need ({lines})"
                 l = l.replace("it gets, as", "it gets as")
+        m = re.match(r"saved items\[([^\]]+)\]\.(?:fontSize|textSize): ([\d.]+) -> ([\d.]+)$", l)
+        if m:
+            l = f"the letters of {m.group(1)} get {'bigger' if float(m.group(3)) > float(m.group(2)) else 'smaller'} ({m.group(2)} -> {m.group(3)})"
+        l = re.sub(r"^items\[([^\]]+)\]\.(?:fontSize|textSize) stays ([\d.]+)$", r"the letters of \1 stay the same size (\2)", l)
         out.append(l)
     return out
 
