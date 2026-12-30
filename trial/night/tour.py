@@ -141,12 +141,12 @@ def run(new, old, more=True):
                     break
                 had = {_name(n) for n in shots[k - 1]["screen"] if n["kind"] == "input"}
                 for n in now["screen"]:
-                    key = (_name(n) or n["value"], n["over"])
-                    if n["kind"] != "input" or _name(n) in had or key in fields or n["value"].strip("%").isdigit():
+                    key = (_name(n) or n.get("value", ""), n.get("over", False))
+                    if n["kind"] != "input" or _name(n) in had or key in fields or (n.get("value") or "").strip("%").isdigit():
                         continue
                     fields.add(key)
                     # A window has a button to confirm: the last one that isn't for leaving it. Elsewhere a tap on the board does it.
-                    sure = [b for b in (_name(m) for m in now["screen"] if m["kind"] == "button" and m["over"]) if b and not re.search(r"cancel|close|dismiss|back", b, re.I)] if n["over"] else []
+                    sure = [b for b in (_name(m) for m in now["screen"] if m["kind"] == "button" and m.get("over")) if b and not re.search(r"cancel|close|dismiss|back", b, re.I)] if n.get("over") else []
                     end = {"do": "tap", "target": sure[-1]} if sure else {"do": "tap", "target": things[-1]} if things else {"do": "back"}
                     typed += [steps[:k] + [{"do": "type", "target": key[0], "text": w}, end] for w in ("", "Quite another name")]
     done += t.go(typed[:16])
