@@ -98,7 +98,7 @@ class CoderCheck {
         val closes = openIt("<button id=a>Green Tea</button><div id=t></div><div id=r></div>", clock + "let e=+localStorage.e||null;const draw=()=>{const l=e?Math.ceil((e-Date.now())/1000):0;t.textContent=l>0?f(l):'';r.textContent=e&&l<=0?'Tea is ready!':''};a.onclick=()=>{e=Date.now()+180000;localStorage.e=e;draw()};r.addEventListener('click',()=>{e=null;localStorage.removeItem('e');draw()});setInterval(draw,1000);draw()")
         assertTrue("$closes", closes.broken.isEmpty() && closes.moments.size == 6)
         val named = openIt("<style>.out{font-size:18px;color:#fff;background:#123}</style><input id=n type=number><button id=go>Go</button><div id=res class=out></div>", "go.onclick=()=>res.textContent='Each pays '+n.value")
-        assertTrue("$named", named.looks.any { it.startsWith("div#res.out, letters 18 px, #ffffff on #112233") && "Each pays 12" in it })
+        assertTrue("$named", named.looks.any { it.startsWith("div#res.out, letters 18 px, #ffffff on #112233") && " px down: “Each pays 12”" in it })
         val wide = openIt("<main id=app style='width:100%;padding:24px'><button id=go>Go</button><p id=o></p></main>", "go.onclick=()=>o.textContent+=1"); assertTrue("$wide", wide.wide > 8 && "main#app" in wide.sticks)
         val styled = openIt("<style>#a{background:#123;color:#fff}</style><button id=a>One</button><button id=b>Two</button><p id=o></p>", "a.onclick=()=>o.textContent+='1';b.onclick=()=>o.textContent+='2'"); assertTrue("$styled", styled.bare == listOf("Two"))
     }

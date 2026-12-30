@@ -206,6 +206,11 @@ class WebCoderTest {
         val built = shop.run(shop.build).last() as Work.Built; assertTrue("made no difference" in shop.coder.prompts[1]); assertNull(built.fix); assertTrue("#out" in shop.file("style.css"))
     }
 
+    @Test fun `a bigger amount stays on the first screen`() {
+        fun look(size: Int, high: Int) = listOf("h1, letters 28 px bold, #212529, 348 by 42 px, 20 px down: “Bill 1”", "div#pays.big, letters $size px bold, #0d6efd, 308 by $high px, 460 px down: “Each Person Pays \$1.12”")
+        assertTrue(Life.pushedOut(look(32, 96), look(64, 400)).single().startsWith("div#pays.big with “Each Person Pays \$1.12” doesn't fit")); assertEquals(emptyList<String>(), Life.pushedOut(look(32, 96), look(48, 200))); assertEquals(emptyList<String>(), Life.pushedOut(look(32, 500), look(64, 800)))
+    }
+
     @Test fun `what you asked for can't be left out of the plan`() = runBlocking {
         fun plan(get: String, not: String, does: String) = "{\"title\":\"Bill Splitter\",\"youGet\":[\"$get\"],\"notNow\":[$not],\"watchFor\":\"x\",\"screen\":\"a box for the bill\",\"does\":\"$does\",\"example\":\"\"}"
         val coder = Coder(plan("See what each person pays", "\"Tip calculation\", \"History of past splits\"", "divides the bill"), plan("See what each pays with the tip", "\"History of past splits\"", "adds the tip and divides the bill"))

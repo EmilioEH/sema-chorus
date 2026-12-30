@@ -124,6 +124,14 @@ object Life {
     private fun nowhere(words: String, moments: List<String>) = if (moments.size < 3 || !keeps.containsMatchIn(words) || "[box Test]" !in moments[1] + moments[2] || moments.any(::echoes)) null
         else "“Test” was typed in and saved, and it shows up nowhere on the page. Fix: after saving, draw the whole list again where it can be seen, with everything that was entered."
 
+    private val part = Regex("^([^,]*#[^,]*), .*, \\d+ by (\\d+) px, (\\d+) px down(: “(.*)”)?$")
+    /** "A bigger amount" got so big that you had to scroll for it. What showed at a glance has to stay on the first screen. */
+    fun pushedOut(was: List<String>, now: List<String>, high: Int = 800): List<String> {
+        fun ends(l: List<String>) = l.mapNotNull { part.matchEntire(it) }.filter { m -> m.groupValues[5].any(Char::isDigit) }.associate { m -> m.groupValues[1] to (m.groupValues[2].toInt() + m.groupValues[3].toInt() to m.groupValues[5]) }
+        val before = ends(was)
+        return ends(now).filter { (name, e) -> e.first > high && (before[name]?.first ?: return@filter false) <= high }.map { (name, e) -> "$name with “${e.second}” doesn't fit on the first screen anymore: it ends ${e.first} px down, and the screen is $high px high. Before this change it fitted. Fix: only what the user named gets another size, everything else goes back to the size it had. If one number should be big, app.js puts that number in an element of its own, like <span class=\"amount\">, on a line of its own, and only that one gets big." }.take(1)
+    }
+
     /** What worked in [was] and doesn't in [now]. A fix once got rid of a lost check mark by getting rid of the check boxes and the list. */
     fun lost(was: List<String>, now: List<String>, asked: String = ""): List<String> {
         if (was.size < 3 || now.size < 3) return emptyList()
@@ -239,7 +247,7 @@ object Page {
   Array.prototype.slice.call(document.querySelectorAll('body *')).forEach(function(e){if(out.length>=30||/^(SCRIPT|STYLE|TEMPLATE|OPTION)$/.test(e.tagName))return;var r=e.getBoundingClientRect(),s=getComputedStyle(e);if(r.width<2||r.height<2||s.visibility=='hidden')return;
     var t=Array.prototype.filter.call(e.childNodes,function(n){return n.nodeType==3}).map(function(n){return n.textContent}).join(' ').replace(/\s+/g,' ').trim();if(!t&&!/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName))return;
     var c=typeof e.className=='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).join('.'):'',b=hex(s.backgroundColor);
-    out.push(e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+c+', letters '+Math.round(parseFloat(s.fontSize))+' px'+(+s.fontWeight>=600?' bold':'')+', '+hex(s.color)+(b?' on '+b:'')+', '+Math.round(r.width)+' by '+Math.round(r.height)+' px'+(t?': “'+t.slice(0,60)+'”':''))});return JSON.stringify(out)})()"""
+    out.push(e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+c+', letters '+Math.round(parseFloat(s.fontSize))+' px'+(+s.fontWeight>=600?' bold':'')+', '+hex(s.color)+(b?' on '+b:'')+', '+Math.round(r.width)+' by '+Math.round(r.height)+' px, '+Math.round(r.top+scrollY)+' px down'+(t?': “'+t.slice(0,60)+'”':''))});return JSON.stringify(out)})()"""
 
     /** Uses the page once, from the start: fills the boxes, presses every button that adds or starts something, and ticks what can be ticked. */
     const val USE = """(function(){var out={done:false};window.__used=out;

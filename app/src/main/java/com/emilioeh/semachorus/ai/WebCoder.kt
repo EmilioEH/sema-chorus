@@ -153,21 +153,22 @@ internal class WebCoder(
         fun gone(r: PageReport): List<String> = ((if (before == null || removing) emptyList() else before.names.filter { it !in r.names }.map { "The button “$it” was there before this change, and now it's gone." } + Life.lost(before.moments, r.moments, job.ask)) +
             first?.let { f -> f.names.filter { it !in r.names }.map { "The button “$it” was there a moment ago, and now it's gone. Fix what went wrong and keep the button." } + Life.lost(f.moments, r.moments) }.orEmpty()).distinctBy { it.substringBefore(" was there") }
         // "Make it bigger" gave a rule for a part that isn't there. Nothing broke, and nothing changed either.
-        fun same(r: PageReport) = before != null && before.looks.isNotEmpty() && !unseenAsk.containsMatchIn(job.ask) && r.looks == before.looks && r.moments == before.moments && r.names == before.names && r.order == before.order
-        fun bad(r: PageReport) = weight(r) + 4 * gone(r).size + if (same(r)) 3 else 0
+        fun same(r: PageReport) = before != null && before.looks.isNotEmpty() && !unseenAsk.containsMatchIn(job.ask) && still(r.looks) == still(before.looks) && still(r.moments) == still(before.moments) && r.names == before.names && r.order == before.order
+        fun pushed(r: PageReport) = if (before == null) emptyList() else Life.pushedOut(before.looks, r.looks)
+        fun bad(r: PageReport) = weight(r) + 4 * gone(r).size + (if (same(r)) 3 else 0) + 3 * pushed(r).size
         emit(Work.Line("Opening it and pressing every button"))
         val seed = job.id + 500 + 1_000 * shake++
         if (keptRoot == null) fit(ws)
         var best = opener.check(ws.webRoot()!!); if (best.wide > 8 && fit(ws)) best = opener.check(ws.webRoot()!!)
         var files = snapshot(ws); var now = best; first = best; var unfit = ""
         for (round in 1..5) {
-            val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now) + (if (same(now)) listOf(SAME) else emptyList())
+            val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now) + (if (same(now)) listOf(SAME) else emptyList()) + pushed(now)
             if (wrong.isEmpty()) break
             emit(Work.Line("${plain(wrong.first()).take(120)} Fixing that, try $round of 5"))
             val ask = buildString {
                 appendLine(request(job, project)); appendLine("The files right now:\n${files(ws)}")
                 appendLine("The page was opened in a browser at ${PageReport.NARROW} px wide. Every empty box was filled in (12 in number boxes, “Test” in text boxes), and ${now.pressed} buttons were pressed. Then it was closed and opened again, and opened once more the next day. This went wrong:")
-                if (SAME in wrong) appendLine("What is really on the page, with the names to use in style.css:\n" + now.looks.take(24).joinToString("\n") { "  $it" })
+                if (SAME in wrong || pushed(now).isNotEmpty()) appendLine("What is really on the page, with the names to use in style.css:\n" + now.looks.take(24).joinToString("\n") { "  $it" })
                 wrong.take(5).forEach { appendLine("- $it"); excerpt(ws, it)?.let { e -> appendLine(e) } }
                 if (unfit.isNotEmpty()) appendLine(unfit)
                 appendLine("Find the cause. Look at the ids, at what starts hidden, and at whether the result is written where it can be seen. Fix all of these.")
@@ -209,6 +210,8 @@ internal class WebCoder(
             return had.isNotEmpty() && had.count { it in has } >= had.size * .75
         }
 
+        /** Without the time of day: that is another one every time the page is opened. */
+        private fun still(t: List<String>) = t.map { it.replace(Regex("\\d{1,2}:\\d\\d(:\\d\\d)?( ?[AP]M)?", RegexOption.IGNORE_CASE), "0:00") }
         /** What nobody can see in a picture of the page. */
         private val unseenAsk = Regex("\\b(sounds?|beeps?|vibrat\\w*|buzz\\w*|notif\\w*|remembers?|saves?|keeps?|offline|faster|sort(ed)?|order|top)\\b", RegexOption.IGNORE_CASE)
         const val SAME = "This change made no difference on the page: it looks and works exactly as before. The rule or code that was changed belongs to nothing that is shown."

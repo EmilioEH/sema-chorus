@@ -661,7 +661,7 @@ class CoderBrain(
         appendLine("The user's request, word for word: ${job.ask}")
         job.asked.zip(job.answers).forEach { (q, a) -> appendLine("Asked: ${q.take(300)}\nAnswer: $a") }
         if (project.notes.size > 1) appendLine("Notes:\n" + project.notes.drop(1).takeLast(8).joinToString("\n") { "- ${it.text}" })
-        if (change) appendLine("The app is there and works. These are its files:\n${WebCoder.files(ws)}\n$shown\nPlan the smallest change that does what the request says. Everything else stays as it is.")
+        if (change) appendLine("The app is there and works. These are its files:\n${WebCoder.files(ws)}\n$shown\nPlan the smallest change that does what the request says. Everything else stays as it is. Change only the part that the request names, and no other part to match it.")
         else appendLine("Plan the smallest app that does this well: one screen, few boxes, the result big. Everything the user named in the request has to be in it, word by word. Leave out only what they didn't ask for.")
         WebCoder.knowHow((job.answers + job.ask).joinToString("\n")).forEach { appendLine(it) }
         appendLine("""
