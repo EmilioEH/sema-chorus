@@ -220,12 +220,21 @@ class Try:
                 names = {d["name"]: d for d in self.repo.decls(p)} if p.endswith(".kt") else {}
                 got = [(p, names[w]["start"], names[w]["end"]) for w in dict.fromkeys(re.findall(r"\w+", rest)) if w in names and names[w]["kind"] in ("fun", "class", "object", "interface")]
                 small = [g for g in got if g[2] - g[1] <= 130]
-                got = small or got[:1] or [(p, max(1, int(x) - 8), int(y or int(x) + 30) + 8) for x, y in re.findall(r"(\d+)(?:\s*(?:-|–|to)\s*(\d+))?", rest) if int(x) > 0]
+                lines_ = [(p, max(1, int(x) - 8), int(y or int(x) + 30) + 8) for x, y in re.findall(r"(\d+)(?:\s*(?:-|–|to)\s*(\d+))?", rest) if int(x) > 0]
+                got = lines_ or small or got[:1]
                 places += got
         if not places:
             places = self.reads[-4:]
-        out, done, room = [], {}, size
+        joined = []  # places that touch each other are shown as one
         for p, a, b in places[:14]:
+            for k, (q, x, y) in enumerate(joined):
+                if q == p and a <= y + 6 and b >= x - 6 and max(b, y) - min(a, x) <= 130:
+                    joined[k] = (p, min(a, x), max(b, y))
+                    break
+            else:
+                joined.append((p, a, b))
+        out, done, room = [], {}, size
+        for p, a, b in joined:
             lines = self.ws.read(p).split("\n")
             cut = b - a > 130
             b = min(len(lines), a + 90 if cut else b)
