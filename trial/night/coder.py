@@ -102,7 +102,7 @@ class Try:
         self.good = None         # the last files that compiled and passed
         self.used_app = None     # (text of the change, what was seen)
         self.refused = self.same_said = 0
-        self.reads, self.toured, self.idle, self.trouble = [], None, 0, False
+        self.reads, self.toured, self.idle, self.trouble, self.effort = [], None, 0, False, None
         self.phone = app.Phone(ws.work, old)
         self.stats = {"edits": 0, "refused_edits": 0, "checks": 0, "broken_builds": 0, "app": 0, "restarts": 0, "reviews": []}
 
@@ -116,11 +116,12 @@ class Try:
         """Works until the model finishes, gives up or runs out of time. Returns why it ended."""
         messages, quiet, last, base = self.start(), 0, [], 0
         ts = tools(past=bool(self.past))
+        self.effort = None  # it stands at the very top of the prompt: changing it halfway means rereading everything
         for turn in range(self.max_turns):
             try:
                 # Once the plan is written down, following it needs little thought. A failed check needs more again.
                 calm = self.stats["restarts"] > 0 and not self.trouble
-                r = self.llm.chat(messages, tools=ts, think=900 if calm else 1800, effort="low" if calm else None)
+                r = self.llm.chat(messages, tools=ts, think=900 if calm else 1800, effort=self.effort)
             except M.TooLong:
                 messages, base = self.restart(messages), 0
                 continue
@@ -186,7 +187,7 @@ class Try:
         note = ""
         ask = "Pause. Your memory is nearly full, so everything above will be cleared. Don't use a tool now. Write a note to yourself. " + NOTE
         try:
-            r = self.llm.chat(messages + [{"role": "user", "content": ask}], tools=tools(past=bool(self.past)), choice="none", schema=NOTE_SCHEMA, max_tokens=1300, think=800, temperature=0.4, role="note")
+            r = self.llm.chat(messages + [{"role": "user", "content": ask}], tools=tools(past=bool(self.past)), choice="none", schema=NOTE_SCHEMA, max_tokens=1300, think=800, temperature=0.4, role="note", effort=self.effort)
             note = note_text(M.load(r["content"]))
         except (M.TooLong, RuntimeError):
             pass
@@ -198,6 +199,7 @@ class Try:
             except (M.TooLong, RuntimeError):
                 pass
         note = note[:4500]
+        self.effort = None if self.trouble else "low"
         diff = self.change()
         extra = "\n\nYou already worked on this.\nYour note:\n" + (note or "(none)")
         extra += f"\n\nYour change so far:\n{diff[:9000]}" if diff else "\n\nNothing is changed yet. You have read enough to begin: start with the first edit of your plan."

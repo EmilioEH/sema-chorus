@@ -1,8 +1,28 @@
 {
-  "name": "series-4",
+  "name": "series-5",
   "parallel": 5,
-  "options": {"series": true, "rounds": 3, "checker": "qwen", "past": true, "limit": 20000, "try_minutes": 150},
+  "options": {
+    "series": true,
+    "rounds": 3,
+    "checker": "qwen",
+    "past": true,
+    "limit": 15000,
+    "try_minutes": 170
+  },
   "parts": [
-    {"models": ["spark"], "tasks": ["cudo-map-pill", "cudo-text-box", "cudo-group-box", "cudo-blank-name"], "minutes": 320, "first_seed": 4, "jobs": 2}
+    {
+      "models": [
+        "spark"
+      ],
+      "tasks": [
+        "cudo-map-pill",
+        "cudo-text-box",
+        "cudo-group-box",
+        "cudo-blank-name"
+      ],
+      "minutes": 320,
+      "first_seed": 6,
+      "jobs": 2
+    }
   ]
 }
