@@ -16,6 +16,7 @@ import com.emilioeh.semachorus.talk.EngineSlot
 import com.emilioeh.semachorus.talk.ModelState
 import com.emilioeh.semachorus.talk.PhoneVoice
 import com.emilioeh.semachorus.talk.Voice
+import com.emilioeh.semachorus.talk.WebLooker
 import com.emilioeh.semachorus.work.Coder
 import com.emilioeh.semachorus.work.GitHubClient
 import com.emilioeh.semachorus.work.GitHubRepo
@@ -115,6 +116,10 @@ class ChorusModel(
     private val json = Json { ignoreUnknownKeys = true }
     private val saved = file?.takeIf { it.exists() }?.let { runCatching { json.decodeFromString<Saved>(it.readText()) }.getOrNull() }
 
+    private fun online() = director.world.value.settings.online == true
+    /** The words Sema is searching for right now. */
+    val lookingUp = MutableStateFlow<String?>(null)
+
     private val wiredBrain: Brain = brain ?: run {
         val sample = SampleBrain()
         val codingDelegate: Brain = if (phoneCoder != null) {
@@ -133,7 +138,7 @@ class ChorusModel(
             sample
         }
         phone?.let {
-            it.timed(GemmaBrain(it.talker, codingDelegate, { it.ready }, can = { Able(phoneCoder?.ready == true, tokenStore.hasToken()) }))
+            it.timed(GemmaBrain(it.talker, codingDelegate, { it.ready }, can = { Able(phoneCoder?.ready == true, tokenStore.hasToken(), online = online()) }, look = WebLooker(), looking = { lookingUp.value = it }))
         } ?: codingDelegate
     }
 

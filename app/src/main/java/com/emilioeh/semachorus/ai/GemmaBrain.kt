@@ -18,6 +18,10 @@ class GemmaBrain(
     private val now: () -> Long = System::currentTimeMillis,
     private val note: (String) -> Unit = {},
     private val can: () -> Able = { Able() },
+    /** Where Sema looks things up. Null when it can't. */
+    private val look: Looker? = null,
+    /** The words it is looking for right now, and null when it is done. */
+    private val looking: (String?) -> Unit = {},
 ) : Brain by work {
     // Only when that is all you say. "Wait, what does step 2 do?" is a question.
     private val pause = Regex("^(please )?(pause|stop|hold on|wait)( please| now| it| that| the work| working)*[.! ]*$", RegexOption.IGNORE_CASE)
@@ -28,6 +32,8 @@ class GemmaBrain(
         if (Prompts.openQuestion(said, world)?.await == Await.BUILD) return when (Fixed.yesOrNo(said.text)) {
             true -> Reply("", does = Does.TakeAsAnswer); false -> Reply("Good. Talking is free.", light = true); null -> reply(said.copy(replyTo = null), world)
         }
+        // "May I look that up?" is over as soon as you say anything else.
+        if (Prompts.openQuestion(said, world)?.await == Await.LOOKUP) return if (said.text == Lookup.YES || said.text == Lookup.NO || Fixed.yesOrNo(said.text) != null || Lookup.agrees(said.text)) Reply("", does = Does.TakeAsAnswer) else reply(said.copy(replyTo = null), world)
         if (Moods.inDanger(said.text)) return Reply(Moods.HELP, does = Does.Listen)
         if (!ready()) return work.reply(said, world)
         val question = Prompts.openQuestion(said, world)
@@ -55,6 +61,8 @@ class GemmaBrain(
             if (Prompts.wantsToInstall(said.text)) return Reply(Prompts.install(can().code))
             if (calm && Prompts.isDisputed(said.text)) return Prompts.disputed(said.text, world)?.let { Reply(it) } ?: aboutWork(said, world)
             if (calm && Prompts.isLongAgo(said.text)) return Reply(Prompts.NO_MEMORY)
+            // "Look up how tall it is" and "who won last night?" need no guessing about what you mean.
+            if (calm && !aboutTheApp(said, world) && (Lookup.wants(said.text) || Prompts.isQuestion(said.text) && Lookup.isFresh(said.text) && !Moods.isOpinion(said.text) && !Moods.isIdea(said.text))) lookUp(said, world, must = true)?.let { return it }
             if (question?.await == Await.CLARIFY && !Prompts.isQuestion(said.text) && world.projects.none { it.id != question.projectId && said.text.contains(it.name, ignoreCase = true) }) {
                 val likely = talker.choose(Interview.heard(question.asks ?: question.text, said, world.job(question.awaitJob)), "ABC")
                 note("[answer %.2f aside %.2f asks %.2f]".format(likely[0], likely[1], likely[2]))
@@ -71,6 +79,7 @@ class GemmaBrain(
             when (val does = means.does) {
                 null, Does.Nothing -> when {
                     means.reply == Prompts.CANT && Prompts.isTelling(said.text) -> talk(said, world, question)
+                    means.reply == Prompts.CANT -> (if (calm && !Lookup.isErrand(said.text) && Prompts.isQuestion(said.text) && !aboutTheApp(said, world)) lookUp(said, world, must = true) else null) ?: Reply(cant())
                     means.reply != null -> Reply(means.reply)
                     // "When I open the Habit App it's slow" is a complaint, and a job.
                     means.reply == null && calm && !Prompts.isQuestion(said.text) && world.projects.count { said.text.contains(it.name, ignoreCase = true) } == 1 && talker.choose(Prompts.wantsWork(said), "AB")[0] > .6f ->
@@ -142,9 +151,11 @@ class GemmaBrain(
     private suspend fun talk(said: Msg, world: World, question: Msg?): Reply {
         Moods.yesAnd(said.text)?.let { return Reply(it) }
         val mood = Moods.decide(said, talker.choose(Moods.pick(said, world), Moods.letters()))
-        if (mood == Mood.CANT) return Reply(Prompts.CANT)
+        if (mood == Mood.CANT) return Reply(cant())
         if (mood == Mood.KNOW && aboutSema.containsMatchIn(said.text)) return aboutWork(said, world)
         if (mood == Mood.KNOW && question == null && nearWork.containsMatchIn(said.text)) known(said, world, sure = false)?.let { return it }
+        // Something it can read beats something it thinks it knows.
+        if (mood == Mood.KNOW && question == null && world.settings.online == true) lookUp(said, world, must = false)?.let { return it }
         val before = if (mood == Mood.PLAY) world.chat.filter { !it.mine }.takeLast(6).map { it.text } else emptyList()
         var text = written(said, Moods.answer(said, world, mood), mood, before) ?: Moods.instead(mood)
         var sure = 1f
@@ -152,9 +163,48 @@ class GemmaBrain(
             sure = talker.choose(Moods.sure(said, text), "AB")[0]
             if (sure < Moods.SURE) { note("[thrown out: $text]"); text = Moods.DONT_KNOW }
         }
+        // It doesn't know, and a page might. The first time, it asks whether it may look.
+        if (mood == Mood.KNOW && question == null && world.settings.online == null && Moods.admits(text)) lookUp(said, world, must = false)?.let { return it }
         note("[$mood${if (sure < 1f) " %.2f".format(sure) else ""}]")
         if (mood == Mood.LOW) return Reply(text, does = Does.Listen)
         return Reply(text + (pickUp(said, world, question, mood)?.let { "\n\n$it" } ?: ""), light = mood == Mood.PLAY)
+    }
+
+    private fun cant() = if (look == null) Prompts.CANT else Lookup.CANT
+    private fun aboutTheApp(said: Msg, world: World) = world.names(said.text) || !Lookup.wants(said.text) && (Truth.aboutTheWork(said.text) || Truth.names(said, world) || inHere.containsMatchIn(said.text))
+    private val inHere = Regex("\\b(builds?|inbox|jobs?|steps?|plans?|sema|the check|(this|the|my|our) (app|project|settings|work))\\b", RegexOption.IGNORE_CASE)
+
+    /**
+     * Looks something up online and answers from what the pages say. Null when Sema should answer without it: there is
+     * nothing to look with, or a question about your own life. [must] means that there is no good answer without a page.
+     */
+    private suspend fun lookUp(said: Msg, world: World, must: Boolean): Reply? {
+        if (look == null || Lookup.isYours(said.text) || !Lookup.wants(said.text) && (world.names(said.text) || inHere.containsMatchIn(said.text)) || Moods.isHard(said.text)) return null
+        if (world.settings.online == false) return if (must) Reply(Lookup.OFF) else null
+        if (Private.safe(said.text, said, world) == null && !Private.canLeaveOut(said, world)) return if (must) Reply(Lookup.PRIVATE) else null
+        if (world.settings.online == null) return Reply(Lookup.ASK, listOf(Lookup.YES, Lookup.NO), Does.AskOnline)
+        val raw = Prompts.clean(talker.say(Lookup.words(said, world), 40, .2f, said.id)).lines().first()
+        val words = Private.safe(raw, said, world) ?: run { note("[kept in: $raw]"); return if (must) Reply(Lookup.PRIVATE) else null }
+        note("[looked up: $words]")
+        looking(words)
+        try {
+            val found = try { look.find(words).filter { Lookup.site(it.address).isNotEmpty() } } catch (e: java.io.IOException) { note("[${e.message}]"); return if (must) Reply(Lookup.OFFLINE) else null }
+            val read = Lookup.best(found, said, words)
+            if (read.isEmpty()) return if (must) Reply(Lookup.NOTHING, searched = words) else null
+            val pages = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) }
+            repeat(2) { n ->
+                val text = Manners.tidy(Prompts.clean(talker.say(Lookup.answer(said, read, Lookup.day(now())), 160, .2f, said.id + n * 31)), Mood.KNOW)
+                val holds = when {
+                    text.isBlank() || Manners.broken(text) != null || !Manners.fits(text, Mood.KNOW) -> 0f
+                    Moods.admits(text) -> 1f
+                    !Lookup.numbersHold(text, said, read) -> { note("[a number that isn't on the pages: $text]"); 0f }
+                    else -> talker.choose(Lookup.holds(said, read, text), "AB")[0].also { note("[holds %.2f]".format(it)) }
+                }
+                if (holds >= Lookup.HOLDS) return Reply(text, searched = words, pages = pages)
+                note("[again: $text]")
+            }
+            return Reply(Lookup.NOTHING, searched = words, pages = pages)
+        } finally { looking(null) }
     }
 
     /** Up to three tries. [mood] is null for words about the work. */

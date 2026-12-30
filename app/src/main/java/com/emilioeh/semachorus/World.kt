@@ -101,7 +101,7 @@ data class Job(
 )
 
 /** What Sema can do right now: write code (the coding model is on the phone), and reach GitHub. */
-data class Able(val code: Boolean = false, val github: Boolean = false)
+data class Able(val code: Boolean = false, val github: Boolean = false, val online: Boolean = false)
 
 @Serializable
 enum class Missing { CODER, GITHUB }
@@ -149,7 +149,7 @@ data class Item(
 }
 
 @Serializable
-enum class Await { WHERE, CLARIFY, LIGHT, BUILD }
+enum class Await { WHERE, CLARIFY, LIGHT, BUILD, LOOKUP }
 
 /** One line of the conversation. There is one conversation; a project shows its own part of it. */
 @Serializable
@@ -176,14 +176,21 @@ data class Msg(
     val opens: Int? = null,
     /** Small talk or a joke, so what comes next is probably more of that. */
     val light: Boolean = false,
+    /** The words that left the phone for this answer, and the pages it came from. */
+    val searched: String? = null,
+    val pages: List<WebPage> = emptyList(),
     val seen: Boolean = false,
 )
+
+/** A page that Sema read for an answer. */
+@Serializable
+data class WebPage(val title: String, val address: String)
 
 @Serializable
 enum class Shade(val label: String) { DARK("Dark"), LIGHT("Light"), PHONE("Match phone") }
 
 @Serializable
-data class Settings(val theme: Shade = Shade.DARK, val team: Boolean = false)
+data class Settings(val theme: Shade = Shade.DARK, val team: Boolean = false, /** Whether Sema may look things up online. Null until it asked you. */ val online: Boolean? = null)
 
 /** The real app reads these from the phone. Here you can switch them on to see the screens. */
 @Serializable

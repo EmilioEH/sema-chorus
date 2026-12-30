@@ -46,6 +46,9 @@ object Private {
     fun names(world: World, said: Msg): Set<String> = (world.chat.filter { it.mine }.takeLast(60).map { it.text } + world.projects.flatMap { p -> p.notes.map { it.text } } + said.text)
         .flatMap { t -> called.findAll(t).flatMap { m -> m.groupValues.drop(1).filter { it.isNotEmpty() } } }.toSet() + world.projects.mapNotNull { it.repo?.substringBefore('/') }
 
+    /** "How long do I boil an egg? My sister Ana is visiting." The search words can do without the private part. */
+    fun canLeaveOut(said: Msg, world: World) = said.text.split(Regex("(?<=[.!?])\\s+|, ")).any { it.length > 12 && safe(it.take(120), said, world) != null }
+
     /** The words that may leave the phone, or null when something in them is private. */
     fun safe(words: String, said: Msg, world: World): String? {
         val clean = words.trim().trim('"', '“', '”', '.', '?', '!').replace(Regex("\\s+"), " ")
@@ -69,11 +72,31 @@ object Lookup {
     fun isFresh(text: String) = fresh.containsMatchIn(text) && !isYours(text)
 
     const val YES = "Look it up"; const val NO = "Don't search"
-    const val ASK = "I'd have to look that up, and I haven't been online yet. Only the search words would leave your phone, never what's private. They go to Parallel, a free search service that keeps them. Is that ok with you?"
+    const val ASK = "I'd have to look that up, and I haven't been online yet. Only the search words would leave your phone, never what's private. They go to Parallel, a free search service, and it may keep them. Is that ok with you?"
     const val OFF = "I don't know that one, and you told me not to search. You can change that in Settings."
+    const val CANT = "I can't do that one. I can look things up and build your apps, but I can't call, send, play or remind."
     const val PRIVATE = "To look that up I'd have to send something private, so I won't. Ask it without that part, and I'll search."
     const val NOTHING = "I looked, and found nothing that clearly answers it. So I'd rather not guess."
     const val OFFLINE = "I'd have to look that up, and I can't get online right now."
+
+    private val errand = Regex("\\b(remind\\w*|text|call|email|mail|message|send|play|order|book|alarm|set a|directions|calendar)\\b", RegexOption.IGNORE_CASE)
+    fun isErrand(text: String) = errand.containsMatchIn(text)
+    private val agreeing = Regex("^(yes|yeah|yep|ok|okay|sure|fine|that's (ok|okay|fine)|go ahead|you (can|may)|look it up)\\b", RegexOption.IGNORE_CASE)
+    fun agrees(text: String) = text.length < 40 && "?" !in text && agreeing.containsMatchIn(text.trim().replace('’', '\''))
+    fun day(at: Long): String = java.text.SimpleDateFormat("EEEE, MMMM d, yyyy", java.util.Locale.US).format(java.util.Date(at))
+
+    private val small = setOf("the", "and", "for", "what", "when", "where", "which", "does", "did", "how", "are", "was", "is", "with", "that", "this", "can", "you", "look")
+    private fun wordsOf(s: String) = Regex("[\\p{L}\\d]{3,}").findAll(s.lowercase()).map { it.value }.toSet() - small
+    /** A page can be long, and the model reads only so much. So it gets the parts that share the most words with the question. */
+    fun best(found: List<Found>, said: Msg, words: String): List<Found> {
+        val want = wordsOf(said.text) + wordsOf(words)
+        return found.take(4).mapNotNull { f ->
+            val parts = f.text.split(Regex("\\n+|(?<=[.!?])\\s+(?=[A-Z])")).map { it.trim() }.filter { it.length > 5 }
+            var left = 1200
+            val kept = parts.indices.sortedByDescending { i -> wordsOf(parts[i]).count { it in want } * 10 - i / 10 }.filter { i -> (parts[i].length + 1 <= left).also { if (it) left -= parts[i].length + 1 } }.sorted()
+            if (kept.isEmpty()) f.text.take(1200).takeIf { it.length > 20 }?.let { f.copy(text = it) } else f.copy(text = kept.joinToString(" ") { parts[it] })
+        }
+    }
 
     /** The words to search for. They come from your message alone, never from your projects or notes. */
     fun words(said: Msg, world: World): String {

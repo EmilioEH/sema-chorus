@@ -197,6 +197,12 @@ fun OptionsPage(ui: Ui) {
             VoicePart(ui)
             GitHubPart(ui)
 
+            if (ui.talks != null) {
+                part("Looking things up")
+                Toggle("Search the web", s.online == true) { d.settings { copy(online = it) } }
+                Say("Sema searches when it doesn't know something for sure. Only the search words leave your phone, and you see which ones. They go to Parallel, a free search service that may keep them. Names, numbers, addresses and your projects stay here.", Type.small, paint.muted, Modifier.padding(top = 10.dp))
+            }
+
             part("See what happens when")
             Toggle("The phone gets too hot", t.hot) { d.trouble { copy(hot = it) } }
             Toggle("The battery is low", t.lowBattery) { d.trouble { copy(lowBattery = it) } }

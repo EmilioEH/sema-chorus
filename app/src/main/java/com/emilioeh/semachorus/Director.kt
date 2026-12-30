@@ -107,10 +107,10 @@ class Director(
         set { copy(chat = chat.map { if (it.id == said.id) it.copy(waiting = false) else it }) }
         val open = w.chat.firstOrNull { it.id == said.replyTo }
         // "Build it, or just talking?" is over as soon as you say anything.
-        val question = if (open?.await == Await.BUILD && reply.does != Does.TakeAsAnswer) { settled(open); null } else open
+        val question = if ((open?.await == Await.BUILD || open?.await == Await.LOOKUP) && reply.does != Does.TakeAsAnswer) { settled(open); null } else open
         when (val does = reply.does) {
             // Words that don't answer the open question leave it open, right under what Sema says back.
-            Does.Nothing, Does.Listen -> if (question?.await == null) sema(reply.text, said.projectId, reply.chips, light = reply.light) else {
+            Does.Nothing, Does.Listen -> if (question?.await == null) sema(reply.text, said.projectId, reply.chips, light = reply.light, searched = reply.searched, pages = reply.pages) else {
                 settled(question)
                 val chips = if (reply.does == Does.Listen) emptyList() else question.chips.ifEmpty { chipsOf(question) }
                 sema(reply.text, question.projectId, chips, question.await, question.awaitJob, question.awaitItem, question.said, question.replyTo, asks = question.asks ?: question.text, aim = question.aim)
@@ -123,6 +123,7 @@ class Director(
             Does.JustBuild -> if (question != null) { settled(question); question.awaitJob?.let { w.job(it) }?.let { enough(it) } }
             Does.AskWhere -> sema(reply.text, null, reply.chips, Await.WHERE, said = said.text, replyTo = said.id)
             Does.AskBuild -> sema(reply.text, said.projectId, reply.chips, Await.BUILD, said = said.text, replyTo = said.id)
+            Does.AskOnline -> sema(reply.text, said.projectId, reply.chips, Await.LOOKUP, said = said.text, replyTo = said.id)
             is Does.Start -> begin(does.projectId, said.text, listOf(said.id))
             is Does.StartIdea -> begin(makeProject(null, does.idea), "${does.idea}\n${said.text}", listOf(said.id))
             Does.StartNewProject -> begin(makeProject(null, said.text), said.text, listOf(said.id))
@@ -165,6 +166,12 @@ class Director(
                 val id = question.awaitJob ?: return
                 job(id) { copy(answers = answers + said.text, asked = asked + (question.asks ?: question.text), aims = aims + (question.aim ?: Interview.Aim.CHANGE.name)) }
                 w.job(id)?.let { ask(it) }
+            }
+            Await.LOOKUP -> {
+                settled(question)
+                val yes = Fixed.yesOrNo(said.text) != false && said.text != com.emilioeh.semachorus.talk.Lookup.NO
+                // Then what you asked gets its answer, one way or the other.
+                set { copy(settings = settings.copy(online = yes), chat = chat.map { if (it.id == question.replyTo) it.copy(waiting = true) else it }) }
             }
             Await.LIGHT -> { settled(question); question.awaitItem?.let { fix(it, "Brighter bars, made for: ${said.text.lowercase()}") } }
             Await.BUILD -> { settled(question); if (Fixed.yesOrNo(said.text) == false) { sema("Good. Talking is free.", null); return }; val ask = question.said ?: said.text
@@ -209,8 +216,8 @@ class Director(
         sema((if (job.newProject && project?.unnamed == false && project.name == w.job(job.id)?.title) "That's enough to start. I'm calling it ${project.name}, and the plan" else (if (job.asked.isEmpty()) "That's clear enough to start." else "That's enough to start.") + " The plan") + " goes to your Inbox. You can change anything in it.", job.projectId)
     }
 
-    private fun sema(text: String, projectId: String?, chips: List<String> = emptyList(), await: Await? = null, job: Int? = null, item: Int? = null, said: String? = null, replyTo: Int? = null, opens: Int? = null, asks: String? = null, aim: String? = null, light: Boolean = false) =
-        set { copy(nextId = nextId + 1, chat = chat + Msg(nextId, false, text, now(), projectId, chips = chips, await = await, awaitJob = job, awaitItem = item, said = said, replyTo = replyTo, opens = opens, asks = asks, aim = aim, light = light)) }
+    private fun sema(text: String, projectId: String?, chips: List<String> = emptyList(), await: Await? = null, job: Int? = null, item: Int? = null, said: String? = null, replyTo: Int? = null, opens: Int? = null, asks: String? = null, aim: String? = null, light: Boolean = false, searched: String? = null, pages: List<WebPage> = emptyList()) =
+        set { copy(nextId = nextId + 1, chat = chat + Msg(nextId, false, text, now(), projectId, chips = chips, await = await, awaitJob = job, awaitItem = item, said = said, replyTo = replyTo, opens = opens, asks = asks, aim = aim, light = light, searched = searched, pages = pages)) }
 
     /** Marks what is on the screen as read. */
     fun seen(projectId: String?) {
