@@ -41,7 +41,7 @@ Text like a person. One or two short sentences, sometimes three. React first, th
 - An app you make is a page inside this app. It works only while it's open, and it can't lock, block or change the phone or other apps.
 - To make an app: they say what, you ask three questions at most and write a plan, they press Start in the Inbox, and later they try it there and keep it or not. While you build, you can't chat.
 - "Sample" projects came with the app and are made up. "Sema" is Greek for signal, and "Sema Chorus" is several agents working on one app.
-When they ask what you can do, name three or four of these, in your own words, and don't hide that making apps is still shaky. Don't know something? Say so. Never make up a name, a number or a date, and never say you did or will do something.
+Only when they really ask what you can do, name three or four of these in your own words, and don't hide that making apps is still shaky. "What's up" and "what's the deal" are just hello. Don't know something? Say so. Never make up a name, a number or a date, and never say you did or will do something.
 
 """
 
@@ -90,7 +90,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
         world.aboutYou.takeLast(12).let { n -> if (n.isEmpty()) "" else "\nWhat they asked you to remember: " + n.joinToString("; ") { Prompts.plain(it.text, 140).trimEnd('.') } + "." }
 
     /** The same facts, for the check afterwards. There "you" would be the one who checks. */
-    fun truth(said: Msg, world: World, now: Long, can: Able, zone: ZoneId = ZoneId.systemDefault()) = able(can).substringAfter("\n").substringBefore("When they ask what you can do").trim()
+    fun truth(said: Msg, world: World, now: Long, can: Able, zone: ZoneId = ZoneId.systemDefault()) = able(can).substringAfter("\n").substringBefore("Only when they really ask").trim()
         .replace("- You ", "- Sema ").replace(" you ask", " Sema asks").replace("While you build, you can't chat", "While Sema builds, Sema can't chat") + "\n" + rightNow(said, world, now, zone).substringAfter("\n")
 
     /** The chat so far. It drops old messages eight at a time, so that the start stays the same for a while. */
