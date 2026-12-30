@@ -113,7 +113,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     /** Everything up to where Sema starts to speak. [note] is something the app found for this one message. */
     fun prompt(said: Msg, world: World, now: Long, can: Able, note: String? = null, zone: ZoneId = ZoneId.systemDefault()): String =
         Prompts.turn("system", fixed(can) + rightNow(said, world, now, zone) + "\n\n" + shown(can)) + chat(said, world) +
-            Prompts.turn("user", Prompts.plain(said.text, 2500) + (note?.let { "\n\n(From the app, not from them: $it)" } ?: "")) + Prompts.ANSWER
+            Prompts.turn("user", Prompts.plain(said.text, 2500) + (note?.let { "\n\n$NOTE, not from them: $it)" } ?: "")) + Prompts.ANSWER
 
     /**
      * The same conversation, marked the way Qwen wants it. Its own earlier answers carry the empty thinking part too. Then
@@ -124,8 +124,10 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
 
     private val line = Regex("\\[ *(look ?up|search|remember|note|github|build|make|change)\\b *([^:\\]]*)(?:: *([^\\]]*))?\\]?", RegexOption.IGNORE_CASE)
     /** What it says, and what it wants done. */
+    /** What the app tells the model stands in these brackets. Once the model said it out loud. */
+    private const val NOTE = "(From the app"
     fun hear(raw: String): Heard {
-        val text = Prompts.clean(raw)
+        val text = Prompts.clean(raw.substringBefore(NOTE))
         val m = line.find(text) ?: return Heard(text, null)
         val of = m.groupValues[2].trim(); val what = m.groupValues[3].trim().trim('"', '“', '”').trimEnd('.')
         val act = when (m.groupValues[1].lowercase().replace(" ", "")) {
@@ -140,7 +142,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
         return Heard(text.removeRange(m.range).trim(), act.takeUnless { act != Act.GitHub && blank.matches(what.ifEmpty { of }) || of.equals("moon diary", ignoreCase = true) || it is Act.LookUp && it.words.isBlank() || it is Act.Remember && it.what.isBlank() || it is Act.Build && it.what.isBlank() })
     }
     /** What may show on the screen while it is still being written: nothing that could become a line in brackets. */
-    fun soFar(raw: String, talking: Boolean = false): String { val t = raw.substringBefore('[').substringBefore('<').replace("**", "").trim()
+    fun soFar(raw: String, talking: Boolean = false): String { val t = raw.substringBefore(NOTE).substringBefore('[').substringBefore('<').replace("**", "").trim()
         if (!talking) return t
         // What may turn into an offer waits until its sentence is complete, so that nothing on the screen disappears again.
         val all = t.split(end); val open = all.last().takeIf { !Regex("[.!?…]$").containsMatchIn(it) }

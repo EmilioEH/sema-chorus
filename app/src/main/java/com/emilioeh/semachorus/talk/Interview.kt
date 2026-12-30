@@ -22,7 +22,7 @@ object Interview {
     }
 
     private val filler = ("a an the i i'd i'm im id me my we us you your it its this that ok okay so hey hi yo well um then now please just really can could would will help want wanna need like let lets let's to for of on in with and or some something demo demos example examples sample prototype test anything thing stuff " +
-        "build make create start do get have app apps application project tool program idea new small simple cool nice little android phone fold one sema whatever about maybe think thinking i've got").split(" ").toSet()
+        "uh um uhm oh ah give show another build make create start do get have app apps application project tool program idea new small simple cool nice little android phone fold one sema whatever about maybe think thinking i've got").split(" ").toSet()
     private fun content(text: String) = Regex("[\\p{L}\\p{N}']+").findAll(text.lowercase().replace('’', '\'')).map { it.value }.filter { it !in filler }.toList()
     /** "Ok help me build an app then" says nothing about what it is for. */
     fun hasSubject(text: String) = content(text).any { it.length > 2 }
@@ -141,7 +141,7 @@ object Interview {
      */
     const val ANSWERS = .6f
     /** The question was a few messages ago, so the words have to fit it even better. */
-    const val ANSWERS_LATER = .9f
+    const val ANSWERS_LATER = .75f
 
     private val asksSema = Regex("^((ok|okay|so|hey|hi|sema|btw|by the way|wait|oh|also|and|but|actually|first|quick question)[, ]+)*(please |(can|could|will|would) (you|u) )(please |just |maybe )?(?!(make|add|show|put|let|have|include|build|use|keep|sort|save|count|give it|group|list|color|start with) )[a-z]", RegexOption.IGNORE_CASE)
     private val aboutIt = Regex("^((ok|okay|so|and|but|also|wait|oh|fair|hm+|cool)[, .]+)*(can|could|will|would|does|do|is|are) (it|they|the app)\\b", RegexOption.IGNORE_CASE)

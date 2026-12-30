@@ -89,6 +89,13 @@ class GemmaBrainTest {
         assertTrue(Truth.misplaces("It would live in this chat.", "where does it go", "I'd build a small timer app."))
     }
 
+    @Test fun `what the app tells the model stays between them`() {
+        val raw = "How about this: my own bug report. (From the app, not from them: That can't be done this time. Answer with words.)"
+        assertEquals("How about this: my own bug report.", Conversation.hear(raw).text); assertEquals("How about this: my own bug report.", Conversation.soFar(raw))
+        assertEquals("Hm.", Conversation.soFar("Hm. (From the app"))
+        assertFalse(Interview.hasSubject("Uh give me an example")); assertFalse(Interview.hasSubject("Oh ok. Build a demo")); assertTrue(Interview.hasSubject("show my chores"))
+    }
+
     @Test fun `never mind ends the questions, and the empty project goes`() = play(World(welcomed = true)) { d, gemma ->
         for (t in listOf("never mind", "nvm", "Forget it.", "actually, stop", "ok cancel that", "i don't want an app", "drop it please", "I changed my mind", "stop asking me questions")) assertTrue(t, Fixed.drops(t))
         for (t in listOf("stop the timer at zero", "i forget it every time", "never mind the color, make it big", "don't stop")) assertFalse(t, Fixed.drops(t))

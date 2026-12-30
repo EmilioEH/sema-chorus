@@ -254,6 +254,8 @@ class GemmaBrain(
         if (world.settings.online == null) return Reply(Lookup.ASK, listOf(Lookup.YES, Lookup.NO), Does.AskOnline)
         val raw = chosen ?: Prompts.clean(talker.say(Lookup.words(said, world), 40, .2f, said.id)).lines().first()
         val words = Private.safe(raw, said, world) ?: run { note("[kept in: $raw]"); return if (must) Reply(Lookup.PRIVATE) else null }
+        // "Should I cover the grill", right after "is it gonna rain tomorrow", once got the weather in Amsterdam.
+        if (Lookup.needsPlace(words)) return if (must) Reply(Lookup.WHERE) else null
         if (!Gist.hasSubject(words)) { note("[nothing to search for: $words]"); return if (must) Reply(Gist.ASK_BACK) else null }
         note("[looked up: $words]")
         looking(words)
