@@ -7,6 +7,8 @@ import re
 
 from . import coder, draft, jobs, model as M
 
+SYSTEM = """You change Kotlin code of an Android app made with Jetpack Compose. You do exactly what the step says, with the names it gives, and nothing else. You write only functions that really exist. Look at how the app already does such things and do it the same way. Code adds the imports, never write any."""
+
 ASK = """{wish}
 
 Somebody planned the work in {n} steps:
@@ -19,7 +21,13 @@ Now write step {k}: {goal}
 Write this step now, as JSON:
 "sees": what is different when this step is done. One sentence.
 "look": only if you can't write it without seeing more code: up to three names of functions or classes. Else an empty list.
-"edits": every edit this step needs: "file" as it is written above, "first_line", "first_text", "last_line", "last_text", "new_string". The texts are how those two lines start, up to the first quote mark in them. The numbers are the ones above, also after an earlier edit. Empty only if you asked to look at something first."""
+"places": every place that changes: "place" is its number, "code" is the whole place as it reads after this step: all of its lines from the first to the last, in their order, the ones that stay too. No line numbers, no "...", nothing from outside the place."""
+
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["sees", "look", "places"], "properties": {
+    "sees": {"type": "string", "minLength": 15, "maxLength": 300},
+    "look": {"type": "array", "maxItems": 3, "items": {"type": "string", "maxLength": 60}},
+    "places": {"type": "array", "maxItems": 4, "items": {"type": "object", "additionalProperties": False, "required": ["place", "code"], "properties": {
+        "place": {"type": "integer", "minimum": 1, "maximum": 4}, "code": {"type": "string", "maxLength": 9000}}}}}}
 
 
 REPAIR = """His wish: {wish}
@@ -50,21 +58,47 @@ def moved(before, after, line):
     return min(line, len(b))
 
 
-def places(ws, start_text, step, room=6):
+def places(ws, start_text, step, room=0):
     """The lines of a step, where they are now: [(first, last)]."""
     text, out = ws.read(step["file"]), []
     for a, b in sorted(_spans(step["lines"])):
         lo = max(1, moved(start_text, text, a) - room, out[-1][1] + 1 if out else 1)
-        hi = min(text.count("\n") + 1, moved(start_text, text, b) + room)
-        if hi >= lo:
-            out.append((lo, hi))
+        # Lines that were put in behind the last one belong to it too.
+        after = start_text.split("\n")[b:b + 1]
+        hi = max(lo, moved(start_text, text, b + 1) - 1 if after else text.count("\n") + 1)
+        hi = min(text.count("\n") + 1, hi + room)
+        out.append((lo, hi))
     return out
 
 
-def code_of(ws, start_text, step, room=6):
-    """The code a step is about, with the line numbers it has now."""
-    rows = ws.read(step["file"]).split("\n")
-    return "\n".join(f"{step['file']}, lines {lo}-{hi}:\n" + "\n".join(f"{n:5}\t{rows[n - 1]}" for n in range(lo, hi + 1)) for lo, hi in places(ws, start_text, step, room))
+def code_of(ws, start_text, step, around=4):
+    """The places of a step as they read now, each with a few lines around it that are only there to see where it stands."""
+    rows, out = ws.read(step["file"]).split("\n"), []
+    for i, (lo, hi) in enumerate(places(ws, start_text, step), 1):
+        out.append(f"PLACE {i}, {step['file']}, lines {lo}-{hi}. The lines above it, they stay as they are:\n" + "\n".join(rows[max(0, lo - 1 - around):lo - 1])
+                   + f"\n--- place {i} starts here ---\n" + "\n".join(rows[lo - 1:hi]) + f"\n--- place {i} ends here ---\n" + "\n".join(rows[hi:hi + around]) + "\n(and so on, those stay too)")
+    return "\n\n".join(out)
+
+
+def rewrite(t, step, start_text, new, log):
+    """Puts the new text of the places in. Returns what was refused."""
+    at, edits, refused = places(t.ws, start_text, step), [], []
+    had = {l.strip() for l in t.ws.read(step["file"]).split("\n")}
+    for d in new:
+        n, code = d.get("place", 0), (d.get("code") or "").strip("\n")
+        code = "\n".join(l for l in code.split("\n") if not re.match(r"\s*--- place \d+ (starts|ends) here ---", l))
+        if not 1 <= n <= len(at) or any(e[0] == at[n - 1][0] for e in edits):
+            refused.append(f"There is no place {n}." if not 1 <= n <= len(at) else f"Place {n} came twice.")
+        elif any(re.match(r"(//\s*)?(\.\.\.|…)|//.*\b(rest of|existing code|unchanged|as before|remaining)\b", l.strip(), re.I) for l in code.split("\n") if l.strip() not in had):
+            refused.append(f"Place {n} leaves lines out and only says so in a comment. Write every line of it.")
+        else:
+            edits.append((*at[n - 1], code))
+    if edits and not refused:
+        ok, told = t.put(step["file"], edits)
+        if not ok:
+            refused.append(told)
+        log.append({"tool": "Edit", "args": {"file_path": step["file"], "edits": edits}, "told": told[:3000]})
+    return refused
 
 
 def used(repo, step, shown, most=60):
@@ -102,33 +136,34 @@ def used(repo, step, shown, most=60):
     return "\nThis is how the app already writes such things. Do it the same way, don't change it here:\n" + "\n".join(out) + "\n" if out else ""
 
 
-def one_step(t, llm_for, ask, log, fixes=4, within=None):
+def one_step(t, llm_for, ask, log, fixes=4, step=None, start_text=""):
     """Lets the model write until it builds. Returns what is still wrong, or ''. ask() is the question with the code as it is now.
+    With a step it writes the places of that step anew, without one it writes edits.
     Every answer is written from a clean page: with its own wrong answer in front of it, a small model writes the same thing again."""
-    seen, wrong, looked, said, me = "", "", 0, "It never wrote an edit.", llm_for()
+    seen, wrong, looked, said, me = "", "", 0, "It never wrote any code.", llm_for()
+    key = "places" if step else "edits"
     for _ in range(fixes + 3):
-        r = me.chat([{"role": "system", "content": draft.SYSTEM}, {"role": "user", "content": ask() + seen + wrong}],
-                    schema=draft.SCHEMA, max_tokens=3500, think=900, role="step", temperature=0.7, effort="low")
+        r = me.chat([{"role": "system", "content": SYSTEM if step else draft.SYSTEM}, {"role": "user", "content": ask() + seen + wrong}],
+                    schema=SCHEMA if step else draft.SCHEMA, max_tokens=4500, think=900, role="step" if step else "repair", temperature=0.7, effort="low")
         d = M.load(r["content"])
         if not isinstance(d, dict):
             wrong, said = "\n\n" + draft.AGAIN, "It wrote nothing that can be read."
-        elif d.get("look") and not d.get("edits") and looked < 2:
+        elif d.get("look") and not d.get(key) and looked < 2:
             looked += 1
-            seen += "\n\nYou asked to see this:\n" + draft.look_up(t.repo, d["look"]) + "\nNow write the edits."
+            seen += "\n\nYou asked to see this:\n" + draft.look_up(t.repo, d["look"]) + "\nNow write it."
             continue
-        elif not d.get("edits"):
-            wrong = f"\n\nYou already thought about it:\n{r['thoughts'][-2000:]}\n\nThat is enough thinking. Write the edits now." if r["thoughts"] else ""
+        elif not d.get(key):
+            wrong = f"\n\nYou already thought about it:\n{r['thoughts'][-2000:]}\n\nThat is enough thinking. Write it now." if r["thoughts"] else ""
         else:
             before = t.change()
-            refused = draft.put_in(t, d["edits"], log, within and within())
-            changed = t.change() != before
-            if changed:
+            refused = rewrite(t, step, start_text, d[key], log) if step else draft.put_in(t, d[key], log)
+            if t.change() != before:
                 said = t.builds()
                 if not t.built[1]:
                     return ""
-                wrong = f"\n\nPart of this is already in the code above, but the app does not build:\n{said[:3000]}\nWrite only the edits that put it right."
+                wrong = f"\n\nYour first go at this is already in the code above, but the app does not build:\n{said[:3000]}\nPut that right."
             else:
-                said = "\n".join(refused) or "Nothing changed." + (" Only the lines you were shown belong to this step." if within else "")
+                said = "\n".join(refused) or "Nothing changed."
                 wrong = f"\n\nAn earlier answer could not be used:\n{said[:2500]}"
         fixes -= 1
         if fixes < 0:
@@ -155,7 +190,7 @@ def work(job, task, ws, start, llm_for, old, log, out, most=3, repairs=4):
             more += used(t.repo, s, places(ws, first[s["file"]], s))
             stuck = one_step(t, llm_for, lambda: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], change=s.get("change", ""),
                                                             where="The code there, as it is now:\n" + code_of(ws, first[s["file"]], s) + "\n", more=more),
-                             log, within=lambda: {s["file"]: places(ws, first[s["file"]], s)})
+                             log, step=s, start_text=first[s["file"]])
             rec["steps"].append(stuck or "done")
             if stuck:
                 break
