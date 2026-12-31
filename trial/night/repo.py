@@ -277,6 +277,7 @@ class Project:
         told = []
         if path.endswith(".kt"):
             after, gone = kt.tidy_imports(after)
+            after = kt.hoist_consts(before or "", after)
             wrong = kt.bracket_problem(after)
             if wrong and before and kt.bracket_problem(before) is None:
                 closed = self._close_else(before, after)
@@ -431,10 +432,30 @@ class Project:
             lines = self.ws.read(path).split("\n")
             if n <= len(lines):
                 out.append(f"     {n}: {lines[n - 1].strip()[:200]}")
-            hint = self._elsewhere(path, n, msg) or self._hint(path, lines[n - 1] if n <= len(lines) else "", msg) or self._no_parameter(lines, n, msg)
+            hint = self._same_block(lines, n, msg) or self._elsewhere(path, n, msg) or self._hint(path, lines[n - 1] if n <= len(lines) else "", msg) or self._no_parameter(lines, n, msg)
             if hint:
                 out.append("     hint: " + hint)
         return "\n".join(out)
+
+    def _same_block(self, lines, n, msg):
+        """A name that isn't there inside of something like solid { ... }: how the same file fills such a block elsewhere says more than any name."""
+        m = re.search(r"Unresolved reference '(\w+)'", msg)
+        row = lines[n - 1] if m and n <= len(lines) else ""
+        opener = re.findall(r"\b([a-z]\w*)(?:\([^()]*\))? \{(?=[^{}]*\b" + m[1] + r"\()", row) if row else []
+        if row and not opener and "{" not in row.split(m[1])[0]:  # it begins further up
+            for up in range(n - 2, max(-1, n - 14), -1):
+                if len(lines[up]) - len(lines[up].lstrip()) < len(row) - len(row.lstrip()) and lines[up].strip():
+                    opener = re.findall(r"^\s*([a-z]\w*)(?:\([^()]*\))? \{\s*$", lines[up])
+                    break
+        if not opener or opener[-1] in ("remember", "apply", "let", "run", "also", "with", "forEach", "map", "if", "else", "onClick"):
+            return ""
+        for i, r in enumerate(lines):
+            if i != n - 1 and re.match(rf"\s*{opener[-1]}(?:\([^()]*\))? \{{", r) and not re.search(rf"\b{m[1]}\(", r):
+                for j in range(i, min(i + 5, len(lines))):
+                    piece = "\n".join(lines[i:j + 1])
+                    if kt.open_ends(piece) == ("", ""):
+                        return f"there is no {m[1]} in {opener[-1]} {{ ... }}. This file fills such a block like this: " + " ".join(x.strip() for x in piece.split("\n"))[:300]
+        return ""
 
     def _elsewhere(self, path, n, msg):
         """A name that exists, but only inside another function: the usual slip when a part of the screen has to change something of its parent."""
@@ -508,6 +529,9 @@ class Project:
             if m:
                 return (f"{m.group(1)} is only handed in here, so it can't be changed here. Add a parameter like onChange: () -> Unit, call onChange() here, "
                         f"and pass onChange = {{ ... }} at the call, where the var itself lives")
+        m = re.search(r"Operator '[!=]=' cannot be applied to 'Int' and 'String'", msg)
+        if m and re.search(r"\bit\b\s*[!=]=", line):
+            return "it is a number here, not the word: 0 for the first of the choices, 1 for the second. Compare it with that number"
         m = re.search(r"No parameter with name '(\w+)'|No value passed for parameter '(\w+)'|Too many arguments", msg)
         if m:
             for call in re.findall(r"(\w+)\s*\(", line) or []:

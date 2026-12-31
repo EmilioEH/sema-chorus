@@ -216,12 +216,20 @@ def pick(a, request, llm):
     """A model says which ways he talks about. Returns its answer, with only numbers that exist, or None."""
     menu = a.menu()
     ask = PICK.format(request=request, words=glossary.words(request), board=getattr(a, "board", ""), menu="\n".join(f"{i}. {w}" for i, w in menu), parts="\n".join("- " + p for p in a.part_menu()))
-    d = M.load(llm.chat([{"role": "user", "content": ask}], max_tokens=300, think=600, schema=PICK_SCHEMA, role="pick", temperature=0.4, effort="low")["content"])
-    if not isinstance(d, dict) or not isinstance(d.get("ways"), list):
+    known, note, d = {i for i, _ in menu}, "", None
+    for _ in range(3):  # without a place nothing else can work, so an answer that names none is asked for again
+        got = M.load(llm.chat([{"role": "user", "content": ask + note}], max_tokens=300, think=600, schema=PICK_SCHEMA, role="pick", temperature=0.4, effort="low")["content"])
+        if not isinstance(got, dict) or not isinstance(got.get("ways"), list):
+            continue
+        said, d = got.get("part") or "", got
+        d["ways"] = [i for i in dict.fromkeys(d["ways"]) if i in known]
+        d["part"] = said if said in a.parts else ""
+        if d["ways"] or d["part"]:
+            break
+        note = (f"\n\nAn earlier answer said the part {said!r}. There is no part with that name. Take a name from the second list exactly as it stands there, or answer with a touch and its numbers." if said else
+                "\n\nAn earlier answer named no touch and no part. Name the closest one.")
+    if d is None:
         return None
-    known = {i for i, _ in menu}
-    d["ways"] = [i for i in dict.fromkeys(d["ways"]) if i in known]
-    d["part"] = d["part"] if d.get("part") in a.parts else ""
     if d["ways"] and d["part"] and d.get("about") != "part":  # one place to start is better than two
         d["part"] = ""
     return d

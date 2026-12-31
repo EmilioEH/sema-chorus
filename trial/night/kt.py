@@ -119,6 +119,105 @@ def bracket_problem(text):
     return None
 
 
+def open_ends(text):
+    """What a piece of code leaves open: (the closers without an opener, the openers without a closer). ("", "") for a whole piece."""
+    shut, stack = [], []
+    for c in blank(text):
+        if c in "([{":
+            stack.append(c)
+        elif c in ")]}":
+            if stack:
+                stack.pop()
+            else:
+                shut.append(c)
+    return "".join(shut), "".join(stack)
+
+
+def same_ends(new, old):
+    """A small model that writes a place anew likes to close everything at its end, also what goes on below. The brackets of the old place say
+    where it has to stop. Returns the new text, put right when only closers at its end are too many or too few."""
+    want = open_ends(old)
+    if open_ends(new) == want:
+        return new
+    rows = new.rstrip("\n").split("\n")
+    for k in range(1, len(rows)):
+        if rows[-k].strip() and not re.fullmatch(r"[)}\],;\s]+", rows[-k]):
+            break
+        if open_ends("\n".join(rows[:-k])) == want:
+            return "\n".join(rows[:-k])
+    shut, left = open_ends(new)
+    if shut == want[0] and left.startswith(want[1]) and 0 < len(left) - len(want[1]) <= 4:
+        more, depth = left[len(want[1]):], len(re.match(r"\s*", old.rstrip("\n").split("\n")[-1])[0])
+        out = "\n".join(rows) + "".join("\n" + " " * (depth + 4 * i) + {"(": ")", "[": "]", "{": "}"}[c] for i, c in list(enumerate(more))[::-1])
+        if open_ends(out) == want:
+            return out
+    return new
+
+
+def hoist_consts(before, after):
+    """A new `const val` inside of a function or between its parameters can't be there. It goes on a line of its own in front of the outermost function."""
+    had = set(re.findall(r"\bconst val (\w+)", before))
+    for _ in range(4):
+        rows, bare = after.split("\n"), blank(after).split("\n")
+        stack, hit = [], None
+        for i, row in enumerate(bare):
+            m = re.match(r"\s*(?:\w+ )*const val (\w+)\b", row)
+            if m and m[1] not in had and stack and not (stack[-1][0] == "{" and re.search(r"\bobject\b", bare[stack[-1][1]])):
+                hit = (i, m[1], stack[0][1])
+                break
+            for c in row:
+                if c in "([{":
+                    stack.append((c, i))
+                elif c in ")]}" and stack:
+                    stack.pop()
+        if not hit:
+            return after
+        i, name, top = hit
+        line, rest = rows[i].strip().rstrip(","), rows[:i] + rows[i + 1:]
+        if not any(j != i and re.match(rf"(?:\w+ )*const val {name}\b", r) for j, r in enumerate(bare)):
+            d = next((d for d in declarations("\n".join(rest)) if not d["in"] and d["start"] - 1 <= top <= d["end"]), None)
+            at = d["start"] - 1 if d else top
+            rest[at:at] = [line, ""]
+        after = "\n".join(rest)
+    return after
+
+
+def without_copies(new, old, above, below):
+    """The answer without lines copied from right above or right below the place, when that makes its brackets fit those of the old place."""
+    want, rows = open_ends(old), new.split("\n")
+    if open_ends(new) == want:
+        return new
+    up, down = [[r.strip() for r in x if r.strip()] for x in (above, below)]
+    say = [i for i, r in enumerate(rows) if r.strip()]
+    heads = [0] + [k for k in range(1, len(up) + 1) if [rows[i].strip() for i in say[:k]] == up[-k:]]
+    tails = [0] + [k for k in range(1, len(down) + 1) if [rows[i].strip() for i in say[-k:]] == down[:k]]
+    for a in sorted(heads, reverse=True):
+        for b in sorted(tails, reverse=True):
+            if a + b and a + b < len(say):
+                out = "\n".join(rows[say[a]:say[len(say) - b - 1] + 1])
+                if open_ends(out) == want:
+                    return out
+    return new
+
+
+def around(rows, line):
+    """The name of the function that a line stands in, or that begins right there, or ''."""
+    d = [d for d in declarations("\n".join(rows)) if d["kind"] == "fun" and d["start"] <= line <= d["end"]]
+    return d[-1]["name"] if d else ""
+
+
+def whole(text, lo, hi, most=50):
+    """A place that begins or ends in the middle of a short function becomes the whole function: that is easier to write anew than a part with open brackets."""
+    rows = text.split("\n")
+    if open_ends("\n".join(rows[lo - 1:hi])) == ("", ""):
+        return lo, hi
+    for d in declarations(text):
+        if d["kind"] == "fun" and d["start"] <= hi <= d["end"] and d["end"] - d["start"] < most and \
+                (d["start"] <= lo or all(re.fullmatch(r"[\s)}\],;]*", r) for r in rows[lo - 1:d["start"] - 1])):
+            return d["start"], d["end"]
+    return lo, hi
+
+
 def declarations(text):
     """Every fun, class, object, val and var that is not inside a function body: name, kind, first and last line (1-based)."""
     lines, bare = text.split("\n"), blank(text).split("\n")

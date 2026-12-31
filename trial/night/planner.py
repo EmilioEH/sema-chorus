@@ -115,6 +115,15 @@ def shown(repo, names, brief, most=6000, uses=3):
 OPEN = re.compile(r"[^.;]*\b(?:or (?:use|add|create|make|inline|similar|something|whatever)|if (?:needed|necessary|possible)|as needed|something like|some kind of|or so|or equivalent)\b[^.;]*", re.I)
 
 
+MUSING = re.compile(r"\b(?:Actually|Wait|Alternatively|Hmm|On second thought)\b|\bBest:|\bWe (?:need|must|could|should|cannot|can't|can|have)\b|\bLet's\b")
+
+
+def muddled(d, bad):
+    """A plan that is still thinking aloud in its steps, or has most steps wrong, isn't worth mending step by step."""
+    musing = [s for s in d["steps"] if MUSING.search(s.get("change", ""))]
+    return len(musing) >= 1 and len(d["steps"]) > 2 or len({i for i, _ in bad}) >= 3
+
+
 def wrong_with(d, t, soft=True):
     """What code can say about a plan before anybody works on it: [(number of the step, what is wrong)]. soft: also what is only likely to go wrong."""
     out = []
@@ -199,7 +208,7 @@ def make(t, task, brief, llm, lessons=(), think=3000, memory=None):
     ask = ASK.format(example=json.dumps(EXAMPLE, ensure_ascii=False, indent=1), request=task["request"], facts=t.facts(), where=where)
     if lessons:
         ask += "\n\nEarlier plans were carried out. Someone used the app then and said:\n" + "\n".join("- " + p for p in lessons[-5:]) + "\nThink of that in your plan."
-    note, sent_back = "", False
+    note, sent_back, anew = "", False, False
     for _ in range(5):
         r = llm.chat([{"role": "user", "content": ask + note}], schema=SCHEMA, max_tokens=3000, think=think, role="plan", temperature=0.6, effort="low")
         d = M.load(r["content"])
@@ -209,6 +218,11 @@ def make(t, task, brief, llm, lessons=(), think=3000, memory=None):
             note = f"\n\nYou already thought about it:\n{r['thoughts'][-3000:]}\n\nThat is enough thinking. Write the steps now."
         else:
             bad = wrong_with(d, t, soft=not sent_back)
+            if not anew and muddled(d, bad):
+                anew = True
+                note = ("\n\nYou made a plan already, but its steps still think aloud and overlap. What came of it: " + " / ".join(s["goal"] for s in d["steps"]) + "\nDecide everything before you write: who keeps the state, "
+                        "who changes and saves it, and which name each thing has. Then write a new plan with as few steps as possible. Each thing is made in one step only, and a step only says what the new code is.")
+                continue
             if not bad:
                 return as_job(task, d)
             # Only the steps that are wrong are written again: asked for the whole plan, it forgets others.
