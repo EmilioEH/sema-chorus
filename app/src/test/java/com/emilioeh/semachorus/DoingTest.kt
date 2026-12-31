@@ -77,7 +77,7 @@ class DoingTest {
 
     @Test fun `an old answer keeps its steps, with what Sema almost said`() {
         open(Slow()); not("2.2 seconds"); rule.onNodeWithContentDescription("Sema's pearl").performClick(); sees("2.2 seconds")
-        for (t in listOf("How I got there", "just watched a squirrel", "Not sent: I had said that before", "What I almost said", "Squirrels, huh?", "97% sure")) sees(t)
+        for (t in listOf("How I got there", "just watched a squirrel", "Not sent: I had said that before", "What I almost said", "Squirrels, huh?", "97% sure", "Download chat", "Share")) sees(t)
         picture("cover-75-panel-of-an-answer")
     }
 

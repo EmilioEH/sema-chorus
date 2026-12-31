@@ -301,6 +301,11 @@ class ChorusModel(
 
     // ---- GitHub ----
 
+    /** This chat as text. The GitHub token never gets into it, not even when you typed it here. */
+    fun transcript(chat: List<Msg>): String = Transcript.of(world.value, chat, Transcript.About(
+        "Sema Chorus " + runCatching { getApplication<Application>().let { it.packageManager.getPackageInfo(it.packageName, 0).versionName } }.getOrNull().orEmpty(), "${android.os.Build.MODEL}, Android ${android.os.Build.VERSION.RELEASE}",
+        if (voice.two.value) "${com.emilioeh.semachorus.talk.WRITER.name} (A) writes, ${voice.model.name} (B) checks" else voice.model.name), System.currentTimeMillis()) { SecretScrubber.scrub(it, tokenStore.get()) }
+
     fun connectGitHub(token: String) {
         val clean = token.trim()
         if (clean.isEmpty()) {

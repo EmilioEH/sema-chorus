@@ -155,6 +155,13 @@ class WebCoderTest {
         ws.write("app.js", "let items = kit.load('items', []);\nitems.forEach(show);"); assertTrue(WebCoder.unwired(ws).single().contains("push"))
         for (add in listOf("items.push(x)", "items = [...items, x]", "items = [x, ...items]", "items = items.concat(x)", "items[items.length] = x")) { ws.write("app.js", "let items = kit.load('items', []);\ngo.onclick = () => { $add; kit.save('items', items); };"); assertEquals(add, emptyList<String>(), WebCoder.unwired(ws)) }
     }
+    @Test fun `a number that disappears without a trace is noticed`() {
+        fun page(total: Int, box: String) = "Pushup Counter\n$total\nSets\n[box $box]\nAdd Set"
+        val ask = "I want to count my pushups every day"
+        val dead = Life.unmet(ask, listOf(page(0, ""), page(0, "12"), page(0, "12"), page(0, ""), page(0, ""), page(0, "")), listOf("Add Set")); assertEquals("$dead", 1, dead.size); assertTrue(dead[0], "“12” was typed in and “Add Set” was pressed" in dead[0])
+        assertEquals(emptyList<String>(), Life.unmet(ask, listOf(page(0, ""), page(12, "12"), page(12, "12"), page(12, ""), page(0, ""), page(0, "")), listOf("Add Set")))
+        assertEquals(emptyList<String>(), Life.unmet("a dice", List(6) { "Roll" }, listOf("Roll"))); assertEquals(emptyList<String>(), Life.unmet("a unit converter", List(6) { "Miles\n[box 1]\n1.6 km" }, listOf("Clear")))
+    }
     @Test fun `a new app keeps the basic look, and an old one stays as it was`() {
         val ws = Workspace(java.nio.file.Files.createTempDirectory("look").toFile()); ws.initWebStarter("Tea"); fun page() = File(ws.workDir, "index.html").readText()
         assertTrue(page().indexOf("kit.css") in 1 until page().indexOf("style.css")); assertTrue("===== kit.css" in WebCoder.files(ws)); assertFalse(":where" in WebCoder.files(ws))

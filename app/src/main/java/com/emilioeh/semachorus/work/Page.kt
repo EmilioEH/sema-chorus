@@ -98,7 +98,7 @@ object Life {
     private val counts = Regex("\\b(count(s|er|ing)?|track(s|er|ing)?|how (many|much)|total|log|tally)\\b", RegexOption.IGNORE_CASE)
     private val daily = Regex("\\b(today('s)?|every ?day|daily|(per|each|a) day)\\b", RegexOption.IGNORE_CASE)
     /** What you asked for and what the page doesn't do over time. */
-    fun unmet(words: String, moments: List<String>, names: List<String> = emptyList()): List<String> = listOfNotNull(sameNextDay(words, moments), goneCount(words, moments), nowhere(words, moments), noCheck(words, moments, names), noClock(words, moments, names), neverMoves(words, moments, names))
+    fun unmet(words: String, moments: List<String>, names: List<String> = emptyList()): List<String> = listOfNotNull(sameNextDay(words, moments), goneCount(words, moments), nowhere(words, moments) ?: swallowed(moments, names), noCheck(words, moments, names), noClock(words, moments, names), neverMoves(words, moments, names))
 
     // ---- the order of a list ----
 
@@ -146,6 +146,12 @@ object Life {
 
     private val keeps = Regex("\\b(lists?|keep|save|remember|track|ideas?|notes?|log|write down|collect)\\b", RegexOption.IGNORE_CASE)
     private fun echoes(moment: String) = "test" in box.replace(moment, "").lowercase()
+    /** A pushup counter took “12”, emptied the box and stayed at 0. The empty box alone looked like a change, and it was praised. */
+    private fun swallowed(moments: List<String>, names: List<String>): String? {
+        if (moments.size < 3 || names.isEmpty() || moments.map { box.replace(it, "").replace(Regex("\\s+"), " ").trim() }.toSet().size > 1) return null
+        val typed = moments.drop(1).take(2).firstNotNullOfOrNull { m -> boxed.findAll(m).map { it.groupValues[1].trim() }.firstOrNull { it.isNotEmpty() && it !in boxed.findAll(moments[0]).map { b -> b.groupValues[1].trim() } } } ?: return null
+        return "“$typed” was typed in and “${names.first()}” was pressed, and nothing on the page changed: no total, no entry, no result. Check that what the button saves has the same shape as what draw() reads. Fix: keep one list of entries, add to it with push, and let draw() read that same list."
+    }
     private fun nowhere(words: String, moments: List<String>) = if (moments.size < 3 || !keeps.containsMatchIn(words) || "[box Test]" !in moments[1] + moments[2] || moments.any(::echoes)) null
         else "“Test” was typed in and saved, and it shows up nowhere on the page. Fix: after saving, draw the whole list again where it can be seen, with everything that was entered."
 

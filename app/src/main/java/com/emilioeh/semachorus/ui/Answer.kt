@@ -41,7 +41,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.emilioeh.semachorus.*
 import com.emilioeh.semachorus.talk.*
+import com.emilioeh.semachorus.work.ChatFile
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /*
  * What stands under an answer, and what slides down from the pearl. Emilio's five notes on build 120, December 30, 2026:
@@ -195,6 +198,27 @@ fun BoxScope.SlideDown(says: String, below: Dp, onClosed: () -> Unit, content: @
     }
 }
 
+/** The whole chat as a Markdown file, with how each answer came about. It stays above the list, so it's there without scrolling. */
+@Composable
+fun TakeAlong(ui: Ui, all: List<Msg>) {
+    val ctx = LocalContext.current; val scope = rememberCoroutineScope()
+    var saved by remember { mutableStateOf<ChatFile.Saved?>(null) }; var of by remember { mutableStateOf<List<Msg>?>(null) }; var says by remember { mutableStateOf<String?>(null) }; var busy by remember { mutableStateOf(false) }
+    // The same chat isn't saved twice. One more message, or a file you deleted, and there is a new one.
+    fun take(then: (ChatFile.Saved) -> Unit) { if (busy) return; busy = true; scope.launch {
+        val got = withContext(Dispatchers.IO) { saved?.takeIf { of == all && ChatFile.there(ctx, it) } ?: ChatFile.save(ctx, Transcript.file(System.currentTimeMillis()), ui.model.transcript(all)) }
+        busy = false; saved = got; of = all
+        says = if (got == null) "I couldn't save it. Is there room on the phone?" else "In your Downloads: ${got.name}"
+        got?.let(then)
+    } }
+    Column(Modifier.fillMaxWidth().padding(start = 22.dp, end = 14.dp, top = 16.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill("Download chat", { take {} }, fill = Fill.OUTLINE)
+            Pill("Share", { take { if (!ChatFile.share(ctx, it)) says = "I found no app to share it with. It's in your Downloads: ${it.name}" } }, fill = Fill.OUTLINE)
+        }
+        says?.let { Say(it, Type.small, paint.muted, Modifier.padding(top = 4.dp).semantics { liveRegion = LiveRegionMode.Polite }) }
+    }
+}
+
 /** Every answer of this talk with everything Sema did for it, the newest first. [at] is the one you tapped, or below zero for what goes on right now. */
 @Composable
 fun BoxScope.HowPanel(ui: Ui, all: List<Msg>, at: Int, below: Dp, closed: () -> Unit) = SlideDown("How Sema got there", below, closed) {
@@ -202,7 +226,8 @@ fun BoxScope.HowPanel(ui: Ui, all: List<Msg>, at: Int, below: Dp, closed: () -> 
     val shown = remember(all) { all.filter { !it.mine && (it.did.isNotEmpty() || it.took != null) }.asReversed() }
     val first = (if (job != null || live) 1 else 0); val list = rememberLazyListState(if (at < 0) 0 else (shown.indexOfFirst { it.id == at }.coerceAtLeast(0) + first))
     val opened = remember { mutableStateListOf<Int>().apply { (shown.firstOrNull { it.id == at } ?: shown.firstOrNull().takeIf { first == 0 })?.let { add(it.id) } } }
-    LazyColumn(Modifier.fillMaxWidth().testTag("how"), list, PaddingValues(start = 22.dp, end = 14.dp, top = 20.dp, bottom = 6.dp)) {
+    if (all.isNotEmpty()) TakeAlong(ui, all)
+    LazyColumn(Modifier.fillMaxWidth().testTag("how"), list, PaddingValues(start = 22.dp, end = 14.dp, top = if (all.isEmpty()) 20.dp else 10.dp, bottom = 6.dp)) {
         if (job != null) item(key = "job") { Column(Modifier.padding(bottom = 18.dp)) { Say("What I'm working on", Type.title, modifier = Modifier.semantics { heading() }); Working(job) } }
         else if (live) item(key = "live") { Column(Modifier.padding(bottom = 18.dp)) {
             Say("What I'm doing", Type.title, modifier = Modifier.semantics { heading() })

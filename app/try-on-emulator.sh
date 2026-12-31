@@ -72,7 +72,15 @@ tap "Settings"; scroll "Sema Chorus 0"; tap "Start over"; tap "Start over"
 tap "Start empty"; sees "Say what to build"; shot empty; tap "Inbox"; sees "Nothing here yet"; tap "Sema"
 echo "=== the pearl while it thinks"
 tap "Ask Sema or start something"; write "Build me a pantry tracker"; adb shell dumpsys gfxinfo $app reset > /dev/null; tap "Send"; for i in 1 2 3; do shot thinking; done; sees "What should you see first"; shot first-project
-tap "Sema's pearl"; sees "Nothing yet"; shot pearl-open; tap "Close the panel"; not "Nothing yet"
+tap "Sema's pearl"; sees "Nothing yet"; shot pearl-open
+echo "=== the chat as a file in Downloads"
+adb shell "rm -f /sdcard/Download/Sema*"
+tap "Download chat"; sees "In your Downloads: Sema chat"; shot chat-saved; tap "Download chat"; sleep 2
+[ "$(adb shell 'ls /sdcard/Download | grep -c "^Sema chat.*[.]md$"' | tr -d '\r')" = 1 ] || { echo "Not one file in Downloads:"; adb shell ls -l /sdcard/Download; exit 1; }
+adb shell 'cat /sdcard/Download/Sema*.md' | tr -d '\r' > "$shots/chat.md"; cat "$shots/chat.md"
+grep -q "^# A chat with Sema" "$shots/chat.md" && grep -q "Build me a pantry tracker" "$shots/chat.md" && grep -q "^### Sema, " "$shots/chat.md"
+tap "Share"; sleep 3; shot chat-share; adb shell dumpsys activity activities | grep -qi "chooser\|resolver" || { echo "Nothing to share with came up"; exit 1; }; back; sees "Nothing yet"
+tap "Close the panel"; not "Nothing yet"
 adb shell dumpsys gfxinfo $app framestats > frames.txt || true
 python3 - <<'P' || true
 import statistics as st
