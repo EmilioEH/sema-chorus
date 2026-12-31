@@ -370,7 +370,9 @@ class DraftTest(unittest.TestCase):
         from .. import draft
         ws = project()
         said = [{"thoughts": "The label must grow by one", "content": json.dumps({"sees": "He sees another number.", "look": [], "edits": []})},
-                {"thoughts": "", "content": json.dumps({"sees": "He sees another number.", "look": [], "edits": [{"file": "MiniMap.kt", "old_string": "Text(label)", "new_string": "Text(label + 1)"}]})}]
+                {"thoughts": "", "content": json.dumps({"sees": "He sees another number.", "look": [], "edits": [{"file": "MiniMap.kt", "old_string": "Text(label)", "new_string": "Text(label + 1)"}]})},
+                {"thoughts": "", "content": json.dumps({"sees": "He sees another number.", "look": [], "edits": [{"file": "MiniMap.kt", "old_string": "Text(label + 1)", "new_string": "Text(label + 9)"}]})}]
+        tries = [(True, "one", "one"), (True, "nine", "nine")]
         asked = []
 
         class Writer(Fake):
@@ -381,12 +383,14 @@ class DraftTest(unittest.TestCase):
                 asked.append(messages[-1]["content"])
                 return {"finish": "stop", "used": 10, "tool_calls": [], **said.pop(0)}
 
-        with mock.patch.object(draft, "_try_out", return_value=(True, "fine", "fine")), mock.patch.object(draft.tester, "judge_each", return_value={"works": True, "problems": []}):
+        with mock.patch.object(draft, "_try_out", side_effect=tries), mock.patch.object(draft.tester, "judge_each", side_effect=[{"works": False, "problems": ["Too small."]}, {"works": True, "problems": []}]), \
+                mock.patch.object(draft.tester, "look_around", return_value=("", 0)), mock.patch.object(draft.coder.Try, "check", return_value=(True, "")):
             out = {}
             v = draft.write({"request": "r", "kind": "android", "id": "t"}, ws, ws.snapshot(), Writer, Writer, ("", ""), [], None, [], out, most=1)
         self.assertTrue(v.yes)
-        self.assertEqual(v.rounds, 1)
+        self.assertEqual(v.rounds, 2)
         self.assertIn("The label must grow by one", asked[1])
+        self.assertIn("Too small.", asked[2])
 
 
 class EchoTest(unittest.TestCase):

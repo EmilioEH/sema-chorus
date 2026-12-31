@@ -233,7 +233,7 @@ def drawn_changes(a, b, most=5):
                     diff.add((px, py))
     if len(diff) > w * h * 0.6:
         return ["almost the whole picture is different"]
-    out, boxes = [], {"new": [], "gone": []}
+    out, boxes, paint = [], {"new": [], "gone": []}, {}
     parts = _parts(diff, 2)
     if len(parts) > 60:  # dashed and dotted lines fall apart into many pieces
         parts = _parts(diff, 5)
@@ -250,11 +250,17 @@ def drawn_changes(a, b, most=5):
             for way, side, shot in (("new", y, b), ("gone", x, a)):
                 on = _line_points(got, side, w, h)
                 ups, flats = _firsts(collections.Counter(p[0] for p in on), hh), _firsts(collections.Counter(p[1] for p in on), ww)
-                boxes[way] += _boxes(ups, flats, (l, t, l + ww, t + hh), _rects(shot))
+                found = _boxes(ups, flats, (l, t, l + ww, t + hh), _rects(shot))
+                boxes[way] += found
+                for n in found:
+                    paint[way, n] = _color(collections.Counter(tuple(side[(q[1] * w + q[0]) * 3:(q[1] * w + q[0]) * 3 + 3]) for q in on).most_common(1)[0][0])
             cols, rows = collections.Counter(p[0] for p in got), collections.Counter(p[1] for p in got)
             inside = _lines(cols, hh, "upright lines at x") + _lines(rows, ww, "flat lines at y")
         out.append((len(got), f"{what} from {l},{t} to {l + ww - 1},{t + hh - 1}, now {_color(col)}{inside}"))
-    told = [f"{'a box is drawn' if way == 'new' else 'no box any more'} {n}" for way in ("new", "gone") for n in dict.fromkeys(boxes[way]) if way == "new" or n not in boxes["new"]]
+    # A box at the same place on both sides: one covers the other, so only its look is different.
+    both = [n for n in dict.fromkeys(boxes["new"]) if n in boxes["gone"]]
+    told = [f"{'a box is drawn' if way == 'new' else 'no box any more'} {n}" for way in ("new", "gone") for n in dict.fromkeys(boxes[way]) if n not in both]
+    told += [f"the box {n} is {paint['new', n]} now, it was {paint['gone', n]}" for n in both]
     if told:
         return told
     if len(out) > 60:

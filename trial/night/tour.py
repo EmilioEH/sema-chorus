@@ -100,6 +100,8 @@ def _drawn(old, new):
             now.append(l), before.append("no box " + l[15:])
         elif l.startswith("no box any more "):
             now.append("no box " + l[16:]), before.append("a box is drawn " + l[16:])
+        elif m := re.fullmatch(r"the box (.+) is (.+) now, it was (.+)", l):
+            now.append(f"a box is drawn {m[1]} ({m[2]})"), before.append(f"a box is drawn {m[1]} ({m[3]})")
         else:
             now.append(l.replace(", now ", ", here "))
     return now, before

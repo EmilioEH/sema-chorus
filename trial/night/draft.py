@@ -2,8 +2,8 @@
 
 With the map a model starts at the right place, with the code in front of it. So it doesn't have to look around: it writes the whole
 change in one go. Code puts it in, builds it, and does only the touch he talks about, in the old app and in the new one: half a minute
-instead of five. What goes wrong goes back to the model, twice at most. Then a fresh version, with other dice. Versions that do the same
-in the app count as one. The checker looks at what they do and picks."""
+instead of five. The checker judges what it does. What goes wrong goes back to the model, twice at most. Then a fresh version, with
+other dice."""
 import re
 
 from . import coder, model as M, tester, tour
@@ -54,6 +54,7 @@ def look_up(repo, names, limit=70):
 class Version:
     def __init__(self, n):
         self.n, self.files, self.told, self.odd, self.ok, self.sees, self.diff, self.rounds = n, None, "", True, False, "", "", 0
+        self.yes, self.problems = False, []
 
 
 def _try_out(t, old, ways, log):
@@ -75,9 +76,32 @@ def _try_out(t, old, ways, log):
 
 
 def write(task, ws, start, llm_for, checker_for, brief, ways, old, log, out, most=5, fixes=2, facts=None):
-    """Returns the best Version, with .yes when the checker said yes to it. out: a dict that keeps the count of things."""
-    versions, by = [], {}
+    """Returns the best Version, with .yes when the checker said yes to it. out: a dict that keeps the count of things.
+    Each version that does something is judged at once: what is wrong goes back while the change is fresh."""
+    versions, judged = [], {}
     out["versions"] = []
+
+    def judge(told):
+        if told not in judged:
+            judged[told] = tester.judge_each(task, told, checker_for())
+        return judged[told]
+
+    def look_closer(t, v):
+        """What is wrong with a version that builds and does something: the touch itself, the app's own tests, then everything else in the app."""
+        got = judge(v.told)
+        if got["works"]:
+            passed, report = t.check()
+            if not passed:
+                return report
+            told, n = tester.look_around(ws.work, old, log)
+            if n:
+                v.told, got = told, judge(told)
+        v.problems = got["problems"]
+        if got["works"]:
+            v.yes = True
+            return ""
+        return v.told + "\nSomeone looked at that and says it is not right yet:\n" + "\n".join("- " + p for p in v.problems)
+
     for n in range(most):
         v, me = Version(n + 1), llm_for()
         ws.restore(start)
@@ -113,27 +137,19 @@ def write(task, ws, start, llm_for, checker_for, brief, ways, old, log, out, mos
                 said = "\n".join(refused) or "There was no edit in it, so nothing changed."
             else:
                 v.ok, said, v.told = (False, "", "") if refused else _try_out(t, old, ways, log)
+                if v.ok:
+                    said = look_closer(t, v)
                 v.files, v.diff = ws.snapshot(), ws.diff()
                 said = "\n".join(refused) or said
-            if v.ok:
+            if v.yes:
                 break
-            messages.append({"role": "user", "content": f"Code put your edits in and tried them. This is still wrong:\n{said[:5000]}{t.changed_code()[:6000] if t.change() else ''}\n\nThe edits that were made are saved. Write only the edits that put it right, in the same form."})
+            if v.ok:
+                me = llm_for()  # the checker had its place
+            messages.append({"role": "user", "content": f"Code put your edits in and tried them. This is still wrong:\n{said[:6000]}{t.changed_code()[:6000] if t.change() else ''}\n\nThe edits that were made are saved. Write only the edits that put it right, in the same form."})
         versions.append(v)
-        out["versions"].append({"n": v.n, "ok": v.ok, "rounds": v.rounds, "sees": v.sees, "told": v.told[:3000], "diff": v.diff[:6000]})
-        if v.ok:
-            by.setdefault(v.told, []).append(v)
-            if len(by[v.told]) >= 2:
-                break  # two versions, written apart, do the very same in the app
-    best = None
-    for told, same in sorted(by.items(), key=lambda x: -len(x[1])):
-        got = tester.judge_each(task, told, checker_for())
-        same[0].works, same[0].problems = got["works"], got["problems"]
-        out["versions"][same[0].n - 1].update(works=got["works"], problems=got["problems"], alike=len(same))
-        if got["works"]:
-            same[0].yes = True
-            return same[0]
-        best = best or same[0]
-    best = best or next((v for v in versions if v.files), None)
-    if best:
-        best.yes = False
-    return best
+        out["versions"].append({"n": v.n, "yes": v.yes, "ok": v.ok, "rounds": v.rounds, "sees": v.sees, "told": v.told[:3000], "problems": v.problems, "diff": v.diff[:6000]})
+        if v.yes:
+            return v
+    # None is right. Closest is one that does something in the app, best one that several came to on their own.
+    good = [v for v in versions if v.ok]
+    return max(good, key=lambda v: sum(w.told == v.told for w in good), default=None) or next((v for v in versions if v.files), None)
