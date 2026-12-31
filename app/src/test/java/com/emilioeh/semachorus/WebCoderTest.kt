@@ -349,4 +349,13 @@ class LifeTest {
             "const b = document.createElement('button');\n[a, b].forEach(x => row.append(x));", "function make() {\n  const b = document.createElement('li');\n  return b;\n}")
         fine.forEach { assertEquals(it, WebCoder.placed(it)) }
     }
+
+    @Test fun `what is read has to be set, and every box has to do something`() {
+        val ws = Workspace(java.nio.file.Files.createTempDirectory("gifts").toFile()); ws.initWebStarter("Gifts")
+        ws.write("index.html", "<input type=\"text\" id=\"add-person-input\"><button id=\"add\">Add</button><div id=\"list\"></div><script src=\"kit.js\"></script><script src=\"app.js\"></script>")
+        ws.write("app.js", "document.getElementById('add').onclick = () => save(prompt('Name?'));\ndocument.getElementById('list').onclick = e => open(e.target.dataset.id);")
+        val wrong = WebCoder.unwired(ws); assertEquals(wrong.toString(), 2, wrong.size); assertTrue("dataset.id" in wrong[0] && "add-person-input" in wrong[1])
+        ws.write("app.js", "const box = document.getElementById('add-person-input');\nrow.dataset.id = item.id;\ndocument.getElementById('list').onclick = e => open(e.target.dataset.id);")
+        assertEquals(emptyList<String>(), WebCoder.unwired(ws))
+    }
 }

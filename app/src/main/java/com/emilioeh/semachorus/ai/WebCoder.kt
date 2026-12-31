@@ -47,7 +47,7 @@ internal class WebCoder(
     suspend fun FlowCollector<Work>.edit(ws: Workspace, step: Step, job: Job, project: Project, change: Boolean, shown: String = "") {
         val seed = job.id + 1_000 * shake++
         val owned = step.ownedPaths.toSet().ifEmpty { null }
-        val begin = snapshot(ws)
+        val begin = snapshot(ws); val unwiredBefore = unwired(ws)
         var told = ""; var lastReply = ""; var lastProblem = ""; var same = 0; var rewrite = !change; var changed = false; var askedAgain = false; var fault1 = ""
         for (turn in 1..8) {
             val ask = buildString {
@@ -79,7 +79,7 @@ internal class WebCoder(
             }
             notes += (if (parsed.whole.isNotEmpty()) emptyList() else parsed.problems).map { "$it Your reply may have been too long. Write one file at a time, and shorter." }
             if (changed) ownDay(ws)
-            val wrong = problems(ws)
+            val wrong = problems(ws) + (if (turn <= 4) unwired(ws) - unwiredBefore.toSet() else emptyList())
             if (changed) fault1 = wrong.firstOrNull().orEmpty()
             if (wrong.isNotEmpty() && changed) { notes += "This is wrong now:\n" + wrong.joinToString("\n") { "- $it" }; emit(Work.Line("Not right yet: ${wrong.first().take(90)}")) }
             val todo = if (change || !changed) emptyList() else snapshot(ws).let { now -> step.ownedPaths.filter { now[it] == begin[it] } }
@@ -353,6 +353,16 @@ internal class WebCoder(
             return before.firstNotNullOfOrNull { b -> (i until lines.size).firstOrNull { PUT.find(lines[it])?.groupValues?.get(4) == b } }
         }
         fun lost(ws: Workspace): List<String> = ws.list(limit = 40).filter { it.endsWith(".js") && it != "kit.js" }.flatMap { f -> forgotten(File(ws.workDir, f).readText().lines()).map { (_, n) -> "$f makes “$n” but never puts it on the page, so nobody sees it. Add it where the things next to it are added, for example with appendChild($n)" } }
+        private val reads = Regex("dataset\\.(\\w+)"); private val boxes = Regex("<(input|textarea|select)\\b[^>]*>", RegexOption.IGNORE_CASE); private val idOf = Regex("\\bid=[\"']([\\w-]+)[\"']")
+        /** A gift list read each person's number and never wrote it anywhere, so nobody could be opened. And its box for a name did nothing. */
+        fun unwired(ws: Workspace): List<String> {
+            val js = ws.list(limit = 40).filter { it.endsWith(".js") && it != "kit.js" }.joinToString("\n") { File(ws.workDir, it).readText() }; val page = File(ws.workDir, "index.html").takeIf { it.isFile }?.readText().orEmpty()
+            if (js.isBlank()) return emptyList(); val all = page + "\n" + js
+            val unset = reads.findAll(js).map { it.groupValues[1] }.distinct().filter { k -> val dashed = k.replace(Regex("[A-Z]")) { "-" + it.value.lowercase() }
+                !Regex("dataset\\.$k\\s*=[^=]").containsMatchIn(js) && "data-$dashed" !in all && !Regex("dataset\\s*,|\\.\\.\\.\\w*dataset").containsMatchIn(js) }.map { "app.js reads dataset.$it, but nothing ever sets it, so it's always empty. Set it where the element is made, for example el.dataset.$it = item.id" }.toList()
+            val unused = if (!Regex("\\bprompt\\(").containsMatchIn(js)) emptyList() else boxes.findAll(page).mapNotNull { idOf.find(it.value)?.groupValues?.get(1) }.filter { id -> id !in all.replace(Regex("\\b(id|for)=[\"']$id[\"']"), "") && !Regex("FormData|\\.elements|querySelector(All)?\\([^)]*(input|textarea|select)|getElementsBy").containsMatchIn(all) }.map { "the box with id “$it” in index.html isn't used by app.js, and app.js asks with prompt() instead, so typing in the box does nothing. Read the box's value there and take the prompt() out" }.toList()
+            return unset + unused
+        }
 
         fun problems(ws: Workspace) = ws.staticSyntaxCheck() + missing(ws) + Kit.unknown(ws) + lost(ws)
 
