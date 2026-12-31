@@ -1,5 +1,2 @@
 testDebugUnitTest
---tests
-*BoardEditorTest
---tests
-*ScreenshotTest*roup*
+assembleDebug
