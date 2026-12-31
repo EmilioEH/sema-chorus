@@ -260,6 +260,8 @@ def brief(a, d, lines=180):
         show = set(range(lo, hi + 1))
         if hi - lo > 40:  # of a long one only what ran, and the lines around it
             show = {n for h in [*hit, x["line"]] for n in range(max(lo, h - 2), min(hi, h + 2) + 1)} | {hi}
+            seen = sorted(show)
+            show |= {n for p, q in zip(seen, seen[1:]) if q - p <= 13 for n in range(p, q)}  # a small gap only raises questions
         if len(show) > left:
             continue
         left -= len(show)

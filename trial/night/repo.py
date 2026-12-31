@@ -112,16 +112,21 @@ class Project:
             if hit is None:
                 return False, "That old_string is not in the file, so nothing was changed." + self._nearest(path, text, old)
             a, b, shift = hit
-            new = self._shift(new, shift)
+            was, new = text, self._shift(new, shift)
             new = self._no_echo(text, a, b, new)
+            text, b = self._close_if(text, a, b, new)
             after = text[:a] + new + ("\n" if text[a:b].endswith("\n") and not new.endswith("\n") else "") + text[b:]
+            text = was
         elif n > 1 and not every:
             at = [text[:m.start()].count("\n") + 1 for m in re.finditer(re.escape(old), text)]
             return False, f"old_string is in the file {n} times (lines {', '.join(map(str, at[:8]))}). Add more lines around it, so it fits only one place."
         else:
+            was = text
             if not every:
                 new = self._no_echo(text, text.index(old), text.index(old) + len(old), new)
+                text, _ = self._close_if(text, text.index(old), text.index(old) + len(old), new)
             after = text.replace(old, new) if every else text.replace(old, new, 1)
+            text = was
         return self._save(path, text, after)
 
     def write(self, path, content):
@@ -130,6 +135,48 @@ class Project:
         if exists and before.count("\n") > 150 and content.count("\n") < before.count("\n") * 0.8:
             return False, f"{path} already has {before.count(chr(10)) + 1} lines, and this would throw most of them away. Use Edit."
         return self._save(path, before, content if content.endswith("\n") else content + "\n")
+
+    @staticmethod
+    def _close_if(text, a, b, new):
+        """new_string puts an "if (...) {" in front of something that goes on after it. Then one bracket is missing where that thing ends.
+        Returns the text with it put in, after b, and b."""
+        def left_open(part):
+            stack = []
+            for c in kt.blank(part):
+                if c in "([{":
+                    stack.append(c)
+                elif c in ")]}":
+                    if not stack:
+                        return None
+                    stack.pop()
+            return stack
+
+        was, now = left_open(text[a:b]), left_open(new)
+        if was is None or now is None or len(now) != len(was) + 1 or "{" not in now or kt.bracket_problem(text[:a] + new + text[b:]) is None:
+            return text, b
+        at = next((i for i in range(len(now)) if now[i] == "{" and now[:i] + now[i + 1:] == was), None)
+        if at is None:
+            return text, b
+        opener = next((l for l in new.split("\n") if re.search(r"\{\s*(//.*)?$", l)), "")
+        pad = opener[:len(opener) - len(opener.lstrip())]
+        depth, rest = len(now) - at - 1, kt.blank(text[:b] + text[b:])[b:]
+        i = 0
+        if depth:  # to the end of the thing that is still open
+            for i, c in enumerate(rest):
+                depth += (c in "([{") - (c in ")]}")
+                if depth == 0:
+                    break
+            else:
+                return text, b
+        end = text.find("\n", b + i)
+        if end < 0:
+            return text, b
+        if not depth and i == 0 and text[b - 1:b] == "\n":
+            end = b - 1
+            fixed = text[:b] + pad + "}\n" + text[b:]
+        else:
+            fixed = text[:end] + "\n" + pad + "}" + text[end:]
+        return (fixed, b) if kt.bracket_problem(fixed[:a] + new + ("\n" if fixed[a:b].endswith("\n") and not new.endswith("\n") else "") + fixed[b:]) is None else (text, b)
 
     @staticmethod
     def _no_echo(text, a, b, new):

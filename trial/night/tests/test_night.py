@@ -86,9 +86,9 @@ class Editing(unittest.TestCase):
         self.assertIsNone(kt.bracket_problem(text))
 
     def test_refuses_an_edit_that_breaks_the_file(self):
-        ok, told = self.p.edit(self.f, "    Box(modifier) {", "    Box(modifier) { if (x) {")
+        ok, told = self.p.edit(self.f, "    Box(modifier) {", "    Box(modifier) { foo(")
         self.assertFalse(ok)
-        self.assertIn("never closed", told)
+        self.assertIn("would not compile", told)
         self.assertEqual(self.ws.read(self.f), SCREEN)
 
     def test_forgives_lost_spaces(self):
@@ -376,6 +376,15 @@ class EchoTest(unittest.TestCase):
         old = "    if (x > 1) {\n        n = 2\n    } else if (x < 0) {"
         got = self.cut(old, "    if (x > 1) {\n        n = 5\n    } else if (x < 0) {\n        val k = 3\n        n = k * 2\n    }")
         self.assertEqual(got, self.FILE.replace("n = 2", "n = 5"))
+
+    def test_an_if_around_something_that_goes_on(self):
+        text = "fun a() {\n    for (i in 1..2) {\n        draw(\n            i,\n            2,\n        )\n    }\n}\n"
+        old = "        draw(\n            i,\n"
+        a = text.index(old)
+        new = "        if (x) {\n            draw(\n                i,\n"
+        fixed, b = Project._close_if(text, a, a + len(old), new)
+        self.assertEqual(fixed[:a] + new + fixed[b:], "fun a() {\n    for (i in 1..2) {\n        if (x) {\n            draw(\n                i,\n            2,\n        )\n        }\n    }\n}\n")
+        self.assertEqual(Project._close_if(text, a, a + len(old), old.replace("draw", "paint")), (text, a + len(old)))
 
     def test_a_real_change_stays(self):
         self.assertEqual(self.cut("        n = 2", "        n = 2\n        n += 1"), self.FILE.replace("n = 2\n", "n = 2\n        n += 1\n"))
