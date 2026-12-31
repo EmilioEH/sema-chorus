@@ -499,6 +499,7 @@ class Try:
                 return report
         if passed and self.phone.old and self.change():
             told, n = self.tour()
+            told = re.sub(r'\+ \[(\w+)\] ("[^"]*")', r'then there is a \1 \2 that was not there before', told)
             report += "\n\nWhat he would notice:\n" + told
             big = self.stretched() if re.search(r"[Ss]omething new.* lies over", told) else []
             if big:
