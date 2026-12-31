@@ -368,6 +368,11 @@ class LifeTest {
         assertTrue(wrong("kit.everySecond = draw;").single().contains("Call it: kit.everySecond(draw)")); assertTrue(wrong("t.textContent = kit.sayDay(item.last, today);").single().contains("2 values")); assertTrue(wrong("kit.startTimer('Tea');").single().contains("takes 2"))
         assertEquals(emptyList<String>(), wrong("kit.save('a', items.filter(i => i.id !== x)); kit.startTimer(`Tea, ${'$'}{n}`, 3); kit.due(item.last, item.every, today); kit.due(kit.addDays(a, 7)); kit.load('a', []); const now = kit.today(); if (kit.secondsLeft('a, b') === 0) x();\nkit.everySecond(() => { a(1, 2); draw(); });"))
     }
+    @Test fun `a button nobody asked for is caught`() {
+        fun more(ask: String, vararg now: String) = WebCoder.uninvited(ask, listOf("Add Set", "Delete"), now.toList())
+        assertTrue(more("Show yesterday's total too", "Add Set", "Delete", "Add").single().contains("“Add” is new")); assertEquals(emptyList<String>(), more("Show yesterday's total too", "Add Set", "Delete"))
+        for (ask in listOf("Add a button for a 30 minute quick wash", "Let me delete a plant", "make it easy to undo", "Show a box for notes")) assertEquals(ask, emptyList<String>(), more(ask, "Add Set", "Undo")); assertEquals(emptyList<String>(), WebCoder.uninvited("Make the total bigger", listOf("Done 1"), listOf("Done 2")))
+    }
     @Test fun `what changes later is no const`() {
         fun fix(js: String) = com.emilioeh.semachorus.work.Kit.changeable(js)
         assertEquals("let loads = kit.load('loads', []);\ndel.onclick = () => { loads = loads.filter(l => l !== x); };", fix("const loads = kit.load('loads', []);\ndel.onclick = () => { loads = loads.filter(l => l !== x); };")); assertEquals("let n = 0;\nn++;", fix("const n = 0;\nn++;"))

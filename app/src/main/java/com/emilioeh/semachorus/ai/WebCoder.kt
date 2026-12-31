@@ -156,7 +156,8 @@ internal class WebCoder(
         // "Make it bigger" gave a rule for a part that isn't there. Nothing broke, and nothing changed either.
         fun same(r: PageReport) = before != null && before.looks.isNotEmpty() && !unseenAsk.containsMatchIn(job.ask) && still(r.looks) == still(before.looks) && still(r.moments) == still(before.moments) && r.names == before.names && r.order == before.order
         fun pushed(r: PageReport) = if (before == null) emptyList() else Life.pushedOut(before.looks, r.looks)
-        fun bad(r: PageReport) = weight(r) + 4 * gone(r).size + (if (same(r)) 3 else 0) + 3 * pushed(r).size
+        fun extra(r: PageReport) = if (before == null) emptyList() else uninvited(job.ask, before.names, r.names)
+        fun bad(r: PageReport) = weight(r) + 2 * extra(r).size + 4 * gone(r).size + (if (same(r)) 3 else 0) + 3 * pushed(r).size
         emit(Work.Line("Opening it and pressing every button"))
         val seed = job.id + 500 + 1_000 * shake++
         if (keptRoot == null) fit(ws)
@@ -168,7 +169,7 @@ internal class WebCoder(
         best = goesOn(best)
         var files = snapshot(ws); var now = best; first = best; var unfit = ""
         for (round in 1..5) {
-            val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now) + (if (same(now)) listOf(SAME) else emptyList()) + pushed(now)
+            val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now) + (if (same(now)) listOf(SAME) else emptyList()) + pushed(now) + extra(now)
             if (wrong.isEmpty()) break
             emit(Work.Line("${plain(wrong.first()).take(120)} Fixing that, try $round of 5"))
             val ask = buildString {
@@ -221,6 +222,9 @@ internal class WebCoder(
         private fun still(t: List<String>) = t.map { it.replace(Regex("\\d{1,2}:\\d\\d(:\\d\\d)?( ?[AP]M)?", RegexOption.IGNORE_CASE), "0:00") }
         /** What nobody can see in a picture of the page. */
         private val unseenAsk = Regex("\\b(sounds?|beeps?|vibrat\\w*|buzz\\w*|notif\\w*|remembers?|saves?|keeps?|offline|faster|sort(ed)?|order|top)\\b", RegexOption.IGNORE_CASE)
+        /** "Show yesterday's total too" got a second box and button to type yesterday's pushups in. Nobody wanted that. */
+        fun uninvited(ask: String, before: List<String>, now: List<String>): List<String> = if (!Regex("^\\W*(please |can you |could you )*(show|make|round|hide|sort|move|use|turn|write)\\b", RegexOption.IGNORE_CASE).containsMatchIn(ask) || Regex("\\b(buttons?|box(es)?|field|add|let me|enter|type|tap|press|delete|edit|remove|undo|check)\\b", RegexOption.IGNORE_CASE).containsMatchIn(ask)) emptyList()
+            else (now - before.toSet()).filter { n -> n.any(Char::isLetter) && before.none { b -> b.replace(Regex("[\\d.,:]+"), "#") == n.replace(Regex("[\\d.,:]+"), "#") } }.take(1).map { "The button “$it” is new, and nobody asked for it. The user only asked: “$ask”. Fix: take that button and what belongs to it out again, and keep what was asked for." }
         const val SAME = "This change made no difference on the page: it looks and works exactly as before. The rule or code that was changed belongs to nothing that is shown."
         val SYSTEM = "You are a careful web developer. You write a small web app for a phone, for someone who can't code.\n${CoderBrain.WEB_APP}\nReady-made parts are already on the page, tested, under the name kit. Use them and don't write your own: kit.load(\"plants\", []) reads what was saved, or gives the second one when nothing was. kit.save(\"plants\", items) saves it. kit.newId() makes an id.\n${ActionParser.EDIT_HELP}\nWrite no explanations outside the tags."
 

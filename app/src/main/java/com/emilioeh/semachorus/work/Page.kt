@@ -221,6 +221,8 @@ object Page {
   var all=function(q){return Array.prototype.slice.call(document.querySelectorAll(q))};
   var out={shows:(document.body?document.body.innerText.trim().length:0)+all('canvas,img,svg').filter(seen).length,wide:Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth),buttons:0,pressed:0,names:[],quiet:[],odd:[],unseen:[],bare:[],pale:[],sticks:'',done:false};
   window.__sema=out;
+  // The page itself fits, and a box and its button inside it are cut off at the side. A low row that scrolls is meant to.
+  if(out.wide<=8)all('body,main,section,div,ul,ol').forEach(function(e){var x=getComputedStyle(e).overflowX;if(x!='visible'&&e.clientHeight>200&&e.scrollWidth-e.clientWidth>8&&Array.prototype.some.call(e.querySelectorAll('button,input,select,textarea'),function(b){return seen(b)&&b.getBoundingClientRect().right>e.getBoundingClientRect().right+8}))out.wide=Math.max(out.wide,e.scrollWidth-e.clientWidth)});
   if(out.wide>8)all('body *').forEach(function(e){if(!out.sticks&&e.getBoundingClientRect().right>document.documentElement.clientWidth+4)out.sticks=e.tagName.toLowerCase()+(e.id?'#'+e.id:typeof e.className=='string'&&e.className?'.'+e.className.split(' ')[0]:'')+', '+Math.round(e.getBoundingClientRect().width)+' px wide'});
   var fill=function(){document.querySelectorAll('select').forEach(function(e){if(!e.value||e.selectedIndex<0){for(var i=0;i<e.options.length;i++)if(e.options[i].value&&!e.options[i].disabled){e.selectedIndex=i;e.dispatchEvent(new Event('change',{bubbles:true}));break}}});
     all('input,textarea').filter(seen).forEach(function(e){
