@@ -88,4 +88,18 @@ class ResearchTest {
         assertEquals("$steps", "Write down who it's for first.", r.text); assertEquals("1 page", r.from); assertTrue(What.PAGE in steps.map { it.what }); assertTrue(r.study!!.points.isNotEmpty())
         runBlocking { val said = mutableListOf<String>(); Lookup.held("Play Super Mario Bros. Wonder with them. It's easy.") { said += it; true }; assertEquals(listOf("Play Super Mario Bros. Wonder with them.", "It's easy."), said) }
     }
+
+    @Test fun `a plain question stays a plain question`() {
+        val raw = "QUESTION: What are the necessary technical steps and components for building a large Android application?\n1. Android app development steps | building an app step by step\n2. the technical requirements | what an app needs"
+        assertEquals("What are the steps for building a large Android application?", Research.read(raw, "How might we climb that mountain? Outline the steps.")!!.question)
+        assertTrue("technical" in Research.read(raw, "give me the technical steps")!!.question)
+    }
+    @Test fun `a heading stays with its lines, and none stands alone`() {
+        assertEquals("One burns, one moves heat.\n\nGas furnace:\n\n• Heat: it burns gas.\n\nHeat pump:\n\n• Heat: it moves it.", Research.put(listOf("One burns, one moves heat.", "Gas furnace:", "• Heat: it burns gas.", "Heat pump:", "• Heat: it moves it."), emptyList()))
+        assertEquals("One burns.\n\n• Heat: it burns gas.\n\nI'd ask first.", Research.put(listOf("One burns.", "• Heat: it burns gas.", "Heat pump:", "I'd ask first."), emptyList()))
+    }
+    @Test fun `more words that only programmers use`() {
+        listOf("Blueprint: You need to create a data class to match it.", "Contract: You define an interface (a set of rules) for the app.", "Talk: You use something called Retrofit.", "Guess: It uses K-Nearest Neighbor.", "Set up a contract (interface) for it.").forEach { assertTrue(it, Research.isTrade(it, "how do i make a big app")) }
+        listOf("Screens: Keep the interface simple.", "Test: Let three friends try it.", "Weather: Use a weather service that gives the forecast.").forEach { assertFalse(it, Research.isTrade(it, "how do i make a big app")) }
+    }
 }
