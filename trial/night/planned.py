@@ -170,26 +170,61 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, last=False)
     return "" if ok else told
 
 
-def one_step(t, llm_for, ask, log, step, start_text, fixes=4, think=0):
-    """Lets the model write a step until it builds. Returns what is still wrong, or ''. Every answer is written from a clean page:
-    with its own wrong answer in front of it, a small model writes the same thing again."""
-    me, said, before = llm_for(), "", t.ws.snapshot()
+MEND = """These lines of {file} were just written, and the app does not build:
+```kotlin
+{code}
+```
+{said}
+
+They should do this: {goal}
+{more}
+Write these lines anew so that they build and still do the same, in one ```kotlin block, from the first to the last. Change only what is wrong. If a function doesn't exist, use one that does. No explanations."""
+
+
+def mend_lines(t, me, step, more, said, log, most=24):
+    """The compiler names the lines. So the model gets only those, with a line around them, and writes them anew. Returns True when it builds."""
+    for _ in range(2):
+        at = sorted({int(n) for f, n in re.findall(r"(\S+\.kt):(\d+):\d+", said) if f.endswith(step["file"].rsplit("/", 1)[-1])})
+        if not at or at[-1] - at[0] > most:
+            return False
+        rows = t.ws.read(step["file"]).split("\n")
+        lo, hi = max(1, at[0] - 2), min(len(rows), at[-1] + 2)
+        old = "\n".join(rows[lo - 1:hi])
+        r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": MEND.format(file=step["file"], code=old, said=said[:2500], goal=step["goal"], more=more)}],
+                    max_tokens=1200, think=0, role="lines", temperature=0.6, effort="low", watch=True)
+        code = fenced(r["content"])
+        if len(code) != 1 or code[0] == old or lazy(code[0], old):
+            return False
+        ok, told = t.put(step["file"], [(lo, hi, code[0])])
+        log.append({"tool": "Edit", "args": {"file_path": step["file"], "edits": [(lo, hi, code[0])]}, "told": told[:3000]})
+        if not ok:
+            return False
+        said = t.builds()
+        if not t.built[1]:
+            return True
+    return False
+
+
+def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
+    """Lets the models write a step until it builds. Returns what is still wrong, or ''. Every answer is written from a clean page and the code
+    as it was: with its own wrong answer in front of it, a small model writes the same thing again. llms: who writes, one after the other."""
+    before, note, bad = t.ws.snapshot(), "", ""
     for go in range(fixes + 1):
-        if go in (2, 4):
-            t.ws.restore(before)  # mending didn't help, so this step starts over
-            said = ""
-        wrong = f"\n\nIt was tried already, and the app does not build:\n{said[:3000]}" if said else ""
+        me = llms[min(go // 3, len(llms) - 1)]()
+        wrong = note
         for again in range(3):
             bad = one_answer(t, me, ask, step, start_text, log, wrong, think, last=again == 2)
             if not bad:
                 break
-            wrong = f"\n\nAn earlier answer could not be used. {bad[:1500]}"
-        if bad:
-            continue
-        said = t.builds()
-        if not t.built[1]:
-            return ""
-    return said or bad
+            wrong = note + f"\n\nAn earlier answer could not be used. {bad[:1500]}"
+        if not bad:
+            bad = t.builds()
+            if not t.built[1] or mend_lines(t, me, step, more, bad, log):
+                return ""
+            lines = dict.fromkeys(re.findall(r"^\s+\d+: (.+)$", bad, re.M))
+            note = "\n\nAn earlier answer did not build. These lines were wrong, find another way for them:\n" + "\n".join(list(lines)[:4]) if lines else ""
+        t.ws.restore(before)
+    return bad
 
 
 def mend(t, llm_for, ask, log, fixes=3):
@@ -224,7 +259,7 @@ def mend(t, llm_for, ask, log, fixes=3):
     return said
 
 
-def work(job, task, ws, start, llm_for, old, log, out, most=3, repairs=4):
+def work(job, task, ws, start, llms, old, log, out, most=3, repairs=4):
     """Returns True when every test of the job holds and the app's own tests too."""
     wrong = jobs.problems(job)
     if wrong:
@@ -242,7 +277,7 @@ def work(job, task, ws, start, llm_for, old, log, out, most=3, repairs=4):
             more = "\n" + draft.look_up(t.repo, s["also"]) + "\n" if s.get("also") else ""
             more += used(t.repo, s, places(ws, first[s["file"]], s))
             ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], change=points(s.get("change", "")), more=more, **here)
-            stuck = one_step(t, llm_for, ask, log, s, first[s["file"]])
+            stuck = one_step(t, llms, ask, log, s, first[s["file"]], more)
             rec["steps"].append(stuck or "done")
             if stuck:
                 break
@@ -264,7 +299,7 @@ def work(job, task, ws, start, llm_for, old, log, out, most=3, repairs=4):
                 best = (fine, ws.snapshot())
             if r == repairs:
                 break
-            if mend(t, llm_for, lambda: REPAIR.format(wish=job["wish"], plan=plan, said=said[:5000], code=t.changed_code()[:9000]), log, fixes=3):
+            if mend(t, llms[-1], lambda: REPAIR.format(wish=job["wish"], plan=plan, said=said[:5000], code=t.changed_code()[:9000]), log, fixes=3):
                 ws.restore(best[1])  # a repair that doesn't build is thrown away
         rec["diff"] = ws.diff()[:9000]
     if best[1]:

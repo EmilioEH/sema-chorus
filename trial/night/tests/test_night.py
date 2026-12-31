@@ -580,7 +580,7 @@ class PlannedTest(unittest.TestCase):
         with mock.patch.object(planned.coder, "Try", Paper), mock.patch.object(planned.draft, "put_in", put_in), \
                 mock.patch.object(planned.jobs, "problems", lambda j: []), mock.patch.object(planned, "used", lambda *a: ""), \
                 mock.patch.object(planned.jobs, "run", side_effect=[(1, 2, "- a wrong"), (2, 2, "")]):
-            self.assertTrue(planned.work(job, {}, Ws, {path: base}, Me, "/old", [], out))
+            self.assertTrue(planned.work(job, {}, Ws, {path: base}, [Me], "/old", [], out))
         self.assertIn("```kotlin\nline 20\nline 21\nline 22\n```", asked[0])
         self.assertIn("new 2\nline 22\nline 23", files[path])
         self.assertIn("could not be used", asked[1])
