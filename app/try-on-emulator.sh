@@ -95,7 +95,8 @@ sleep 1; adb shell am force-stop $app; adb shell am start -W -n $screen > /dev/n
 tap "Ask Sema or start something"; write "Make me an app for packing lists"; tap "Send"; sleep 8; sees "What should you see first" 20; was=$(pid)
 LOW=1 tap "Just build it"; sees "waits until you plug in" 20; shot low-battery; adb shell dumpsys battery set ac 1
 sees "I ran into a problem while writing the plan" 60; [ "$(pid)" = "$was" ] || fail "the app closed and opened again"; shot real-plan
-adb shell rm $models/Qwen3.5-9B-Q4_0.gguf; adb shell dumpsys battery reset
-adb logcat -d | grep -q "FATAL EXCEPTION.*" && { adb logcat -d | grep -A30 "FATAL EXCEPTION"; fail "the app crashed"; }
-adb shell wm size reset; adb shell wm density reset
+# Setting the screen and the battery back made the emulator drop its connection, three times. It's thrown away after this, so only the crash check is left.
+adb logcat -d > last.log 2>&1 || { sleep 5; adb reconnect offline; timeout 60 adb wait-for-device; adb logcat -d > last.log; }
+[ -s last.log ] || fail "no log to look for crashes in"
+grep -q "FATAL EXCEPTION.*" last.log && { grep -A30 "FATAL EXCEPTION" last.log; fail "the app crashed"; }
 echo "All good."

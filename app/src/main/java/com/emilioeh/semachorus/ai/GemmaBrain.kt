@@ -108,7 +108,9 @@ class GemmaBrain(
         if (hit != null || question == null && screen == null && Prompts.isLongAgo(said.text))
             return converse(said, world, hit?.let { "You looked in your notes. " + Recall.answer(it) } ?: Recall.NONE)?.takeIf { hit != null && Recall.says(it.text, hit.text) }?.copy(from = Lookup.YOUR_NOTES) ?: Reply(hit?.let { Recall.answer(it) } ?: Recall.NOTHING, from = Lookup.YOUR_NOTES.takeIf { hit != null })
         // "How sure are you?" is about the last answer. It once searched for the same thing again.
-        if (question == null && screen == null) Lookup.stands(said.text, world.chat.lastOrNull { it.id < said.id && !it.mine })?.let { told -> converse(said, world, told, asIs = true)?.let { return it } }
+        if (question == null && screen == null && world.settings.online != false && look != null) Lookup.doubted(said, world)?.let { q -> val first = world.chat.last { it.id < said.id && !it.mine }
+            lookUp(said.copy(text = q.text, quotes = null), world, must = true)?.let { return Lookup.again(first, it) } }
+        if (question == null && screen == null) Lookup.stands(said.text, world.chat.filter { it.id < said.id && !it.mine }.takeLast(3).lastOrNull { it.from != null })?.let { told -> converse(said, world, told, asIs = true)?.let { return it } }
         if (question == null && screen == null) {
             if (Lookup.saysNotWhat(said.text)) return Reply(Lookup.WHAT)
             if (world.chat.lastOrNull { it.id < said.id && !it.mine }?.text == Lookup.WHAT && Gist.hasSubject(said.text) && !Agreed.saysNew(said.text) && !Moods.isHard(said.text) && Fixed.drops(said.text).not()) lookUp(said.copy(text = if (Lookup.wants(said.text) || Prompts.isQuestion(said.text)) said.text else "Look up ${said.text}"), world, must = true)?.let { return it }
@@ -171,7 +173,7 @@ class GemmaBrain(
         // "What's going on with my stuff?" once got "Not much", with four things waiting in the Inbox.
         val news = !asIs && world.jobs.isNotEmpty() && Truth.asksForNews(said.text)
         val myPick = !asIs && Research.asksMyPick(said, world)
-        var told = listOfNotNull(extra, if (myPick) Research.PICK else null, said.again?.takeIf { !asIs }?.let { "They asked for another try. Last time you said: “${Prompts.plain(it, 500)}” Answer the same message again, better and in other words." }, if (asIs) null else Gist.clock(said.text, now()) ?: Gist.sum(said.text) ?: Truth.askedAboutPrivacy(said.text, can()) ?: Truth.askedOfALife(said.text) ?: Truth.askedWhere(said.text, before), if (asIs) null else Lookup.stands(said.text, world.chat.lastOrNull { it.id < said.id && !it.mine }), if (asIs) null else Limits.asked(said.text, before), if (news) "Saved about the work right now: ${world.report(said.projectId)} Tell them that, in your own words." else null,
+        var told = listOfNotNull(extra, if (myPick) Research.PICK else null, said.again?.takeIf { !asIs }?.let { "They asked for another try. Last time you said: “${Prompts.plain(it, 500)}” Answer the same message again, better and in other words." }, if (asIs) null else Gist.clock(said.text, now()) ?: Gist.sum(said.text) ?: Truth.askedAboutPrivacy(said.text, can()) ?: Truth.askedOfALife(said.text) ?: Truth.askedWhere(said.text, before), if (asIs) null else Lookup.stands(said.text, world.chat.filter { it.id < said.id && !it.mine }.takeLast(3).lastOrNull { it.from != null }), if (asIs) null else Limits.asked(said.text, before), if (news) "Saved about the work right now: ${world.report(said.projectId)} Tell them that, in your own words." else null,
             if (!asIs && Truth.asksWhatWasDone(said.text)) Truth.here(said, world).ifEmpty { world.jobs.filter { j -> j.live && j.steps.any { it.state == StepState.DONE } } }.ifEmpty { null }?.let(Truth::done) else null).joinToString(" ").ifEmpty { null }
         val seen = Conversation.lines + world.chat.filter { !it.mine && it.id < said.id }.takeLast(8).map { it.text } + listOfNotNull(said.again)
         val sad = Drafts.soundsHard(said.text) && !Moods.isIdea(said.text) && !Moods.isOpinion(said.text) // "I'm worried I'd swipe it by accident" is about a button
@@ -206,10 +208,11 @@ class GemmaBrain(
                 news && world.waitingItems(said.projectId).isNotEmpty() && world.projects.none { text.contains(it.name, ignoreCase = true) } && !Regex("\\b(inbox|waiting|waits?|needs? you)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "leaves out what waits"
                 Truth.misplaces(text, said.text, before) -> "says that an app is in the chat"
                 Claims.claimsWork(text, world) -> "says it is working on something"
+                n < 2 && !asIs && can().online && Lookup.excuses(text) -> "says it can't look things up"
                 n < 2 && Pretend.toHaveRead(text) && Research.last(said, world) == null -> "says it read something"
                 Manners.copied(text, seen) -> "said before"; text.length > 600 -> "too long"; else -> null
             }
-            if (bad != null) { note("[again, $bad: $text]"); steps.end("Not sent: ${why(bad)}", text.ifBlank { null }); saying(null); if ("rough day" in bad) told = listOfNotNull(extra, KIND).joinToString(" "); if ("read something" in bad) told = listOfNotNull(extra, Pretend.TOLD).joinToString(" "); continue }
+            if (bad != null) { note("[again, $bad: $text]"); steps.end("Not sent: ${why(bad)}", text.ifBlank { null }); saying(null); if ("rough day" in bad) told = listOfNotNull(extra, KIND).joinToString(" "); if ("look things up" in bad) told = listOfNotNull(extra, Lookup.CAN_LOOK).joinToString(" "); if ("read something" in bad) told = listOfNotNull(extra, Pretend.TOLD).joinToString(" "); continue }
             if ((about || !Limits.refuses(text)) && (a() == null || Claims.toCheck(text, said, world, about))) {
                 steps.begin(What.CHECK)
                 val wrong = talker.choose(Claims.check(said, world, now(), can(), text), "AB")[0]; note("[untrue %.2f]".format(wrong))
@@ -257,7 +260,7 @@ class GemmaBrain(
     private fun sure(p: Float) = "${(p * 100).toInt().coerceIn(1, 99)}% sure"
     /** Why a draft didn't go out, in words for you. */
     private fun why(bad: String) = when (bad) { "nothing" -> "nothing usable came out"; "sticky" -> "it got stuck on the same words"; "said before" -> "I had said that before"; "too long" -> "it was too long"
-        "leaves out what waits" -> "it left out what waits for you"; "says that an app is in the chat" -> "it had the wrong place for your apps"; "tells you how to feel" -> "it told you how to feel"; "says it read something" -> "it said I had read about it, and I hadn't"; "says it is working on something" -> "it said I'm working on something, and I'm not"; "sells something on a rough day" -> "not the moment to talk about apps"; else -> "it had $bad" }
+        "leaves out what waits" -> "it left out what waits for you"; "says that an app is in the chat" -> "it had the wrong place for your apps"; "tells you how to feel" -> "it told you how to feel"; "says it can't look things up" -> "it said I can't search the web, and I can"; "says it read something" -> "it said I had read about it, and I hadn't"; "says it is working on something" -> "it said I'm working on something, and I'm not"; "sells something on a rough day" -> "not the moment to talk about apps"; else -> "it had $bad" }
 
     /** The explanation itself, in a few lines. One more try when it only says how hard it is. Null when that fails too. */
     private suspend fun explain(said: Msg, world: World): Reply? {

@@ -228,6 +228,21 @@ object Lookup {
         else -> null
     }
 
+    private val doubting = Regex("^\\W*((no|nah|nope|hm+|um+|uh|wait|but|sema)[,. !?]+)*(that('?s| is| was| sounds| seems)?( (totally|just|all|so))? (wrong|incorrect|false|off)|that('?s| is| was)? (not|never)( \\w+)? ?(right|true|correct|it)|that (can'?t|cannot|couldn'?t|isn'?t|wasn'?t|doesn'?t)( be| sound| seem)? (right|true|correct)|(you'?re|you are|it'?s) (wrong|mistaken|not (right|true|correct))|i don'?t (think so|think that'?s (right|true|correct)|believe (you|that|it))|wrong|not (true|right|correct)|(double )?check (that )?again|look again)\\W*$", RegexOption.IGNORE_CASE)
+    /** "That's not right", about an answer from the web. Sema once gave in on the spot, though four pages said so. Now it looks again, and this is the question. */
+    fun doubted(said: Msg, world: World): Msg? {
+        if (said.text.length > 60 || !doubting.containsMatchIn(said.text.trim().replace('\u2019', '\''))) return null
+        val last = world.chat.lastOrNull { it.id < said.id && !it.mine } ?: return null
+        if (last.pages.isEmpty() || last.pages.any { it.address == Weather.page.address }) return null
+        return world.chat.lastOrNull { it.id < last.id && it.mine && Gist.hasSubject(it.text) }
+    }
+    fun again(first: Msg, now: com.emilioeh.semachorus.ai.Reply): com.emilioeh.semachorus.ai.Reply = if (now.pages.isNotEmpty() && now.from != null && now.from != MEMORY) now.copy(text = "I looked again. " + now.text)
+        else if (now.text == OFFLINE || now.text == BUSY || now.text == PRIVATE) now else com.emilioeh.semachorus.ai.Reply("I looked again and found nothing that says otherwise. It came from ${first.pages.map { site(it.address) }.distinct().take(3).joinToString(", ")}. If you know better, tell me what's off.", pages = first.pages, from = first.from)
+    private val excuse = Regex("\\b((my|an?) (internal|last) (database|update|data|knowledge)|(don't|do not|can't|cannot|no) (have |get |see )?(any )?(real[- ]time|live|current) (access|data|info|information|scores|internet)|(can't|cannot|don't) (browse|access|search|look (things |stuff )?up on) (the )?(web|internet|online)|knowledge cut-?off|training data|since my last update)\\b", RegexOption.IGNORE_CASE)
+    /** "Since I don't have real-time access" is what such models say. This one just read four pages. */
+    fun excuses(text: String) = excuse.containsMatchIn(text.replace('\u2019', '\''))
+    const val CAN_LOOK = "You can search the web, and the app does it when it's needed. So don't say that you can't, and don't talk about databases, updates or training."
+
     const val NOT_ON_PAGES = "The pages I found don't settle this, so this is only from memory:"
     fun byHeart(question: String) = Prompts.turn("system", "You are Sema, talking with a friend. Answer from general knowledge in one to three short, plain sentences. Say only what you are quite sure of, and leave out names, dates and numbers that you could have wrong. When you don't know, say only: I don't know.") + Prompts.turn("user", Prompts.plain(question, 500)) + Prompts.ANSWER
     fun right(question: String, answer: String) = Prompts.turn("user", "Question: ${Prompts.plain(question, 400)}\nAnswer: ${Prompts.plain(answer, 600)}\n\nIs everything in that answer right?\nA. Yes, that is well known.\nB. No, or you can't be sure.\nAnswer with one letter.") + Prompts.ANSWER

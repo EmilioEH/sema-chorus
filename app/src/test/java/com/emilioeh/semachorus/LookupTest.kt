@@ -344,6 +344,17 @@ class LookupTest {
         assertTrue(cut.length in 300..480 && cut.endsWith(".")); assertEquals("Short.", Conversation.shorter("Short."))
     }
 
+    @Test fun `a doubt about an answer from the web gets another look`() {
+        val web = Msg(2, false, "Kimi won it.", start, from = "1 page", pages = listOf(WebPage("F1", "https://www.f1.example/x"))); val ask = Msg(1, true, "Who won the last formula 1 championship?", start)
+        fun after(m: Msg, t: String) = Lookup.doubted(Msg(3, true, t, start), World(welcomed = true, chat = listOf(ask, m)))
+        for (t in listOf("That's not right", "thats wrong", "no, that's not true", "nah i don't think so", "you're wrong", "That can't be right")) { assertEquals(t, ask, after(web, t)); assertNull(t, after(web.copy(pages = emptyList()), t)) }
+        for (t in listOf("thanks", "ok what about noise", "that's right", "wrong button lol", "cool, and who came second?")) assertNull(t, after(web, t))
+        assertEquals("I looked again. Kimi Antonelli won it.", Lookup.again(web, Reply("Kimi Antonelli won it.", pages = web.pages, from = "1 page")).text)
+        assertTrue("f1.example" in Lookup.again(web, Reply("Nope.")).text); assertEquals(Lookup.OFFLINE, Lookup.again(web, Reply(Lookup.OFFLINE)).text)
+        for (t in listOf("My internal database seems to have a slight hiccup.", "I don't have real-time access to live sports scores.", "It may be old, since my last update.")) assertTrue(t, Lookup.excuses(t))
+        for (t in listOf("Kimi won it.", "I can't see your screen.", "The last update of the app came in May.")) assertFalse(t, Lookup.excuses(t))
+    }
+
     @Test fun `how sure it is depends on where the answer came from`() {
         val pages = Msg(1, false, "Kimi won it.", start, from = "1 page", pages = listOf(WebPage("F1", "https://www.f1.example/x"))); val head = Msg(1, false, "Old beans.", start, from = Lookup.MEMORY)
         assertTrue("f1.example" in Lookup.stands("How sure are you?", pages)!!); assertTrue("your own memory" in Lookup.stands("is that true", head)!!); assertNull(Lookup.stands("how do you know her", null)); assertNull(Lookup.stands("ok cool", pages)); assertNull(Lookup.stands("you sure?", Msg(1, false, "Ha.", start)))
