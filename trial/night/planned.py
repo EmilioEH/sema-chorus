@@ -7,7 +7,7 @@ import re
 
 from . import coder, draft, jobs, model as M, kt as coder_kt
 
-SYSTEM = """You change Kotlin code of an Android app made with Jetpack Compose. You do exactly what the step says, with the names it gives, and nothing else. You write only functions that really exist. Kotlin has no "a ? b : c", it is "if (a) b else c". Look at how the app already does such things and do it the same way. Code adds the imports, never write any."""
+SYSTEM = """You change Kotlin code of an Android app made with Jetpack Compose. You do exactly what the step says, with the names it gives, and nothing else. You write only functions that really exist. Kotlin has no "a ? b : c", it is "if (a) b else c". In Compose the outermost thing of a function gets the function's own modifier, and what can be tapped has Modifier.clickable { }: Row, Icon and Text take no onClick. Look at how the app already does such things and do it the same way. Code adds the imports, never write any."""
 
 ASK = """{wish}
 
@@ -319,6 +319,8 @@ def mend_lines(t, me, step, more, said, log, most=24):
         code = fenced(r["content"])
         if len(code) != 1 or code[0] == old or lazy(code[0], old):
             return False
+        if code[0].count("\n") > old.count("\n") + 8:
+            continue  # it writes something of its own instead of mending
         ok, told = t.put(step["file"], [(lo, hi, code[0])])
         log.append({"tool": "Edit", "args": {"file_path": step["file"], "edits": [(lo, hi, code[0])]}, "told": told[:3000]})
         if not ok:
