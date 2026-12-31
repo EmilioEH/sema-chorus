@@ -1,14 +1,11 @@
 {
-  "name": "unseen-1",
-  "parallel": 5,
+  "name": "planned-2",
+  "parallel": 1,
   "options": {
     "series": true,
-    "rounds": 3,
+    "rounds": 0,
     "checker": "qwen",
-    "past": true,
-    "atlas": true,
-    "drafts": 3,
-    "plan": true,
+    "job": "night/planned_jobs/draw-rail.json",
     "limit": 22000,
     "try_minutes": 100,
     "tries": 1
@@ -19,54 +16,10 @@
         "spark"
       ],
       "tasks": [
-        "cudo-frame-fill"
+        "cudo-draw-rail"
       ],
       "minutes": 320,
       "first_seed": 1,
-      "jobs": 1
-    },
-    {
-      "models": [
-        "spark"
-      ],
-      "tasks": [
-        "cudo-font-search"
-      ],
-      "minutes": 320,
-      "first_seed": 1,
-      "jobs": 1
-    },
-    {
-      "models": [
-        "spark"
-      ],
-      "tasks": [
-        "cudo-double-line"
-      ],
-      "minutes": 320,
-      "first_seed": 1,
-      "jobs": 1
-    },
-    {
-      "models": [
-        "spark"
-      ],
-      "tasks": [
-        "cudo-text-box"
-      ],
-      "minutes": 320,
-      "first_seed": 42,
-      "jobs": 1
-    },
-    {
-      "models": [
-        "spark"
-      ],
-      "tasks": [
-        "cudo-group-box"
-      ],
-      "minutes": 320,
-      "first_seed": 42,
       "jobs": 1
     }
   ]
