@@ -140,14 +140,14 @@ def _try_out(t, old, ways, log):
 
 def by_plan(task, ws, start, llms, checker_for, brief, ways, old, log, out, most=4, fixes=3):
     """Like write, but the bigger model plans, the faster one writes the steps, and the bigger one finds the reason when something is wrong."""
-    from . import plan, planned
+    from . import planned, planner
     versions, judge, lessons = [], Judge(task, ws, old, log, checker_for), []
     out["versions"] = []
     for n in range(most):
         v = Version(n + 1)
         ws.restore(start)
         t = coder.Try(task, ws, None, log, brief=brief, old=old)
-        job = plan.make(t, task, brief, llms[-1](), lessons)
+        job = planner.make(t, task, brief, llms[-1](), lessons)
         if job:
             v.sees = job["sees"]
             stuck, first, text = planned.carry_out(job, t, llms, log)
