@@ -374,7 +374,9 @@ internal class WebCoder(
                 val uses = Regex("(?<![\\w.])$v\\b").findAll(js).count(); val sets = Regex("(?<![\\w.])$v\\s*=(?![=>])\\s*([^;\\n}]*)").findAll(all).map { it.groupValues[1].trim() }.toList()
                 uses > sets.size && sets.all { it == "null" || it == "undefined" } }
                 .map { "app.js uses $it, but only ever sets it to null, so what it opens can never be seen. Set it where the user taps the entry, for example nameEl.onclick = () => { $it = item.id; draw it again }" }.toList()
-            return unset + unused + shut
+            // A laundry timer asked what is left of a clock that nobody ever started, and showed nothing.
+            val still = if ("kit.secondsLeft(" in js && "kit.startTimer(" !in js) listOf("app.js reads kit.secondsLeft(), but never calls kit.startTimer(name, minutes), so no time ever shows. The button that starts it has to call kit.startTimer with the same name, and minutes, not seconds") else emptyList()
+            return unset + unused + shut + still
         }
 
         /** A pop-up that asks for a name looks like a warning from the phone, and the page check can't type into it. */
@@ -410,7 +412,7 @@ internal class WebCoder(
         fun knowHow(words: String) = KNOW.filter { it.first.containsMatchIn(words) }.map { it.second }
         private val KNOW = listOf(
             Regex("\\b(timers?|count ?down|minutes?|hours?|how long|remind(er|s)?|clock|stopwatch)\\b", RegexOption.IGNORE_CASE) to
-                "Time: kit.startTimer(\"Green tea\", 3) starts 3 minutes and remembers them when the phone closes the app. kit.secondsLeft(\"Green tea\") gives the seconds that are left, 0 when it's over, and null when it isn't running. kit.stopTimer(\"Green tea\") ends it. kit.clock(175) writes 2:55. End app.js with kit.everySecond(draw): it calls draw() now and every second, so use no setInterval of your own. A button that names what is timed, like “Green tea”, starts it right away, unless the user wants a start button. When it isn't running, show no time. When 0 is left, say so in big words and keep it there until the user taps it away.",
+                "Time: kit.startTimer(\"Green tea\", 3) starts 3 minutes and remembers them when the phone closes the app. kit.secondsLeft(\"Green tea\") gives the seconds that are left, 0 when it's over, and null when it isn't running. kit.stopTimer(\"Green tea\") ends it. kit.clock(175) writes 2:55. End app.js with kit.everySecond(draw): it calls draw() now and every second, so use no setInterval of your own. A button that names what is timed, like “Green tea”, starts it right away, unless the user wants a start button. When the user said how long something takes, make one such button for each, with its minutes on it, like “Washer, 55 min”, and nobody has to type a name. Show the time that is left big, on its own line. When it isn't running, show no time. When 0 is left, say so in big words and keep it there until the user taps it away.",
             Regex("\\b(today|days?|daily|every ?day|yesterday|weekly|week|streaks?|habits?)\\b", RegexOption.IGNORE_CASE) to
                 "Days: kit.today() is the day today, like \"2026-06-15\". kit.addDays(day, 7), kit.daysBetween(day, kit.today()) and kit.sayDay(day), which writes “today”, “yesterday” or “Jun 15”, work with such days. Make no Date of your own. Save numbers under their day, like {\"2026-06-15\": 40}. Call kit.today() each time the page draws itself, not once at the start. Today starts at 0 by itself, and the days before stay saved. What is saved for a day keeps one shape: either always a number, or always a list.",
             // A freezer list showed bare dates, for someone who asked how old the bag is.

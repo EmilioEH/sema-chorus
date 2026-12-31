@@ -59,7 +59,16 @@ the full text of the file
 
 When this step is finished, write <done/>."""
 
-    fun parse(text: String): ParsedReply {
+    /** A laundry timer's page ended without its closing tag, so the whole program was glued under it and shown as words. */
+    private val opens = Regex("(?m)^<write\\s+path=\"[^\"]+\"\\s*>")
+    internal fun closed(text: String): String {
+        val starts = opens.findAll(text).map { it.range }.toList(); val out = StringBuilder(text)
+        starts.zipWithNext().reversed().forEach { (a, b) -> if ("</write>" !in text.substring(a.last + 1, b.first)) out.insert(b.first, "</write>\n") }
+        return out.toString()
+    }
+
+    fun parse(raw: String): ParsedReply {
+        val text = closed(raw)
         val actions = mutableListOf<Action>()
         for (m in tokenRegex.findAll(text)) {
             when {

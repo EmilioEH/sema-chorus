@@ -125,6 +125,14 @@ class WebCoderTest {
         val now = WebCoder.lifted(js); assertTrue(now, now.startsWith("const addBtn = document.getElementById(\"add\");\nlet items")); assertEquals(now, WebCoder.lifted(now))
         val fine = "const go = document.getElementById(\"go\");\ngo.addEventListener(\"click\", run);\ndocument.addEventListener(\"x\", run);"; assertEquals(fine, WebCoder.lifted(fine))
     }
+    @Test fun `a clock that nobody starts is noticed`() {
+        val ws = Workspace(java.nio.file.Files.createTempDirectory("laundry").toFile()); ws.initWebStarter("Laundry")
+        ws.write("app.js", "kit.everySecond(() => show(kit.secondsLeft('Washer')));"); assertTrue(WebCoder.unwired(ws).single().contains("kit.startTimer"))
+        ws.write("app.js", "go.onclick = () => kit.startTimer('Washer', 55);\nkit.everySecond(() => show(kit.secondsLeft('Washer')));"); assertEquals(emptyList<String>(), WebCoder.unwired(ws))
+        val ask = "something that tells me how long the laundry still needs"; val none = List(6) { "Laundry Timer\nWasher" }
+        assertEquals(1, Life.unmet(ask, none, listOf("Washer")).size); assertEquals(0, Life.unmet(ask, none, listOf("Washer", "Clear")).size); assertEquals(0, Life.unmet(ask, listOf("Laundry", "Washer 54:58", "Washer 54:54", "Washer 52:50"), listOf("Washer")).size)
+        assertEquals(0, Life.unmet("how long have I had this milk", none, listOf("Add")).size)
+    }
     @Test fun `what opens one entry has to be set by a tap`() {
         val ws = Workspace(java.nio.file.Files.createTempDirectory("gifts").toFile()); ws.initWebStarter("Gifts")
         val js = "let openId = null;\nfunction render() { if (openId === null) people(); else one(items.find(p => p.id === openId)); }\nback.onclick = () => { openId = null; render(); };"

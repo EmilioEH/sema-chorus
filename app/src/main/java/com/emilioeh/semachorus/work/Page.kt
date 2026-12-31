@@ -93,7 +93,7 @@ object Life {
     private val counts = Regex("\\b(count(s|er|ing)?|track(s|er|ing)?|how (many|much)|total|log|tally)\\b", RegexOption.IGNORE_CASE)
     private val daily = Regex("\\b(today('s)?|every ?day|daily|(per|each|a) day)\\b", RegexOption.IGNORE_CASE)
     /** What you asked for and what the page doesn't do over time. */
-    fun unmet(words: String, moments: List<String>, names: List<String> = emptyList()): List<String> = listOfNotNull(sameNextDay(words, moments), goneCount(words, moments), nowhere(words, moments), noCheck(words, moments, names))
+    fun unmet(words: String, moments: List<String>, names: List<String> = emptyList()): List<String> = listOfNotNull(sameNextDay(words, moments), goneCount(words, moments), nowhere(words, moments), noCheck(words, moments, names), noClock(words, moments, names))
 
     // ---- the order of a list ----
 
@@ -118,6 +118,11 @@ object Life {
     private val tickNames = Regex("[✓✔☐☑]|\\b(check|mark|tick|done|bought|got it|finish(ed)?|paid|complete)\\b", RegexOption.IGNORE_CASE)
     private fun noCheck(words: String, moments: List<String>, names: List<String>) = if (moments.size < 3 || !ticks.containsMatchIn(words) || moments.any { "[x]" in it || "[ ]" in it || Regex("[✓✔☐☑]").containsMatchIn(it) } || names.any { tickNames.containsMatchIn(it) }) null
         else "There is nothing to check off. The user asked for that. Fix: put a check box next to every entry in the list."
+
+    private val clocks = Regex("\\b(timers?|count ?down|how (long|much time|many minutes) .{0,40}\\b(left|still|needs?|remains?|until))\\b", RegexOption.IGNORE_CASE); private val ends = Regex("\\b(clear|stop|reset|cancel|delete|remove|done|back)\\b", RegexOption.IGNORE_CASE)
+    /** Every button was pressed, none of them ends anything, and still no time shows. */
+    private fun noClock(words: String, moments: List<String>, names: List<String>) = if (moments.size < 3 || names.isEmpty() || !clocks.containsMatchIn(words) || names.any { ends.containsMatchIn(it) } || moments.take(3).any { times(it).isNotEmpty() || Regex("\\d+ ?(s|sec|seconds?|h|hours?)\\b").containsMatchIn(it) }) null
+        else "Every button was pressed, and no running time shows on the page. The user wants to see how long it still takes. Fix: a button starts the clock, and the time that is left shows in big numbers right away and every second."
 
     private val keeps = Regex("\\b(lists?|keep|save|remember|track|ideas?|notes?|log|write down|collect)\\b", RegexOption.IGNORE_CASE)
     private fun echoes(moment: String) = "test" in box.replace(moment, "").lowercase()
