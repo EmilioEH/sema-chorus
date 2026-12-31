@@ -886,6 +886,7 @@ class PlannedTest(unittest.TestCase):
         above, below = ["Box(", "    Modifier", ") {", "    x()", "}"], ["}", "end()"]
         new = "Line()\nBox(\n    Modifier\n) {\n    y()\n}"
         self.assertEqual(new, planned.edges(new, above, below))
+        self.assertEqual("var c = 3", planned.edges("var a = 1\nvar c = 3\nval d = 4 // it folds\nvar e = 5", ["var a = 1"], ["val d = 4", "var e = 5"]))
         self.assertEqual("new()", planned.edges("// The menu, which side it is on and if the map is folded.\nnew()", ["// The menu, which side it is on and if the map shows.", "a()"], []))
         self.assertEqual("new()", planned.edges("    x()\n}\nnew()\n}\nend()", above, below).strip())
 
@@ -933,6 +934,36 @@ class PlannedTest(unittest.TestCase):
         self.assertTrue(planned.no_such_argument(t, {"file": "x/A.kt", "change": "Add a Box."}, said, []))
         self.assertEqual([(3, 3, "")], t.edits)
         self.assertFalse(planned.no_such_argument(t, {"file": "x/A.kt", "change": "Add a Box with align."}, said, []))
+
+    def test_only_the_asked_value_is_turned_around(self):
+        from night import planned
+        was = "if (a) {\n    close()\n    open = true\n} else if (b) {\n    open = false\n}"
+        now = "if (a) {\n    close()\n    open = false\n} else if (b) {\n    open = true\n}"
+        self.assertEqual(now.replace("open = true", "open = false"), planned.traded(was, now, "1. When a, set open to false instead of true; the rest stays."))
+        self.assertEqual(now, planned.traded(was, now, "1. Turn open around."))
+
+    def test_what_is_left_out_is_a_small_question(self):
+        from night import planned
+        said = []
+        class Me:
+            def chat(self, m, **k):
+                said.append(m[-1]["content"])
+                return {"content": "```kotlin\nRow(Modifier.height(40.dp)) {\n}\n```", "finish": "stop"}
+        code = "Row(Modifier.fillMaxHeight()) {\n}"
+        self.assertEqual("Row(Modifier.height(40.dp)) {\n}", planned.put_in(None, Me(), code, "One Row, 40.dp high."))
+        self.assertIn("Not in it yet: 40.dp", said[0])
+        self.assertEqual(1, len(said))
+
+    def test_the_same_line_twice_goes_once(self):
+        from night import planned
+        class T:
+            ws = types.SimpleNamespace(read=lambda f: "val a = 1 // new\nvar b = 2\nval a = 1\nval c = 1\nval c = 2")
+            def put(self, f, edits):
+                self.edits = edits
+                return True, "Saved"
+        t = T()
+        self.assertTrue(planned.made_twice(t, {"file": "x/A.kt"}, "\n".join(f"e: x/A.kt:{n}:5 Conflicting declarations:" for n in (1, 3, 4, 5)), []))
+        self.assertEqual([(3, 3, "")], t.edits)
 
     def test_state_that_is_set_later_is_var(self):
         from night import planned

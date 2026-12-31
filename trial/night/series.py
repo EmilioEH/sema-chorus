@@ -102,7 +102,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
                     t.stats["restarts"] += 1
                     rec["end"] = t.run()
             elif job:
-                fine = planned.work(job, task, ws, start, [lambda m=m: llm(m, minutes=60) for m in dict.fromkeys([maker, checker])], options["old"], log, rec, most=options.get("over", 3))
+                fine = planned.work(job, task, ws, start, [lambda m=m: llm(m, minutes=60) for m in dict.fromkeys([maker, checker])], options["old"], log, rec, most=options.get("over", 6))
                 t.summary = job["wish"]
                 rec["end"] = "every test of the job holds" if fine else "some tests of the job fail"
             elif options.get("drafts") and brief[0]:
