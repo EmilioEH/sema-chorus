@@ -807,6 +807,14 @@ class PlannedTest(unittest.TestCase):
         from night import planned
         self.assertEqual(["val prefs = open()"], planned.lost("  val prefs = open()\n  var a = 1\n  val b = 2", "  val a = 3", "  val a = 3\n  prefs.edit()"))
 
+    def test_lost_lines_come_back_where_they_were(self):
+        from night import planned
+        self.assertEqual("// c\nval p = open()\nval a = s.a\nvar m = 1", planned.put_back("// c\nval p = open()\nvar a by p\nvar m = 1", "// c\nval a = s.a\nvar m = 1", ["val p = open()"]).replace("// c\nval a = s.a\nval p = open()", "// c\nval p = open()\nval a = s.a"))
+        self.assertTrue(planned.idle("2. Everything that reads arcLeft stays as it is, and so do prefs and mapFolded."))
+        self.assertTrue(planned.idle("5. The other lines of the board menu keep their order."))
+        self.assertTrue(planned.idle("5. Don't change Choice itself or the other settings."))
+        self.assertFalse(planned.idle("1. Make arcLeft a plain val; `settings` is already there."))
+
     def test_a_part_of_a_short_function_becomes_the_whole_one(self):
         text = "fun a() {\n    b()\n}\n\n/** x */\nfun c() {\n    Row {\n        d()\n    }\n    e()\n}\n"
         self.assertEqual((5, 11), kt.whole(text, 5, 9))

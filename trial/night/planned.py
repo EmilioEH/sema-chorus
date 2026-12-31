@@ -474,12 +474,20 @@ def by_name(said, code, got):
     return got
 
 
+def idle(line):
+    """A point that only says what stays or what is there: good to know, nothing to do."""
+    doing = r"\b(make|makes|add|adds|put|puts|take|remove|change|give|set|sets|pass|call|calls|write|move|replace|show|shows|use|turn|rename)\b"
+    rest = re.sub(r"\b(?:don't|do not|never|without|nothing)\b[^,;.]*", "", line, flags=re.I)
+    return bool(re.search(r"\b(stays?|keeps?|don't|do not|leave|never|already|same)\b", line, re.I)) and not re.search(doing, rest, re.I)
+
+
 def share_out(t, me, step, start_text):
     """Which points of a step belong to which of its places: [the points as text, '' for a place that stays], or None."""
     rows, at, said = t.ws.read(step["file"]).split("\n"), places(t.ws, start_text, step), points(step.get("change", "")).split("\n")
     code = "\n\n".join(f"PLACE {i}{', in ' + n if (n := coder_kt.around(rows, lo)) else ''}:\n```kotlin\n" + "\n".join(rows[lo - 1:hi]) + "\n```" for i, (lo, hi) in enumerate(at, 1))
     d = M.load(me.chat([{"role": "user", "content": SHARE.format(points="\n".join(said), file=step["file"], code=code)}], schema=SHARE_SCHEMA, max_tokens=900, think=600, role="share", temperature=0.3)["content"])
     got = {p["place"]: sorted({n for n in p["points"] if 0 < n <= len(said)}) for p in (d or {}).get("places") or []}
+    got = {i: ns if any(not idle(said[n - 1]) for n in ns) else [] for i, ns in got.items()}
     if not any(got.values()):
         return None
     by_name(said, ["\n".join(rows[lo - 1:hi]) for lo, hi in at], got)
@@ -571,6 +579,19 @@ def lost(was, now, text):
     return out
 
 
+def put_back(was, now, gone):
+    """The new place with the lost lines where they were: right behind the last old line that is still there."""
+    old, new = was.split("\n"), now.split("\n")
+    for i, line in reversed(list(enumerate(old))):
+        if line.strip() in gone:
+            before = next((new.index(x) for x in reversed(old[:i]) if x.strip() and new.count(x) == 1), None)
+            at = before + 1 if before is not None else next((new.index(x) for x in old[i + 1:] if x.strip() and new.count(x) == 1), None)
+            if at is None:
+                continue
+            new.insert(at, line)
+    return "\n".join(new)
+
+
 def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
     """A step with several short places: each is typed anew on its own, so an answer is one piece of code. Returns True when nothing is missing and it builds."""
     before, spans, note = t.ws.snapshot(), _spans(step["lines"]), ""
@@ -600,9 +621,11 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                 if not bad and go < 2 and (twice := [w for w in remade(now, theirs) if w not in remade(was, theirs)]):
                     t.ws.restore(here)
                     bad = f"It makes {', '.join(twice)}. That is done at another place, leave it out here."
-                elif not bad and go < 2 and (gone := lost(was, now, t.ws.read(step["file"]))):
-                    t.ws.restore(here)
-                    bad = "These lines of the place are gone, and the rest of the file needs them: " + " / ".join(gone)
+                elif not bad and (gone := lost(was, now, t.ws.read(step["file"]))) and (back := put_back(was, now, gone)) != now:
+                    # Told to keep such a line, the model drops it again. Code just puts it back.
+                    t.put(step["file"], [(lo, lo + now.count("\n"), back)])
+                    log.append({"tool": "Edit", "args": {"by": "code, lost lines", "lines": gone}, "told": "Put back."})
+                    now = back
                 elif not bad and go < 2 and (gone := missing("\n".join(re.sub(r"^\d+\. ", "", x) for x in mine.split("\nGood to know:")[0].split("\n")), now)):
                     t.ws.restore(here)
                     bad = "Not in it: " + ", ".join(n for _, ns in gone for n in ns) + "."
