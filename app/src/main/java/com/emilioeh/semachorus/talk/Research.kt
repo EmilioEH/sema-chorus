@@ -154,6 +154,16 @@ object Research {
         "Take what fits their case and leave out the rest. Say which one, how much and when, by name and number, where that helps. Everyday words: instead of a trade word, say what it means. Only what the pages say, and when they disagree, say so. End with one short sentence that starts with “I'd”: what you'd do first in their place. It's their plan, so say “your”, never “my”. No hello, no headings, no list of sources. $STRANGERS") + Prompts.ANSWER
     fun says(sheet: String, goal: String, line: String) = Prompts.turn("user", "$sheet\nSomebody wants this: ${Prompts.plain(goal, 420)}\nA line of the answer: ${Prompts.plain(line, 500)}\n\nIs that line right, going by the pages? Other words and plain advice are fine. A fact, a name or a number that isn't on them is not, and neither is one that they say about something else.\nA. Yes.\nB. No.\nAnswer with one letter.") + Prompts.ANSWER
     const val SAYS = .5f
+    private val names = Regex("\\d|(?<=[a-z,(] )[A-Z][\\p{L}]+|^[^:]*[A-Z][a-z]+ [A-Z][\\p{L}\\d]+[^:]*:")
+    /**
+     * With ten pages side by side, things get mixed up: a toy synth got the rainbow keys and the ages of a web page that also
+     * plays notes, and the check above, which sees all the pages, let it through (.96). So a line with a name or a number in
+     * it also has to stand on one page alone (there it got .40). In 25 lines sorted by hand, on December 31, 2026, this threw
+     * out the mixed ones and two that were right.
+     */
+    fun canMixUp(line: String) = isPoint(line) && names.containsMatchIn(line.replace(Regex("^(• |\\d+\\. )"), ""))
+    /** The pages that a line most likely comes from, the best first. */
+    fun likely(line: String, found: List<Found>): List<Found> { val w = words(line, 6); return found.sortedByDescending { f -> val x = words(f.title + " " + f.text, 6); w.count { it in x } }.take(3) }
     /** Does the answer tell them that? A list of what it has to settle finds the hole, where "is this complete?" always gets a yes. */
     fun settles(answer: String, need: String) = Prompts.turn("user", "An answer:\n${Prompts.plain(answer, 1500)}\n\nSomebody also wondered: ${Prompts.plain(need, 200)}\nDoes the answer say something about that?\nA. Yes, at least roughly.\nB. No, nothing.\nAnswer with one letter.") + Prompts.ANSWER
     const val SETTLES = .5f
@@ -163,7 +173,7 @@ object Research {
     /** The second look, for one thing that the first pages didn't settle. */
     fun gap(sheet: String, goal: String, need: String, today: String) = Prompts.turn("user", "$sheet\nToday is $today. Your friend wants this: ${Prompts.plain(goal, 420)}\nOne thing is still missing: ${Prompts.plain(need, 200)}\n\nAnswer only that, from these pages, for somebody who is curious and no expert: one line that starts with a dash and a short name, like “- Name: the answer, with the detail that helps, and what to do”. One or two full, plain sentences in everyday words. Only what the pages say. $STRANGERS When they don't answer it, write only: NOTHING") + Prompts.ANSWER
     /** The page that says most of it, for the note behind the answer. */
-    fun source(line: String, found: List<Found>): Found { val w = words(line, 6); return found.maxByOrNull { f -> val x = words(f.title + " " + f.text, 6); w.count { it in x } } ?: found.first() }
+    fun source(line: String, found: List<Found>): Found = likely(line, found).first()
     fun bare(line: String) = line.replace(Regex("^(• |\\d+\\. )"), "").replaceFirst(Regex("^[^:.!?]{2,48}: (?=\\S)"), "").replaceFirstChar { it.uppercase() }
     private val making = Regex("\\b(steps?|stages|how (do|would|might|should|can|to|does somebody|somebody)|gets? from|process|roadmap|in which order|train|start(s|ing)?)\\b", RegexOption.IGNORE_CASE)
     /** Somebody wants to get somewhere, so the lines have an order. */

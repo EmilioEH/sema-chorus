@@ -532,6 +532,8 @@ class GemmaBrain(
                 suspend fun holds(t: String) = (if (!Lookup.numbersHold(t, asked, from) || Pretend.toHaveRead(t)) 0f else talker.choose(Research.says(sheet, goal, t), "AB")[0]).also { note("[line %.2f".format(it) + ": $t]") }
                 val mark = Regex("^(• |\\d+\\. )").find(l)?.value.orEmpty(); val rest = l.removePrefix(mark)
                 if (holds(rest) >= Research.SAYS) l else Lookup.held(rest) { one -> holds(one) >= Lookup.HOLDS }.takeIf { it.length > 30 && it != rest }?.let { mark + it }
+            }.filter { l -> // After all the others, because every other page has to be read anew.
+                from.size < 2 || !Research.canMixUp(l) || Research.likely(l, from).any { p -> talker.choose(Research.says(Research.sheet(listOf(p)), goal, l.replace(Regex("^(• |\\d+\\. )"), "")), "AB")[0] >= Research.SAYS } || false.also { note("[on no single page: $l]") }
             }
             var lines = emptyList<String>(); val used = mutableListOf<Found>()
             if (first.isNotEmpty()) {
