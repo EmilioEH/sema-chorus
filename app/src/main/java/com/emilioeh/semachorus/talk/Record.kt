@@ -114,7 +114,7 @@ object Record {
     fun inThere(piece: String, yours: List<String>, noFirst: Boolean = true) = Prompts.turn("user", "Somebody claims: “${Prompts.plain(piece, 400)}”\n\nEverything that “you” wrote:\n${yours.joinToString("\n") { "- ${Prompts.plain(it, 300).replace("\n", " ")}" }.ifEmpty { "- (nothing)" }}\n\nIs what is claimed about “you” really in there?\n${if (noFirst) "A. No, it isn't in there.\nB. Yes, it is." else "A. Yes, it is.\nB. No, it isn't in there."}\nAnswer with one letter.") + Prompts.ANSWER
     private val tail = Regex("\\b(?:you (?:just |already |also |even )?(?:said|told me|mentioned|wrote)|you're right|you are right|you were right|did i (?:ever |even |actually |really )?(?:say|tell you|mention|write))\\b(?: that| about| to)?\\s+([^.!?]{6,})", RegexOption.IGNORE_CASE)
     private val turned = Regex("\\b(not|never|no|nobody|nothing|without|\\w+n't|cant|dont|cannot)\\b", RegexOption.IGNORE_CASE)
-    private fun telling(t: String) = Regex("[\\p{L}\\d]{4,}").findAll(flat(t).lowercase()).map { it.value }.filter { it !in small }.map { it.take(5) }.toSet()
+    fun telling(t: String) = Regex("[\\p{L}\\d]{4,}").findAll(flat(t).lowercase()).map { it.value }.filter { it !in small }.map { it.take(5) }.toSet()
     /**
      * "Since you said it blocks the heater", and you did write "it still blocks the heater". The model said no to that, with
      * 97%. When every telling word stands in one message of yours, nobody needs to be asked. A "not" on one side only does.
@@ -124,7 +124,7 @@ object Record {
             yours.indexOfLast { y -> telling(y).containsAll(w) && turned.containsMatchIn(flat(y)) == turned.containsMatchIn(said) }.takeIf { it >= 0 }?.let { return it } }
         return null
     }
-    private val everywhere = setOf("make", "making", "look", "looks", "thing", "things", "feel", "feels", "still", "apps", "good", "better", "like", "need", "know", "time", "work", "some", "more", "much", "many", "very", "only", "also", "from", "into", "your", "them", "here", "back", "take", "sure", "probably", "totally", "perfect", "little", "great", "nice", "should", "could", "thanks", "going", "doing", "keep", "today").map { it.take(5) }.toSet()
+    val everywhere = setOf("make", "making", "look", "looks", "thing", "things", "feel", "feels", "still", "apps", "good", "better", "like", "need", "know", "time", "work", "some", "more", "much", "many", "very", "only", "also", "from", "into", "your", "them", "here", "back", "take", "sure", "probably", "totally", "perfect", "little", "great", "nice", "should", "could", "thanks", "going", "doing", "keep", "today").map { it.take(5) }.toSet()
     /** Yours that is about the same thing, going by a word that isn't everywhere. */
     fun closest(piece: String, yours: List<String>): Int? { val w = telling(piece) - everywhere; val n = yours.map { y -> telling(y).count { it in w } }; return n.indices.filter { n[it] > 0 }.maxWithOrNull(compareBy({ n[it] }, { it })) }
     /** Two of ten times the model didn't see that somebody had said it, in other words. So both sides stand there. */
@@ -197,6 +197,20 @@ object Lead {
     private val other = Regex(HEAD + "((give me |got |have you got |how about |what about )*(another|a different|the next|one more)( one| idea)?|something else|(what|anything) else|next( one)?|not (that|those|these)( one| ones)?)( then| please)?\\W*$", RegexOption.IGNORE_CASE)
     /** "Nah, another one", right after Sema went first. */
     fun another(said: Msg, world: World) = said.text.length < 60 && other.containsMatchIn(said.text.replace('\u2019', '\'').trim()) && world.chat.lastOrNull { it.id < said.id && !it.mine }?.text?.replace('\u2019', '\'')?.let { OFFER in it || leads(it) && pick.containsMatchIn(it) } == true
+
+    private val points = Regex("\\b(that|this|it|those|them|ones?|first|second|both|either|neither|sounds)\\b", RegexOption.IGNORE_CASE)
+    /**
+     * The chat without ideas of Sema's that you didn't take up. It had offered a packing list, you asked what's new in Android
+     * apps, and it searched for packing list apps.
+     */
+    fun aside(said: Msg, world: World): World {
+        val mine = world.chat.filter { it.id < said.id && !it.mine }; val last = mine.lastOrNull()
+        val drop = mine.takeLast(6).filter { m -> val asked = world.chat.lastOrNull { it.id < m.id && it.mine }
+            asked != null && (asks(asked.text) || another(asked, world)) && m.pages.isEmpty() && leads(m.text) &&
+                !(m === last && points.containsMatchIn(said.text)) &&
+                (world.chat.filter { it.mine && it.id > m.id && it.id < said.id } + said).none { u -> ((Record.telling(u.text) - Record.everywhere) intersect (Record.telling(m.text) - Record.everywhere)).isNotEmpty() } }.map { it.id }.toSet()
+        return if (drop.isEmpty()) world else world.copy(chat = world.chat.filter { it.id !in drop })
+    }
 
     private val yourPick = Regex("\\b(you|u) (pick|choose|decide|say)\\b|\\bup to you\\b|\\byour (call|pick|choice)\\b|\\bdealer'?s choice\\b", RegexOption.IGNORE_CASE)
     /** "You pick", with two ideas on the table, means one of those. Null when there are none. */

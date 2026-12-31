@@ -116,6 +116,12 @@ class RecordTest {
         assertEquals(1, Record.closest("You're right that the button is hard to hit.", listOf("what color would you take", "the button is way too small")))
         assertNull(Record.closest("You're right that I'm still figuring out how to make things look perfect.", listOf("let's make a little app", "I'm only used to regular sized apps")))
     }
+    @Test fun ideasYouDidntTakeUp() {
+        val w = chat("anyway, what should we do?", "A travel packing list that knows your packing mistakes, or a size card. I'd start with the packing list, because everybody forgets the charger.")
+        fun left(t: String) = Lead.aside(w.says(t), w).chat.size
+        assertEquals(1, left("sure, web search what's new for android apps right now")); assertEquals(2, left("look up how to do that")); assertEquals(2, left("search what people put on a packing list"))
+        assertTrue(Research.saysNothing("• No specific apps were found in the provided web pages.")); assertTrue(Research.saysNothing("It looks like the search results didn't bring up any apps."))
+    }
     @Test fun freshIdeas() {
         val none = chat("hi", "hey"); val first = Lead.some(7, none, 2).map { it.first }
         // What it brought up a moment ago goes to the end of the list.

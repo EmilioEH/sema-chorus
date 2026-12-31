@@ -409,7 +409,8 @@ class GemmaBrain(
      * Looks something up online and answers from what the pages say. Null when Sema should answer without it: there is
      * nothing to look with, or a question about your own life. [must] means that there is no good answer without a page.
      */
-    private suspend fun lookUp(said: Msg, world: World, must: Boolean, chosen: String? = null): Reply? {
+    private suspend fun lookUp(said: Msg, all: World, must: Boolean, chosen: String? = null): Reply? {
+        val world = Lead.aside(said, all)
         if (chosen != null && Weather.asks(chosen)) weather(said, world, chosen)?.let { return it }
         if (look == null || chosen == null && (Lookup.isYours(said.text) && !Research.wants(said.text) || !Lookup.wants(said.text) && (world.names(said.text) || inHere.containsMatchIn(said.text))) || Moods.isHard(said.text)) return null
         // Nothing in the words that a page could answer. Then asking back beats searching for "the situation".
