@@ -11,14 +11,16 @@ Plan, December 31, 2026. Nothing in here is built yet. The way of working it mov
 | The wish, the chat, the yes at the end | Phone | The app he already has |
 | 1. Draw the map of the app | GitHub | Code uses every button of today's app and notes which lines run. Once for each version of Cudo, so it can be made ahead |
 | 2. Point at the place | Phone, Qwen3.5 9B | One question, about 640 tokens to write |
-| 3. Write the whole change | Phone, Spark X2.6 4B | One answer of about 1,900 tokens for each version, thinking included |
+| 3a. Plan the steps | Phone, Qwen3.5 9B | One answer, about 3,500 tokens with thinking. Left out when Claude or another app made the plan ("Plan for Sema") |
+| 3b. Write each step | Phone, Spark X2.6 4B | One answer for each step: that place of the file, written anew. 100 to 650 tokens, no thinking first |
 | 4. Put it in, build it, do the touch in the old and the new app | GitHub | Code only |
 | 5. Look at what is different and judge it | Phone, Qwen3.5 9B | About 9 small questions, together about 340 tokens to write |
 | 6. The app's own tests, and everything else in the app tried once more | GitHub | Code only |
+| When something is wrong: find the reason | Phone, Qwen3.5 9B, then Spark again | Why, where, and what to change there. That becomes one more step |
 | 7. Judge all of that | Phone, Qwen3.5 9B | About 10 to 40 small questions |
 | 8. A signed-off build, pictures of before and after | GitHub, then phone | He installs it or says no |
 
-Steps 3 to 5 go round until it is right: up to three rounds for a version, up to five versions.
+Steps 3b to 5 go round until it is right: up to four rounds for a plan, up to three plans. If none is right, he hears that, and sees the closest one.
 
 ## The short way there: the phone is the model
 
@@ -28,7 +30,7 @@ All of the way of working is Python that has been tested for days. Writing it ag
 - Where that code now asks a model on the same computer, it puts the question in a file on a `chorus/bench-...` branch and waits.
 - The phone sees the question, hands it to its own model, and puts the answer back.
 
-The phone runs **llama-server**, the same program, version (b13729) and model files as in the tests. The Sema Test app already carries it (`Tool.SERVER` in `speedtest/.../Plan.kt`) and starts the engine inside the app, which the AI chip needs. So a question is one block of JSON that goes in and one that comes out, with the same answer form and the same limit on thinking. The engine that the chat uses (`talk.cpp`) can do neither of those two, so don't use it for this.
+The phone runs **llama-server**, the same program, version (b13729) and model files as in the tests. The Sema Test app already carries it (`Tool.SERVER` in `speedtest/.../Plan.kt`) and starts the engine inside the app, which the AI chip needs. So a question is one block of JSON that goes in and one that comes out. Inside, Qwen answers in a fixed form with a limit on its thinking, and Spark answers in plain code. The engine that the chat uses (`talk.cpp`) can do neither of those two, so don't use it for this.
 
 ### What the app has to gain
 
@@ -49,23 +51,24 @@ The bench belongs in **this** repository, not in Cudo. Cudo is only read. The fi
 
 ## How long it would take
 
-Token counts are from the text box change (5 versions so far, all with the same kind of answer). GitHub's times are from the runs of December 31. The Fold's speeds are measured for Qwen (2,000 read and 12 written a second). **Spark has never run on his Fold.** The guess is the speed of the other 4B model there, Qwen3.5 4B: 22 written a second.
+Token counts are from the runs of December 31 in which Sema planned for itself (text box, group box). GitHub's times are from the same day. The Fold's speeds are measured for Qwen (2,000 read and 12 written a second). **Spark has never run on his Fold.** The guess is the speed of the other 4B model there, Qwen3.5 4B: 22 written a second.
 
 | | Thinking on the phone | Building and trying on GitHub |
 |---|---|---|
 | Start | | 1 min |
 | Map | | about 5 min, or nothing when it is there already |
 | Point at the place | 1 min | |
-| Each round: write, build, try, judge | 2.5 min | 1.5 min |
-| The last check | 1 to 2 min | about 5 min |
+| Plan (left out when it comes from outside) | 5 min | |
+| Each round: write the steps, build, try, judge | 1 to 3 min | 1.5 min |
+| The last check | 1 min | about 5 min |
 
 Loading a model takes extra time at every change of turns, and nobody has timed that on the phone. With 20 to 30 seconds a turn:
 
-- **Right on the first go:** about 20 minutes.
-- **Three rounds:** about half an hour.
-- **All five versions, three rounds each:** over an hour. After that Sema should say that it couldn't do it, and show how far it got.
+- **Right on the first go:** about 20 to 25 minutes, with a plan from outside about 15.
+- **Three rounds:** about 35 minutes.
+- **All three plans, four rounds each:** well over an hour. After that Sema should say that it couldn't do it, and show how far it got.
 
-The slow way (step by step, when no version works) writes ten times as much. It isn't part of the first version on the phone.
+On test computers, thinking and building together, a finished change took 14 to 65 minutes.
 
 ## What nobody knows yet
 
@@ -81,7 +84,7 @@ The slow way (step by step, when no version works) writes ten times as much. It 
 One new entry in **Sema Test** (`speedtest/`), about 10 minutes on his phone, no new kind of app:
 
 1. The usual speed test for Spark: reading, writing, memory, on the AI chip and on the processor.
-2. **The real thing:** llama-server with Spark gets the very question of step 3 for the text box change, three times. It notes the seconds and the heat, and code checks if the edits can be used. This also shows if the answer form and the limit on thinking work on the chip.
+2. **The real thing:** llama-server with Spark gets a real question about the text box change, three times. It notes the seconds and the heat, and code checks if the edits can be used. This also shows if the answer form and the limit on thinking work on the chip.
 3. Load Qwen, ask the question of step 2, load Spark again. That times the turns.
 
 He would download 2.4 GB for it, and 5.4 GB for Qwen if Sema Test doesn't have it any more. If Spark fails on the AI chip, the same test shows how it does on the processor. For Qwen3.5 4B that was 18 instead of 22 written a second, so writing would hold up, but reading a question of 5,000 tokens would take most of a minute instead of two seconds.
