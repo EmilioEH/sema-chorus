@@ -40,15 +40,30 @@ class GitHubDoor(private val github: GitHubClient, private val owner: String, pr
         val id = github.files(owner, repo, github.defaultBranchSha(owner, repo, from))["apps.json"] ?: return false
         return runCatching { Json.parseToJsonElement(read(id).decodeToString()).jsonArray.any { it.jsonPrimitive.content.equals(app, true) } }.getOrDefault(false)
     }
+    /** The plans that wait in the bench's main version, except those that are [known] already. */
+    suspend fun handed(from: String, known: Set<String>): List<Handed> = github.files(owner, repo, github.defaultBranchSha(owner, repo, from))
+        .filterKeys { Regex("plans/[^/]+\\.json").matches(it) }.mapNotNull { (path, id) -> "$path@$id".takeIf { it !in known }?.let { Handed.read(it, read(id).decodeToString()) } }
     /** Makes the branch with the job in it. That is what starts the bench. */
     suspend fun open(job: BenchJob, from: String) { github.pushBranch(owner, repo, branch, github.defaultBranchSha(owner, repo, from), listOf(FileChange("job.json", Json.encodeToString(job))), "A job for the bench") }
     private companion object { /** GitHub starts nothing for a change that says this. */ const val QUIET = "[skip ci]" }
 }
 
-@Serializable data class BenchJob(val version: Int = 1, val app: String, val commit: String = "", val wish: String, val answers: List<String> = emptyList(), val models: List<String> = emptyList())
+@Serializable data class BenchJob(val version: Int = 1, val app: String, val commit: String = "", val wish: String, val answers: List<String> = emptyList(), val models: List<String> = emptyList(), /** Steps and tests from another AI, as they came. */ val plan: JsonObject? = null)
 @Serializable data class BenchStatus(val state: String = "", val says: String = "", val at: String = "")
 @Serializable data class NewFile(val path: String, /** Null when the file goes away. */ val text: String? = null)
 @Serializable data class BenchResult(val right: Boolean = false, val says: List<String> = emptyList(), val checked: List<String> = emptyList(), val open: List<String> = emptyList(), val files: List<NewFile> = emptyList(), val base: String = "", val app: String = "")
+
+/** A change that another AI planned for Sema: `plans/<name>.json` in the bench's main version, written with the skill "Plan for Sema". */
+data class Handed(val from: String, val app: String, val wish: String, val goals: List<String>, val tests: List<String>, val text: String) {
+    companion object {
+        /** Null when it isn't a plan. Nothing in it can start anything: it waits in the Inbox for your Start. */
+        fun read(from: String, text: String): Handed? = runCatching {
+            val o = Json.parseToJsonElement(text).jsonObject
+            fun list(key: String, field: String) = (o[key] as? JsonArray).orEmpty().mapNotNull { (it as? JsonObject)?.get(field)?.jsonPrimitive?.contentOrNull?.trim()?.take(300)?.ifEmpty { null } }
+            Handed(from, o["repo"]!!.jsonPrimitive.content, o["wish"]!!.jsonPrimitive.content.trim(), list("steps", "goal"), list("tests", "name"), text)
+        }.getOrNull()?.takeIf { it.wish.isNotEmpty() && it.goals.isNotEmpty() && Regex("[\\w-][\\w.-]*/[\\w-][\\w.-]*").matches(it.app) }
+    }
+}
 
 /** How a job ended. */
 sealed interface Ending {

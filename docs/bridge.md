@@ -24,3 +24,7 @@ Rules
 - The phone's answers carry `[skip ci]` in their commit message, so GitHub starts nothing for them. The bench's own commits need the same.
 - The bench's repository is private, belongs to Emilio, is called `sema-bench`, and has `apps.json` in its main version: the apps it can build, like `["EmilioEH/cudo"]`. For any other app, Sema works as before.
 - `app` is only shown when it starts with `https://github.com/`.
+
+## A plan from another AI
+
+Another AI (Claude, Antigravity) may do the planning, with the skill "Plan for Sema". It puts its `job.json` into the main version of `sema-bench` as `plans/<a short name>.json`. The app looks there when it opens and puts each new plan into the Inbox. **Nothing starts before Emilio presses Start.** Then the plan goes into the job's own `job.json` as it came, in the field `plan`, and what he added is in `answers`. The bench skips pointing at the place, works through `plan.steps`, and goes by `plan.tests`. A changed plan file counts as a new plan.

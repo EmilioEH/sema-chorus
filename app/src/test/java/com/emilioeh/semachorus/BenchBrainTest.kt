@@ -103,4 +103,17 @@ class BenchBrainTest {
         val second = item(Kind.BUILD); d.keptOnGitHub(second.id, "https://github.com/emilio/drawing/pull/9"); val w = d.world.value
         assertEquals(Phase.DONE, w.jobs.single().phase); assertFalse(d.canReopen(second.id)); assertTrue("until you merge it" in w.chat.last().text); scope.cancel()
     }
+
+    @Test fun aPlanFromAnotherAiWaitsForYourStart() = runBlocking {
+        val text = """{"wish":"The handles on a text box should make it wider","repo":"Emilio/Drawing","commit":"ac5","steps":[{"goal":"Pulling a corner changes the box only.","file":"Item.kt","lines":"4-9","change":"x"}],"tests":[{"name":"The letters stay","do":[],"then":[]}]}"""
+        assertNull(Handed.read("a", "[]")); assertNull(Handed.read("a", text.replace("Emilio/Drawing", "../x"))); assertNull(Handed.read("a", text.replace("\"goal\"", "\"gaol\"")))
+        benches.plan = listOf({ right() }); val scope = CoroutineScope(Dispatchers.Default + SupervisorJob()); val d = Director(scope, brain, world)
+        repeat(2) { d.handed(Handed.read("plans/handles.json@b1", text)!!) }; delay(100)
+        val w = d.world.value; assertEquals("once, in the project that is there", 1, w.jobs.size); assertEquals("p1", w.jobs[0].projectId); assertTrue(benches.jobs.isEmpty())
+        val item = w.items.single(); assertEquals(Kind.PLAN, item.kind); assertTrue("The letters stay" in w.jobs[0].plan!!.watchFor)
+        d.decide(item.id, "Keep the smallest width"); val again = withTimeout(5_000) { d.world.map { x -> x.items.firstOrNull { it.open && it.id != item.id } }.filterNotNull().first() }
+        assertEquals(listOf("Pulling a corner changes the box only.", "Your change: Keep the smallest width"), d.world.value.jobs[0].plan!!.youGet)
+        d.approve(again.id); withTimeout(5_000) { d.world.first { x -> x.items.any { it.kind == Kind.BUILD } } }
+        assertEquals("ac5", benches.jobs.single().plan!!["commit"]!!.jsonPrimitive.content); assertEquals(listOf("Keep the smallest width"), benches.jobs.single().answers); scope.cancel()
+    }
 }

@@ -562,6 +562,19 @@ class Director(
         go()
     }
 
+    /** A plan that another AI wrote for one of your apps. It goes to your Inbox, and nothing starts before you press Start. */
+    fun handed(plan: com.emilioeh.semachorus.work.Handed) {
+        if (w.jobs.any { it.handedAs == plan.from }) return
+        val name = plan.app.substringAfter('/').replaceFirstChar { it.uppercase() }
+        val project = w.projects.firstOrNull { it.repo.equals(plan.app, true) } ?: Project("p${w.nextId}", name, plan.wish, repo = plan.app).also { set { copy(nextId = nextId + 1, projects = projects + it) } }
+        val id = w.nextId; val title = shortTitle(plan.wish, project.name)
+        val job = Job(id, project.id, title, plan.wish, phase = Phase.PLAN_READY, steps = com.emilioeh.semachorus.ai.BenchBrain.steps(project.name), workspaceId = "job-$id", handed = plan.text, handedAs = plan.from,
+            plan = PlanDoc(plan.goals, listOf("Nothing goes into ${project.name} itself until you say so."), (if (plan.tests.isEmpty()) "It came without tests, so try it closely yourself. " else "It's only right when these pass: ${plan.tests.joinToString("; ") { it.trimEnd('.') }}. ") + com.emilioeh.semachorus.ai.BenchBrain.LONG))
+        set { copy(nextId = nextId + 1, jobs = jobs + job) }
+        add(Item(0, project.id, id, Kind.PLAN, "Plan ready: $title", "Written by another AI, for me to build."))
+        sema("A plan for ${project.name} came in over GitHub: “$title”. Read it, and press Start if it's what you want.", project.id, opens = w.items.last().id)
+    }
+
     /** The change waits on GitHub as a pull request at [link]. Your main version is untouched. */
     fun keptOnGitHub(id: Int, link: String) {
         val item = w.item(id)?.takeIf { it.open } ?: return

@@ -149,6 +149,20 @@ class ChorusModel(
         catch (e: com.emilioeh.semachorus.work.GitHubException) { if (e.statusCode == 404) null else throw e }
     }
 
+    private var looked = 0L
+    /** You opened the app again, maybe because a plan is ready. */
+    fun cameBack() {
+        val on = githubState.value as? GitHubState.Connected ?: return
+        if (System.currentTimeMillis() - looked > 60_000) viewModelScope.launch { lookForPlans(on.login, on.repos) }
+    }
+
+    /** Looks for plans that another AI left for Sema. No bench, no plans, and nothing to say about it. */
+    private suspend fun lookForPlans(owner: String, repos: List<GitHubRepo>) {
+        if (repos.none { it.fullName.equals("$owner/$BENCH_REPO", true) }) return
+        looked = System.currentTimeMillis()
+        runCatching { GitHubDoor(github, owner, BENCH_REPO, "chorus/bench-look").handed("main", world.value.jobs.mapNotNull { it.handedAs }.toSet()) }.getOrNull()?.filter { p -> repos.any { it.fullName.equals(p.app, true) } }?.forEach { director.handed(it) }
+    }
+
     private fun able() = Able(phoneCoder?.ready == true, tokenStore.hasToken(), online = online())
 
     private val wiredBrain: Brain = brain ?: run {
@@ -342,6 +356,7 @@ class ChorusModel(
                 GitHubState.Connected(user.login, repos)
             }.onSuccess {
                 githubState.value = it
+                lookForPlans(it.login, it.repos)
             }.onFailure { err ->
                 tokenStore.set(null)
                 githubState.value = GitHubState.Error(SecretScrubber.scrub(err.message ?: "Could not connect to GitHub.", clean))
@@ -362,6 +377,7 @@ class ChorusModel(
                 GitHubState.Connected(user.login, repos)
             }.onSuccess {
                 githubState.value = it
+                lookForPlans(it.login, it.repos)
             }.onFailure { err ->
                 githubState.value = GitHubState.Error(SecretScrubber.scrub(err.message ?: "Could not reach GitHub.", tokenStore.get()))
             }

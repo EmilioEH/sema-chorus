@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import java.io.File
 
 /**
@@ -40,9 +41,9 @@ class BenchBrain(
         val name = world.project(job.projectId)!!.name
         return Plan(
             job.title,
-            listOf(Step(1, "Change", "Write the change, build $name and try it out", Hat.BUILDER, 1, instructions = BENCH)),
-            PlanDoc(listOf("A build of $name with your change, to install", "Pictures of before and after", "$name's own tests, run on GitHub"),
-                listOf("Nothing goes into $name itself until you say so."), "This takes from 20 minutes to over an hour. Plug the phone in and leave Sema open in the background. We can talk while GitHub builds."),
+            steps(name),
+            job.plan?.takeIf { job.handed != null }?.let { it.copy(youGet = it.youGet.filterNot { g -> g.startsWith(ALSO) } + job.answers.map { a -> "$ALSO $a" }) } ?: PlanDoc(listOf("A build of $name with your change, to install", "Pictures of before and after", "$name's own tests, run on GitHub"),
+                listOf("Nothing goes into $name itself until you say so."), LONG),
             workspaceId = job.workspaceId ?: "job-${job.id}",
         )
     }
@@ -89,7 +90,7 @@ class BenchBrain(
 
     private fun wish(app: String, job: Job): BenchJob {
         val asked = job.asked.zip(job.answers).map { (q, a) -> "$q $a" } + job.answers.drop(job.asked.size)
-        return BenchJob(app = app, wish = job.ask, answers = asked.filter { !it.endsWith(Fixed.JUST_BUILD) }, models = models)
+        return BenchJob(app = app, wish = job.ask, answers = asked.filter { !it.endsWith(Fixed.JUST_BUILD) }, models = models, plan = job.handed?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() })
     }
 
     private fun built(end: Ending.Finished, job: Job, home: File): Work.Built {
@@ -111,6 +112,9 @@ class BenchBrain(
     companion object {
         /** Marks the step that the bench does. */
         const val BENCH = "bench"
+        fun steps(app: String) = listOf(Step(1, "Change", "Write the change, build $app and try it out", Hat.BUILDER, 1, instructions = BENCH))
+        private const val ALSO = "Your change:"
+        const val LONG = "This takes from 20 minutes to over an hour. Plug the phone in and leave Sema open in the background. We can talk while GitHub builds."
         private const val RESULT = "result.json"
         /** What the bench brought back for this job, while it waits for your decision. */
         fun result(folder: File, workspaceId: String): BenchResult? = File(File(folder, workspaceId), RESULT).takeIf { it.exists() }?.let { runCatching { Json { ignoreUnknownKeys = true }.decodeFromString<BenchResult>(it.readText()) }.getOrNull() }

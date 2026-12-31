@@ -108,6 +108,10 @@ data class Job(
     val prNumber: Int? = null,
     val prUrl: String? = null,
     val workspaceId: String? = null,
+    /** A plan that another AI wrote for this, as it came: docs/bridge.md. Sema builds it and doesn't plan again. */
+    val handed: String? = null,
+    /** Which file on GitHub that was, and which version of it. */
+    val handedAs: String? = null,
     /** On GitHub: the version these files started from, when that isn't [baseSha] any more. */
     val treeSha: String? = null,
     /** Something that is missing before this can go on. It goes on by itself once it's there. */

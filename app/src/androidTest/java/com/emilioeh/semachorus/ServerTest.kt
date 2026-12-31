@@ -76,4 +76,21 @@ class ServerTest {
         val e = runCatching { thinker.answer("tiny.gguf", body("word ".repeat(9_000), 10)) }.exceptionOrNull(); log("too long: $e"); assertTrue("$e", e is Server.Refused && e.code == 400)
         slot.letGo()
     }
+
+    /** A whole job over the bridge: the bench is a map of files, the thinking is real. */
+    @Test fun answersTheBench() = runBlocking {
+        val files = java.util.TreeMap<String, String>(); var asked = 0
+        fun ask(n: Int) { files["ask/%04d.json".format(n)] = """{"model":"tiny.gguf","body":${body("What is $n plus $n?", 20)}}""" }
+        val door = object : com.emilioeh.semachorus.work.Door {
+            override suspend fun version() = files.hashCode().toString()
+            override suspend fun files(version: String) = files.mapValues { it.key }
+            override suspend fun read(id: String) = files.getValue(id).toByteArray()
+            override suspend fun add(path: String, text: String) = files.putIfAbsent(path, text) == null
+        }
+        val folder = File(context.cacheDir, "bench").apply { deleteRecursively() }
+        val end = com.emilioeh.semachorus.work.Bench(door, folder, thinker::answer, { thinker.holds }, pause = { delay(200); when (++asked) { 1 -> { ask(1); ask(2) }; 2 -> ask(3); 3 -> files["result/result.json"] = """{"right":true,"says":["It works"]}""" } }).run()
+        assertTrue("$end", end is com.emilioeh.semachorus.work.Ending.Finished); assertEquals(3, files.keys.count { it.startsWith("answer/") })
+        files.filterKeys { it.startsWith("answer/") }.values.forEach { a -> val o = Json.parseToJsonElement(a).jsonObject; log("to the bench: ${o["answer"]!!.toString().message()["content"]} in ${o["seconds"]} s") }
+        slot.letGo()
+    }
 }
