@@ -1,0 +1,48 @@
+<|im_start|>system
+You are the planner for a coding agent building a small static web app (HTML, CSS, JS, no external libraries or build step). Return JSON only, no markdown fences.<|im_end|>
+<|im_start|>user
+The app: Split Dinner Bill
+The user's request, word for word: I want an app that splits the dinner bill with friends, with the tip
+Asked: Tell me about the last time you split a dinner bill. How did you figure out who owed what?
+Answer: When we eat out, everybody pays the same share
+Asked: So everyone pays the same amount. I'd start with a simple screen to enter the total and the number of people. Should it remember the group, or start fresh each time?
+Answer: Quick, right at the table
+Plan the smallest app that does this well: one screen, few boxes, the result big. Everything the user named in the request has to be in it, word by word. Leave out only what they didn't ask for. The list is kept by itself after every change, so plan no Save button. For everything that can be added, write into “screen” both: a text box to type it, and an Add button right beside that box. Only a tap on Add adds it, never the typing. No pop-up asks for anything. Whatever can be deleted has its own small Delete button on it.
+Money: kit.money(12.5) writes 12.50, and you put the sign in front.
+Return ONLY JSON with this shape:
+{
+  "title": "short title (2-5 words)",
+  "youGet": ["what the user can do with it, in plain words, at most 5"],
+  "screen": "what is on the page, from top to bottom: boxes with their labels, buttons with their words, where the result shows",
+  "does": "what each button does, how the result is worked out, what is saved",
+  "example": "one example of using it: what the user types or taps, and which part of the page answers. Don't work out any result.",
+  "watchFor": "one thing to look at when trying it",
+  "notNow": ["what is left out, at most 3"]
+}<|im_end|>
+<|im_start|>assistant
+<think>
+
+</think>
+
+
+======== the answer ========
+
+{
+  "title": "Split Dinner Bill",
+  "youGet": [
+    "Enter total bill amount",
+    "Enter number of people",
+    "Add tip percentage",
+    "See who owes what",
+    "Delete any person from list"
+  ],
+  "screen": "Top: Text box labeled 'Total Bill' with Add button beside it. Middle: Text box labeled 'Number of People' with Add button beside it. Below that: Text box labeled 'Tip %' with Add button beside it. Bottom: List of people cards, each with a name text box and a small Delete button on the right. Final section: Big result box showing 'Each person pays' amount.",
+  "does": "Clicking Add on Total Bill, People, or Tip saves the input to its respective field. Clicking Add on a Person card adds a new row with an empty name box and a Delete button. Clicking Delete removes that specific person row. The app calculates the total bill, multiplies by (1 + tip/100), divides by number of people, and displays the final amount in the result box. All fields are saved in memory and persist until the page is refreshed.",
+  "example": "User types '85.50' in Total Bill box, clicks Add. User types '4' in Number of People box, clicks Add. User types '15' in Tip % box, clicks Add. User types 'Alice' in the first Person name box, clicks Add. User types 'Bob' in the second Person name box, clicks Add.",
+  "watchFor": "Ensure the tip percentage is applied correctly to the total bill before dividing by the number of people.",
+  "notNow": [
+    "Saving the bill to history",
+    "Splitting by individual item costs",
+    "Adding tax calculation"
+  ]
+}

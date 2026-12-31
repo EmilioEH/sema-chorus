@@ -1,0 +1,18 @@
+   0.6 min  YOU   I want an app that splits the dinner bill with friends, with the tip
+   0.9 min  SEMA  Tell me about the last time you split a dinner bill. How did you figure out who owed what?  [Just build it]
+   1.2 min  YOU   When we eat out, everybody pays the same share
+   1.2 min  SEMA  So everyone pays the same amount. I'd start with a simple screen to enter the total and the number of people. Should it remember the group, or start fresh each time?  [Remember group, Start fresh, Just build it]
+   1.2 min  YOU   Quick, right at the table
+   1.2 min  SEMA  That's enough to go on. Should I write the plan for Split Dinner Bill?  [Just build it, Not yet]
+   2.7 min      [coder turn 1: 492 read, 1550 letters written, 87 s, cut off]
+   2.7 min  YOU   Just build it
+   2.7 min  SEMA  On it. I'm calling it Split Dinner Bill, and the plan goes to your Inbox. You can change anything in it.
+   2.7 min  SEMA  The plan has 4 steps and ends with a build you can try. Change anything you like, or press Start.
+   2.7 min  PLAN  Split Dinner Bill: PlanDoc(youGet=[Enter total bill amount, Enter number of people, Add tip percentage, See who owes what, Delete any person from list], notNow=[Saving the bill to history, Splitting by individual item costs, Adding tax calculation], watchFor=Ensure the tip percentage is applied correctly to the total bill before dividing by the number of people.)
+   2.7 min        Write the plan []: 
+   2.7 min        Write the page and what it does [index.html, app.js]: On the page, from top to bottom: Top: Text box labeled 'Total Bill' with Add button beside it. Middle: Text box labeled 'Number of People' with Add button beside it. Below that: Text box labeled 'Tip %' with Add button beside it. Bottom: List of people cards, each with a name text box and a small Delete button on the right. Final section: Big result box showing 'Each person pays' amount.
+What it does: Clicking Add on Total Bill, People, or Tip saves the input to its respective field. Clicking Add on a Person card adds a new row with an empty name box and a Delete button. Clicking Delete removes that specific person row. The app calculates the total bill, multiplies by (1 + tip/100), divides by number of people, and displays the final amount in the result box. All fields are saved in memory and persist until the page is refreshed.
+How it gets used, for example: User types '85.50' in Total Bill box, clicks Add. User types '4' in Number of People box, clicks Add. User types '15' in Tip % box, clicks Add. User types 'Alice' in the first Person name box, clicks Add. User types 'Bob' in the second Person name box, clicks Add.
+   2.7 min        Make it look good and easy to tap [style.css]: Style the page that is there: Top: Text box labeled 'Total Bill' with Add button beside it. Middle: Text box labeled 'Number of People' with Add button beside it. Below that: Text box labeled 'Tip %' with Add button beside it. Bottom: List of people cards, each with a name text box and a small Delete button on the right. Final section: Big result box showing 'Each person pays' amount.
+   2.7 min        Open it and press every button []: 
+   2.7 min  SEMA  Starting with “Write the page and what it does”. I'll only stop if something is yours to decide.
