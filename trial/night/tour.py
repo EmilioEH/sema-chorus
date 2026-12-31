@@ -128,7 +128,11 @@ def differences(steps, new, old):
             now, before = [], []
         told.update(app._plain(now + before))
         # What both draw is worth saying next to what only one of them draws.
-        common = _boxes_in(x) & _boxes_in(y) - {l[l.index("around"):] for l in now + before if "box" in l}
+        common = _boxes_in(x) & _boxes_in(y)
+        if i and any("box" in l for l in now + before):  # also what they drew at an earlier step and still do
+            still = lambda k: {l.removeprefix("a box is drawn ") for l in app.drawn_changes(k[0], k[i]) if l.startswith("a box is drawn ")}
+            common |= still(new) & still(old)
+        common -= {l[l.index("around"):] for l in now + before if "box" in l}
         x, y = ([l for l in k if not l.startswith("The drawing")] for k in (x, y))
         same = app.alike(x, y)
         if same and not now and not before:

@@ -64,7 +64,7 @@ class SparkTest {
             turns = listOf(Turn("Spark wakes up", 12.3)), lowestFreeMb = 3072, batteryStart = 30.0, batteryEnd = 34.0, warmest = 2)
         val lines = sparkLines(r).toMap()
         assertEquals("1 of 2 answers can be used. One took 90 seconds.", lines["Writing a real change to Cudo"])
-        assertEquals("The phone got warm. The battery went from 30 to 34 °C.", lines["Heat"])
+        assertEquals("At its warmest, the phone was warm. The battery went from 30 to 34 °C.", lines["Heat"])
         assertTrue("LOAD Spark wakes up: 12.3 s" in sparkShare(r, "phone", "b1"))
         assertEquals("It never got that far.", sparkLines(SparkResults(ended = "You stopped it.")).toMap()["Writing a real change to Cudo"])
     }

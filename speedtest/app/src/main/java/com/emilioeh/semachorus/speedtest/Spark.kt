@@ -120,7 +120,7 @@ fun sparkLines(r: SparkResults): List<Pair<String, String>> = buildList {
     if (r.turns.isNotEmpty()) add("Getting ready" to r.turns.joinToString("\n") { "${it.what}: ${f(it.seconds)} seconds" })
     if (r.lowestFreeMb > 0) add("Memory" to "At its fullest, ${f(r.lowestFreeMb / 1024.0, 1)} GB was still free.")
     val rise = if (r.batteryStart != null && r.batteryEnd != null) " The battery went from ${f(r.batteryStart)} to ${f(r.batteryEnd)} °C." else ""
-    add("Heat" to "The phone got ${HOW_WARM.getOrElse(r.warmest) { "too hot" }}.$rise" + if (r.waited > 0) " It took breaks of ${r.waited} seconds together to cool down." else "")
+    add("Heat" to "At its warmest, the phone was ${HOW_WARM.getOrElse(r.warmest) { "too hot" }}.$rise" + if (r.waited > 0) " It took breaks of ${r.waited} seconds together to cool down." else "")
 }
 
 fun sparkShare(r: SparkResults, phone: String, build: String): String = buildString {
