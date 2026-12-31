@@ -733,7 +733,7 @@ def only_new(t, step, said, lo):
     if not work or any(re.search(changes, re.sub(r"\bchange nothing else\b[^.]*", "", x, flags=re.I), re.I) for x in work):
         return None
     spot = written.below(t.ws.read(step["file"]), work[0])
-    return {**step, "insert": True, "lines": f"{spot[0]}-{spot[0]}", "dent": spot[1], "show": min(60, max(12, spot[0] - lo)), "change": " ".join(work)} if spot and spot[0] >= lo else None
+    return {**step, "insert": True, "lines": f"{spot[0]}-{spot[0]}", "dent": spot[1], "show": min(60, max(12, spot[0] - lo)), "change": " ".join(work), "all": step.get("change", "")} if spot and spot[0] >= lo else None
 
 
 def put_new(t, me, ask, new, log, note="", theirs=()):
@@ -751,10 +751,11 @@ def put_new(t, me, ask, new, log, note="", theirs=()):
                 continue
             twice = [w for w in remade(fresh, theirs)]
             again = [w for w in re.findall(r'"([^"\n]{3,})"', fresh) if w in had and w.lower() not in (new["change"] + " " + new["goal"]).lower()]
-            if not twice and not again or go == 2 and not twice:
+            no = forbidden(new.get("all", new["change"]), fresh, base)
+            if not twice and not again and not no or go == 2 and not twice:
                 return ""
             t.ws.restore(here)
-            bad = f"It makes {', '.join(twice)}. That is done at another place, leave it out here." if twice else \
+            bad = f"The step says not to use {', '.join(no)}, and it is in there." if no else f"It makes {', '.join(twice)}. That is done at another place, leave it out here." if twice else \
                 f"It writes {', '.join(chr(34) + w + chr(34) for w in dict.fromkeys(again))} once more, but that stands there already. Write only what is new."
         wrong = note + f"\n\nAn earlier answer could not be used. {bad[:1500]}"
     t.ws.restore(here)
