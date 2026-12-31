@@ -363,6 +363,11 @@ class LifeTest {
         val still = "Laundry Timer\nWasher, 55 min\nDryer, 70 min"; val names = listOf("Washer, 55 min", "Dryer, 70 min"); val ask = "something that tells me how long the laundry still needs"
         assertTrue(com.emilioeh.semachorus.work.Life.unmet(ask, List(6) { still }, names).single().contains("no running time")); assertEquals(emptyList<String>(), com.emilioeh.semachorus.work.Life.unmet(ask, listOf(still, "$still\nWasher 54:59", "$still\nWasher 54:55", "$still\nWasher 52:55", "$still", "$still\nWasher 52:51"), names))
     }
+    @Test fun `what changes later is no const`() {
+        fun fix(js: String) = com.emilioeh.semachorus.work.Kit.changeable(js)
+        assertEquals("let loads = kit.load('loads', []);\ndel.onclick = () => { loads = loads.filter(l => l !== x); };", fix("const loads = kit.load('loads', []);\ndel.onclick = () => { loads = loads.filter(l => l !== x); };")); assertEquals("let n = 0;\nn++;", fix("const n = 0;\nn++;"))
+        for (js in listOf("const loads = [];\nloads.push(1); if (loads == 1) a();", "const x = 1;\nobj.x = 2;", "const t = 1;\nconst f = t => t + 1;", "const id = 1;\nfunction a() { let id = 2; id = 3; }")) assertEquals(js, fix(js))
+    }
     @Test fun `a clock that never moves is caught`() {
         val three = "Green tea, 3 min\n3:00\nGreen tea"; val stands = listOf("Green tea, 3 min", three, three, three, three, three); val names = listOf("Green tea, 3 min", "Black tea, 5 min")
         fun unmet(ask: String, m: List<String>, n: List<String> = names) = com.emilioeh.semachorus.work.Life.unmet(ask, m, n)

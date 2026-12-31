@@ -26,9 +26,13 @@ object Kit {
             i++ }
         return js
     }
+    /** "const loads = kit.load(…)", and further down "loads = loads.filter(…)": the browser stops right there, and Delete does nothing. One word fixes it. A name that is made twice is left alone. */
+    fun changeable(js: String): String = Regex("\\bconst(?=\\s+(\\w+)\\s*=)").replace(js) { m -> val v = m.groupValues[1]
+        val made = Regex("\\b(const|let|var)\\s+$v\\b").findAll(js).count(); val set = Regex("(?<![\\w.$'\"-])$v\\s*(=(?![=>])|[-+*/]=|\\+\\+|--)").findAll(js).count { !Regex("\\b(const|let|var)\\s+$").containsMatchIn(js.substring(maxOf(0, it.range.first - 12), it.range.first)) }
+        if (made == 1 && set > 0) "let" else "const" }
     /** Puts the parts next to a page that uses them, before its own code. Nothing happens to a page that doesn't. */
     fun into(ws: Workspace) {
-        code(ws).forEach { (name, t) -> if (name.endsWith(".js")) withoutCopy(t).let { if (it != t) ws.write(name, it) } }
+        code(ws).forEach { (name, t) -> if (name.endsWith(".js")) changeable(withoutCopy(t)).let { if (it != t) ws.write(name, it) } }
         val all = code(ws); val page = all["index.html"] ?: return
         if (all.values.none { uses.containsMatchIn(it) } || all.values.any { own.containsMatchIn(it) }) return
         if (File(ws.workDir, FILE).let { !it.isFile || it.readText() != JS }) ws.write(FILE, JS)
