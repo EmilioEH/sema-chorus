@@ -61,6 +61,7 @@ class NightHandsTest {
     /** When the wish is about the app's own AI, a stand-in answers for it: at once, always different, always in the asked form. */
     private val withAi = System.getProperty("night.ai") == "true"
     private var asked = 0
+    private var patient = false
 
     private fun answer(prompt: String): String {
         val names = listOf("Garden plans", "Trip notes", "Team goals", "Budget ideas", "Launch steps", "Kitchen list", "Reading corner", "Summer photos", "Paint colors")
@@ -153,7 +154,7 @@ class NightHandsTest {
             if (same >= 3) break
         }
         // An app's AI often waits until the board has been still for some seconds.
-        if (withAi) repeat(7) {
+        if (withAi && patient) repeat(6) {
             compose.mainClock.advanceTimeBy(1008)
             Thread.sleep(30)
             org.robolectric.shadows.ShadowLooper.idleMainLooper(32, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -439,16 +440,19 @@ class NightHandsTest {
             val seen = JSONArray()
             try {
                 asked = 0
+                patient = false
                 standIn()
                 seed()
                 launch()
                 for (n in 0 until 5) if (nodes().none { it.words().toList().any { w -> w == "Sample Board" } }) settle()
                 on(find("Sample Board", false)).performClick()
+                patient = true
                 settle()
                 seen.put(shot("The app is open on Sample Board.", true))
                 val steps = scripts.getJSONArray(i)
                 for (k in 0 until steps.length()) {
                     val s = steps.getJSONObject(k)
+                    patient = k == steps.length() - 1 || s.optString("do") == "wait"
                     val wrong = runCatching { act(s) }.exceptionOrNull()
                     seen.put(if (wrong == null) shot("", true) else shot((wrong.message ?: wrong.javaClass.simpleName).take(220), false))
                     if (wrong != null) break
