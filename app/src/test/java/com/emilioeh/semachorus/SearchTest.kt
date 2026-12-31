@@ -77,7 +77,7 @@ class SearchTest {
 
     @Test fun `no page numbers and dates behind a line`() {
         assertEquals(listOf("• Blend: add 1 teaspoon of xanthan gum.", "• Early: go before the rush.", "• Spring: mid March (after the last frost).", "• Walk: go outside for a bit."),
-            Research.lines("- Blend: add 1 teaspoon of xanthan gum (from page 4).\n- Early: go before the rush (Table for Three, 2026-10-05; Lovely Indeed, 2020-06-03).\n- Spring: mid March (after the last frost).\n- Walk: go outside for a bit (tableforthreestories.com)."))
+            Research.lines("- Blend: add 1 teaspoon of xanthan gum (from page 4).\n- Early: go before the rush (Table for Three, 2026-10-05; Lovely Indeed, 2020-06-03).\n- Spring: mid March (after the last frost).\n- Walk: go outside for a bit (Knowles, source 3)."))
         assertTrue(Research.isTrade("Plan the whole backend, database (like MongoDB or PostgreSQL), and frontend.", "a big app that picks clothes")); assertFalse(Research.isTrade("Write down what the app has to do before anybody builds it.", ""))
     }
 

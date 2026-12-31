@@ -232,7 +232,7 @@ object Research {
         .map { l -> val m = Regex("^([-*•]|\\d+[.)])\\s*").find(l); if (m == null) l else (if (l[0].isDigit()) l.takeWhile { it.isDigit() } + ". " else "• ") + l.drop(m.value.length).trim() }
         .map { it.replace(Regex("\\s*[(\\[](notes?|sources?)? ?\\d+(, ?(and )?(notes? )?\\d+)*[)\\]]", RegexOption.IGNORE_CASE), "") }
         // "(from page 6)", "(atlantamom.com)" and "(Boys Town, 2025-08-08)" mean nothing here. Where a line comes from stands behind the pearl.
-        .map { it.replace(Regex("\\s*[(\\[](?=[^()\\[\\]]*(\\bpages? \\d|\\b20\\d\\d-\\d\\d-\\d\\d|\\b[a-z\\d-]{3,}\\.(com|org|net|co|info|pro|edu|gov|io|app|blog)\\b))[^()\\[\\]]*[)\\]]", RegexOption.IGNORE_CASE), "") }
+        .map { it.replace(Regex("\\s*[(\\[](?=[^()\\[\\]]*(\\b(pages?|sources?) \\d|\\b20\\d\\d-\\d\\d-\\d\\d|\\b[a-z\\d-]{3,}\\.(com|org|net|co|info|pro|edu|gov|io|app|blog)\\b))[^()\\[\\]]*[)\\]]", RegexOption.IGNORE_CASE), "") }
     /** "Heat pump:" is nothing that notes can back up. It once got left out, and what it stood over read like more about the gas furnace. */
     fun isHead(line: String) = !isPoint(line) && line.length < 48 && line.endsWith(":")
     fun isPoint(line: String) = Regex("^(• |\\d+\\. )").containsMatchIn(line)
