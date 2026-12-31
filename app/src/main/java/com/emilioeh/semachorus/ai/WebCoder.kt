@@ -375,8 +375,12 @@ internal class WebCoder(
                 uses > sets.size && sets.all { it == "null" || it == "undefined" } }
                 .map { "app.js uses $it, but only ever sets it to null, so what it opens can never be seen. Set it where the user taps the entry, for example nameEl.onclick = () => { $it = item.id; draw it again }" }.toList()
             // A laundry timer asked what is left of a clock that nobody ever started, and showed nothing.
-            val still = if ("kit.secondsLeft(" in js && "kit.startTimer(" !in js) listOf("app.js reads kit.secondsLeft(), but never calls kit.startTimer(name, minutes), so no time ever shows. The button that starts it has to call kit.startTimer with the same name, and minutes, not seconds") else emptyList()
-            return unset + unused + shut + still
+            val still = if ("kit.secondsLeft(" in js && "kit.startTimer(" !in js) listOf("app.js reads kit.secondsLeft(), but never calls kit.startTimer(name, minutes), so no time ever shows. The button that starts it has to call kit.startTimer with the same name, and minutes, not seconds")
+                // The next one started the clock and never read it, and gave it seconds: 55 minutes became 55 hours.
+                else if ("kit.startTimer(" in js && "kit.secondsLeft(" !in js) listOf("app.js calls kit.startTimer(), but never kit.secondsLeft(name), so the time that is left never shows. In draw(), write kit.clock(kit.secondsLeft(name)) with the very same name that kit.startTimer got") else emptyList()
+            val inSeconds = Regex("kit\\.startTimer\\(([^;\\n]*)\\)").findAll(js).map { it.groupValues[1].substringAfterLast(',').trim() }.filter { m -> Regex("\\*\\s*60\\b").containsMatchIn(m) || Regex("^\\w+$").matches(m) && Regex("(?<![\\w.])$m\\s*=\\s*[^;\\n]*\\*\\s*60\\b").containsMatchIn(js) }.distinct()
+                .map { "app.js gives kit.startTimer() seconds ($it), but it takes minutes. So 55 minutes would run for 55 hours. Give it the plain number of minutes, without * 60" }.toList()
+            return unset + unused + shut + still + inSeconds
         }
 
         /** A pop-up that asks for a name looks like a warning from the phone, and the page check can't type into it. */

@@ -129,8 +129,8 @@ object Life {
         else "There is nothing to check off. The user asked for that. Fix: put a check box next to every entry in the list."
 
     private val clocks = Regex("\\b(timers?|count ?down|how (long|much time|many minutes) .{0,40}\\b(left|still|needs?|remains?|until))\\b", RegexOption.IGNORE_CASE); private val ends = Regex("\\b(clear|stop|reset|cancel|delete|remove|done|back)\\b", RegexOption.IGNORE_CASE)
-    /** Every button was pressed, none of them ends anything, and still no time shows. */
-    private fun noClock(words: String, moments: List<String>, names: List<String>) = if (moments.size < 3 || names.isEmpty() || !clocks.containsMatchIn(words) || names.any { ends.containsMatchIn(it) } || moments.take(3).any { times(it).isNotEmpty() || Regex("\\d+ ?(s|sec|seconds?|h|hours?)\\b").containsMatchIn(it) }) null
+    /** Every button was pressed, none of them ends anything, and still no time shows. The “55 min” on the washer's own button isn't one: with that, a laundry app without any clock once passed. */
+    private fun noClock(words: String, moments: List<String>, names: List<String>) = if (moments.size < 3 || names.isEmpty() || !clocks.containsMatchIn(words) || names.any { ends.containsMatchIn(it) } || moments.take(3).map { m -> names.fold(m) { t, n -> t.replace(n, "") } }.any { times(it).isNotEmpty() || Regex("\\d+ ?(s|sec|seconds?|h|hours?)\\b").containsMatchIn(it) }) null
         else "Every button was pressed, and no running time shows on the page. The user wants to see how long it still takes. Fix: a button starts the clock, and the time that is left shows in big numbers right away and every second."
 
     private val halts = Regex("\\b(pause|stop|reset|cancel|clear|end|done|finish(ed)?)\\b", RegexOption.IGNORE_CASE)

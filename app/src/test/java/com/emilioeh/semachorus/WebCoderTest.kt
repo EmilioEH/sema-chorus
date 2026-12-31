@@ -143,6 +143,8 @@ class WebCoderTest {
         ws.write("app.js", js); val wrong = WebCoder.unwired(ws); assertEquals(1, wrong.size); assertTrue(wrong[0], "openId" in wrong[0])
         for (tap in listOf("name.onclick = () => { openId = person.id; render(); };", "function open(id) { openId = id; render(); }", "row.onclick = () => (openId = p.id, render());")) { ws.write("app.js", js + "\n" + tap); assertEquals(tap, emptyList<String>(), WebCoder.unwired(ws)) }
         ws.write("app.js", "let timer = null;\ngo.onclick = () => { timer = setInterval(draw, 1000); };\nstop.onclick = () => { clearInterval(timer); timer = null; };\nlet unused = null;"); assertEquals(emptyList<String>(), WebCoder.unwired(ws))
+        ws.write("app.js", "const washerTime = 55 * 60;\nw.onclick = () => { kit.startTimer(kit.newId(), washerTime); draw(); };"); WebCoder.unwired(ws).let { w -> assertEquals("$w", 2, w.size); assertTrue("$w", w.any { "never kit.secondsLeft" in it } && w.any { "takes minutes" in it }) }
+        ws.write("app.js", "const washerTime = 55;\nw.onclick = () => { kit.startTimer('Washer', washerTime); draw(); };\nt.textContent = kit.clock(kit.secondsLeft('Washer'));"); assertEquals(emptyList<String>(), WebCoder.unwired(ws))
     }
     @Test fun `someone who asks how old things are gets ages, and no box about saving`() {
         val said = WebCoder.knowHow("make me an app that helps me remember what i put in the freezer, like what it is and when i put it in").joinToString("\n")
@@ -356,6 +358,10 @@ class LifeTest {
         bad("while the app is closed", "03:00", "03:00", "02:56", "02:55", "02:55"); bad("while the app is closed", "03:00", "03:00", "02:56", "03:00", "03:00")
         ok("03:00", "03:00", "02:56", "00:55", "Your tea is ready"); ok("03:00", "01:10", "01:06", "00:00", "00:00"); bad("stands still", "", "03:00", "02:56", "00:56", "Ready", "00:56"); ok("", "03:00", "02:56", "00:56", "Ready", "00:52")
         ok("Prep 10 min", "Prep 10 min", "Prep 10 min", "Prep 10 min", "Prep 10 min")
+    }
+    @Test fun `minutes on a button are no clock`() {
+        val still = "Laundry Timer\nWasher, 55 min\nDryer, 70 min"; val names = listOf("Washer, 55 min", "Dryer, 70 min"); val ask = "something that tells me how long the laundry still needs"
+        assertTrue(com.emilioeh.semachorus.work.Life.unmet(ask, List(6) { still }, names).single().contains("no running time")); assertEquals(emptyList<String>(), com.emilioeh.semachorus.work.Life.unmet(ask, listOf(still, "$still\nWasher 54:59", "$still\nWasher 54:55", "$still\nWasher 52:55", "$still", "$still\nWasher 52:51"), names))
     }
     @Test fun `a clock that never moves is caught`() {
         val three = "Green tea, 3 min\n3:00\nGreen tea"; val stands = listOf("Green tea, 3 min", three, three, three, three, three); val names = listOf("Green tea, 3 min", "Black tea, 5 min")

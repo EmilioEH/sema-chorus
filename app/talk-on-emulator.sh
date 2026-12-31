@@ -51,6 +51,8 @@ for _ in $(seq 120); do look; { has "Sema is busy: Searching" || has "Sema is bu
  shot looking-into; tap "Sema's pearl"; sees "Split your question up"; shot looking-into-steps; tap "Close the panel"; quiet 1100; said; shot looked-into
 # A long answer starts at its first line. What stands under it comes when you scroll.
 for _ in 1 2 3 4 5; do look; { has "notes from" && has "Copy"; } && break; adb shell input swipe 600 1300 600 600 300; sleep 1; done; sees "notes from"; sees "Copy"; not "See how it"; not "I searched for"; shot looked-into-end
+# The button can end up behind the settings button at the top. Then the page goes down a little.
+for _ in 1 2 3; do look; has 'text="Open"' && break; adb shell input swipe 600 900 600 1200 400; sleep 1; done
 tap "Open"; sees "notes from"; shot notes
 not "laptop"; for _ in 1 2 3 4 5 6 7 8; do look; has "Sema wrote each note" && break; not "laptop"; adb shell input swipe 600 1500 600 500 300; sleep 1; done; sees "Sema wrote each note"; shot notes-end; back; tap "Projects"; sees "notes from"; tap "Sema"
 echo "=== Android closes the model to free memory"

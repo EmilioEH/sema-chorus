@@ -49,8 +49,8 @@ const kit = (() => {
   const write = d => d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
   const read = day => { const [y, m, d] = String(day).split('-').map(Number); return new Date(y, m - 1, d, 12); };
   const load = (name, start) => {
-    try { const v = JSON.parse(localStorage.getItem(name)); if (v === null || v === undefined) return start;
-      if (Array.isArray(start) !== Array.isArray(v) || typeof start !== typeof v && start !== null && start !== undefined) return start; return v; } catch (e) { return start; }
+    try { const v = JSON.parse(localStorage.getItem(name)); if (v === null || v === undefined) return start; if (start === undefined || start === null) return v;
+      if (Array.isArray(start) !== Array.isArray(v) || typeof start !== typeof v) return start; return v; } catch (e) { return start; }
   };
   const save = (name, value) => { localStorage.setItem(name, JSON.stringify(value)); return value; };
   const today = () => write(new Date());
