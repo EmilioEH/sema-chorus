@@ -776,6 +776,18 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual("f {\n    g(\n    )\n}", kt.same_ends("f {\n    g(", "f { }"))
         self.assertEqual("}\nA {", kt.same_ends("}\nA {", old))  # other trouble is left as it is
 
+    def test_a_part_of_a_short_function_becomes_the_whole_one(self):
+        text = "fun a() {\n    b()\n}\n\n/** x */\nfun c() {\n    Row {\n        d()\n    }\n    e()\n}\n"
+        self.assertEqual((5, 11), kt.whole(text, 5, 9))
+        self.assertEqual((5, 11), kt.whole(text, 3, 9))  # the closer of the one before is no part of it
+        self.assertEqual((7, 9), kt.whole(text, 7, 9))
+        self.assertEqual((5, 9), kt.whole(text, 5, 9, most=3))
+
+    def test_copied_brackets_from_above_and_below_go(self):
+        old, new = "fun c() {\n    d()", "    }\n}\n\nfun c() {\n    e()\n    f()\n}"
+        self.assertEqual("fun c() {\n    e()", kt.without_copies(new, old, ["    }", "}", ""], ["    f()", "}"]))
+        self.assertEqual("x(", kt.without_copies("x(", "y()", ["}"], ["}"]))
+
     def test_a_place_that_is_not_there_is_asked_for_again(self):
         asked = []
 

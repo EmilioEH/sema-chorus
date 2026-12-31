@@ -287,7 +287,8 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
     if any(lazy(c, t.ws.read(step["file"])) for c in code):
         return "It leaves lines out and only says so in a comment. Write every line."
     code = [bare(c, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], o) or c for c, o, (lo, hi) in zip(code, old, at)]
-    code = [coder_kt.same_ends(c, o) for c, o in zip(code, old)] if not step.get("insert") else code
+    if not step.get("insert"):
+        code = [coder_kt.same_ends(coder_kt.without_copies(c, o, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5]), o) for c, o, (lo, hi) in zip(code, old, at)]
     if step.get("insert"):
         code = [textwrap.indent(textwrap.dedent(code[0]), re.match(r"\s*", old[0])[0])]  # as deep as the line it stands in front of
         new = bare(code[0], rows[max(0, at[0][0] - 13):at[0][0] - 1], rows[at[0][0] - 1:at[0][0] + 6], "")
@@ -496,7 +497,7 @@ def telling(brief):
 def mend(t, llms, job, plan, first, said, log, near=()):
     """The whole change is in, and something in the app is not right: the bigger model finds the reason and says what to change, then that is
     a step like the others. Returns what is still wrong, or ''."""
-    at = [(s["file"], lo, hi) for s in job["steps"] for lo, hi in places(t.ws, first[s["file"]], s)]
+    at = [(s["file"], *coder_kt.whole(t.ws.read(s["file"]), lo, hi)) for s in job["steps"] for lo, hi in places(t.ws, first[s["file"]], s)]
     at = [x for i, x in enumerate(at) if x not in at[:i]]
     changed = len(at)
     for f, a, b in near:  # maybe the plan never went where it happens
@@ -525,6 +526,7 @@ def carry_out(job, t, llms, log, skip=False, enough=None):
     enough: looks at the app after each step. When it is right already, the steps that are left would only make it worse."""
     plan = "\n".join(f"{i}. {s['goal']}" for i, s in enumerate(job["steps"], 1))
     first, lost = {s["file"]: t.ws.read(s["file"]) for s in job["steps"]}, []
+    job = {**job, "steps": [s if s.get("insert") else {**s, "lines": ", ".join(f"{a}-{b}" for a, b in sorted({coder_kt.whole(first[s["file"]], *x) for x in _spans(s["lines"])}))} for s in job["steps"]]}
     later = []
 
     def do(k, s, **how):
