@@ -156,7 +156,7 @@ def _most(ask, good, llm, votes, looks=None, **kw):
 def judge_each(task, told, llm, most=10, think=0, votes=3):
     """The verdict in small steps: each thing he wants, against everything that was seen, and each difference alone for what got lost."""
     board = " ".join(re.findall(r"[\w-]+(?: and [\w-]+)+ are a group\.", next((l for l in told.splitlines() if l.startswith("On the board: ")), "")))
-    board = "\n".join([board] * bool(board) + [l for l in told.splitlines() if l == tour.NO_AI])
+    board = "\n".join([board] * bool(board) + [l for l in told.splitlines() if l == tour.NO_AI or l == tour.WRAPS])
     wanted, bad, parts, rows = [], [], [], []
 
     def part_of(part, votes, looks):

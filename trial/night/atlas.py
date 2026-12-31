@@ -201,8 +201,18 @@ def scripts(a, d, most=8):
         like = [s for s, _, _ in a.ways if s[:-1] == steps[:-1] and s[-1]["do"] == last["do"] and s[-1].get("target") == last.get("target")] if last["do"] in ("drag", "type") else []
         after = [s for s, _, _ in a.ways if s[:-1] in [steps] + like] if last["do"] == "type" else []
         out += [s for s in after + like + [steps] if s not in out]
+    # The same touch on two other kinds of things, where all should stay as it is.
+    kind = lambda x: re.sub(r"\d+$", "", str(x))
+    first = a.ways[d["ways"][0]][0] if (d or {}).get("ways") else []
+    if first and re.fullmatch(r"[a-z]\d+", str(first[-1].get("target"))):
+        me, seen = first[-1], set()
+        for s, _, _ in a.ways:
+            if len(s) == len(first) and [k["do"] for k in s] == [k["do"] for k in first] and kind(s[-1].get("target")) not in seen | {kind(me["target"])} and re.fullmatch(r"[a-z]\d+", str(s[-1].get("target"))) \
+                    and all(s[-1].get(k) == me.get(k) for k in ("from", "dx", "dy")) and all(k.get("target") == s[-1]["target"] for k in s) and len(seen) < 2:
+                seen.add(kind(s[-1]["target"]))
+                out.append(s)
     # A way that is only the beginning of another one is seen on that one.
-    return [s for s in out if not any(k != s and k[:len(s)] == s for k in out)][:most]
+    return [s for s in out if not any(k != s and k[:len(s)] == s for k in out)][:most + 2]
 
 
 def brief(a, d, lines=180):

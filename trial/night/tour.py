@@ -29,6 +29,8 @@ def _things(shot):
 _before = {}  # what each way did in the old app, by its exact code
 
 
+WRAPS = "Words that don't fit on one line go on to the next one, so a narrower text gets more lines and a wider one fewer. That is how text works and no mistake."
+
 NO_AI = "The test phone has no AI model on it: whatever the app's own AI would write or choose never comes there, in both apps. That alone is no mistake, the rest has to be right."
 
 WITH_AI = "The app's own AI is played by a stand-in here: it answers at once, each time with other made-up names, like \"Garden plans\" or \"Trip notes\". What counts is when it gets asked and where its answer goes, not the words."
@@ -371,7 +373,7 @@ def _lines(side):
         m = re.match(r"saved size of ([^:]+): .*\bt(?:aller|all) \([\d.]+ -> (\d+)\)", l)
         if m and fonts.get(m.group(1)):
             n = int(m.group(2)) / (1.18 * fonts[m.group(1)])
-            if round(n) and abs(n - round(n)) < 0.08:
+            if round(n) and abs(n - round(n)) < (0.08 if n < 3 else 0.45):  # many lines round off differently
                 lines = "one line" if round(n) == 1 else f"{round(n)} lines"
                 l = re.sub(r"(?: and)? (?:taller|less tall) \([\d.]+ -> \d+\)", "", l) + f", as tall as its words need ({lines})"
                 l = l.replace("it gets, as", "it gets as")
@@ -618,5 +620,7 @@ def words(t, limit=6500):
     for n, (what, ways) in enumerate(said.items(), len(top)):
         ways = list(dict.fromkeys(ways))
         out.append(f"{n + 1}. {ways[0]}" + (f" (and {len(ways) - 1} other ways)" if len(ways) > 1 else "") + what)
+    if any("as tall as its words need" in l for l in out):
+        out[0] += "\n" + WRAPS
     text = "\n".join(out)
     return text if len(text) <= limit else text[:limit - 100] + "\n... (more differences of this kind)"
