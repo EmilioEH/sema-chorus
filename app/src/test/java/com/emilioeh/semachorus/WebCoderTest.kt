@@ -150,6 +150,7 @@ class WebCoderTest {
         val ws = Workspace(java.nio.file.Files.createTempDirectory("tea").toFile()); ws.initWebStarter("Tea")
         ws.write("app.js", "function draw() { const timers = kit.load('timers', []); timers.forEach(t => show(t.name, kit.secondsLeft(t.id))); }\ngo.onclick = () => { kit.startTimer('Green tea', 3); kit.save('timers', kit.load('timers', [])); };\nkit.everySecond(draw);")
         WebCoder.unwired(ws).let { assertEquals("$it", 1, it.size); assertTrue(it[0], "kit.timers()" in it[0]) }
+        ws.write("app.js", "const app = { timers: kit.timers(), start(name, minutes) { this.t = { name, left: minutes * 60 }; kit.save('timers', [this.t]); } };\nkit.everySecond(draw);"); assertTrue(WebCoder.unwired(ws).any { "never calls kit.startTimer" in it })
         ws.write("app.js", "function draw() { kit.timers().forEach(t => show(t.name, kit.clock(t.left))); }\ngo.onclick = () => { kit.startTimer('Green tea', 3); draw(); };\nkit.everySecond(draw);"); assertEquals(emptyList<String>(), WebCoder.unwired(ws))
         ws.write("app.js", "let items = kit.load('items', []);\nitems.forEach(show);"); assertTrue(WebCoder.unwired(ws).single().contains("push"))
         for (add in listOf("items.push(x)", "items = [...items, x]", "items = [x, ...items]", "items = items.concat(x)", "items[items.length] = x")) { ws.write("app.js", "let items = kit.load('items', []);\ngo.onclick = () => { $add; kit.save('items', items); };"); assertEquals(add, emptyList<String>(), WebCoder.unwired(ws)) }
