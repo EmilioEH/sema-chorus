@@ -26,10 +26,11 @@ ASK = """His request:
 Write the whole change now, as JSON:
 "sees": what he does and what he sees then, when it is done. One or two sentences.
 "look": only if you can't write it without seeing more code: up to three names of functions or classes. Else an empty list.
-"edits": every edit the change needs: "file" as it is written above, "first_line", "first_text", "last_line", "last_text", "new_string". The texts are those two lines, one line each. The numbers are the ones above, also after an earlier edit. Empty only if you asked to look at something first."""
+"edits": every edit the change needs: "file" as it is written above, "first_line", "first_text", "last_line", "last_text", "new_string". The texts are how those two lines start, up to the first quote mark in them. The numbers are the ones above, also after an earlier edit. Empty only if you asked to look at something first."""
 
-# One line of code inside JSON: no line break. When a longer text was allowed here, it was cut off in the middle and copied like that into the new code.
-LINE = {"type": "string", "pattern": '^([^"\\\\]|\\\\["\\\\]){0,200}$'}
+# How a line starts, up to its first quote mark: no line break, nothing to escape. Longer texts were cut off in the middle and copied like that
+# into the new code, and with escaped quotes allowed the model could not find the end of it.
+LINE = {"type": "string", "pattern": r'^[^"\\\n]{0,90}$'}
 
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["sees", "look", "edits"], "properties": {
     "sees": {"type": "string", "minLength": 15, "maxLength": 400},
@@ -38,6 +39,9 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["sees", 
         "file": {"type": "string", "maxLength": 120}, "first_line": {"type": "integer"}, "first_text": LINE, "last_line": {"type": "integer"}, "last_text": LINE, "new_string": {"type": "string", "maxLength": 4000}}}}}}
 
 ODD = re.compile(r"far too much|The app crashed|FAILED|lies over|don't fit in their place|does NOT stay like that|nothing happens here any more|did exactly the same as before")
+
+
+AGAIN = "Keep it short, with only the lines that are needed. An earlier answer said the same words over and over and could not be used."
 
 
 def look_up(repo, names, limit=70):
@@ -61,8 +65,8 @@ def find_line(rows, n, text, first=1):
     want = re.sub(r"\s+", " ", re.sub(r"^\s*\d+>?\t", "", text)).strip()
     flat = [re.sub(r"\s+", " ", r).strip() for r in rows]
     if not want:
-        return n if first <= n <= len(rows) and not flat[n - 1] else None
-    same = [i for i, r in enumerate(flat, 1) if r == want and i >= first] or [i for i, r in enumerate(flat, 1) if i >= first and len(want) > 12 and (want in r or len(r) > 12 and r in want)]
+        return n if first <= n <= len(rows) and (not flat[n - 1] or flat[n - 1].startswith('"')) else None
+    same = [i for i, r in enumerate(flat, 1) if r == want and i >= first] or [i for i, r in enumerate(flat, 1) if r.startswith(want) and i >= first and abs(i - n) <= 12] or [i for i, r in enumerate(flat, 1) if i >= first and len(want) > 12 and (want in r or len(r) > 12 and r in want)]
     if not same:
         near = [(difflib.SequenceMatcher(None, r, want).ratio(), -abs(i - n), i) for i, r in enumerate(flat, 1) if i >= first and r]
         best = max(near, default=(0, 0, 0))
@@ -70,8 +74,9 @@ def find_line(rows, n, text, first=1):
     return min(same, key=lambda i: abs(i - n), default=None)
 
 
-def put_in(t, edits, log):
-    """Makes the edits, those of one file all at once. Returns what was refused."""
+def put_in(t, edits, log, within=None):
+    """Makes the edits, those of one file all at once. Returns what was refused.
+    within: {file: [(first line, last line)]}, when only those places are to be changed. What lies outside is left out."""
     refused, todo = [], []
     for i, e in enumerate(edits, 1):
         p, wrong = t._path(e.get("file", ""))
@@ -82,6 +87,9 @@ def put_in(t, edits, log):
         first, last = ((e.get(k) or "").strip("\n").split("\n") for k in ("first_text", "last_text"))
         a = find_line(rows, e.get("first_line", 0), first[0])
         b = a and (a if e.get("last_line") == e.get("first_line") and len(last) == 1 else find_line(rows, e.get("last_line", 0) + len(last) - 1, last[-1], a))
+        if within is not None and not any(lo <= (a or e.get("first_line", 0)) and (b or e.get("last_line", 0)) <= hi for lo, hi in within.get(p, [])):
+            log.append({"tool": "left out", "args": e, "told": "This is not a place of this step."})
+            continue
         if not a or not b:
             n, what = (e.get("first_line", 0), e.get("first_text", "")) if not a else (e.get("last_line", 0), e.get("last_text", ""))
             lo = max(1, min(n, len(rows)) - 6)
@@ -164,12 +172,16 @@ def write(task, ws, start, llm_for, checker_for, brief, ways, old, log, out, mos
         messages = [{"role": "system", "content": SYSTEM},
                     {"role": "user", "content": ASK.format(request=task["request"], facts=t.facts(), where="".join(brief)) + (
                         "\n\nEarlier versions were thrown away. Someone used them and said:\n" + "\n".join("- " + p for p in lessons[-5:]) + "\nThink of that before you write." if lessons else "")}]
-        looked, cut = 0, False
+        looked, cut, lost = 0, False, False
         while v.rounds <= fixes:
             r = me.chat(messages, schema=SCHEMA, max_tokens=3500, think=1500, role="draft", temperature=0.7, effort="low")
             d = M.load(r["content"])
             if not isinstance(d, dict):
-                break
+                if lost:
+                    break
+                lost = True
+                messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + AGAIN}
+                continue
             messages.append({"role": "assistant", "content": r["content"]})
             if d.get("look") and not d.get("edits") and looked < 2:
                 looked += 1

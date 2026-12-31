@@ -539,7 +539,7 @@ class PlannedTest(unittest.TestCase):
                 asked.append(messages[-1]["content"])
                 return {"content": json.dumps({"sees": "x", "look": [], "edits": [] if len(asked) == 1 else [{"n": len(asked)}]}), "thoughts": "hm"}
 
-        def put_in(t, edits, log):
+        def put_in(t, edits, log, within=None):
             files[path] = files[path].replace("line 21\n", f"line 21\nnew {edits[0]['n']}\n", 1)
             return []
 

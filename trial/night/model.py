@@ -10,6 +10,12 @@ class OutOfTime(Exception):
     pass
 
 
+def going_round(tail):
+    """The same piece at least six times in a row at the end, and it isn't just spaces."""
+    m = re.search(r"(.{8,140}?)\1{5,}.{0,140}$", tail, re.S)
+    return bool(m and re.search(r"\w{3}", m[1]))
+
+
 class Model:
     def __init__(self, url, cfg, name, deadline, log, seed=1):
         self.url, self.cfg, self.name, self.deadline, self.log, self.seed = url.rstrip("/"), cfg, name, deadline, log, seed
@@ -37,7 +43,7 @@ class Model:
         if schema:
             body["response_format"] = {"type": "json_schema", "json_schema": {"name": "reply", "strict": True, "schema": schema}}
         t0 = time.time()
-        r = self._post(body, left)
+        r = self._stream(body, left) if schema and not tools else self._post(body, left)
         ch, u, tm = r["choices"][0], r.get("usage") or {}, r.get("timings") or {}
         msg = ch["message"]
         out = {"content": msg.get("content") or "", "thoughts": msg.get("reasoning_content") or "",
@@ -56,6 +62,33 @@ class Model:
                          "asked": str(messages[-1].get("content"))[-4000:], "thoughts": out["thoughts"][:12000], "said": out["content"][:12000],
                          "calls": [[c["function"]["name"], c["function"]["arguments"]] for c in out["tool_calls"]]})
         return out
+
+    def _stream(self, body, left):
+        """Like _post, but reads along and stops the model when it says the same thing over and over."""
+        data = json.dumps({**body, "stream": True, "stream_options": {"include_usage": True}}).encode()
+        said, thoughts, seen, end, stop = [], [], 0, {}, None
+        req = urllib.request.Request(self.url + "/v1/chat/completions", data=data, headers={"Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=max(60, left)) as f:
+                for row in f:
+                    if not row.startswith(b"data: ") or b"[DONE]" in row:
+                        continue
+                    d = json.loads(row[6:])
+                    if d.get("error"):
+                        return self._post(body, left)
+                    end = {**end, **{k: d[k] for k in ("usage", "timings") if d.get(k)}}
+                    for ch in d.get("choices") or []:
+                        stop = ch.get("finish_reason") or stop
+                        said.append(ch["delta"].get("content") or "")
+                        thoughts.append(ch["delta"].get("reasoning_content") or "")
+                    seen += 1
+                    if seen % 64 == 0 and going_round("".join(said)[-900:]):
+                        stop = "loop"
+                        break
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            return self._post(body, left)  # knows what each kind of trouble means
+        end.setdefault("usage", {"completion_tokens": seen, "prompt_tokens": 0})
+        return {"choices": [{"message": {"content": "".join(said), "reasoning_content": "".join(thoughts)}, "finish_reason": stop}], **end}
 
     def _post(self, body, left):
         data, last = json.dumps(body).encode(), None

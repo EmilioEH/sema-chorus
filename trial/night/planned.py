@@ -19,7 +19,7 @@ Now write step {k}: {goal}
 Write this step now, as JSON:
 "sees": what is different when this step is done. One sentence.
 "look": only if you can't write it without seeing more code: up to three names of functions or classes. Else an empty list.
-"edits": every edit this step needs: "file" as it is written above, "first_line", "first_text", "last_line", "last_text", "new_string". The texts are those two lines, one line each. The numbers are the ones above, also after an earlier edit. Empty only if you asked to look at something first."""
+"edits": every edit this step needs: "file" as it is written above, "first_line", "first_text", "last_line", "last_text", "new_string". The texts are how those two lines start, up to the first quote mark in them. The numbers are the ones above, also after an earlier edit. Empty only if you asked to look at something first."""
 
 
 def _spans(text):
@@ -36,19 +36,24 @@ def moved(before, after, line):
     return min(line, len(b))
 
 
+def places(ws, start_text, step, room=6):
+    """The lines of a step, where they are now: [(first, last)]."""
+    text, out = ws.read(step["file"]), []
+    for a, b in sorted(_spans(step["lines"])):
+        lo = max(1, moved(start_text, text, a) - room, out[-1][1] + 1 if out else 1)
+        hi = min(text.count("\n") + 1, moved(start_text, text, b) + room)
+        if hi >= lo:
+            out.append((lo, hi))
+    return out
+
+
 def code_of(ws, start_text, step, room=6):
     """The code a step is about, with the line numbers it has now."""
-    text = ws.read(step["file"])
-    rows, out, last = text.split("\n"), [], 0
-    for a, b in sorted(_spans(step["lines"])):
-        lo, hi = max(1, moved(start_text, text, a) - room, last + 1), min(len(rows), moved(start_text, text, b) + room)
-        if hi >= lo:
-            out.append(f"{step['file']}, lines {lo}-{hi}:\n" + "\n".join(f"{n:5}\t{rows[n - 1]}" for n in range(lo, hi + 1)))
-            last = hi
-    return "\n".join(out)
+    rows = ws.read(step["file"]).split("\n")
+    return "\n".join(f"{step['file']}, lines {lo}-{hi}:\n" + "\n".join(f"{n:5}\t{rows[n - 1]}" for n in range(lo, hi + 1)) for lo, hi in places(ws, start_text, step, room))
 
 
-def one_step(t, me, messages, log, fixes=3):
+def one_step(t, me, messages, log, fixes=3, within=None):
     """Lets the model write until it builds. Returns what is still wrong, or ''."""
     looked, cut, said = 0, False, "It never wrote an edit."
     tries = 0
@@ -56,7 +61,10 @@ def one_step(t, me, messages, log, fixes=3):
         r = me.chat(messages, schema=draft.SCHEMA, max_tokens=3500, think=900, role="step", temperature=0.7, effort="low")
         d = M.load(r["content"])
         if not isinstance(d, dict):
-            return "It wrote nothing that can be read."
+            tries += 1
+            said = "It wrote nothing that can be read."
+            messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + draft.AGAIN}
+            continue
         messages.append({"role": "assistant", "content": r["content"]})
         if d.get("look") and not d.get("edits") and looked < 2:
             looked += 1
@@ -68,9 +76,9 @@ def one_step(t, me, messages, log, fixes=3):
             continue
         tries += 1
         before = t.change()
-        refused = draft.put_in(t, d.get("edits") or [], log)
+        refused = draft.put_in(t, d.get("edits") or [], log, within and within())
         if refused or t.change() == before:
-            said = "\n".join(refused) or "Nothing changed."
+            said = "\n".join(refused) or "Nothing changed." + (" Only the lines you were shown belong to this step." if within else "")
         else:
             said = t.builds()
             if not t.built[1]:
@@ -97,7 +105,8 @@ def work(job, task, ws, start, llm_for, old, log, out, most=3, repairs=4):
             more = "\n" + draft.look_up(t.repo, s["also"]) + "\n" if s.get("also") else ""
             ask = ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], change=s.get("change", ""),
                              where="The code there, as it is now:\n" + code_of(ws, first[s["file"]], s) + "\n", more=more)
-            stuck = one_step(t, llm_for(), [{"role": "system", "content": draft.SYSTEM}, {"role": "user", "content": ask}], log)
+            stuck = one_step(t, llm_for(), [{"role": "system", "content": draft.SYSTEM}, {"role": "user", "content": ask}], log,
+                             within=lambda: {s["file"]: places(ws, first[s["file"]], s)})
             rec["steps"].append(stuck or "done")
             if stuck:
                 break
