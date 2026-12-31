@@ -227,6 +227,7 @@ def real(task, job, phone, options):
         plan = pathlib.Path("results/plan.json")
         plan.write_text(json.dumps({**job["plan"], "wish": task["request"]}), encoding="utf-8")
         o["job"] = str(plan)
+        o.update(plan=False, atlas=False, rounds=0)  # the tests of the plan decide, nobody looks around in the app once more
     try:
         out = series.run(task, ws, start, phone, ["qwen" if job.get("plan") else "spark"], o.pop("minutes", 330) * 60, 1, o)
         phone.tell("building", "Taking pictures")
