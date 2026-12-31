@@ -270,7 +270,18 @@ def edges(code, above, below):
         for n in last:
             rest = rows[k:len(rows) - n]
             if rest and coder_kt.open_ends("\n".join(rest)) == ("", ""):
-                return "\n".join(rest)
+                rows = rest
+                break
+        else:
+            continue
+        break
+    # A comment from up there, a little changed, at the start or the end: it doesn't belong here.
+    said = [x for x in up + down if x.startswith("//")]
+    old = lambda x: x.strip().startswith("//") and any(difflib.SequenceMatcher(None, x.strip(), y).ratio() > 0.65 for y in said)
+    while len(rows) > 1 and old(rows[-1]):
+        rows.pop()
+    while len(rows) > 1 and old(rows[0]):
+        rows.pop(0)
     return "\n".join(rows)
 
 

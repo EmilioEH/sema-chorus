@@ -886,6 +886,7 @@ class PlannedTest(unittest.TestCase):
         above, below = ["Box(", "    Modifier", ") {", "    x()", "}"], ["}", "end()"]
         new = "Line()\nBox(\n    Modifier\n) {\n    y()\n}"
         self.assertEqual(new, planned.edges(new, above, below))
+        self.assertEqual("new()", planned.edges("// The menu, which side it is on and if the map is folded.\nnew()", ["// The menu, which side it is on and if the map shows.", "a()"], []))
         self.assertEqual("new()", planned.edges("    x()\n}\nnew()\n}\nend()", above, below).strip())
 
     def test_new_lines_have_one_spot(self):
