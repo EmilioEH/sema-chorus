@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.emilioeh.cudo.ItemTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-31T08:44:50.017Z" hostname="ip-10-0-135-173" time="0.036">
+  <properties/>
+  <testcase name="photosKeepTheirShapeWhenResized" classname="com.emilioeh.cudo.ItemTest" time="0.021"/>
+  <testcase name="outlineBoxesLetTouchesThroughTheMiddle" classname="com.emilioeh.cudo.ItemTest" time="0.0"/>
+  <testcase name="touchesFollowTheTurn" classname="com.emilioeh.cudo.ItemTest" time="0.0"/>
+  <testcase name="turningSnapsToStraight" classname="com.emilioeh.cudo.ItemTest" time="0.001"/>
+  <testcase name="resizingTurnedItemsKeepsTheOppositeCorner" classname="com.emilioeh.cudo.ItemTest" time="0.0"/>
+  <testcase name="croppingATurnedPhotoFollowsTheTurn" classname="com.emilioeh.cudo.ItemTest" time="0.0"/>
+  <testcase name="boxesSwitchBetweenOutlineAndFilled" classname="com.emilioeh.cudo.ItemTest" time="0.001"/>
+  <testcase name="resizingKeepsTheOppositeCorner" classname="com.emilioeh.cudo.ItemTest" time="0.0"/>
+  <testcase name="olderItemsKeepTheirLook" classname="com.emilioeh.cudo.ItemTest" time="0.0"/>
+  <testcase name="historyGoesBackAndForth" classname="com.emilioeh.cudo.ItemTest" time="0.003"/>
+  <testcase name="croppingKeepsTheKeptPartWhereItWas" classname="com.emilioeh.cudo.ItemTest" time="0.001"/>
+  <testcase name="photosAreTouchableAllOverAndTheirColorIsTheBorder" classname="com.emilioeh.cudo.ItemTest" time="0.0"/>
+  <testcase name="resizingTextGrowsTheLetters" classname="com.emilioeh.cudo.ItemTest" time="0.0"/>
+  <testcase name="hexColors" classname="com.emilioeh.cudo.ItemTest" time="0.007"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
