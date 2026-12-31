@@ -214,8 +214,12 @@ class Try:
                 self.again += 1
                 self.pinned, self.idle = True, 1  # the next answer is an edit again
                 return "\n\n(Still there from what the check named: " + "; ".join(rest) + ". Change that now too.)"
+            done = name == "Edit" and self.edited and self.named and not rest
             if name == "Edit":
                 self.named = rest
+            if done:  # everything the check named is changed, so code looks again by itself
+                self.trouble = True
+                return "\n\n(Everything the check named is changed, so the app was checked again.)\n" + self.do("Check", {})
             return ""
         self.idle += 1
         if self.change() and (not self.built or self.built[0] != self.change()):

@@ -218,6 +218,8 @@ class Trying(unittest.TestCase):
         self.assertIn("fillMaxWidth", t.nudge("Edit"))
         self.assertTrue(t.brooding())
         edit("Text(label, Modifier.fillMaxWidth())", "Text(label)")
+        with mock.patch.object(t, "do", return_value="It compiles."):
+            self.assertIn("It compiles", t.nudge("Edit"))
         self.assertEqual(t.nudge("Edit"), "")
 
     def test_calls_written_as_text(self):
