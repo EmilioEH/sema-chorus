@@ -63,3 +63,11 @@ The phone thinks, GitHub builds. The phone can't compile an Android app.
 3. The series keeps its place on disk after every step, so it can go on after a pause, a call or a hot phone.
 4. Spark (2.4 GB) and Qwen 9B (5.4 GB) take turns in memory. The checker is needed once per finished try.
 5. He gets one message when a change holds, with the build to install, and nothing is merged without his word.
+
+## A bigger model on GitHub's computers: on hold
+
+Emilio asked on December 31 if GitHub's free computers could run a bigger open model that does the building, and then had second thoughts, so nothing was measured. What was found by reading, for whoever picks it up:
+
+- Best candidate: **Qwen4-35B-A3B** (December 2026, Apache 2.0, 3 billion of its 35 are used at a time). The file `ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF`, IQ2_S, is 13.4 GB, plus a word table of 21.8 GB that is read from the disk. Our engine (b13729) knows it. It needs about 12 GB of the 16 GB, so Cudo can't be built beside it.
+- Second: gpt-oss-20b, 11.6 GB.
+- `trial/night/big.py` asks a model the text box question and says if it loads, how fast it is and if the edits fit. `trial/night/big.yml.off` is the job for it, switched off.
