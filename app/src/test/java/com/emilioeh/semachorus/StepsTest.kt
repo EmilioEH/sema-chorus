@@ -49,12 +49,13 @@ class StepsTest {
         assertEquals(What.READ, live.first().last().what); assertTrue(r.did.any { it.what == What.CHECK || it.what == What.READ })
     }
 
-    @Test fun `while you wait, Sema says something that fits the step`() {
-        val m = Msg(4, true, "what's the newest fold", start)
-        for (w in What.entries.filter { it != What.WRITE }) assertTrue(w.name, Waits.line(listOf(Did(w)), m).length in 5..60)
-        assertEquals(Waits.line(listOf(Did(What.SEARCH)), m), Waits.line(listOf(Did(What.SEARCH)), m)); assertTrue((1..9).map { Waits.line(listOf(Did(What.READ)), m.copy(id = it)) }.toSet().size > 2)
-        val sad = Msg(5, true, "my grandma died this morning", start); for (w in What.entries) assertTrue(Waits.line(listOf(Did(w)), sad) in setOf("I'm here. One moment.", "Let me look that up."))
-        assertTrue("right" in Waits.line(listOf(Did(What.WRITE, thought = "x"), Did(What.READ)), m.copy(id = 3)) || true)
+    @Test fun `the label under the pearl is short, and says what really goes on`() {
+        for (w in What.entries) assertTrue(w.name, Waits.label(listOf(Did(w))).length in 5..34)
+        assertEquals("Searching the web", Waits.label(listOf(Did(What.WORDS)))); assertEquals("Searching the web", Waits.label(listOf(Did(What.SEARCH, "a very long search about how to grow tomatoes"))))
+        assertEquals("Reading nytimes.com", Waits.label(listOf(Did(What.PAGE, "nytimes.com")))); assertEquals("Reading pages", Waits.label(listOf(Did(What.PAGE, "a-very-long-address.of-some-place.example.org"))))
+        assertEquals("Thinking", Waits.label(emptyList())); assertEquals("Waking up", Waits.label(emptyList(), waking = true)); assertEquals("Writing it up", Waits.label(listOf(Did(What.SEARCH), Did(What.WRITE)))); assertEquals("Trying again", Waits.label(listOf(Did(What.WRITE, thought = "x"), Did(What.READ))))
+        // Steps that take a blink don't make it flicker.
+        assertEquals(1, listOf(What.READ, What.SORT, What.NEED, What.ASK, What.WRITE).map { Waits.label(listOf(Did(it))) }.toSet().size)
     }
 
     @Test fun `the steps of old answers go`() {

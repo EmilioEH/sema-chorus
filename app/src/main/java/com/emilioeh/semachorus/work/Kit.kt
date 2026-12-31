@@ -1,0 +1,74 @@
+package com.emilioeh.semachorus.work
+
+import java.io.File
+
+/**
+ * Ready-made parts for the small apps: saving, days, money and clocks. Emilio's rule: "use code when it's a concrete
+ * repeatable task that always has the same answer". The coder wrote these itself until December 30, 2026, a little
+ * differently each time. A plant app never got its days right in an hour, and three tea timers stood still.
+ */
+object Kit {
+    const val FILE = "kit.js"
+    private val uses = Regex("\\bkit\\.(?!js\\b)(\\w+)"); private val own = Regex("\\b(const|let|var|function|class) kit\\b")
+    private val tag = Regex("[ \\t]*<script[^>]*src=[\"'](\\./)?kit\\.js[\"'][^>]*>\\s*</script>\\n?")
+    /** Everything it can do, read from the parts themselves, so that this list can't go out of date. */
+    val names: Set<String> = Regex("return \\{ ([\\w, ]+) \\};\\n\\}\\)").find(JS)!!.groupValues[1].split(", ").toSet()
+
+    private fun code(ws: Workspace) = ws.list(limit = 40).filter { (it.endsWith(".js") || it.endsWith(".html")) && it != FILE }.associateWith { File(ws.workDir, it).readText() }
+    /** The first model that got these parts wrote "const kit = {" and all of them once more by hand, two of them wrong. That copy goes. */
+    fun withoutCopy(js: String): String {
+        val start = Regex("(?m)^[ \\t]*(const|let|var) kit\\s*=").find(js) ?: return js
+        var deep = 0; var quote = ' '; var i = start.range.last + 1
+        while (i < js.length) { val c = js[i]
+            if (quote != ' ') { if (c == '\\') i++ else if (c == quote) quote = ' ' }
+            else when (c) { '\'', '"', '`' -> quote = c; '{', '(', '[' -> deep++; '}', ')', ']' -> { deep--; if (deep < 0) return js }
+                ';', '\n' -> if (deep == 0 && js.substring(start.range.last + 1, i).isNotBlank() && (c == ';' || !js.substring(i).trimStart().startsWith("(") && !js.substring(i).trimStart().startsWith("."))) { return js.substring(0, start.range.first) + js.substring(i + 1).trimStart('\n') } }
+            i++ }
+        return js
+    }
+    /** Puts the parts next to a page that uses them, before its own code. Nothing happens to a page that doesn't. */
+    fun into(ws: Workspace) {
+        code(ws).forEach { (name, t) -> if (name.endsWith(".js")) withoutCopy(t).let { if (it != t) ws.write(name, it) } }
+        val all = code(ws); val page = all["index.html"] ?: return
+        if (all.values.none { uses.containsMatchIn(it) } || all.values.any { own.containsMatchIn(it) }) return
+        if (File(ws.workDir, FILE).let { !it.isFile || it.readText() != JS }) ws.write(FILE, JS)
+        val bare = tag.replace(page, ""); val at = bare.indexOf("<script").takeIf { it >= 0 } ?: bare.indexOf("</body>").takeIf { it >= 0 } ?: bare.length
+        val start = bare.lastIndexOf('\n', at - 1).let { n -> if (n >= 0 && bare.substring(n + 1, at).isBlank()) n + 1 else at }
+        val now = bare.substring(0, start) + bare.substring(start, at) + "<script src=\"$FILE\"></script>\n" + bare.substring(start)
+        if (now != page) ws.write("index.html", now)
+    }
+    /** Parts that the page wants and that don't exist. */
+    fun unknown(ws: Workspace): List<String> = code(ws).let { all -> if (all.values.any { own.containsMatchIn(it) }) emptyList() else all.flatMap { (name, t) -> uses.findAll(t).map { it.groupValues[1] }.filter { it !in names }.distinct().map { "$name uses kit.$it, and there is no such part. There are only: ${names.joinToString { n -> "kit.$n" }}." } } }
+
+    /** What the coder sees of it. */
+    const val SEEN = "===== kit.js =====\n(ready-made parts, loaded before app.js. This file stays as it is.)\nconst kit = { load, save, newId, today, addDays, daysBetween, sayDay, due, money, clock, startTimer, stopTimer, secondsLeft, everySecond };"
+
+    const val JS = """// The parts that every small app needs and that are easy to get wrong. Tested once, used everywhere.
+const kit = (() => {
+  const two = n => String(n).padStart(2, '0');
+  const write = d => d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate());
+  const read = day => { const [y, m, d] = String(day).split('-').map(Number); return new Date(y, m - 1, d, 12); };
+  const load = (name, start) => {
+    try { const v = JSON.parse(localStorage.getItem(name)); if (v === null || v === undefined) return start; if (start === undefined || start === null) return v;
+      if (Array.isArray(start) !== Array.isArray(v) || typeof start !== typeof v) return start; return v; } catch (e) { return start; }
+  };
+  const save = (name, value) => { localStorage.setItem(name, JSON.stringify(value)); return value; };
+  const today = () => write(new Date());
+  const addDays = (day, n) => { const d = read(day); d.setDate(d.getDate() + Number(n)); return write(d); };
+  const daysBetween = (a, b) => Math.round((read(b) - read(a)) / 86400000);
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const sayDay = day => { const n = daysBetween(today(), day); if (n === 0) return 'today'; if (n === 1) return 'tomorrow'; if (n === -1) return 'yesterday';
+    const d = read(day); return months[d.getMonth()] + ' ' + d.getDate() + (d.getFullYear() === new Date().getFullYear() ? '' : ', ' + d.getFullYear()); };
+  const due = day => { const n = daysBetween(today(), day); return n === 0 ? 'today' : n > 0 ? 'in ' + n + (n === 1 ? ' day' : ' days') : -n + (n === -1 ? ' day late' : ' days late'); };
+  const clock = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600); return (h ? h + ':' + two(Math.floor(s % 3600 / 60)) : Math.floor(s / 60)) + ':' + two(s % 60); };
+  const timers = () => load('kit-timers', {});
+  const startTimer = (name, minutes) => { const t = timers(); t[name] = Date.now() + Number(minutes) * 60000; save('kit-timers', t); };
+  const stopTimer = name => { const t = timers(); delete t[name]; save('kit-timers', t); };
+  const secondsLeft = name => { const end = timers()[name]; return end === undefined ? null : Math.max(0, Math.ceil((end - Date.now()) / 1000)); };
+  const everySecond = draw => { draw(); setInterval(draw, 1000); document.addEventListener('visibilitychange', () => { if (!document.hidden) draw(); }); };
+  let last = 0; const newId = () => 'id' + (last = Math.max(Date.now(), last + 1));
+  const money = n => (Math.round((Number(n) + Number.EPSILON) * 100) / 100).toFixed(2);
+  return { load, save, newId, today, addDays, daysBetween, sayDay, due, money, clock, startTimer, stopTimer, secondsLeft, everySecond };
+})();
+"""
+}

@@ -98,6 +98,97 @@ class WebCoderTest {
         assertEquals(Work.Done, shop.run(shop.change).last()); assertTrue("Split" in shop.file("index.html"))
     }
 
+    @Test fun `what a script makes and forgets goes on the page`() {
+        val card = """
+            |items.forEach(item => {
+            |  const card = document.createElement("div");
+            |const water = document.createElement("button");
+            |  water.textContent = "Watered";
+            |  const gone = document.createElement("button");
+            |  gone.textContent = "Delete";
+            |  gone.onclick = () => { items = items.filter(i => i !== item); render(); };
+            |  const box = document.createElement("input");
+            |  card.appendChild(water);
+            |  card.appendChild(box);
+            |  list.appendChild(card);
+            |});""".trimMargin()
+        val now = WebCoder.placed(card)
+        assertTrue(now, "  card.appendChild(water);\n  card.appendChild(gone);\n  card.appendChild(box);" in now)
+        assertEquals(now, WebCoder.placed(now))
+        val fine = listOf("const b = document.createElement('button');\nrow.append(a, b);", "const d = document.createElement('div');\nd.textContent = s;\nreturn d.innerHTML;", "const a = document.createElement('a');\na.href = u;\na.click();",
+            "const b = document.createElement('button');\n[a, b].forEach(x => row.append(x));", "function make() {\n  const b = document.createElement('li');\n  return b;\n}")
+        fine.forEach { assertEquals(it, WebCoder.placed(it)) }
+    }
+
+    @Test fun `a button that is found inside and used outside is found at the top too`() {
+        val js = "let items = [];\nfunction render() {\n  const addBtn = document.getElementById(\"add\");\n  addBtn.disabled = false;\n}\naddBtn.addEventListener(\"click\", () => render());"
+        val now = WebCoder.lifted(js); assertTrue(now, now.startsWith("const addBtn = document.getElementById(\"add\");\nlet items")); assertEquals(now, WebCoder.lifted(now))
+        val fine = "const go = document.getElementById(\"go\");\ngo.addEventListener(\"click\", run);\ndocument.addEventListener(\"x\", run);"; assertEquals(fine, WebCoder.lifted(fine))
+    }
+    @Test fun `an entry for every letter is noticed, and so are two for one tap`() {
+        assertNull(Life.tooMany(PageReport())); assertTrue("Every letter" in Life.tooMany(PageReport(twice = "typing"))!!); assertTrue("two entries" in Life.tooMany(PageReport(twice = "adding"))!!)
+        assertTrue("out.twice='typing'" in Page.ORDER && "out.twice='adding'" in Page.ORDER)
+    }
+    @Test fun `a clock that nobody starts is noticed`() {
+        val ws = Workspace(java.nio.file.Files.createTempDirectory("laundry").toFile()); ws.initWebStarter("Laundry")
+        ws.write("app.js", "kit.everySecond(() => show(kit.secondsLeft('Washer')));"); assertTrue(WebCoder.unwired(ws).single().contains("kit.startTimer"))
+        ws.write("app.js", "go.onclick = () => kit.startTimer('Washer', 55);\nkit.everySecond(() => show(kit.secondsLeft('Washer')));"); assertEquals(emptyList<String>(), WebCoder.unwired(ws))
+        val ask = "something that tells me how long the laundry still needs"; val none = List(6) { "Laundry Timer\nWasher" }
+        assertEquals(1, Life.unmet(ask, none, listOf("Washer")).size); assertEquals(0, Life.unmet(ask, none, listOf("Washer", "Clear")).size); assertEquals(0, Life.unmet(ask, listOf("Laundry", "Washer 54:58", "Washer 54:54", "Washer 52:50"), listOf("Washer")).size)
+        assertEquals(0, Life.unmet("how long have I had this milk", none, listOf("Add")).size)
+    }
+    @Test fun `what opens one entry has to be set by a tap`() {
+        val ws = Workspace(java.nio.file.Files.createTempDirectory("gifts").toFile()); ws.initWebStarter("Gifts")
+        val js = "let openId = null;\nfunction render() { if (openId === null) people(); else one(items.find(p => p.id === openId)); }\nback.onclick = () => { openId = null; render(); };"
+        ws.write("app.js", js); val wrong = WebCoder.unwired(ws); assertEquals(1, wrong.size); assertTrue(wrong[0], "openId" in wrong[0])
+        for (tap in listOf("name.onclick = () => { openId = person.id; render(); };", "function open(id) { openId = id; render(); }", "row.onclick = () => (openId = p.id, render());")) { ws.write("app.js", js + "\n" + tap); assertEquals(tap, emptyList<String>(), WebCoder.unwired(ws)) }
+        ws.write("app.js", "let timer = null;\ngo.onclick = () => { timer = setInterval(draw, 1000); };\nstop.onclick = () => { clearInterval(timer); timer = null; };\nlet unused = null;"); assertEquals(emptyList<String>(), WebCoder.unwired(ws))
+        ws.write("app.js", "const washerTime = 55 * 60;\nw.onclick = () => { kit.startTimer(kit.newId(), washerTime); draw(); };"); WebCoder.unwired(ws).let { w -> assertEquals("$w", 2, w.size); assertTrue("$w", w.any { "never kit.secondsLeft" in it } && w.any { "takes minutes" in it }) }
+        ws.write("app.js", "const washerTime = 55;\nw.onclick = () => { kit.startTimer('Washer', washerTime); draw(); };\nt.textContent = kit.clock(kit.secondsLeft('Washer'));"); assertEquals(emptyList<String>(), WebCoder.unwired(ws))
+    }
+    @Test fun `someone who asks how old things are gets ages, and no box about saving`() {
+        val said = WebCoder.knowHow("make me an app that helps me remember what i put in the freezer, like what it is and when i put it in").joinToString("\n")
+        assertTrue("How old things are" in said && "Lists:" in said); assertTrue("A check box shows what is saved" !in said)
+        assertTrue(WebCoder.knowHow("a tea timer").none { "How old" in it }); assertTrue(WebCoder.knowHow("keep my shopping going").none { "How old" in it })
+    }
+    @Test fun `people with their own ideas are a list inside a list, and nothing pops up`() {
+        assertTrue(WebCoder.knowHow("somewhere to keep gift ideas for people").any { "Lists inside a list" in it }); assertTrue(WebCoder.knowHow("split a bill").none { "Lists inside a list" in it })
+        val ws = Workspace(java.nio.file.Files.createTempDirectory("gifts").toFile()); ws.initWebStarter("Gifts"); ws.write("app.js", "add.onclick = () => save(prompt('Name?'));")
+        assertEquals(1, WebCoder.popups(ws).size); ws.write("app.js", "add.onclick = () => save(box.value);\nitem.prompt(1);"); assertEquals(emptyList<String>(), WebCoder.popups(ws))
+    }
+    @Test fun `what is read has to be set, and every box has to do something`() {
+        val ws = Workspace(java.nio.file.Files.createTempDirectory("gifts").toFile()); ws.initWebStarter("Gifts")
+        ws.write("index.html", "<input type=\"text\" id=\"add-person-input\"><button id=\"add\">Add</button><div id=\"list\"></div><script src=\"kit.js\"></script><script src=\"app.js\"></script>")
+        ws.write("app.js", "document.getElementById('add').onclick = () => save(prompt('Name?'));\ndocument.getElementById('list').onclick = e => open(e.target.dataset.id);")
+        val wrong = WebCoder.unwired(ws); assertEquals(wrong.toString(), 2, wrong.size); assertTrue("dataset.id" in wrong[0] && "add-person-input" in wrong[1])
+        ws.write("app.js", "const box = document.getElementById('add-person-input');\nrow.dataset.id = item.id;\ndocument.getElementById('list').onclick = e => open(e.target.dataset.id);")
+        assertEquals(emptyList<String>(), WebCoder.unwired(ws))
+    }
+
+    @Test fun `a page that uses the ready-made parts gets them, before its own code`() {
+        assertTrue(Kit.names.toString(), Kit.names.containsAll(listOf("load", "save", "today", "due", "startTimer", "everySecond", "money"))); assertEquals(14, Kit.names.size)
+        val ws = Workspace(tmp.newFolder()); ws.initWebStarter("Plants"); assertTrue(File(ws.workDir, "kit.js").exists()); assertTrue(Kit.SEEN in WebCoder.files(ws) && "localStorage" !in WebCoder.files(ws))
+        ws.write("app.js", "let items = kit.load('plants', []);\nkit.everySecond(draw);"); Kit.into(ws); val page = File(ws.workDir, "index.html").readText()
+        assertTrue(page, page.indexOf("<script src=\"kit.js\">") in 1 until page.indexOf("<script src=\"app.js\">")); assertEquals(Kit.JS, File(ws.workDir, "kit.js").readText())
+        Kit.into(ws); assertEquals("once is enough", page, File(ws.workDir, "index.html").readText()); assertEquals(emptyList<String>(), WebCoder.problems(ws)); assertEquals(Kit.names, Regex("\\{ ([\\w, ]+) \\}").find(Kit.SEEN)!!.groupValues[1].split(", ").toSet())
+        // The model writes the page again and forgets it, or puts it after its own code.
+        ws.write("index.html", page.replace(Regex(".*kit.js.*\\n"), "").replace("</body>", "<script src='kit.js'></script>\n</body>")); Kit.into(ws); assertEquals(1, Regex("kit\\.js").findAll(File(ws.workDir, "index.html").readText()).count()); assertTrue(File(ws.workDir, "index.html").readText().let { it.indexOf("kit.js") < it.indexOf("app.js") })
+        // All of it written once more by hand, with mistakes in it.
+        ws.write("app.js", "const kit = {\n  today: () => new Date().toLocaleDateString('sv'),\n  sayDay: (d) => { return `in ${"$"}{d} days;`; }\n};\n\nlet items = kit.load('plants', []);\n"); Kit.into(ws); assertEquals("let items = kit.load('plants', []);\n", File(ws.workDir, "app.js").readText())
+        for (t in listOf("let items = [];\n", "const kitchen = 1;\n")) assertEquals(t, Kit.withoutCopy(t))
+        ws.write("app.js", "kit.nextWeek()"); assertTrue(WebCoder.problems(ws).toString(), WebCoder.problems(ws).single().startsWith("app.js uses kit.nextWeek, and there is no such part."))
+    }
+
+    @Test fun `a clock that only a button gets going also goes on after opening again`() {
+        val tea = "(function() {\n  let id = null, ends = +localStorage.getItem('ends');\n  function draw() {\n    if (ends) { out.textContent = ends - Date.now(); }\n  }\n  function start(m) {\n    id = setInterval(draw, 1000);\n    draw();\n  }\n  btn.addEventListener('click', () => start(3));\n  draw();\n})();"
+        fun shown(back: String) = listOf("Tea", "Tea\n02:59", "Tea\n02:55", "Tea\n00:54", "Tea\nDone!", "Tea\n$back")
+        val check = PageCheck { root -> PageReport(shows = 20, moments = shown(if ("goes on" in File(root, "app.js").readText()) "00:50" else "00:54")) }
+        val shop = Shop(tmp.newFolder(), Coder("I can't."), check); shop.ws.write("index.html", page); shop.ws.write("app.js", tea); val turns = shop.coder.prompts.size
+        val built = shop.run(shop.build).last() as Work.Built; assertNull(built.fix); assertEquals("no model needed", turns, shop.coder.prompts.size)
+        assertTrue(shop.file("app.js"), "  draw();\n  setInterval(draw, 1000); // goes on after the app was closed\n})();" in shop.file("app.js")); assertFalse(WebCoder.tick(shop.ws))
+        shop.ws.write("app.js", tea.replace("  draw();\n})", "})")); assertFalse("nothing draws when it opens", WebCoder.tick(shop.ws))
+    }
+
     @Test fun `the app itself fixes a page that is a bit too wide`() {
         val check = PageCheck { root -> if (Regex("^\\*.*border-box").containsMatchIn(File(root, "style.css").readText())) PageReport(shows = 20) else PageReport(shows = 20, wide = 48, sticks = "main#app, 428 px wide") }
         val shop = Shop(tmp.newFolder(), Coder("I can't."), check, kept); val turns = shop.coder.prompts.size
@@ -114,7 +205,7 @@ class WebCoderTest {
     }
 
     @Test fun `what is known about time and days comes only when it's about that`() {
-        assertEquals(0, WebCoder.knowHow("an app that splits the dinner bill").size); assertEquals(1, WebCoder.knowHow("a timer for my tea").size); assertEquals(2, WebCoder.knowHow("I want to count my pushups every day").size); assertEquals(1, WebCoder.knowHow("Let me check off a gift I already bought").size)
+        assertEquals(1, WebCoder.knowHow("an app that splits the dinner bill").size); assertEquals(0, WebCoder.knowHow("a dice for board games").size); assertEquals(1, WebCoder.knowHow("a timer for my tea").size); assertEquals(2, WebCoder.knowHow("I want to count my pushups every day").size); assertEquals(1, WebCoder.knowHow("Let me check off a gift I already bought").size)
         assertTrue(WebCoder.knowHow("so I know which plant needs water today. I forget which one I watered").any { it.startsWith("Things that come back") }); assertTrue(WebCoder.knowHow("something to track my water").none { it.startsWith("Things that come back") })
     }
 
@@ -227,6 +318,12 @@ class WebCoderTest {
         assertTrue(Life.pushedOut(look(32, 96), look(64, 400)).single().startsWith("div#pays.big with “Each Person Pays \$1.12” doesn't fit")); assertEquals(emptyList<String>(), Life.pushedOut(look(32, 96), look(48, 200))); assertEquals(emptyList<String>(), Life.pushedOut(look(32, 500), look(64, 800)))
     }
 
+    @Test fun `a new button doesn't cost a box`() {
+        val was = listOf("h1, letters 24 px bold, #fff, 348 by 28 px, 16 px down: “Laundry Timer”", "input#loadName, letters 20 px, #fff, 308 by 59 px, 114 px down", "input#minutes, letters 20 px, #fff, 308 by 59 px, 219 px down", "button#startBtn, letters 18 px, #fff, 308 by 50 px, 300 px down: “Start”")
+        val fix = Life.goneBoxes(was, was.filter { "minutes" !in it } + "button#quickBtn, letters 18 px, #fff, 308 by 50 px, 360 px down: “Quick Wash”").single()
+        assertTrue(fix, "input#minutes" in fix && "show it again" in fix); assertEquals(emptyList<String>(), Life.goneBoxes(was, was + "input#x, letters")); assertEquals(emptyList<String>(), Life.goneBoxes(emptyList(), was))
+    }
+
     @Test fun `a plan that goes in circles is cut off and still counts`() = runBlocking {
         val start = "{\"title\":\"Bill Splitter\",\"youGet\":[\"See what each pays with the tip\"],\"screen\":\"a box: \\\"Bill\\\"\",\"does\":\"adds the tip and divides the bill\",\"example\":\"\",\"watchFor\":\"x\",\"notNow\":[\"History\", "
         val coder = object : Talker { var turns = 0; var cut = 0
@@ -261,6 +358,16 @@ class LifeTest {
         bad("while the app is closed", "03:00", "03:00", "02:56", "02:55", "02:55"); bad("while the app is closed", "03:00", "03:00", "02:56", "03:00", "03:00")
         ok("03:00", "03:00", "02:56", "00:55", "Your tea is ready"); ok("03:00", "01:10", "01:06", "00:00", "00:00"); bad("stands still", "", "03:00", "02:56", "00:56", "Ready", "00:56"); ok("", "03:00", "02:56", "00:56", "Ready", "00:52")
         ok("Prep 10 min", "Prep 10 min", "Prep 10 min", "Prep 10 min", "Prep 10 min")
+    }
+    @Test fun `minutes on a button are no clock`() {
+        val still = "Laundry Timer\nWasher, 55 min\nDryer, 70 min"; val names = listOf("Washer, 55 min", "Dryer, 70 min"); val ask = "something that tells me how long the laundry still needs"
+        assertTrue(com.emilioeh.semachorus.work.Life.unmet(ask, List(6) { still }, names).single().contains("no running time")); assertEquals(emptyList<String>(), com.emilioeh.semachorus.work.Life.unmet(ask, listOf(still, "$still\nWasher 54:59", "$still\nWasher 54:55", "$still\nWasher 52:55", "$still", "$still\nWasher 52:51"), names))
+    }
+    @Test fun `a clock that never moves is caught`() {
+        val three = "Green tea, 3 min\n3:00\nGreen tea"; val stands = listOf("Green tea, 3 min", three, three, three, three, three); val names = listOf("Green tea, 3 min", "Black tea, 5 min")
+        fun unmet(ask: String, m: List<String>, n: List<String> = names) = com.emilioeh.semachorus.work.Life.unmet(ask, m, n)
+        assertTrue(unmet("a timer for my tea", stands).single().let { "never goes down" in it && "3:00" in it }); assertEquals(emptyList<String>(), unmet("a timer for my tea", stands, names + "Pause"))
+        assertEquals(emptyList<String>(), unmet("a timer for my tea", listOf("", "3:00", "2:56", "0:56", "Done", "0:52"))); assertEquals(emptyList<String>(), unmet("write down when I run", stands))
     }
     @Test fun `what is gone after closing is caught`() {
         bad("is gone", "No ideas yet", "Test\nBought\n[ ]", "Test\nBought\n[ ]", "No ideas yet\n[box Test]", "No ideas yet"); bad("check mark", "", "Test\n[x]", "Test\n[x]", "Test\n[ ]", "Test\n[ ]")

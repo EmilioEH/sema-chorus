@@ -395,7 +395,7 @@ class GemmaBrainTest {
         gemma.says = "The icons still need a size from you."
         d.say("did you finish the recipe icons"); testScheduler.advanceTimeBy(100); d.say("oh right"); testScheduler.advanceTimeBy(100)
         val p = gemma.prompts.last { "RIGHT NOW" in it }
-        for (part in listOf("did you finish the recipe icons", "The icons still need a size from you.", "oh right", "Pick an icon size", "You can't do big apps yet")) assertTrue(part, part in p)
+        for (part in listOf("did you finish the recipe icons", "The icons still need a size from you.", "oh right", "Pick an icon size", "Not yet: big apps with many screens")) assertTrue(part, part in p)
         assertEquals(1, Regex("<\\|turn>system").findAll(p).count()); assertTrue(p.endsWith("oh right<turn|>\n<|turn>model\n"))
     }
 

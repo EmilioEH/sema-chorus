@@ -67,6 +67,6 @@ if (life && finished) { // once more from the start, and then time goes by
   moments.push(await tell()); await shot('-life'); await wait(life.watched * 1000); moments.push(await tell()); moments.push(await open(life.away * 1000)); await wait(life.watched * 1000); const later = await tell(); moments.push(await open(86400000)); moments.push(later); await shot('-next-day')
   if (moments.every(m => typeof m === 'string')) last.moments = moments
   { last.quiet ??= []; await run(life.again.replace('NAMES', JSON.stringify(last.quiet))); await wait(300 * last.quiet.length + 700); const woke = await run('window.__again?__again.changed.join("\\n"):""'); last.quiet = last.quiet.filter(q => !(woke ?? '').split('\n').includes(q)) }
-  if (life.order) { await run('localStorage.clear()'); await open(0); await run(life.order); for (let i = 0; i < 20 && !await run('!!(window.__order&&__order.done)'); i++) await wait(100); const o = JSON.parse(await run('JSON.stringify(window.__order||null)') ?? 'null'); if (o) { last.order = o.order; last.dated = o.dated }; await shot('-order') }
+  if (life.order) { await run('localStorage.clear()'); await open(0); await run(life.order); for (let i = 0; i < 20 && !await run('!!(window.__order&&__order.done)'); i++) await wait(100); const o = JSON.parse(await run('JSON.stringify(window.__order||null)') ?? 'null'); if (o) { last.order = o.order; last.dated = o.dated; last.twice = o.twice }; await shot('-order') }
 }
 await done(last)

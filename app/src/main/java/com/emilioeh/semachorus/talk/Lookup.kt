@@ -71,7 +71,8 @@ object Private {
         .flatMap { t -> called.findAll(t).flatMap { m -> m.groupValues.drop(1).filter { it.isNotEmpty() } } }.toSet() + world.projects.mapNotNull { it.repo?.substringBefore('/') }
 
     /** "How long do I boil an egg? My sister Ana is visiting." The search words can do without the private part. */
-    fun canLeaveOut(said: Msg, world: World) = said.text.split(Regex("(?<=[.!?])\\s+|, ")).any { it.length > 12 && safe(it.take(120), said, world) != null }
+    private val whose = Regex(",? \\b(?:for|of|with|about|in) (?:my|our) (?:\\w+ )?(?:wife|husband|son|daughter|kid|kids|child|baby|mom|mum|dad|mother|father|brother|sister|friend|partner)\\b(?:,? [A-Z][a-z]+)?", RegexOption.MULTILINE)
+    fun canLeaveOut(said: Msg, world: World) = whose.replace(said.text, "").let { t -> t != said.text && t.length > 12 && safe(t.take(120), said, world) != null } || said.text.split(Regex("(?<=[.!?])\\s+|, ")).any { it.length > 12 && safe(it.take(120), said, world) != null }
 
     /** The words that may leave the phone, or null when something in them is private. */
     fun safe(words: String, said: Msg, world: World): String? {
@@ -116,9 +117,12 @@ object Lookup {
 
     private val howTo = Regex("(^|[,.;!:] ?)((so|ok|hey|and|but|what about|google|look up)[, ]+)*how (to(?! say| tell| ask)|(do|can|would) (i|you|we|people))\\b(?!.*\\b(apps?|buttons?|screens?|pages?|widgets?|design|name|call)\\b)", RegexOption.IGNORE_CASE)
     // A question about the world that has one answer. A small model says one with the same calm when it's wrong, like ten minutes for a runny egg.
-    private val fact = Regex("^((so|ok|okay|hey|and|but|well|wait|sema|do you know|any idea|quick question)[, ]+)*(who|when (did|does|do|is|are|was|were|will)|where|why (do|does|are|is|did|was|were) (?!(you|u|i|we|it|this|that|my|your|our|there|he|she|they|everything|nothing)\\b)|how (long|many|much|old|tall|far|big|hot|high|deep|fast|often|late|early|cold|heavy)|what('s| is| are| was| were| does| do| did) (the |a |an )?(?!(up|new|your|my|our|you|we|i|it|this|that|next|wrong|going|happening|good|best|worst|point|deal|plan|matter|biggest)\\b)|what (year|day|time|country|city|temperature|kind|language|color|size)|which(?! (one|of|project|app|build)\\b)|is (it|there) (safe|true|legal|ok|bad|good|possible)|(is|are|was|were|does|do|did|can) (?!(the (first|other|same|rest)|one|both|all|some|another|a|an|not|gone|everything|anything|anybody|anyone|nothing|you|u|i|we|it|this|that|these|those|my|your|our|sema|there|they|he|she)\\b)\\w+)", RegexOption.IGNORE_CASE)
+    private val fact = Regex("^((so|ok|okay|hey|and|but|well|wait|sema|do you know|any idea|quick question)[, ]+)*(who|when (did|does|do|is|are|was|were|will)|where|why (do|does|are|is|did|was|were) (?!(you|u|i|we|it|this|that|my|your|our|there|he|she|they|everything|nothing)\\b)|how (do|does|did) (?!(i|you|u|we|people|they|it|this|that|these|those|he|she|your|my|our|his|her|their|sema|chorus|the (app|chat|inbox|pearl))\\b)\\w+|how (long|many|much|old|tall|far|big|hot|high|deep|fast|often|late|early|cold|heavy)|what('s| is| are| was| were| does| do| did) (the |a |an )?(?!(up|new|your|my|our|you|we|i|it|this|that|next|wrong|going|happening|good|best|worst|point|deal|plan|matter|biggest)\\b)|what (year|day|time|country|city|temperature|kind|language|color|size)|which(?! (one|of|project|app|build)\\b)|is (it|there) (safe|true|legal|ok|bad|good|possible)|(is|are|was|were|does|do|did|can) (?!(the (first|other|same|rest)|one|both|all|some|another|a|an|not|gone|everything|anything|anybody|anyone|nothing|you|u|i|we|it|this|that|these|those|my|your|our|sema|there|they|he|she)\\b)\\w+)", RegexOption.IGNORE_CASE)
     private val pointing = Regex("\\b(you|your|u|sema|we|our|this app|i (should|do|say|tell|make|build)|should i|do i (tell|say))\\b", RegexOption.IGNORE_CASE)
-    fun isFact(text: String) = text.replace('’', '\'').trim().let { t -> (isHowTo(t) || fact.containsMatchIn(t) && !pointing.containsMatchIn(t) && !isYours(t)) && Gist.hasSubject(t) && !Gist.isSum(t) }
+    /** "Is the Switch 2 worth it" once got "is it even out yet?" as an answer. What something is worth, or whether it's out, only the web knows today. */
+    private val worth = Regex("^((so|ok|okay|hey|and|but|well|wait|sema|hm+)[, ]+)*(is|are) (?!(it|this|that|these|those|they|life|living|anything|everything|he|she|we|you|i|my|our|your)\\b)[^?.!]{2,50} (worth (it|buying|getting|the (money|price|upgrade|hype))|any good|out yet|still worth (it|buying|getting)|coming out( soon)?)\\b", RegexOption.IGNORE_CASE)
+    fun asksWorth(text: String) = worth.containsMatchIn(text.trim().replace('’', '\''))
+    fun isFact(text: String) = text.replace('’', '\'').trim().let { t -> (isHowTo(t) || (fact.containsMatchIn(t) || worth.containsMatchIn(t)) && !pointing.containsMatchIn(t) && !isYours(t)) && Gist.hasSubject(t) && !Gist.isSum(t) }
     // "How do I ask for a raise?" is for a friend, and "do the icons first" is work.
     private val people = Regex("\\bhow (do|can|would|should) (i|you|we|people) (even |ever |just )?(ask|tell|talk|say|deal|get over|stop (feeling|being|thinking)|make (him|her|them|it up)|convince|break up|feel|forgive|apologi[sz]e|cope|move on)\\b", RegexOption.IGNORE_CASE)
     private val knowing = Regex("\\b(how|why|what|which|when|where|who|is it|are they|does|should i|explain|tell me about)\\b", RegexOption.IGNORE_CASE)
@@ -150,7 +154,7 @@ object Lookup {
     }
     private val cleaning = Regex("\\bbleach\\b", RegexOption.IGNORE_CASE); private val chore = Regex("\\b(mix|clean\\w*|stains?|wash\\w*|spray|scrub|disinfect\\w*|mold|shirt|laundry|cups?|rinse)\\b", RegexOption.IGNORE_CASE); private val warned = Regex("\\b(never|don't|do not|not) (mix|combine|use|put)\\b[^.]*\\b(bleach|ammonia|vinegar)", RegexOption.IGNORE_CASE)
     /** Two good tips from two pages can make one bad one. Bleach with vinegar or ammonia gives off a toxic gas, so that is always said, and not left to the model. */
-    fun safely(text: String): String = if (!cleaning.containsMatchIn(text) || !chore.containsMatchIn(text) || warned.containsMatchIn(text)) text else text.trimEnd() + (if ("\n" in text) "\n\n" else " ") + "Never mix bleach with vinegar, ammonia or other cleaners. That makes a toxic gas."
+    fun safely(text: String): String = if (!cleaning.containsMatchIn(text) || !chore.containsMatchIn(text) || warned.containsMatchIn(text)) text else text.trimEnd() + (if ("\n" in text) "\n\n" else " ") + "Never mix bleach with peroxide, vinegar, ammonia or other cleaners. That makes a toxic gas."
     /** Papers by researchers for researchers. They answer how "K-Nearest Neighbor" picks a shirt, when somebody asked how to plan an app. */
     private val papers = Regex("(^|\\.)(ieee\\.org|researchgate\\.net|ceur-ws\\.org|arxiv\\.org|springer\\.com|dl\\.acm\\.org|csdn\\.net|semanticscholar\\.org|mdpi\\.com|tandfonline\\.com|sciencedirect\\.com|academia\\.edu|scitepress\\.org)$|^(jurnal|journals?|ejournal|ejurnal|e-journal)\\.", RegexOption.IGNORE_CASE)
 
@@ -159,8 +163,8 @@ object Lookup {
     fun narrows(said: Msg, world: World) = said.text.length < 90 && narrowing.containsMatchIn(said.text.trim().replace('’', '\'')) && Gist.hasSubject(said.text) && world.chat.filter { it.id < said.id && !it.mine }.takeLast(2).any { m -> m.pages.isNotEmpty() && m.pages.none { it.address == Weather.page.address } }
 
     private val naming = Regex("(?<![.!?“\"])(?<=\\s)(?!(?:I|I'm|I'd|AI|OK|TV|US|USA|UK|A|AM|PM|Mon|Tues|Wednes|Thurs|Fri|Satur|Sun|January|February|March|April|May|June|July|August|September|October|November|December|Christmas|Easter|American|English)(?:day)?\\b)\\p{Lu}[\\p{L}\\d'’&+-]*(?: (?:\\p{Lu}[\\p{L}\\d'’&+-]*|\\d+))*")
-    private val setting = Regex("\\b(in|at|near|from|for|on|around|to|of|with|by|like|using) (the |a |an |my |your )?$", RegexOption.IGNORE_CASE)
-    /** What the question is about, when that has a name. "In Texas" and "for the Switch 2" only say where or what for, and one word like "Android" is too wide to go by. */
+    private val setting = Regex("\\b(in|at|near|from|for|on|around|to|with|by|like|using) (the |a |an |my |your )?$", RegexOption.IGNORE_CASE)
+    /** What the question is about, when that has a name. "In Texas" and "for the Switch 2" only say where or what for, and one word like "Android" is too wide to go by. "The developer of the Tidewell Notes app" is about that app, though: without its name, another app's maker came back as the answer. */
     fun names(question: String): List<String> = naming.findAll(question.replace('’', '\'')).filter { !setting.containsMatchIn(question.substring(0, it.range.first)) }.map { it.value.removeSuffix("'s") }.filter { ' ' in it }.toList().ifEmpty { listOfNotNull(short(question)) }
     private val letters = Regex("\\b(?!(?:I|A|OK|TV|US|USA|UK|AI|PC|AM|PM|EU|DIY|FAQ|USB|LED)\\b)\\p{Lu}{2,5}\\b")
     /** FM, HVAC, NAS: a page that never says it is about something else. A search about FM synthesis once came back with pages about talking computers. */
@@ -205,12 +209,28 @@ object Lookup {
         for ((i, s) in answer.split(Regex("(?<=[.!?])(?<!\\b(Bros|Mr|Mrs|Ms|Dr|St|vs|No|Inc|Jr|Sr|U\\.S)\\.)\\s+(?=[A-Z])")).map { it.trim() }.withIndex()) { was = (i == 0 || was || !leaning.containsMatchIn(s)) && holds(s); if (was) out += s }
         return out.joinToString(" ")
     }
-    private val off = Regex("\\b((pages?|sources?|sites?|articles?|results?|information|text)( (i|you) (looked at|found|read|gave me|have|provided))?( here)? (don't|do not|doesn't|does not|didn't|did not) (actually |really |clearly |specifically |directly )?(contain|say|mention|answer|have|give|include|cover|talk about|tell|provide|discuss|address)|(couldn't|could not|didn't|did not|can't) find (any|anything|the|that|an answer|information|details))\\b", RegexOption.IGNORE_CASE)
+    private val off = Regex("\\b((pages?|sources?|sites?|articles?|results?|information|text)( (i|you) (looked at|found|read|gave me|have|provided))?( here)? (don't|do not|doesn't|does not|didn't|did not) (actually |really |clearly |specifically |directly )?(contain|say|mention|answer|have|give|include|cover|talk about|tell|provide|discuss|address)|(couldn't|could not|didn't|did not|can't) find (any|anything|the|that|an answer|information|details|out|who|what|when|where|which|why|how|if|whether|a|an))\\b", RegexOption.IGNORE_CASE)
     /** The answer is that there is no answer, and nothing else in it helps. */
     fun offPage(text: String) = text.replace('’', '\'').split(Regex("(?<=[.!?])\\s+")).let { s -> s.isNotEmpty() && off.containsMatchIn(s[0]) }
     fun otherWords(question: String, words: String) = Prompts.turn("user", "Question: ${Prompts.plain(question, 300)}\nA web search for “$words” found nothing that answers it. Write other words for a new search, 3 to 8 of them, the way somebody would type them. Only the words. Keep the name of the thing that it is about. Leave out names of private people, places they live, numbers and codes.") + Prompts.ANSWER
     /** Measured on fourteen answers: right ones get .92 and more, and the six about something close to it .66 at most, five of them .19. */
     const val FITS = .3f
+    private const val PAPERS = "(?:the|these|my|those) (?:notes|pages|texts?|sources?|results|articles?|snippets)"
+    private val silent = Regex("\\b$PAPERS (?:don't|do not|doesn't|does not|didn't) (?:really |clearly |actually )?(?:say|mention|tell|state|give|show|specify)(?: anything)?(?: about| me)?(?= (?!that\\b))( (?:if|whether)\\b)?", RegexOption.IGNORE_CASE)
+    /** "The notes don't say who made it. They do mention …": nobody but Sema knows of any notes. It says "I". */
+    fun inPerson(text: String): String {
+        // The sentence before "For example, 2P/Encke is visible tonight" didn't hold and was taken out.
+        val first = text.trimStart().replace(Regex("^(For example|For instance|However|Also|Additionally|In addition|Besides|Still), (\\S)")) { it.groupValues[2].uppercase() }
+        return fromMe(first)
+    }
+    private fun fromMe(text: String): String {
+        val t = text.replace('\u2019', '\''); if (!Regex("\\b$PAPERS\\b", RegexOption.IGNORE_CASE).containsMatchIn(t)) return text
+        val said = silent.replace(t) { m -> "I couldn't find" + (if (m.groupValues[1].isNotEmpty()) " out" + m.groupValues[1] else "") }
+        val more = if (said == t) said else said.replace(Regex("(?<=[.!?] )They (?:do |also )?(?:mention|say|talk about)\\b(?! that)"), "I did find").replace(Regex("(?<=[.!?] )They only (?:mention|say|talk about)\\b(?! that)"), "I only found")
+        return more.replace(Regex("\\b(according to|going by|based on) $PAPERS, ?(\\w)", RegexOption.IGNORE_CASE)) { m -> if (m.range.first == 0 || more.substring(0, m.range.first).trimEnd().lastOrNull() in listOf('.', '!', '?')) m.groupValues[2].uppercase() else m.groupValues[2] }
+    }
+    /** "Some flights take a little longer" stood in one answer twice, with other times. The second one goes. */
+    fun once(text: String): String { val seen = mutableSetOf<String>(); return text.split(Regex("(?<=[.!?])\\s+")).filter { s -> val w = s.lowercase().split(Regex("[^\\p{L}\\d']+")).filter { it.isNotEmpty() }; w.size < 6 || seen.add(w.take(5).joinToString(" ")) }.joinToString(" ") }
     /** What it learned ends before today. "Kimi Antonelli won the 2026 title" was right, on four pages, and got thrown away because it had never heard of it. So with news it's told the day, and that the pages know more. */
     private fun dated(today: String) = if (today.isEmpty()) "" else "Today is $today. The answer comes from pages of these days, so it can know things that you don't. Don't judge whether it's true, only what it's about.\n\n"
     private val lately = Regex("\\b(last|latest|newest|new|recent|recently|current|currently|now|nowadays|today|tonight|yesterday|this (week|month|year|season)|who('s| is| are| won| wins)|won|winner|champions?|championship)\\b", RegexOption.IGNORE_CASE)

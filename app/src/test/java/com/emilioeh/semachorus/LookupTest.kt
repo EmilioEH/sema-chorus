@@ -394,7 +394,7 @@ class LookupTest {
 
     @Test fun `bleach always comes with its warning`() {
         val tip = "Mix a quarter cup of bleach with water, and rinse the stain."
-        assertEquals("$tip Never mix bleach with vinegar, ammonia or other cleaners. That makes a toxic gas.", Lookup.safely(tip))
+        assertEquals("$tip Never mix bleach with peroxide, vinegar, ammonia or other cleaners. That makes a toxic gas.", Lookup.safely(tip))
         for (t in listOf("Rinse it with cold water.", "Wash it with bleach, but never mix bleach with vinegar.", "She has bleach blonde hair.")) assertEquals(t, Lookup.safely(t))
     }
     @Test fun `it calls nobody names`() {
@@ -407,6 +407,32 @@ class LookupTest {
         assertEquals("Pretty sure. It came from f1.example and britannica.com, and I checked it against what they say. So it's as right as they are.", Lookup.sureOf("How sure are you?", m)!!.text)
         assertNull(Lookup.sureOf("ok cool", m)); assertNull(Lookup.sureOf("you sure?", m.copy(pages = emptyList())))
     }
+    @Test fun `who it is for stays here, and the question still gets looked up`() {
+        fun can(t: String) = Private.canLeaveOut(Msg(9, true, t, 0L), world())
+        assertTrue(can("whats a normal fever for my daughter Nora, she's 4")); assertTrue(!can("look up my daughter Nora")); assertTrue(!can("find out who called me from 312 555 0199")); assertTrue(!can("what is the address of my sister Ana at 1420 Maple Street"))
+        assertEquals(null, Private.safe("normal fever for Nora", Msg(9, true, "whats a normal fever for my daughter Nora, she's 4", 0L), world())); assertEquals("normal fever 4 year old", Private.safe("normal fever 4 year old", Msg(9, true, "whats a normal fever for my daughter Nora, she's 4", 0L), world()))
+    }
+
+    @Test fun `nobody else knows of any notes`() {
+        assertEquals("I couldn't find who made the Tidewell Notes website. I did find Web Ninja.", Lookup.inPerson("The notes don't say who made the Tidewell Notes website. They do mention Web Ninja."))
+        assertEquals("I couldn't find out if it rains.", Lookup.inPerson("The pages don't say if it rains.")); assertEquals("I couldn't find a price.", Lookup.inPerson("The notes don\u2019t mention a price."))
+        assertEquals("2P/Encke is visible tonight.", Lookup.inPerson("For example, 2P/Encke is visible tonight.")); assertEquals("There are two. For example, Encke.", Lookup.inPerson("There are two. For example, Encke."))
+        assertEquals("It opens at nine.", Lookup.inPerson("According to the notes, it opens at nine."))
+        for (t in listOf("Your notes don't sync by themselves.", "It keeps the notes on the phone.", "They mention a fee of $5.")) assertEquals(t, Lookup.inPerson(t))
+    }
+
+    @Test fun `a question about cooking rice is not about the recipe app`() {
+        val w = SampleWorld.make(0L); val about = w.jobs.first().title; fun means(t: String) = Truth.means(Msg(w.nextId, true, t, 0L), w)
+        val word = Prompts.words(w.jobs.joinToString(" ") { it.title }).first { it.length > 5 }
+        assertTrue(!means("what is the best $word in the world")); assertTrue(means("why is the $word so slow")); assertTrue(about, means("what is $about for"))
+    }
+
+    @Test fun `an answer says a thing once, and how things work is a fact`() {
+        assertEquals("It takes 13 hours and 43 minutes. Some flights take a little longer, up to 14 hours.", Lookup.once("It takes 13 hours and 43 minutes. Some flights take a little longer, up to 14 hours. Some flights take a little longer, lasting around 13 hours."))
+        assertEquals("Yes. It does. It does.", Lookup.once("Yes. It does. It does."))
+        for (t in listOf("how do planes stay up", "how does a heat pump work", "how does fm synthesis work")) assertTrue(t, Lookup.isFact(t))
+        for (t in listOf("how do you feel", "how does it look", "how does the inbox work", "how do i ask for a raise")) assertFalse(t, Lookup.isFact(t))
+    }
     @Test fun `no stray backslash before a price`() = assertEquals("Nurses get \$25 to \$175.", Prompts.clean("Nurses get \\\$25 to \\\$175."))
     @Test fun `what holds in one country only says so`() {
         val jp = Found("BCN", "https://bcnretail.com/a", "「BCNランキング」2026年11月の月次集計データによると、スマートフォンの実売台数ランキングは以下の通りとなった。1位 moto g06（Motorola Mobility）"); val us = Found("Phones", "https://a.example.com/b", "The iPhone 18 sold best in November, says a count of American stores.")
@@ -415,5 +441,12 @@ class LookupTest {
         assertEquals(said, Lookup.onlyThere(ask, said, listOf(jp, us))); assertEquals(said, Lookup.onlyThere("why do cats purr", said, listOf(jp)))
         assertEquals("In Japan it was the moto g06.", Lookup.onlyThere(ask, "In Japan it was the moto g06.", listOf(jp)))
         assertEquals(us, Lookup.order(listOf(jp, jp, us)).first()); assertEquals("the UK", Lookup.land(Found("t", "https://shop.co.uk/x", "Kettles from nine pounds.")))
+    }
+
+    @Test fun `another app's maker is no answer, and what something is worth gets looked up`() {
+        assertEquals(listOf("Tidewell Notes"), Lookup.names("Who is the developer of the Tidewell Notes app?")); assertEquals(emptyList<String>(), Lookup.names("What are good games for the Nintendo Switch 2?"))
+        assertTrue(Lookup.offPage("I couldn't find who the developer of the Tidewell Notes app is. The site is about small notes on coastal walks.")); assertTrue(Lookup.offPage("I couldn't find out if it's out.")); assertFalse(Lookup.offPage("Nintendo makes it. I couldn't find who drew it."))
+        for (t in listOf("is the switch 2 worth it", "Is a heat pump worth the money?", "ok, is the new Pixel any good", "is the pixel 11 out yet")) assertTrue(t, Lookup.isFact(t) && Lookup.asksWorth(t))
+        for (t in listOf("is it worth it", "is life worth it", "is my idea any good", "are you any good", "is this worth it")) assertFalse(t, Lookup.asksWorth(t))
     }
 }

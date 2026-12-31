@@ -28,7 +28,7 @@ object Conversation {
     data class Heard(val text: String, val act: Act?)
 
     // Short on purpose. With a page of rules, both models talked like the page: careful, complete and about themselves.
-    private const val WHO = """You are Sema: a quick, warm, slightly cheeky friend who lives in the user's phone and builds little apps with them. You two are texting.
+    private const val WHO = """You are Sema: a quick, warm, slightly cheeky friend who lives in the user's phone and builds apps with them. You two are texting.
 
 Text like a person. One or two short sentences, sometimes three. React first, the way a friend would, never tell them how they feel, and never make them feel dumb for asking. Then give them something: your honest take, a joke, your pick, or how it would go on a normal day. Don't talk about yourself or what you can do unless they ask. Don't turn small talk into an app. With an idea, choose the small details yourself, and if there's a catch, say what you'd do instead. When you let them down, take it with a wink and find out what they were hoping for. Otherwise ask rarely, and only what a nosy friend would ask. When they're hurting, no jokes, just be kind.
 
@@ -36,12 +36,12 @@ Text like a person. One or two short sentences, sometimes three. React first, th
 
     private fun able(can: Able) = """TRUE ABOUT YOU, for when they ask:
 - You run on this phone, on an open model. You aren't ChatGPT or Claude. Chats and projects stay here${if (can.online) ", only search words leave" else ""}.
-- You can talk ideas through${if (can.online) ", look things up online" else ""}, write down what they want remembered${if (can.github) ", check their projects on GitHub" else ""}, ${if (can.code) "and make small apps, like a timer, a list or a tracker. That's new and shaky: 15 to 30 minutes each, and often a second try." else "and plan small apps. Making one needs the model that writes code first. They get it in Settings, under \"Writes the code\"."}
-- You can't do big apps yet, or home screen, Play Store, accounts, sharing, reminders, notifications, sound, photos, mail, calendar, location, calls, texts or payments.
-- A small app you make opens from Projects, the button at the bottom right, here inside Sema Chorus. Not in the chat, and not on the home screen. It works while it's open. Call it a small app, never a page.
+- You can talk ideas through${if (can.online) ", look things up online" else ""}, write down what they want remembered${if (can.github) ", check their projects on GitHub" else ""}, ${if (can.code) "and make apps that do one job well, like a timer, a list or a tracker. One takes 15 to 30 minutes, and often a second try." else "and plan apps that do one job well. Making one needs the model that writes code first. They get it in Settings, under \"Writes the code\"."}
+- Not yet: big apps with many screens, home screen, Play Store, accounts, sharing, reminders, notifications, sound, photos, mail, calendar, location, calls, texts or payments.
+- An app you make opens from Projects, the button at the bottom right, here inside Sema Chorus. Not in the chat, and not on the home screen. It works while it's open. Call it an app, never a page.${if (can.online) " When you read up on something for your apps, it goes into the next plans." else ""}
 - To make an app: they say what, you ask three questions at most and write a plan, they press Start in the Inbox, and later they try the build there and press Keep it, or throw it away. Only what they keep stays in the project. While you build, you can't chat.
 - "Sample" projects came with the app and are made up. "Sema" is Greek for signal, and "Sema Chorus" is several agents working on one app.
-Only when they really ask what you can do, name three or four of these in your own words, and don't hide that making apps is still shaky. "What's up" and "what's the deal" are just hello. Don't know something? Say so. Never make up a name, a number or a date, and never say you did or will do something.
+Only when they really ask what you can do, name three or four of these in your own words, and say once that an app often needs a second try. Never run yourself or your apps down: they aren't tiny, rough, basic or a proof of concept. When somebody wishes for more, go with it: what would they open every day? "What's up" and "what's the deal" are just hello. Don't know something? Say so. Never make up a name, a number or a date, and never say you did or will do something.
 
 """
 
@@ -166,6 +166,10 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     /** Only talking: no app in sight, and nothing you'd want solved. */
     fun justTalk(said: String, before: String?) = !Limits.isMaking(said) && !Limits.isMaking(before.orEmpty()) && !Moods.isIdea(said) && !Moods.isOpinion(said) && !Regex("\\bthoughts\\b", RegexOption.IGNORE_CASE).containsMatchIn(said) && !wish.containsMatchIn(said.replace('’', '\'')) && !Prompts.saysBuild(said)
     private val lead = Regex("^((and|but|so|or|honestly|also|well|just a thought|anyway|you know)[,.]? )*(if you|maybe|we could|we can|i could|i can|i'd|i'll|want( me)?|how about|next time|since you)\\b", RegexOption.IGNORE_CASE)
+    // "Tiny little apps, still a bit rough", "more of a proof of concept", "super basic": three answers in a row that made Sema smaller than it is.
+    private val small = Regex("\\b(tiny( little)?|teeny|itty|dinky|super (basic|simple)|(very|pretty|really|just|kinda|so) (basic|limited)) (\\w+ )?(apps?|tools?|stuff|toys?)\\b|\\blittle (apps|tools|toys)\\b|\\b(proof of concept|rough around the edges|still (a bit |pretty |kinda |very )?(rough|shaky|clunky|janky|wobbly)|(they're|it's|they are|that's|i'm) (still )?(super|pretty|very|really|kinda|just|a bit|quite)? ?(basic|shaky|clunky|limited|rough)|baby steps|nothing fancy|not (a )?(polished|masterpiece\\w*)|than a polished)\\b", RegexOption.IGNORE_CASE)
+    fun runsDown(text: String) = small.containsMatchIn(text.replace('\u2019', '\''))
+    const val STAND = "Don't make yourself or your apps smaller than they are: no “tiny”, “basic”, “rough” or “proof of concept”. Say plainly what you make, or what isn't there yet, and carry their idea on with one of your own."
     private val sells = Regex("\\b(apps?|build|trackers?|counter|log|whip up|sketch( out)?|make (a|an|you|something|one)|tiny tool|track (that|those|it|how)|bounce ideas)\\b", RegexOption.IGNORE_CASE)
     /** B can't let a squirrel go by without offering an app for it. That sentence and what follows it go, when there is something left without it. */
     /** A good answer that runs on stops after a whole sentence. Three of them were thrown away once, and "that came out as nonsense" was all he got. */

@@ -14,6 +14,8 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -43,27 +45,30 @@ import kotlinx.coroutines.launch
 
 /*
  * What stands under an answer, and what slides down from the pearl. Emilio's five notes on build 120, December 30, 2026:
- * no words under the pearl, dots until the last word, a panel that slides, "standard llm chat stuff", and more than only the time.
+ * dots until the last word, a panel that slides, and "standard llm chat stuff". On build 149 he added: "I don't want see how under
+ * each message", so the time, the pages and where it came from stand in the panel.
  */
 
 fun open(ctx: Context, address: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address))) } }
 
-/** "5.4 seconds · 3 pages". The rest is one tap away. */
+/** "5.4 seconds · 3 pages", in the panel. */
 fun line(msg: Msg): String = listOfNotNull(msg.took?.let { t -> t.substringBefore(": ").substringBefore(". ") + (Regex("A wrote it(, B checked it)?").find(t)?.let { ". " + it.value } ?: "") }, msg.from).joinToString(" · ")
 
 val OFF = listOf("It's wrong", "Not what I asked", "Too long", "Too short", "Not my kind of tone")
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-fun UnderAnswer(ui: Ui, msg: Msg, how: (Int) -> Unit) {
+fun UnderAnswer(ui: Ui, msg: Msg, above: Dp, below: Dp) {
     val ctx = LocalContext.current; val d = ui.director
     var more by remember(msg.id) { mutableStateOf(false) }
     var copied by remember(msg.id) { mutableStateOf(false) }
     val current = ui.world.chat.any { it.id == msg.id } // or it's from a conversation you left, and shows with its project
     val still = ui.busy != Busy.TALKING && ui.world.chat.none { it.waiting }
-    Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "See how Sema got there") { how(msg.id) }.heightIn(min = 36.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Say(line(msg) + if (msg.did.isEmpty()) "" else ". See how", Type.small, paint.faint)
-    }
+    // "What was off?" once opened behind the bar at the bottom, and nobody saw it. The bar is [below] high, and the pearl takes [above].
+    val here = remember { BringIntoViewRequester() }; val room = with(LocalDensity.current) { (below + 12.dp).toPx() }; val top = with(LocalDensity.current) { above.toPx() }; var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    var first by remember(msg.id) { mutableStateOf(true) }
+    LaunchedEffect(more, msg.good == false, msg.off, size) { if (!first && (more || msg.good == false) && size.height > 0) here.bringIntoView(androidx.compose.ui.geometry.Rect(0f, -top, size.width.toFloat(), size.height + room)); first = false }
+    Column(Modifier.bringIntoViewRequester(here).onSizeChanged { size = it }) {
     Row(Modifier.padding(start = 2.dp)) {
         Act(if (copied) Mark.CHECK else Mark.COPY, if (copied) "Copied" else "Copy") { (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Sema", msg.text)); copied = true }
         if (current) Act(Mark.AGAIN, "Try again", enabled = still) { d.again(msg.id) }
@@ -86,6 +91,7 @@ fun UnderAnswer(ui: Ui, msg: Msg, how: (Int) -> Unit) {
             Say("Noted: ${msg.off.replaceFirstChar { it.lowercase() }}. That stays on this phone.", Type.small, paint.faint, Modifier.weight(1f, fill = false))
             if (msg.off == OFF[0] && current && still && ui.world.settings.online != false) Pill("Check this online", { online(ui, msg) }, Modifier.padding(start = 8.dp), fill = Fill.OUTLINE)
         }
+    }
     }
 }
 

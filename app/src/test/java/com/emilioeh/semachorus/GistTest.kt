@@ -126,7 +126,7 @@ class GistTest {
         for (yes in listOf("Yeah do that", "I like that. Make it", "ok fix it", "Ok yeah do it that way", "yes please")) assertTrue(yes, Agreed.toThat(yes, "I'd make one list with the names on it."))
         assertFalse(Agreed.toThat("do one about dogs", "Why did the phone break up? No connection.")); assertFalse(Agreed.makeIt("do one about dogs"))
         assertFalse(Agreed.writeDown("recipe box should remember my last search")); assertTrue(Agreed.writeDown("Remember that Nora walked today"))
-        for (t in listOf("The recipe photos load too slow, fix that", "streaks break when i travel, fix it", "Let me sort recipes by how long they take")) assertTrue(t, com.emilioeh.semachorus.talk.Prompts.isOrder(t))
+        for (t in listOf("The recipe photos load too slow, fix that", "streaks break when i travel, fix it", "Let me sort recipes by how long they take", "Let me check off a gift I already bought", "Let me delete a plant")) assertTrue(t, com.emilioeh.semachorus.talk.Prompts.isOrder(t))
     }
 
     @Test fun `the samples are named as made up`() {

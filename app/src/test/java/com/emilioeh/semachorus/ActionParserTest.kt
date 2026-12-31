@@ -6,6 +6,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ActionParserTest {
+    @Test fun `a file that was never closed ends where the next one starts`() {
+        val p = ActionParser.parse("<write path=\"index.html\">\n<p>Hi</p>\n</html>\n<write path=\"app.js\">\nconst a = 1;\n</write>\n<done/>")
+        assertEquals(listOf("index.html", "app.js"), p.actions.map { (it as Action.Write).path }); assertEquals("<p>Hi</p>\n</html>\n", (p.actions[0] as Action.Write).content); assertEquals("const a = 1;\n", (p.actions[1] as Action.Write).content)
+        val fine = "<write path=\"a.html\">\nx\n</write>\n<write path=\"b.js\">\ny\n</write>"; assertEquals(fine, ActionParser.closed(fine))
+    }
     @Test fun parsesAllSupportedTagsAndUnfencesCodeBlocks() {
         val reply = """
             Checking first.

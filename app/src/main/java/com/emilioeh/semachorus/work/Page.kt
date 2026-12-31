@@ -34,6 +34,8 @@ data class PageReport(
     val looks: List<String> = emptyList(),
     /** Whether the page asked for a date with each. */
     val dated: Boolean = false,
+    /** Entering one thing once gave several entries: "typing" when every letter made one, "adding" when the button made two. */
+    val twice: String = "",
     /** What the user asked for and the page doesn't do, as far as the app can tell. */
     val unmet: List<String> = emptyList(),
 ) {
@@ -93,7 +95,7 @@ object Life {
     private val counts = Regex("\\b(count(s|er|ing)?|track(s|er|ing)?|how (many|much)|total|log|tally)\\b", RegexOption.IGNORE_CASE)
     private val daily = Regex("\\b(today('s)?|every ?day|daily|(per|each|a) day)\\b", RegexOption.IGNORE_CASE)
     /** What you asked for and what the page doesn't do over time. */
-    fun unmet(words: String, moments: List<String>, names: List<String> = emptyList()): List<String> = listOfNotNull(sameNextDay(words, moments), goneCount(words, moments), nowhere(words, moments), noCheck(words, moments, names))
+    fun unmet(words: String, moments: List<String>, names: List<String> = emptyList()): List<String> = listOfNotNull(sameNextDay(words, moments), goneCount(words, moments), nowhere(words, moments), noCheck(words, moments, names), noClock(words, moments, names), neverMoves(words, moments, names))
 
     // ---- the order of a list ----
 
@@ -114,10 +116,30 @@ object Life {
         return "The list is in the wrong order. The user wants ${order.say}.$with The page lists ${r.order.joinToString(", ")}, and it has to be ${want.joinToString(", ")}. Fix: change how app.js sorts the list, and nothing else."
     }
 
+    /** Three things were typed and added once each, and the page shows more of them than that. */
+    fun tooMany(r: PageReport): String? = when (r.twice) {
+        "typing" -> "Every letter that is typed makes a new entry: typing “Mango” gives “M”, “Ma”, “Man” and so on. Fix: take out the oninput or input listener that adds to the list. Only a tap on the Add button adds an entry."
+        "adding" -> "One tap on the Add button makes two entries. Fix: the entry is pushed in two places, or two listeners do the same. Keep only one."
+        else -> null
+    }
+
     private val ticks = Regex("\\b(check(ing|ed)?|cross(ing|ed)?|tick(ing|ed)?) (\\w+ ){0,5}off\\b|\\b(check ?mark|check ?box)(es|s)?\\b|\\bmark (\\w+ ){1,5}(as )?(done|bought|finished|paid|read)\\b", RegexOption.IGNORE_CASE)
     private val tickNames = Regex("[✓✔☐☑]|\\b(check|mark|tick|done|bought|got it|finish(ed)?|paid|complete)\\b", RegexOption.IGNORE_CASE)
     private fun noCheck(words: String, moments: List<String>, names: List<String>) = if (moments.size < 3 || !ticks.containsMatchIn(words) || moments.any { "[x]" in it || "[ ]" in it || Regex("[✓✔☐☑]").containsMatchIn(it) } || names.any { tickNames.containsMatchIn(it) }) null
         else "There is nothing to check off. The user asked for that. Fix: put a check box next to every entry in the list."
+
+    private val clocks = Regex("\\b(timers?|count ?down|how (long|much time|many minutes) .{0,40}\\b(left|still|needs?|remains?|until))\\b", RegexOption.IGNORE_CASE); private val ends = Regex("\\b(clear|stop|reset|cancel|delete|remove|done|back)\\b", RegexOption.IGNORE_CASE)
+    /** Every button was pressed, none of them ends anything, and still no time shows. The “55 min” on the washer's own button isn't one: with that, a laundry app without any clock once passed. */
+    private fun noClock(words: String, moments: List<String>, names: List<String>) = if (moments.size < 3 || names.isEmpty() || !clocks.containsMatchIn(words) || names.any { ends.containsMatchIn(it) } || moments.take(3).map { m -> names.fold(m) { t, n -> t.replace(n, "") } }.any { times(it).isNotEmpty() || Regex("\\d+ ?(s|sec|seconds?|h|hours?)\\b").containsMatchIn(it) }) null
+        else "Every button was pressed, and no running time shows on the page. The user wants to see how long it still takes. Fix: a button starts the clock, and the time that is left shows in big numbers right away and every second."
+
+    private val halts = Regex("\\b(pause|stop|reset|cancel|clear|end|done|finish(ed)?)\\b", RegexOption.IGNORE_CASE)
+    /** A tea timer showed 3:00 after a press, and 3:00 four seconds later, two minutes later and the next day. It kept its own number of seconds, and nothing ever took one away. */
+    private fun neverMoves(words: String, moments: List<String>, names: List<String>): String? {
+        if (moments.size < 6 || !clocks.containsMatchIn(words) || names.any { halts.containsMatchIn(it) }) return null
+        val shown = listOf(1, 2, 3, 5).map { i -> times(moments[i]).filter { !it.minutes } }; val at = shown[0].firstOrNull { t -> t.seconds > 10 && shown.all { m -> m.any { it.seconds == t.seconds } } } ?: return null
+        return "The time that is left never goes down: a button was pressed, it showed ${at.words}, and it still showed ${at.words} later. Fix: use the clock in kit.js. The button calls kit.startTimer(\"name\", minutes), draw() writes kit.clock(kit.secondsLeft(\"name\")), and app.js ends with kit.everySecond(draw). Keep no seconds of your own in a list or a variable."
+    }
 
     private val keeps = Regex("\\b(lists?|keep|save|remember|track|ideas?|notes?|log|write down|collect)\\b", RegexOption.IGNORE_CASE)
     private fun echoes(moment: String) = "test" in box.replace(moment, "").lowercase()
@@ -130,6 +152,13 @@ object Life {
         fun ends(l: List<String>) = l.mapNotNull { part.matchEntire(it) }.filter { m -> m.groupValues[5].any(Char::isDigit) }.associate { m -> m.groupValues[1] to (m.groupValues[2].toInt() + m.groupValues[3].toInt() to m.groupValues[5]) }
         val before = ends(was)
         return ends(now).filter { (name, e) -> e.first > high && (before[name]?.first ?: return@filter false) <= high }.map { (name, e) -> "$name with “${e.second}” doesn't fit on the first screen anymore: it ends ${e.first} px down, and the screen is $high px high. Before this change it fitted. Fix: only what the user named gets another size, everything else goes back to the size it had. If one number should be big, app.js puts that number in an element of its own, like <span class=\"amount\">, on a line of its own, and only that one gets big." }.take(1)
+    }
+
+    private val entry = Regex("^((input|select|textarea)#[^,. ]+)")
+    /** "Add a button for a quick wash" also hid the box for the minutes, and then no other wash could be timed. */
+    fun goneBoxes(was: List<String>, now: List<String>): List<String> {
+        fun boxes(l: List<String>) = l.mapNotNull { entry.find(it)?.value }.distinct()
+        return if (now.size >= 30) emptyList() else (boxes(was) - boxes(now).toSet()).map { "The box “$it” was there before this change, and now it's gone. The user didn't ask for that. Fix: show it again, with its label, and keep the new part too." }
     }
 
     /** What worked in [was] and doesn't in [now]. A fix once got rid of a lost check mark by getting rid of the check boxes and the list. */
@@ -267,17 +296,22 @@ object Page {
     used.push(b);used.push(label(b));try{b.click()}finally{setTimeout(next,120)}};next()})()"""
 
     /** Enters three things, one after the other, and reads in which order the page lists them. */
-    const val ORDER = """(function(){var out={done:false,order:[],dated:false};window.__order=out;
+    const val ORDER = """(function(){var out={done:false,order:[],dated:false,twice:''};window.__order=out;
   var seen=function(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>1&&r.height>1&&s.visibility!='hidden'};
   var all=function(q){return Array.prototype.slice.call(document.querySelectorAll(q)).filter(seen)};
   ['alert','confirm','prompt'].forEach(function(n){window[n]=function(){return n=='prompt'?'':true}});
   var label=function(e){return (e.innerText||e.value||e.getAttribute('aria-label')||e.title||'').trim()};
   var things=[['Mango','2026-06-15','12'],['Apple','2026-09-20','30'],['Zebra','2026-02-10','5']],i=0;
-  var next=function(){if(i>=3){var t=document.body.innerText,at=things.map(function(x){return [x[0],t.indexOf(x[0])]});
+  // Every letter typed into a gift list made a new person: M, Mo, Mom. So this types like a person, and counts.
+  var alone=function(w){var l=[],t=document.createTreeWalker(document.body,4),x;while(x=t.nextNode())if(x.nodeValue.trim()==w&&!/^(OPTION|SCRIPT|STYLE)$/.test(x.parentNode.tagName)&&seen(x.parentNode))l.push(x.parentNode);return l};
+  var twins=function(w){var l=alone(w);return l.some(function(a,k){return l.some(function(b,m){return m>k&&a.tagName==b.tagName&&a.className==b.className})})};
+  var next=function(){if(i>=3){var t=document.body.innerText;
+      if(things.every(function(x){return alone(x[0].slice(0,4)).length}))out.twice='typing';else if(things.every(function(x){return twins(x[0])}))out.twice='adding';
+      var at=things.map(function(x){return [x[0],t.indexOf(x[0])]});
       if(at.every(function(x){return x[1]>=0}))out.order=at.sort(function(a,b){return a[1]-b[1]}).map(function(x){return x[0]});out.done=true;return}
     var x=things[i++],named=false;all('input,textarea').forEach(function(e){if(/^(checkbox|radio|button|submit|range|color|file|hidden|search)$/.test(e.type)||/search|filter/i.test((e.placeholder||'')+e.id))return;
       if(e.type=='date')out.dated=true;var plain=!/^(date|number|time|month|email|tel|datetime-local|week)$/.test(e.type);
-      e.value={date:x[1],number:x[2],time:'08:30',month:x[1].slice(0,7),email:'a@b.co',tel:'5550100'}[e.type]||(plain&&!named?x[0]:'note');if(plain)named=true;
+      e.value={date:x[1],number:x[2],time:'08:30',month:x[1].slice(0,7),email:'a@b.co',tel:'5550100'}[e.type]||(plain&&!named?x[0]:'note');if(plain&&!named){var full=e.value;for(var k=1;k<full.length;k++){if(!e.isConnected)break;e.value=full.slice(0,k);e.dispatchEvent(new Event('input',{bubbles:true}))}e.value=full}if(plain)named=true;
       ['input','change'].forEach(function(n){e.dispatchEvent(new Event(n,{bubbles:true}))})});
     var b=named&&all('button,[role=button],input[type=submit],input[type=button]').filter(function(e){return !e.disabled&&/\b(add|save|put|log|new|enter|keep)\b|^\+/i.test(label(e))})[0];
     if(!b){out.done=true;return}try{b.click()}finally{setTimeout(next,150)}};next()})()"""

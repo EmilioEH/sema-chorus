@@ -5,7 +5,8 @@ import kotlinx.serialization.Serializable
 
 /** Something Sema looked into for you, with every point it wrote down and the page that says so. It stays on the phone. */
 @Serializable
-data class Study(val id: Int = 0, val question: String, val points: List<Point>, val missing: List<String> = emptyList(), val at: Long = 0, val projectId: String? = null, /** An answer you saved, word for word. */ val text: String? = null) {
+data class Study(val id: Int = 0, val question: String, val points: List<Point>, val missing: List<String> = emptyList(), val at: Long = 0, val projectId: String? = null, /** An answer you saved, word for word. */ val text: String? = null,
+    /** What Sema took from it for the apps it makes, and whether that holds for every app. See [Learn]. */ val rules: List<String> = emptyList(), val craft: Boolean = false) {
     val pages get() = points.map { it.page }.distinctBy { it.address }
 }
 
@@ -50,7 +51,7 @@ object Research {
 
     // ---- the real question ----
 
-    private fun heard(said: Msg, world: World): String {
+    fun heard(said: Msg, world: World): String {
         val before = world.chat.filter { it.id < said.id && it.text.isNotBlank() && (said.projectId == null || it.projectId == said.projectId) }.takeLast(9)
         return before.joinToString("") { (if (it.mine) "They: " else "Sema: ") + Prompts.plain(it.text, if (it.mine) 400 else if (it === before.last()) 900 else 260).replace("\n", " ") + "\n" } + (said.quotes?.let { q -> world.chat.firstOrNull { it.id == q } }?.let { "The last message is about this one from Sema: “${Prompts.plain(it.text, 400).replace("\n", " ")}”\n" } ?: "") + "They: " + Prompts.plain(said.text, 700).replace("\n", " ") + "   <- the last message"
     }
@@ -123,6 +124,14 @@ object Research {
     /** "Shared state needs to be kept in special services" was on the page, and told Emilio nothing. In 24 notes sorted by hand, this kept 11 of the 13 good ones and one of the 11 others. */
     fun anybody(question: String, note: String) = Prompts.turn("user", "Your friend works with people, not with code, and has never done anything like this. They asked: ${Prompts.plain(question, 300)}\n\nYou could tell them: “${Prompts.plain(note, 330)}”\n\nDo they get that right away, and is it something they can do or decide themselves?\nA. Yes.\nB. No, that's for people who do this for a living.\nAnswer with one letter.") + Prompts.ANSWER
     const val ANYBODY = .4f
+    /** The first question. The one above threw out "a heat pump is cheaper to run in all five Texas cities", since nobody can decide that. In 26 notes sorted by hand this got 24 right, and with [anybody] at [CAN_DO] behind it, all of them. */
+    fun forWhom(question: String, note: String) = Prompts.turn("user", "Your friend is curious and no expert. They asked: ${Prompts.plain(question, 300)}\n\nA note for them: “${Prompts.plain(note, 330)}”\n\nWho is that note for?\nA. Anybody, like your friend.\nB. Programmers, engineers or others who do this for a living.\nAnswer with one letter.") + Prompts.ANSWER
+    const val CAN_DO = .3f
+    /** About apps the two above keep "the `res` folder holds the pictures" and drop "make the buttons big enough to tap". This sorted 26 of 28 such notes right, and [isInside] gets the one that was code. */
+    fun aboutPeople(note: String) = Prompts.turn("user", "A note about making apps: “${Prompts.plain(note, 330)}”\n\nWhat is it about?\nA. What people see, feel or want, or how to plan it.\nB. How the code or the tools work inside.\nAnswer with one letter.") + Prompts.ANSWER
+    fun aboutApps(question: String) = Regex("\\b(apps?|software|websites?|programs?|coding|programming|developers?)\\b", RegexOption.IGNORE_CASE).containsMatchIn(question)
+    private val inside = Regex("`[^`]+`|\\b\\w+\\.(xml|kt|java|js|json|gradle)\\b|\\b(res|java|src|package) (folder|name|directory)\\b|\\b(broadcast receivers?|content providers?|android studio|empty activity|minimum sdk|source code|classes|libraries|API calls?)\\b", RegexOption.IGNORE_CASE)
+    fun isInside(note: String) = inside.containsMatchIn(note) || trade.containsMatchIn(note) || Learn.isCode(note)
     /** The points that anybody gets, as long as there are enough of them. */
     fun <T> everyday(all: List<T>, asked: String, least: Int, text: (T) -> String): List<T> = all.filterNot { isTrade(text(it), asked) }.let { if (it.size >= least) it else all }
     fun stands(f: Found, point: String) = Prompts.turn("user", "A page from the web:\n${page(f)}\n\nSomebody wrote down: ${Prompts.plain(point, 330)}\n\nDoes the page say that?\nA. Yes.\nB. No, or only a part of it.\nAnswer with one letter.") + Prompts.ANSWER
