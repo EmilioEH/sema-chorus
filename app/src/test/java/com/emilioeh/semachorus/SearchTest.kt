@@ -63,6 +63,18 @@ class SearchTest {
         for (t in listOf("how do i open the app", "how do you make the buttons bigger", "how do people get over a breakup")) assertFalse(t, Lookup.isHowTo(t))
     }
 
+    @Test fun `two things from two pages don't become one`() {
+        // Each half stands somewhere, and all pages together look like a yes. No single page says it.
+        class Mixing : Talker { var single = 0
+            private val mind = Mind("You plan it first.\n- Plan: write down who it's for.\n- Ship Kit: this one costs \$25 and draws every screen for you.")
+            override suspend fun choose(prompt: String, letters: String): List<Float> { val alone = listOf("plan.example.com", "ship.example.com").count { it in prompt } == 1
+                return if ("Is that line right" in prompt && "Ship Kit" in prompt.substringAfter("A line of the answer: ") && alone) listOf(.4f, .6f).also { single++ } else mind.choose(prompt, letters) }
+            override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = mind.say(prompt, most, heat, seed) }
+        val m = Mixing(); val r = runBlocking { GemmaBrain(m, SampleBrain(), { true }, { start }, look = Web { listOf(plan, ship) }).reply(mountain.chat.last(), mountain) }
+        assertTrue(r.text, "Plan: write down" in r.text); assertFalse(r.text, "Ship Kit" in r.text); assertTrue("asked both pages", m.single >= 2)
+        assertFalse(Research.canMixUp("• Test: try a hidden spot first.")); assertTrue(Research.canMixUp("• Blipblox Synth: it has keys.")); assertTrue(Research.canMixUp("• Price: about 200 dollars.")); assertFalse(Research.canMixUp("It opened in 1937."))
+    }
+
     @Test fun `no page numbers and dates behind a line`() {
         assertEquals(listOf("• Blend: add 1 teaspoon of xanthan gum.", "• Early: go before the rush.", "• Spring: mid March (after the last frost)."),
             Research.lines("- Blend: add 1 teaspoon of xanthan gum (from page 4).\n- Early: go before the rush (Table for Three, 2026-10-05; Lovely Indeed, 2020-06-03).\n- Spring: mid March (after the last frost)."))
