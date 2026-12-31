@@ -18,7 +18,7 @@ object Record {
     private const val IT = "(that|this|it|those|these|them|all (of )?(that|this))"
     private val whence = Regex(LEAD + "(" +
         "(what|which)('s| is| are| was| were)? (the|your|ur) (sources?|evidence|proof)( (for|of|on|behind) $IT( one)?)?|(any|your|got (a|any)|do you have (a|any)|what) sources?( (for|on) $IT)?|sources?|says who|according to (who|whom|what)|" +
-        "where('d|s| did| do| does)? (you |u |ya )?(even )?(get|got|find|found|read|hear|heard|see|saw|learn|come|comes|from)( all)?( $IT)?( come| comes)?( from)?|where('s| is| are) $IT (coming )?from|" +
+        "where('d|s| did| do| does)? (you |u |ya )?(even )?(get|got|find|found|read|hear|heard|see|saw|learn|come|comes|from)( all)?( $IT)?( come| comes)?( from)?|where('s| is| are) $IT (coming )?from|where (did|does|do|has|have) $IT (come|came|coming) from|how (do|did|would|can) (you|u) (even |actually |really )?know( $IT)?( for sure)?|" +
         "did (you|u) (just |actually |really |even )*(look (it )?up|search|check|google|verify|research|fact[- ]?check)( (first|online|before|(on )?the (internet|web|net)|google))*( or .{0,60})?|" +
         "(did |have |do )?(you|u) (just |actually |really |even )*(look(ed)?|search(ed)?|check(ed)?|google[d]?|find|found|get|got|read|research(ed)?|verif(y|ied)|fact[- ]?check(ed)?|mak(e|ing)|made)( for)? $IT( up)?( up)?( (first|online|yourself|somewhere|anywhere|just now|before|(on|from|off) (the )?(internet|web|net|google)|from somewhere|yet))*( or .{0,60})?|" +
         "(is|was|are|were) $IT (all )?(from|off) (the )?(internet|web|net|google|online|somewhere|your (own )?(head|memory))( or .{0,60})?|" +
@@ -112,6 +112,23 @@ object Record {
      * whatever was there. This one, asked both ways round, knew all 13 that were made up, and 8 of 10 that were said.
      */
     fun inThere(piece: String, yours: List<String>, noFirst: Boolean = true) = Prompts.turn("user", "Somebody claims: “${Prompts.plain(piece, 400)}”\n\nEverything that “you” wrote:\n${yours.joinToString("\n") { "- ${Prompts.plain(it, 300).replace("\n", " ")}" }.ifEmpty { "- (nothing)" }}\n\nIs what is claimed about “you” really in there?\n${if (noFirst) "A. No, it isn't in there.\nB. Yes, it is." else "A. Yes, it is.\nB. No, it isn't in there."}\nAnswer with one letter.") + Prompts.ANSWER
+    private val tail = Regex("\\b(?:you (?:just |already |also |even )?(?:said|told me|mentioned|wrote)|you're right|you are right|you were right|did i (?:ever |even |actually |really )?(?:say|tell you|mention|write))\\b(?: that| about| to)?\\s+([^.!?]{6,})", RegexOption.IGNORE_CASE)
+    private val turned = Regex("\\b(not|never|no|nobody|nothing|without|\\w+n't|cant|dont|cannot)\\b", RegexOption.IGNORE_CASE)
+    private fun telling(t: String) = Regex("[\\p{L}\\d]{4,}").findAll(flat(t).lowercase()).map { it.value }.filter { it !in small }.map { it.take(5) }.toSet()
+    /**
+     * "Since you said it blocks the heater", and you did write "it still blocks the heater". The model said no to that, with
+     * 97%. When every telling word stands in one message of yours, nobody needs to be asked. A "not" on one side only does.
+     */
+    fun inYourWords(texts: List<String>, yours: List<String>): Int? {
+        for (t in texts) { val said = tail.find(flat(t))?.groupValues?.get(1) ?: continue; val w = telling(said); if (w.size < 2) continue
+            yours.indexOfLast { y -> telling(y).containsAll(w) && turned.containsMatchIn(flat(y)) == turned.containsMatchIn(said) }.takeIf { it >= 0 }?.let { return it } }
+        return null
+    }
+    private val everywhere = setOf("make", "making", "look", "looks", "thing", "things", "feel", "feels", "still", "apps", "good", "better", "like", "need", "know", "time", "work", "some", "more", "much", "many", "very", "only", "also", "from", "into", "your", "them", "here", "back", "take", "sure", "probably", "totally", "perfect", "little", "great", "nice", "should", "could", "thanks", "going", "doing", "keep", "today").map { it.take(5) }.toSet()
+    /** Yours that is about the same thing, going by a word that isn't everywhere. */
+    fun closest(piece: String, yours: List<String>): Int? { val w = telling(piece) - everywhere; val n = yours.map { y -> telling(y).count { it in w } }; return n.indices.filter { n[it] > 0 }.maxWithOrNull(compareBy({ n[it] }, { it })) }
+    /** Two of ten times the model didn't see that somebody had said it, in other words. So both sides stand there. */
+    fun near(words: String) = "I can't find that in what you wrote. The closest is “${Prompts.plain(words, 200)}”. If that isn't what you meant, I got it wrong."
     fun which(piece: String, yours: List<String>) = Prompts.turn("user", "What the user wrote in a chat:\n${yours.withIndex().joinToString("\n") { (i, t) -> "${'A' + i}. “${Prompts.plain(t, 300).replace("\n", " ")}”" }}\n\nLater the assistant wrote: “${Prompts.plain(piece, 400)}”\n\nWhich of the user's lines is that about?\nAnswer with one letter.") + Prompts.ANSWER
     const val NOT_THERE = .6f; const val SURELY_NOT = .75f
 
@@ -127,6 +144,11 @@ object Record {
     fun told(claim: Msg) = "The truth: you wrote “${Prompts.plain(piece(claim), 300)}”, and they never said or meant that. It was your mistake. Say plainly that they didn't say it and that you got it wrong, in one or two short sentences, warm and without excuses. Don't stand by it, don't explain how you work, and ask nothing."
     /** It owned up a moment ago, and you ask once more. Looking for your words again once found some that had nothing to do with it. */
     fun again(claim: Msg) = "The truth: they never said it, and you owned up to that a moment ago: “${Prompts.plain(claim.text, 300)}” Say once more, in one short sentence, that they didn't say it and that the mistake was yours. Don't stand by it, don't explain how you work, and ask nothing."
+    private val whyThen = Regex("\\b(why|how come|what made you)\\b.{0,30}\\b(say|said|think|thought|write|wrote|tell|told|assume[d]?|come up with)\\b|\\bwhere('d| did| does| do|'s| is) (you|that|it|the)\\b.{0,40}\\b(get|got|come|came|from)\\b", RegexOption.IGNORE_CASE)
+    /** "Where did you get the uniform thing from?", after it owned up. Asked freely, it blamed "old data from a different chat". */
+    fun asksWhy(said: Msg, world: World) = said.text.length < 100 && whyThen.containsMatchIn(flat(said.text)) && world.chat.lastOrNull { it.id < said.id && !it.mine }?.let { admits(it.text) } == true
+    private val guessed = listOf("Nowhere. I filled a gap with a guess and said it as if it came from you.", "I guessed, and put it as if you'd told me. There's nothing more behind it.", "It was a guess. Nothing you wrote said that, and I should have asked.")
+    fun why(seed: Int) = guessed[Math.floorMod(seed, guessed.size)]
     private val agreed = Regex("\\b(you're|you are|you were|that's|that is|that was) (\\w+ ){0,2}(right|correct|true|spot on)\\b|\\b(right|correct|agree[d]?|good point|fair point|exactly)\\b(?=[,.!]|$)|^\\W*(yep|yeah|yes|exactly|right|true|totally|agreed)\\b", RegexOption.IGNORE_CASE)
     /** "I'm right about what?", and Sema did say something like that. */
     fun didAgree(said: Msg, world: World) = world.chat.filter { it.id < said.id && !it.mine && it.text.isNotBlank() }.takeLast(4).any { agreed.containsMatchIn(flat(it.text)) }
@@ -146,6 +168,12 @@ object Record {
     private val aboutSema = Regex("\\byou (can |could )?(only|just|merely)\\b|\\b(thought|thinking|think|figured|assumed|knew|guess(ed)?) (that )?(you|sema)\\b|\\byou('re| are|'d| were) (only|just|so|such|pretty|kinda|a|not)\\b", RegexOption.IGNORE_CASE)
     /** "And here I was thinking you can only make sticky notes haha" was searched for on the web, and got a list of kinds of apps. */
     fun teases(text: String) = flat(text).let { !Lookup.wants(it) && !it.endsWith("?") && aboutSema.containsMatchIn(it) }
+
+    private val wantsName = Regex("\\b(what|which name) (would|should|could|do|can) (you|u|i|we|they) (even |ever )?(name|call)\\b|\\b(good|fun|cool|better|nice|funny|cute) names?\\b|\\bnames? (idea|suggestion)s?\\b|\\bhelp me name\\b", RegexOption.IGNORE_CASE)
+    private val aName = Regex("[“\"*]|(?<![.!?…:] )(?<!^)\\b(?!I\\b|I'|OK\\b)\\p{Lu}[\\p{L}']+")
+    /** "What would you name a boat?" got "a boat name is such a big deal", and no name. */
+    fun namesNone(asked: String, answer: String) = wantsName.containsMatchIn(flat(asked)) && asked.length < 140 && !aName.containsMatchIn(flat(answer))
+    const val NAME = "They want a name from you. Give two that you'd really pick, right away, and say which one you like better."
 
     /** You asked something, and all that comes back is a question. */
     fun onlyAsks(text: String) = flat(text).split(sentence).filter { it.isNotBlank() }.let { l -> l.isNotEmpty() && l.all { it.trimEnd().endsWith("?") } }

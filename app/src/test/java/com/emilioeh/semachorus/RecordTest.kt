@@ -12,9 +12,9 @@ class RecordTest {
     private fun World.says(t: String) = Msg(nextId, true, t, 0)
 
     @Test fun askingWhereItCameFrom() {
-        for (t in listOf("You found that online?", "What's the source for that?", "did you look that up?", "source?", "where'd you get that", "where'd you get those from", "is that from the internet or did you make it up", "did you check that", "is that true or are you guessing", "ok but did you actually google that", "says who?", "what's your source", "you made that up?", "Where did you find that", "did you check or are you guessing", "did you check?", "did you google first"))
+        for (t in listOf("You found that online?", "What's the source for that?", "did you look that up?", "source?", "where'd you get that", "where'd you get those from", "is that from the internet or did you make it up", "did you check that", "is that true or are you guessing", "ok but did you actually google that", "says who?", "what's your source", "you made that up?", "Where did you find that", "did you check or are you guessing", "did you check?", "did you google first", "where did that come from", "how do you know that?", "where does this come from"))
             assertTrue(t, Record.asksWhence(t))
-        for (t in listOf("What's the source of the Nile?", "did you make it bigger", "where do I find it", "Is that right?", "can you look that up", "look it up", "did you make that", "Where is that from Paris", "what are good sources of protein", "you found that funny?", "did you check the build", "did you check my list"))
+        for (t in listOf("What's the source of the Nile?", "did you make it bigger", "where do I find it", "Is that right?", "can you look that up", "look it up", "did you make that", "Where is that from Paris", "what are good sources of protein", "you found that funny?", "did you check the build", "did you check my list", "how do you know my name", "where did the moka pot come from"))
             assertFalse(t, Record.asksWhence(t))
     }
     @Test fun theSavedAnswerSaysWhereItCameFrom() {
@@ -93,6 +93,28 @@ class RecordTest {
         assertFalse(Lead.another(two.says("ok yes make that"), two)); assertFalse(chat("hi", "Hey!").let { Lead.another(it.says("another one"), it) })
         val school = chat("my kid starts school in fall", "Big step! You were right to pick the small school.")
         assertEquals(Record.Asks.WHEN, Record.asksWho(school.says("we haven't picked any school. when did I say we did"), school))
+    }
+    @Test fun whyItSaidThat() {
+        val sorry = chat("the dog barks at the mail", "You didn't say that, I got it wrong.")
+        for (t in listOf("ok. but where did you get the uniform thing from", "why did you say it then", "so where does that come from")) assertTrue(t, Record.asksWhy(sorry.says(t), sorry))
+        for (t in listOf("ok, no worries", "where can I get dog food")) assertFalse(t, Record.asksWhy(sorry.says(t), sorry))
+        assertFalse(chat("hi", "Hey!").let { Record.asksWhy(it.says("why did you say it"), it) })
+    }
+    @Test fun aNameWhenYouAskForOne() {
+        for (t in listOf("Oh, a boat! That's a big decision.", "A boat name is such a big deal. You gotta match the vibe, don't you?")) assertTrue(t, Record.namesNone("what would you name a boat", t))
+        for (t in listOf("Something cheeky, like \"Slightly Salty.\"", "I'd go with Salty, no question.", "Maybe “Waffles”.")) assertFalse(t, Record.namesNone("whats a good name for a boat", t))
+        assertFalse(Record.namesNone("what would you do", "I'd wait a day."))
+    }
+    @Test fun inYourOwnWords() {
+        val y = listOf("I like tea", "we moved the couch twice and it still blocks the heater", "I don't like green walls")
+        assertEquals(1, Record.inYourWords(listOf("Then the other wall, since you said it blocks the heater."), y))
+        assertEquals(1, Record.inYourWords(listOf("Sure.", "when did I say it blocks the heater?"), y))
+        // A "not" on one side only, a word that never came, or only one word: the model decides.
+        for (t in listOf("You said you want green walls.", "You said the heater blocks the window.", "Like you said, tea.")) assertNull(t, Record.inYourWords(listOf(t), y))
+    }
+    @Test fun theClosestThing() {
+        assertEquals(1, Record.closest("You're right that the button is hard to hit.", listOf("what color would you take", "the button is way too small")))
+        assertNull(Record.closest("You're right that I'm still figuring out how to make things look perfect.", listOf("let's make a little app", "I'm only used to regular sized apps")))
     }
     @Test fun freshIdeas() {
         val none = chat("hi", "hey"); val first = Lead.some(7, none, 2).map { it.first }
