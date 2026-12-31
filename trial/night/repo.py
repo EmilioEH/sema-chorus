@@ -508,6 +508,9 @@ class Project:
             if m:
                 return (f"{m.group(1)} is only handed in here, so it can't be changed here. Add a parameter like onChange: () -> Unit, call onChange() here, "
                         f"and pass onChange = {{ ... }} at the call, where the var itself lives")
+        m = re.search(r"Operator '[!=]=' cannot be applied to 'Int' and 'String'", msg)
+        if m and re.search(r"\bit\b\s*[!=]=", line):
+            return "it is a number here, not the word: 0 for the first of the choices, 1 for the second. Compare it with that number"
         m = re.search(r"No parameter with name '(\w+)'|No value passed for parameter '(\w+)'|Too many arguments", msg)
         if m:
             for call in re.findall(r"(\w+)\s*\(", line) or []:
