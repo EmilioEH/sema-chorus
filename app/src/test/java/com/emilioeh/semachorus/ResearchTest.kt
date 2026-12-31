@@ -127,4 +127,10 @@ class ResearchTest {
         assertTrue(Research.isOn(page("Tomatoes in pots grow well when they get six hours of sun."), m.question))
         assertTrue(Research.isOn(page("Use a small modulation index and two sine waves for a bell sound."), "How does FM synthesis make bell sounds?"))
     }
+
+    @Test fun `code is told from what people see`() {
+        for (t in listOf("The `res` folder holds all the visual parts.", "The blueprint, called AndroidManifest.xml, tells the phone what it needs.", "A ViewModel keeps track of the screen.", "You must select a Minimum SDK first.", "Use a tool called Retrofit for the weather.")) assertTrue(t, Research.isInside(t))
+        for (t in listOf("Make sure all buttons are big enough to be tapped.", "Focus on one main action and make it the biggest thing.", "The app gets the weather from a service on the internet.")) assertFalse(t, Research.isInside(t))
+        assertTrue(Research.aboutApps("How do people build big Android apps?")); assertFalse(Research.aboutApps("How do heat pumps compare in Texas?"))
+    }
 }

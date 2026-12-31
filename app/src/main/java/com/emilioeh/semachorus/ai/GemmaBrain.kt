@@ -464,12 +464,16 @@ class GemmaBrain(
         val new = wrote.filter { one -> Lookup.numbersHold(one, said, listOf(f)) && talker.choose(Research.stands(f, one), "AB")[0].also { note("[note %.2f".format(it) + " ${Lookup.site(f.address)}: $one]") } >= Research.STANDS }
             .filter { one -> has.none { Research.same(it.text, one) } }
             .filter { one -> told == null || talker.choose(Research.isNew(told + has, one), "AB")[0].also { note("[new %.2f".format(it) + ": $one]") } >= .5f }
-        val clear = if (!anybody) new.associateWith { 1f } else new.associateWith { one ->
-            val plain = talker.choose(Research.forWhom(question, one), "AB")[0]; if (plain >= Research.ANYBODY || Learn.isCode(one)) return@associateWith plain
-            // Something they can do counts too, like "draw every screen on paper".
-            val can = talker.choose(Research.anybody(question, one), "AB")[0]; note("[anybody %.2f, can do %.2f".format(plain, can) + ": $one]"); if (can >= Research.CAN_DO) Research.ANYBODY else plain
-        }
+        val clear = if (!anybody) new.associateWith { 1f } else new.associateWith { one -> plainness(question, one) }
         return Noted(wrote.size, new.filter { clear.getValue(it) >= Research.ANYBODY }, new.filter { clear.getValue(it) < Research.ANYBODY }.map { it to clear.getValue(it) })
+    }
+    /** How sure it is that somebody who's curious gets something out of this note. Under [Research.ANYBODY] it only comes in when there's little else. */
+    private suspend fun plainness(question: String, one: String): Float {
+        suspend fun ask(prompt: String) = talker.choose(prompt, "AB")[0]
+        val code = Research.isInside(one); val apps = Research.aboutApps(question)
+        val plain = if (apps && code) .1f else ask(if (apps) Research.aboutPeople(one) else Research.forWhom(question, one)); if (plain >= Research.ANYBODY || code) return plain
+        // Something they can do counts too, like "draw every screen on paper".
+        val can = ask(Research.anybody(question, one)); note("[anybody %.2f, can do %.2f".format(plain, can) + ": $one]"); return if (can >= if (apps) Research.ANYBODY else Research.CAN_DO) Research.ANYBODY else plain
     }
     /** What a page gave: how many notes, those that hold and anybody gets, and those for people who do it for a living. */
     private class Noted(val wrote: Int, val held: List<String>, val hard: List<Pair<String, Float>>)
