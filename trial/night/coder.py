@@ -138,7 +138,7 @@ class Try:
                 # Once the plan is written down, following it needs little thought. A failed check needs more again.
                 calm = self.stats["restarts"] > 0 and not self.trouble
                 r = self.act(messages, ts) if self.brooding() else None
-                r = r or self.llm.chat(messages, tools=ts, think=900 if calm else 1500, effort=self.effort)
+                r = r or self.llm.chat(messages, tools=ts, max_tokens=3000, think=900 if calm else 1500, effort=self.effort)
             except M.TooLong:
                 messages, base = self.restart(messages), 0
                 continue
