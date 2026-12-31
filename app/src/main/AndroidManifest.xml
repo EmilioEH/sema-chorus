@@ -40,6 +40,11 @@
             android:name=".talk.TalkService"
             android:exported="false"
             android:process=":talker" />
+        <!-- llama.cpp's own server, for changes to real apps. It and the talking model are never loaded together. -->
+        <service
+            android:name=".talk.ServerService"
+            android:exported="false"
+            android:process=":thinker" />
 
         <!-- Keeps active runs alive with a low-priority notification and stops cleanly on Android 17 timeout. -->
         <service

@@ -30,17 +30,17 @@ class Chip(private val key: String, private val notes: Notes) {
         /** Long, because a chip that goes wrong does it on long texts first. Each question starts the same, so only the first takes time. */
         private val list = (1..SHELVES).joinToString("\n") { "Shelf $it holds the ${on(it)}, ${places[it % places.size]}." }
 
-        /** The questions, and the letter that is right, formatted for the model's chat template. */
-        fun questionsFor(style: ChatStyle): List<Pair<String, Char>> = listOf(4, 23, 37, 58).mapIndexed { n, shelf ->
+        /** The questions, and the letter that is right, in plain words. */
+        val plain: List<Pair<String, Char>> = listOf(4, 23, 37, 58).mapIndexed { n, shelf ->
             val right = on(shelf); val wrong = things.filter { it != right }.let { l -> List(3) { l[(shelf + it * 5) % l.size] } }
             val shown = wrong.toMutableList().apply { add((n * 3 + 1) % 4, right) }
-            val body = "This is what a storage room holds.\n$list\n\nWhat does shelf $shelf hold?\n" + shown.mapIndexed { i, t -> "${"ABCD"[i]}. The $t" }.joinToString("\n") + "\nAnswer with one letter."
-            val prompt = when (style) {
-                ChatStyle.GEMMA4 -> Prompts.turn("user", body) + Prompts.ANSWER
-                ChatStyle.QWEN -> "<|im_start|>user\n$body<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n"
-            }
-            prompt to "ABCD"[shown.indexOf(right)]
+            "This is what a storage room holds.\n$list\n\nWhat does shelf $shelf hold?\n" + shown.mapIndexed { i, t -> "${"ABCD"[i]}. The $t" }.joinToString("\n") + "\nAnswer with one letter." to "ABCD"[shown.indexOf(right)]
         }
+        /** The same, formatted for the model's chat template. */
+        fun questionsFor(style: ChatStyle): List<Pair<String, Char>> = plain.map { (body, right) -> when (style) {
+            ChatStyle.GEMMA4 -> Prompts.turn("user", body) + Prompts.ANSWER
+            ChatStyle.QWEN -> "<|im_start|>user\n$body<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n"
+        } to right }
 
         /** The questions, and the letter that is right. The computer check makes sure that the model knows them on a processor. */
         val questions: List<Pair<String, Char>> = questionsFor(ChatStyle.GEMMA4)

@@ -1,0 +1,53 @@
+name: Server in the app
+
+# llama-server inside the app, with a tiny model, on an emulator: does it answer, stop, come back, and leave the memory?
+on:
+  push:
+    branches-ignore: [main]
+    paths:
+      - app/src/main/java/com/emilioeh/semachorus/talk/Server.kt
+      - app/src/main/cpp/engine.c
+      - app/get-engine.sh
+      - app/src/androidTest/java/com/emilioeh/semachorus/ServerTest.kt
+      - .github/workflows/server.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - uses: actions/cache@v4
+        with: { path: app/engine-emulator, key: "engine-emulator-${{ hashFiles('app/get-engine.sh') }}" }
+      - name: Build the engine and the app for the emulator's processor
+        working-directory: app
+        run: ./get-engine.sh emulator && gradle --no-daemon assembleDebug assembleDebugAndroidTest -Pemulator
+      - name: Let the emulator use the fast mode
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        env: { TINY: "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_0.gguf" }
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          cores: 4
+          ram-size: 6144M
+          disk-size: 8G
+          working-directory: app
+          script: |
+            gradle --no-daemon connectedDebugAndroidTest -Pemulator -Pandroid.testInstrumentationRunnerArguments.class=com.emilioeh.semachorus.ServerTest -Pandroid.testInstrumentationRunnerArguments.tiny=$TINY > server.log 2>&1 || bad=1; adb logcat -d -s ServerTest:I | cut -c1-400; tail -30 server.log; find build/outputs/androidTest-results -name '*.xml' -exec grep -h -A14 '<failure' {} + | head -60; exit ${bad:-0}

@@ -109,9 +109,11 @@ class EngineSlot(private val context: Context, private val scope: CoroutineScope
     var loaded: Loaded? = null
     var owner: PhoneTalker? = null
     var leaving: Job? = null
+    /** Set while llama-server is loaded instead. One of the two at a time, or the phone runs out of memory. */
+    var server: Server? = null
 
     suspend fun connect(): ITalk {
-        val was = link != null
+        val was = link != null || server != null
         letGo()
         if (was) delay(350) // the old process needs a moment to exit and return its DSP/native RAM
         val here = CompletableDeferred<ITalk>()
@@ -127,6 +129,7 @@ class EngineSlot(private val context: Context, private val scope: CoroutineScope
     fun letGo() {
         leaving?.cancel()
         leaving = null
+        server?.stop(); server = null
         link?.let { runCatching { context.unbindService(it) } }
         link = null
         engine = null
@@ -288,5 +291,5 @@ class PhoneTalker(
     private fun rest() { slot.scheduleRest(quiet, this) }
 
     /** Gives the memory back if this talker owns the active process. */
-    fun letGo() { if (slot.owner === this || slot.owner == null) slot.letGo() }
+    fun letGo() { if (slot.owner === this || slot.owner == null && slot.server == null) slot.letGo() }
 }

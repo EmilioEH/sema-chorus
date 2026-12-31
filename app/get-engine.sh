@@ -18,8 +18,9 @@ case "$1" in
     out=src/main/jniLibs/arm64-v8a; rm -rf src/main/jniLibs; mkdir -p $out
     get android-arm64-snapdragon
     # The engine names all of its parts, so the graphics chip's come along, though Sema doesn't use them.
+    # The last three are the server, which answers the questions of the night shift (docs/one-change-on-the-fold.md).
     # htp-v81 is the half that runs on the Fold 8's AI chip.
-    for f in $need libggml-{cpu,rpc,opencl,hexagon,htp-v81}.so libadreno-opencl-kernels.so; do cp "$(find "$tmp" -name $f)" $out/; done
+    for f in $need libggml-{cpu,rpc,opencl,hexagon,htp-v81}.so libadreno-opencl-kernels.so libllama-server-impl.so libllama-common.so libmtmd.so; do cp "$(find "$tmp" -name $f)" $out/; done
     mkdir -p src/main/assets; cp "$(find "$tmp" -name LICENSE | head -1)" src/main/assets/LICENSE-llama.cpp.txt ;;
   computer)
     out=$cpp/computer; rm -rf $out; mkdir -p $out
@@ -31,8 +32,8 @@ case "$1" in
       cmake -S "$tmp/src" -B "$tmp/build" -DCMAKE_TOOLCHAIN_FILE="${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" \
         -DANDROID_ABI=x86_64 -DANDROID_PLATFORM=android-33 -DANDROID_STL=c++_static -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=ON \
         -DGGML_NATIVE=OFF -DGGML_BACKEND_DL=ON -DGGML_CPU_ALL_VARIANTS=ON -DGGML_OPENMP=OFF -DGGML_LLAMAFILE=OFF \
-        -DLLAMA_BUILD_COMMON=OFF -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=OFF -DLLAMA_BUILD_SERVER=OFF -DLLAMA_BUILD_APP=OFF
-      cmake --build "$tmp/build" -j"$(nproc)"
+        -DLLAMA_BUILD_COMMON=ON -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=OFF -DLLAMA_BUILD_TOOLS=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_APP=OFF -DLLAMA_OPENSSL=OFF -DLLAMA_USE_PREBUILT_UI=OFF
+      cmake --build "$tmp/build" -j"$(nproc)" --target llama-server
       mkdir -p engine-emulator; find "$tmp/build" -name 'lib*.so' -exec cp {} engine-emulator/ \;
     fi
     cp engine-emulator/*.so $out/ ;;

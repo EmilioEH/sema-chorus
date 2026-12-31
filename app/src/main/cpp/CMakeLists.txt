@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.22)
-project(sematalk CXX)
+project(sematalk C CXX)
 set(CMAKE_CXX_STANDARD 17)
 
 # get-engine.sh puts llama.cpp's own headers in llama/ and its libraries next to the app's.
@@ -16,4 +16,8 @@ target_compile_options(sematalk PRIVATE -Wall -Wextra -Werror -Wno-deprecated-de
 target_link_libraries(sematalk PRIVATE ${ENGINE}/libllama.so ${ENGINE}/libggml.so ${ENGINE}/libggml-base.so)
 if(ANDROID)
   target_link_options(sematalk PRIVATE -Wl,-z,max-page-size=16384)
+  add_library(semaserver SHARED engine.c)
+  target_compile_options(semaserver PRIVATE -Wall -Wextra -Werror)
+  target_link_libraries(semaserver PRIVATE dl)
+  target_link_options(semaserver PRIVATE -Wl,-z,max-page-size=16384)
 endif()
