@@ -35,9 +35,9 @@ class ResearchTest {
     }
 
     private val pages = mapOf("plan" to Found("Planning", "https://plan.example.com/a", "First you write down who the app is for and what it has to do. Teams draw every screen on paper before they write code."), "ship" to Found("Shipping", "https://ship.example.com/b", "Google Play takes a one-time fee of $25. Google keeps 15% of what an app earns. Every app needs a privacy policy before it can go live."))
-    private inner class Mind(val lines: String, val notes: (String) -> String = { if ("plan.example" in it) "- Write down who the app is for before any code.\n- Draw every screen on paper before writing code.\n- It takes 14 weeks to plan an app well." else "- Google Play takes a one-time fee of \$25.\n- Google keeps 15% of what an app earns, from the first sale on." }) : Talker {
+    private inner class Mind(val lines: String, val notes: (String) -> String = { if ("plan.example" in it) "- Write down who the app is for before any code.\n- Draw every screen on paper before writing code.\n- It takes 14 weeks to plan an app well." else "- Google Play takes a one-time fee of \$25.\n- Google keeps 15% of what an app earns, from the first sale on." }, val expert: String? = null) : Talker {
         val prompts = mutableListOf<String>()
-        override suspend fun choose(prompt: String, letters: String): List<Float> { prompts += prompt; return if ("Does the page say that?" in prompt || "something new?" in prompt || "Does that tell them at least a part" in prompt) listOf(.9f, .1f) else if ("Is that line right" in prompt) (if ("made up" in prompt.substringAfter("A line of the answer: ")) listOf(.1f, .9f) else listOf(.9f, .1f)) else letters.indices.map { if (it == 0) .1f else .9f / (letters.length - 1) } }
+        override suspend fun choose(prompt: String, letters: String): List<Float> { prompts += prompt; if ("Do they get that right away" in prompt) return if (expert != null && expert in prompt) listOf(.1f, .9f) else listOf(.9f, .1f); return if ("Does the page say that?" in prompt || "something new?" in prompt || "Does that tell them at least a part" in prompt) listOf(.9f, .1f) else if ("Is that line right" in prompt) (if ("made up" in prompt.substringAfter("A line of the answer: ")) listOf(.1f, .9f) else listOf(.9f, .1f)) else letters.indices.map { if (it == 0) .1f else .9f / (letters.length - 1) } }
         override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { prompts += prompt; return when { "Write exactly four lines" in prompt -> "QUESTION: How do you build a big Android app?\n1. planning it | plan big android app\n2. releasing it | ship android app google play"; "Write exactly two lines" in prompt -> "QUESTION: Why do you plan an app first?\nSEARCH: plan app first why"; "What the pages say" in prompt -> "All of the pages together say a lot."; "Write down what this page says" in prompt -> notes(prompt); "Your notes from the web" in prompt -> lines; else -> "Hm." } }
     }
     private fun go(mind: Mind, w: World, steps: MutableList<Did> = mutableListOf()) = runBlocking { GemmaBrain(mind, SampleBrain(), { true }, { start }, look = { words -> listOf(pages.getValue(if ("plan" in words) "plan" else "ship")) }, doing = { steps.clear(); steps += it }).reply(w.chat.last(), w) }
@@ -49,6 +49,13 @@ class ResearchTest {
         assertEquals("2 pages", r.from); assertEquals(listOf("https://plan.example.com/a", "https://ship.example.com/b"), r.pages.map { it.address })
         val s = r.study!!; assertEquals("How do you build a big Android app?", s.question); assertEquals("14 isn't on the page", 4, s.points.size); assertTrue(s.points.none { "14" in it.text })
         assertEquals(listOf(What.SPLIT, What.SEARCH, What.PAGE, What.SEARCH, What.PAGE, What.WRITE, What.COMPARE), steps.map { it.what }); assertEquals("Reading plan.example.com", steps[2].says(true))
+    }
+
+    @Test fun `a note for experts stays out, unless nothing else came back`() {
+        val w = chat("how do we build a big android app", "That's a mountain.", "Look at a few sources."); val lines = "You plan it first.\n1. Plan: write down who it's for.\n2. Release: pay Google Play once."
+        val s = go(Mind(lines, { if ("plan.example" in it) "- Write down who the app is for before any code.\n- Draw every screen on paper before writing code.\n- Say in one sentence what it has to do for them." else "- Google Play takes a one-time fee of \$25.\n- Google keeps 15% of what an app earns, from the first sale on." }, "Google keeps"), w).study!!
+        assertEquals(4, s.points.size); assertTrue(s.points.none { "Google keeps" in it.text })
+        assertEquals(4, go(Mind(lines, expert = "e"), w).study!!.points.size)
     }
 
     @Test fun `when the answer doesn't hold, the notes are the answer`() {
@@ -87,5 +94,37 @@ class ResearchTest {
         val steps = mutableListOf<Did>(); val r = go(Mind("Write down who it's for first. This part is made up. It's fun."), chat("look up why teams draw an android app on paper first"), steps)
         assertEquals("$steps", "Write down who it's for first.", r.text); assertEquals("1 page", r.from); assertTrue(What.PAGE in steps.map { it.what }); assertTrue(r.study!!.points.isNotEmpty())
         runBlocking { val said = mutableListOf<String>(); Lookup.held("Play Super Mario Bros. Wonder with them. It's easy.") { said += it; true }; assertEquals(listOf("Play Super Mario Bros. Wonder with them.", "It's easy."), said) }
+    }
+
+    @Test fun `a plain question stays a plain question`() {
+        val raw = "QUESTION: What are the necessary technical steps and components for building a large Android application?\n1. Android app development steps | building an app step by step\n2. the technical requirements | what an app needs"
+        assertEquals("What are the steps for building a large Android application?", Research.read(raw, "How might we climb that mountain? Outline the steps.")!!.question)
+        assertEquals("big mobile applications for beginners", Research.read("QUESTION: How do you plan big applications?\n1. what to plan | complex mobile applications for beginners", "a big app")!!.parts.first().words)
+        assertTrue("technical" in Research.read(raw, "give me the technical steps")!!.question)
+    }
+    @Test fun `a heading stays with its lines, and none stands alone`() {
+        assertEquals("One burns, one moves heat.\n\nGas furnace:\n\n• Heat: it burns gas.\n\nHeat pump:\n\n• Heat: it moves it.", Research.put(listOf("One burns, one moves heat.", "Gas furnace:", "• Heat: it burns gas.", "Heat pump:", "• Heat: it moves it."), emptyList()))
+        assertEquals("One burns.\n\n• Heat: it burns gas.\n\nI'd ask first.", Research.put(listOf("One burns.", "• Heat: it burns gas.", "Heat pump:", "I'd ask first."), emptyList()))
+    }
+    @Test fun `more words that only programmers use`() {
+        listOf("Blueprint: You need to create a data class to match it.", "Contract: You define an interface (a set of rules) for the app.", "Talk: You use something called Retrofit.", "Guess: It uses K-Nearest Neighbor.", "Set up a contract (interface) for it.").forEach { assertTrue(it, Research.isTrade(it, "how do i make a big app")) }
+        listOf("Screens: Keep the interface simple.", "Test: Let three friends try it.", "Weather: Use a weather service that gives the forecast.").forEach { assertFalse(it, Research.isTrade(it, "how do i make a big app")) }
+    }
+
+    @Test fun `which would you do first is for Sema, not for the web`() {
+        val old = Study(7, "How do you build a big Android app?", listOf(Point("Write down who the app is for before any code.", WebPage("Planning", "https://plan.example.com/a"), "planning it")))
+        fun w(ask: String) = chat("how do we build a big android app", "Here is how.", ask).let { x -> x.copy(studies = listOf(old), chat = x.chat.map { if (!it.mine) it.copy(study = 7) else it }) }
+        for (t in listOf("which of those would you do first", "what would you try first", "where should i start", "Which one would you pick?")) assertTrue(t, Research.asksMyPick(w(t).chat.last(), w(t)))
+        for (t in listOf("which phone sells best right now", "what about noise", "how do i get red wine out of a white shirt")) assertFalse(t, Research.asksMyPick(w(t).chat.last(), w(t)))
+        val x = chat("hi", "Hey.", "where should i start"); assertFalse(Research.asksMyPick(x.chat.last(), x))
+    }
+
+    @Test fun `every search says what it is about, and so does every page`() {
+        val m = Research.read("QUESTION: What are the best beginner methods for starting to grow tomatoes on a balcony?\n1. how to set it up | beginner setup guide\n2. what helps on a balcony | balcony growing tips\n3. how often to water | beginner watering schedule", "how do i start growing tomatoes on a balcony")!!
+        m.parts.forEach { assertTrue(it.words, "balcony" in it.words || "tomatoes" in it.words) }
+        fun page(t: String) = Found("Guide", "https://a.example/x", t)
+        assertFalse(Research.isOn(page("Connect your new computer to the power source and pick your language, a guide for beginners."), m.question))
+        assertTrue(Research.isOn(page("Tomatoes in pots grow well when they get six hours of sun."), m.question))
+        assertTrue(Research.isOn(page("Use a small modulation index and two sine waves for a bell sound."), "How does FM synthesis make bell sounds?"))
     }
 }

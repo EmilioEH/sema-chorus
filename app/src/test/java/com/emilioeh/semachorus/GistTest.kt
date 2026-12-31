@@ -157,6 +157,7 @@ class GistTest {
             assertNotNull(t, com.emilioeh.semachorus.talk.Limits.offered(t, app))
         for (t in listOf("I can't actually lock your phone, though.", "No photos yet, so you'd tap what you have.", "One screen with tonight's color on it, huge.", "A simple list with the name of the patch.", "You open the app and it shows one big color.", "I'd make the gear icon a little sleeker."))
             assertNull(t, com.emilioeh.semachorus.talk.Limits.offered(t, app))
+        assertNotNull(com.emilioeh.semachorus.talk.Limits.offered("I can build a tiny little checker that verifies the word before you hit send.", "my phone changed meeting to meatball"))
         assertNull(com.emilioeh.semachorus.talk.Limits.offered("That alarm of yours has no mercy.", "Morning!"))
         assertNotNull(com.emilioeh.semachorus.talk.Limits.offered("It doesn't lock anything, it just gives you a notification that says you've been here a while.", "a tiny tracker app")); assertNull(com.emilioeh.semachorus.talk.Limits.offered("I can't send reminders, alarms or notifications, you'd open it yourself.", "an app"))
         assertNull(com.emilioeh.semachorus.talk.Limits.offered("If I could, I'd make a little app that plays a loud shush sound.", "ugh"))

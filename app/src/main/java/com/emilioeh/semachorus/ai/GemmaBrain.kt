@@ -170,7 +170,8 @@ class GemmaBrain(
         val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.text
         // "What's going on with my stuff?" once got "Not much", with four things waiting in the Inbox.
         val news = !asIs && world.jobs.isNotEmpty() && Truth.asksForNews(said.text)
-        var told = listOfNotNull(extra, said.again?.takeIf { !asIs }?.let { "They asked for another try. Last time you said: “${Prompts.plain(it, 500)}” Answer the same message again, better and in other words." }, if (asIs) null else Gist.clock(said.text, now()) ?: Gist.sum(said.text) ?: Truth.askedAboutPrivacy(said.text, can()) ?: Truth.askedOfALife(said.text) ?: Truth.askedWhere(said.text, before), if (asIs) null else Lookup.stands(said.text, world.chat.lastOrNull { it.id < said.id && !it.mine }), if (asIs) null else Limits.asked(said.text, before), if (news) "Saved about the work right now: ${world.report(said.projectId)} Tell them that, in your own words." else null,
+        val myPick = !asIs && Research.asksMyPick(said, world)
+        var told = listOfNotNull(extra, if (myPick) Research.PICK else null, said.again?.takeIf { !asIs }?.let { "They asked for another try. Last time you said: “${Prompts.plain(it, 500)}” Answer the same message again, better and in other words." }, if (asIs) null else Gist.clock(said.text, now()) ?: Gist.sum(said.text) ?: Truth.askedAboutPrivacy(said.text, can()) ?: Truth.askedOfALife(said.text) ?: Truth.askedWhere(said.text, before), if (asIs) null else Lookup.stands(said.text, world.chat.lastOrNull { it.id < said.id && !it.mine }), if (asIs) null else Limits.asked(said.text, before), if (news) "Saved about the work right now: ${world.report(said.projectId)} Tell them that, in your own words." else null,
             if (!asIs && Truth.asksWhatWasDone(said.text)) Truth.here(said, world).ifEmpty { world.jobs.filter { j -> j.live && j.steps.any { it.state == StepState.DONE } } }.ifEmpty { null }?.let(Truth::done) else null).joinToString(" ").ifEmpty { null }
         val seen = Conversation.lines + world.chat.filter { !it.mine && it.id < said.id }.takeLast(8).map { it.text } + listOfNotNull(said.again)
         val sad = Drafts.soundsHard(said.text) && !Moods.isIdea(said.text) && !Moods.isOpinion(said.text) // "I'm worried I'd swipe it by accident" is about a button
@@ -198,7 +199,7 @@ class GemmaBrain(
             (if (asIs) null else Limits.offered(heard.text + " " + ((heard.act as? Conversation.Act.Build)?.what?.let { "The app: $it" } ?: ""), before))?.takeIf { n < 2 && !Limits.ordered(said.text) }?.let { cant ->
                 note("[can't be done: ${heard.text} ${heard.act ?: ""}]"); steps.end("Not sent: it promised something I can't do", heard.text); saying(null); told = listOfNotNull(extra, if (Limits.isMaking(said.text) || !talking && !about && (Limits.isMaking(before.orEmpty()) || Moods.isIdea(said.text))) cant else cant.substringBefore(" Say that plainly") + " Leave that out, and only answer what they said, in a sentence or two.").joinToString(" "); return@let true }?.let { continue }
             if (!asIs) heard.act?.let { act -> note("[$act]"); if (n < 2) act(act, heard.text, said, world)?.let { return it } else null }
-            if (heard.act != null && !asIs) { saying(null); told = listOfNotNull(extra, "That can't be done this time. Answer with words.").joinToString(" "); continue }
+            if (heard.act != null && !asIs) { saying(null); told = listOfNotNull(extra, if (myPick) Research.PICK else null, "That can't be done this time. Answer with words.").joinToString(" "); continue }
             val text = Conversation.shorter(Conversation.tidy(if (talking) Conversation.withoutPitch(heard.text) else heard.text, asked = world.chat.lastOrNull { !it.mine && it.id < said.id }?.text?.trim()?.endsWith("?") == true && !sad))
             val bad = when {
                 text.isBlank() -> "nothing"; Manners.broken(text) != null -> "a broken word"; Manners.sticks(text) -> "sticky"; Conversation.scolds(text) -> "tells you how to feel"; sad && !about && (Conversation.pitches(text) || text.lowercase().split(Regex("\\W+")).any { it in work || it.trimEnd('s') in work }) -> "sells something on a rough day"
@@ -226,7 +227,7 @@ class GemmaBrain(
             val study = if (about || asIs) null else Research.last(said, world); val isFact = Claims.isFact(text, said); var noted = false
             if (study != null && isFact) { steps.begin(What.COMPARE); val b = talker.choose(Research.backed(study.points.takeLast(Research.POINTS), said.text, text), "AB")[0]; noted = b >= .6f; steps.end(if (noted) "My notes say so, ${sure(b)}" else "My notes don't say that"); note("[noted %.2f]".format(b)) }
             // A fact from its own head can be wrong. Something it can read beats something it thinks it knows.
-            if (n < 2 && !looked && !noted && !asIs && !about && !Explain.goesOn(said, world) && world.item(said.aboutItem) == null && (look != null && world.settings.online != false || !Moods.admits(text)) && isFact) {
+            if (n < 2 && !looked && !noted && !asIs && !myPick && !about && !Explain.goesOn(said, world) && world.item(said.aboutItem) == null && (look != null && world.settings.online != false || !Moods.admits(text)) && isFact) {
                 steps.begin(What.NEED)
                 val look = talker.choose(Drafts.needsALook(said, world, text), "AB")[0]; steps.end(if (look >= Drafts.LOOK) "Yes. I wasn't sure enough of this" else "No need, ${sure(1 - look)}", text.takeIf { look >= Drafts.LOOK }); note("[needs a look %.2f".format(look) + ": $text]")
                 if (look >= Drafts.LOOK) {
@@ -311,7 +312,7 @@ class GemmaBrain(
 
     /** Does what the model asked for, when you asked for it too. Null when it can't, and then Sema answers with words. */
     private suspend fun act(act: Conversation.Act, words: String, said: Msg, world: World): Reply? = when (act) {
-        is Conversation.Act.LookUp -> { saying(null); if (Gist.hasSubject(act.words) && !aboutWork(said, world) && !Gist.isFun(said.text) && Gist.sum(said.text) == null) lookUp(said, world, must = true, chosen = act.words) else null }
+        is Conversation.Act.LookUp -> { saying(null); if (Gist.hasSubject(act.words) && !Research.asksMyPick(said, world) && !aboutWork(said, world) && !Gist.isFun(said.text) && Gist.sum(said.text) == null) lookUp(said, world, must = true, chosen = act.words) else null }
         Conversation.Act.GitHub -> if (githubStatus == null) null else { saying(null); checkGitHub(said, world) }
         is Conversation.Act.Remember -> if (!Agreed.writeDown(said.text)) null else Recall.toKeep(said.text).let { yours -> val what = yours ?: act.what; Reply(if (Regex("\\bremind\\w*\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text)) "I wrote it down: “$what”. I can't remind you, though, so that part is still yours." else Recall.kept(what), does = Does.Remember(what)) }
         is Conversation.Act.Build -> {
@@ -353,7 +354,7 @@ class GemmaBrain(
         steps.begin(What.WORDS)
         val talked = world.chat.any { it.id < said.id && it.mine }
         val raw = talker.say(Research.meant(said, world), 90, .2f, said.seed)
-        val meant = Research.read(raw)
+        val meant = Research.read(raw, Research.theirs(said, world))
         val question = meant?.question?.takeIf { talked } ?: said.text
         val pick = meant?.parts?.first()?.words ?: chosen ?: Prompts.clean(talker.say(Lookup.words(said, world), 40, .2f, said.seed)).lines().first()
         note("[meant: ${Prompts.clean(raw).replace("\n", " / ")}]"); if (question != said.text) steps.end("“$question”")
@@ -386,6 +387,9 @@ class GemmaBrain(
     }
 
     private var beside = false; private var spare: Reply? = null
+    private suspend fun newsFits(question: String, text: String) = Lookup.isNews(question, text, Lookup.day(now()).takeLast(4).toInt()) && talker.choose(Lookup.fits(question, text, Lookup.day(now())), "AB")[0].also { note("[fits, knowing the day %.2f]".format(it)) } >= .5f
+    private suspend fun useful(question: String, text: String): Float { val first = talker.choose(Lookup.helps(question, text), "AB")[0]
+        return if (first >= .5f || !newsFits(question, text)) first else maxOf(first, talker.choose(Lookup.helps(question, text, Lookup.day(now())), "AB")[0]) }
     /** The answer that these pages give, or the part of it that holds. Null when they don't answer it. */
     private suspend fun fromPages(said: Msg, asked: Msg, read: List<Found>, pages: List<WebPage>, words: String): Reply? {
         repeat(2) { n ->
@@ -402,13 +406,13 @@ class GemmaBrain(
             // Everything in it was on the pages, and still it was about what recruiters earn, not about what to pay the nurses.
             if (holds >= Lookup.HOLDS) { val fits = talker.choose(Lookup.fits(asked.text, text), "AB")[0]; note("[fits %.2f]".format(fits))
                 // Last month's best seller isn't this month's, and still it helps.
-                if (fits < Lookup.FITS && talker.choose(Lookup.helps(asked.text, text), "AB")[0] < .9f) { steps.end("The pages say so, but it's beside your question", text); beside = true; return null } }
+                if (fits < Lookup.FITS && talker.choose(Lookup.helps(asked.text, text), "AB")[0] < .9f && !newsFits(asked.text, text)) { steps.end("The pages say so, but it's beside your question", text); beside = true; return null } }
             if (holds >= Lookup.HOLDS) { if (steps.last() == What.COMPARE) steps.end("The pages say so, ${sure(holds)}"); return Reply(text, searched = words, pages = pages, from = Lookup.from(pages.size)) }
             // One sentence that says too much once threw out the right one next to it. So each is asked about by itself, and what holds stays.
             if (usable) {
                 if (steps.last() != What.COMPARE) steps.begin(What.COMPARE)
                 val kept = Lookup.held(text) { one -> (if (!Lookup.numbersHold(one, asked, read)) 0f else talker.choose(Lookup.holds(asked, read, one), "AB")[0]).also { note("[alone %.2f".format(it) + ": $one]") } >= Lookup.HOLDS }
-                if (kept.isNotEmpty() && talker.choose(Lookup.helps(asked.text, kept), "AB")[0] >= .5f) { steps.end("I left out what the pages don't say", text); val part = Reply(kept, searched = words, pages = pages, from = Lookup.from(pages.size))
+                if (kept.isNotEmpty() && useful(asked.text, kept) >= .5f) { steps.end("I left out what the pages don't say", text); val part = Reply(kept, searched = words, pages = pages, from = Lookup.from(pages.size))
                     // "You could also look into..." was all that was left of an answer. When most of it is gone, each page gets read by itself first.
                     if (kept.length * 5 < text.length * 2) { spare = part; return null } else return part }
             }
@@ -436,13 +440,17 @@ class GemmaBrain(
     }
 
     /** What one page says about the question, every note checked against the page. How many it wrote, and those that held and are new. */
-    private suspend fun noteDown(said: Msg, f: Found, question: String, part: String, has: List<Point>, told: List<Point>? = null): Pair<Int, List<String>> {
+    private suspend fun noteDown(said: Msg, f: Found, question: String, part: String, has: List<Point>, told: List<Point>? = null, anybody: Boolean = false): Noted {
         steps.begin(What.PAGE, Lookup.site(f.address))
         val wrote = Research.points(talker.say(Research.notes(f, question, part), 220, .2f, said.seed))
-        return wrote.size to wrote.filter { one -> Lookup.numbersHold(one, said, listOf(f)) && talker.choose(Research.stands(f, one), "AB")[0].also { note("[note %.2f".format(it) + " ${Lookup.site(f.address)}: $one]") } >= Research.STANDS }
+        val new = wrote.filter { one -> Lookup.numbersHold(one, said, listOf(f)) && talker.choose(Research.stands(f, one), "AB")[0].also { note("[note %.2f".format(it) + " ${Lookup.site(f.address)}: $one]") } >= Research.STANDS }
             .filter { one -> has.none { Research.same(it.text, one) } }
             .filter { one -> told == null || talker.choose(Research.isNew(told + has, one), "AB")[0].also { note("[new %.2f".format(it) + ": $one]") } >= .5f }
+        val clear = if (!anybody) new.associateWith { 1f } else new.associateWith { one -> talker.choose(Research.anybody(question, one), "AB")[0].also { note("[anybody %.2f".format(it) + ": $one]") } }
+        return Noted(wrote.size, new.filter { clear.getValue(it) >= Research.ANYBODY }, new.filter { clear.getValue(it) < Research.ANYBODY }.map { it to clear.getValue(it) })
     }
+    /** What a page gave: how many notes, those that hold and anybody gets, and those for people who do it for a living. */
+    private class Noted(val wrote: Int, val held: List<String>, val hard: List<Pair<String, Float>>)
 
     /**
      * The answer was put together from several pages, and the check against all of them at once said no. Then each page
@@ -451,14 +459,14 @@ class GemmaBrain(
     private suspend fun fromNotes(said: Msg, asked: Msg, found: List<Found>, words: String): Reply? {
         val points = mutableListOf<Point>()
         for (f in Lookup.best(found, asked, words, Research.PER_PAGE).take(3)) {
-            val page = WebPage(f.title.ifBlank { Lookup.site(f.address) }, f.address); val held = noteDown(said, f, asked.text, "", points).second
+            val page = WebPage(f.title.ifBlank { Lookup.site(f.address) }, f.address); val held = noteDown(said, f, asked.text, "", points).held
             points += held.map { Point(it, page) }; steps.end(when { held.isEmpty() -> "Nothing in it that helps"; held.size == 1 -> "Wrote down one thing"; else -> "Wrote down ${held.size} things" }, pages = listOf(page))
         }
         if (points.isEmpty()) return null
         steps.begin(What.WRITE); val sheet = points.map { Found(it.page.title, it.page.address, it.text) }
         val text = Manners.tidy(Research.lines(Prompts.clean(talker.say(Research.short(asked.text, points, Lookup.day(now()), said.text), 200, .2f, said.seed))).joinToString(" ")); steps.end(); steps.begin(What.COMPARE)
         val kept = if (Lookup.offPage(text) || Manners.broken(text) != null) "" else Lookup.held(text) { one -> (if (!Lookup.numbersHold(one, asked, sheet) || Pretend.toHaveRead(one)) 0f else talker.choose(Research.backed(points, asked.text, one), "AB")[0]).also { note("[line %.2f".format(it) + ": $one]") } >= Research.BACKED }
-        if (kept.isEmpty() || talker.choose(Lookup.helps(asked.text, kept), "AB")[0] < .5f) { steps.end("Not sent: my notes don't answer it", text.ifBlank { null }); return null }
+        if (kept.isEmpty() || useful(asked.text, kept) < .5f) { steps.end("Not sent: my notes don't answer it", text.ifBlank { null }); return null }
         steps.end(if (kept.length >= text.length - 2) "My notes say all of it" else "I left out what my notes don't say", text.takeIf { kept.length < it.length - 2 })
         val pages = points.map { it.page }.distinctBy { it.address }
         return Reply(kept, searched = words, pages = pages, from = Lookup.from(pages.size), study = Study(0, asked.text, points))
@@ -471,7 +479,7 @@ class GemmaBrain(
     private suspend fun research(said: Msg, world: World, look: Looker, more: Study?): Reply? {
         steps.begin(What.SPLIT)
         val raw = talker.say(Research.split(said, world, more), 190, .2f, said.seed); note("[split: ${Prompts.clean(raw).replace("\n", " / ")}]")
-        val meant = Research.read(raw) ?: Research.read(talker.say(Research.meant(said, world), 90, .2f, said.seed)) ?: return Reply(Gist.ASK_BACK)
+        val meant = Research.read(raw, Research.theirs(said, world)) ?: Research.read(talker.say(Research.meant(said, world), 90, .2f, said.seed), Research.theirs(said, world)) ?: return Reply(Gist.ASK_BACK)
         val question = meant.question; steps.end("“$question”")
         // "Look at a few sources", right after an answer from two of them: that goes on with the same notes, on new pages.
         val known = more ?: Research.last(said, world, 6)?.takeIf { it.text == null && Research.same(it.question, question) }
@@ -479,24 +487,28 @@ class GemmaBrain(
         if (parts.isEmpty()) return Reply(Lookup.PRIVATE)
         val points = known?.points.orEmpty().toMutableList(); val fresh = mutableListOf<Point>(); val missing = mutableListOf<String>()
         val seen = points.map { it.page.address }.toMutableSet(); var gone: java.io.IOException? = null; var failed = 0; var pages = 0
+        // Somebody who uses the trade words gets the notes with trade words.
+        val hard = mutableListOf<Pair<Point, Float>>(); val plainly = !Research.speaksTrade(said.text)
         try {
             for (p in parts) {
                 looking(p.words); steps.begin(What.SEARCH, p.words); note("[looked up: ${p.words}]")
                 val found = try { searched(look, p.words) } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work"); gone = e; failed++; continue }
                 val asked = said.copy(text = "$question ${p.what}")
-                val read = Lookup.about(Lookup.order(found), question).filter { Lookup.site(it.address).isNotEmpty() && it.address !in seen }.distinctBy { Lookup.site(it.address) }.take(4)
+                val read = Lookup.about(Lookup.order(found), question).filter { Lookup.site(it.address).isNotEmpty() && it.address !in seen && (Research.isOn(it, question) || false.also { _ -> note("[about something else: ${Lookup.site(it.address)}]") }) }.distinctBy { Lookup.site(it.address) }.take(4)
                 steps.end(if (read.isEmpty()) "Nothing new came back" else "Found ${read.size} to read", pages = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) })
                 var good = 0
                 for (f in Lookup.best(read, asked, p.words, Research.PER_PAGE)) {
-                    if (good == 2 || pages >= Research.PAGES + 2) break
+                    if (good == 2 || pages >= Research.PAGES + 3) break
                     val page = WebPage(f.title.ifBlank { Lookup.site(f.address) }, f.address); seen += f.address; pages++
-                    val (wrote, held) = noteDown(said, f, question, p.what, points + fresh, more?.points)
+                    val got = noteDown(said, f, question, p.what, points + fresh, more?.points, plainly); val held = got.held; hard += got.hard.map { (t, clear) -> Point(t, page, p.what) to clear }
                     fresh += held.map { Point(it, page, p.what) }; if (held.isNotEmpty()) good++
-                    steps.end(when { held.isEmpty() -> if (more != null && wrote > 0) "Nothing new in it" else "Nothing in it that helps"; held.size == 1 -> "Wrote down one thing"; else -> "Wrote down ${held.size} things" }, pages = listOf(page))
+                    steps.end(when { held.isEmpty() -> if (got.hard.isNotEmpty()) "It's written for experts" else if (more != null && got.wrote > 0) "Nothing new in it" else "Nothing in it that helps"; held.size == 1 -> "Wrote down one thing"; else -> "Wrote down ${held.size} things" }, pages = listOf(page))
                 }
-                if (good == 0) missing += p.what
+                if (good == 0 && hard.none { it.first.part == p.what }) missing += p.what
             }
         } finally { looking(null) }
+        // Only pages for experts came back. Then the plainest of their notes are better than none.
+        if (fresh.size < 4) fresh += hard.sortedByDescending { it.second }.take(4 - fresh.size).map { it.first }
         points += fresh
         if (fresh.isEmpty()) when {
             // One search that fails is no reason to say there's no internet, when the others came back.
@@ -513,7 +525,7 @@ class GemmaBrain(
             steps.begin(What.WRITE)
             val lines = Research.lines(Prompts.clean(talker.say(Research.answer(question, use, Lookup.day(now()), said.text + (said.again?.let { a -> " (They asked for another try. Last time you said: ${Prompts.plain(a, 300)})" } ?: ""), more?.points.orEmpty()), Research.MOST, if (n == 0) .4f else .2f, said.seed + n * 31))).filter { Manners.broken(it) == null }
             steps.end(); steps.begin(What.COMPARE)
-            val kept = lines.filter { l -> val bare = if (Research.isPoint(l)) l.substringAfter(' ') else l
+            val kept = lines.filter { l -> if (Research.isHead(l)) return@filter true; val bare = if (Research.isPoint(l)) l.substringAfter(' ') else l
                 (Lookup.numbersHold(bare, said.copy(text = "$question ${said.text}"), sheet) && !Pretend.toHaveRead(bare) && talker.choose(Research.backed(use, question, bare), "AB")[0].also { note("[line %.2f".format(it) + ": $l]") } >= Research.BACKED).also { if (!it) note("[left out: $l]") } }
             steps.end(when { kept.size == lines.size -> "My notes say all of it"; kept.isEmpty() -> "My notes don't say that, so I'm not sending it"; else -> "Left out ${lines.size - kept.size} of ${lines.size} lines that my notes don't back up" }, lines.filter { it !in kept }.joinToString("\n").ifBlank { null })
             val easy = Research.everyday(kept.filter(Research::isPoint), "$question ${said.text}", 3) { it }.let { e -> kept.filter { !Research.isPoint(it) || it in e } }.also { if (it.size < kept.size) note("[trade words: ${(kept - it.toSet()).joinToString(" / ")}]") }

@@ -369,4 +369,15 @@ class LookupTest {
         val mind = Mind(alone = "It's what example.com says, and I checked it against that."); val r = ask("How sure are you?", web, mind, w)
         assertEquals("It's what example.com says, and I checked it against that.", r.text); assertTrue(web.asked.isEmpty()); assertTrue(mind.prompts.any { "it came from example.com" in it })
     }
+
+    @Test fun `news newer than the model gets the day with the question`() {
+        assertTrue(Lookup.isNews("Who won the last Formula 1 championship?", "Kimi Antonelli did.", 2026))
+        assertTrue(Lookup.isNews("Which foldable should I get?", "The one from 2026.", 2026))
+        assertFalse(Lookup.isNews("How much should I pay nurses for an interview?", "Agencies charge 22 percent.", 2026))
+        assertTrue("Today is Thursday" in Lookup.fits("q", "a", "Thursday, December 31, 2026")); assertFalse("Today" in Lookup.fits("q", "a"))
+    }
+    @Test fun `papers for researchers come last`() {
+        val f = listOf("https://www.sciencedirect.com/x", "https://ceur-ws.org/y", "https://plain.example/z", "https://another.example/w").map { Found("t", it, "text") }
+        assertEquals("https://plain.example/z", Lookup.order(f).first().address)
+    }
 }
