@@ -208,6 +208,12 @@ def run(new, old, more=True):
     done = t.go(scripts)
     if not more:
         return t
+    # A thing whose size works differently now: also made very wide on the big screen, and very narrow, each with a small step after it.
+    pulled = list(dict.fromkeys(steps[1]["target"] for steps, now, before in t.rows
+                                if len(steps) == 2 and steps[1]["do"] == "drag" and steps[1].get("from") == "bottom right" and any("size of" in l for l in now + before)))
+    pull = lambda i, dx: {"do": "drag", "target": i, "from": "bottom right", "dx": dx, "dy": 0}
+    for i in pulled[:2]:
+        t.go([[{"do": "unfold"}, {"do": "tap", "target": i}, pull(i, 200), pull(i, 40)], [{"do": "tap", "target": i}, pull(i, -110), pull(i, -40)]])
     # What can be done with a picked thing: every button that comes up for it, and then a tap on another thing.
     known, panel = {b for s in shots for b in _buttons(s)}, []
     kinds = {}

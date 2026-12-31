@@ -251,6 +251,13 @@ class NightHandsTest {
     }
 
     /** Where a thing on the board is, by its id, title or text. A frame is taken by its edge, because things lie on it. */
+    /** The middle of the open board, in dp. A panel beside it can take a part of the screen. */
+    private fun middle(): Offset {
+        val b = nodes().firstOrNull { it.words().second == "Board" }?.boundsInRoot
+        return if (b != null && b.width > 100 * density && b.height > 100 * density) Offset(b.center.x / density, b.center.y / density)
+        else Offset(if (folded) 208f else 355.5f, if (folded) 328.5f else 471f)
+    }
+
     private fun thing(target: String, from: String): Offset? {
         val file = File(app.filesDir, "boards").walkTopDown().firstOrNull { it.name == "board.json" } ?: return null
         val board = JSONObject(file.readText())
@@ -262,10 +269,9 @@ class NightHandsTest {
         val item = items.firstOrNull { it.optString("id").lowercase() in words } ?: items.firstOrNull { i -> named(i).any { it.equals(target, true) } }
             ?: items.firstOrNull { i -> named(i).any { target.contains(it, true) || it.contains(target, true) } } ?: return null
         if (nodes().none { it.words().second == "Board" }) error("no board is open now. Open it first: tap its name")
-        val w = if (folded) 416 else 711
-        val h = if (folded) 657 else 942
-        val x = (item.optDouble("x", 0.0) - cam.optDouble("centerX", 0.0)) * zoom + w / 2
-        val y = (item.optDouble("y", 0.0) - cam.optDouble("centerY", 0.0)) * zoom + h / 2
+        val middle = middle()
+        val x = (item.optDouble("x", 0.0) - cam.optDouble("centerX", 0.0)) * zoom + middle.x
+        val y = (item.optDouble("y", 0.0) - cam.optDouble("centerY", 0.0)) * zoom + middle.y
         val w2 = item.optDouble("w", 0.0) * zoom / 2
         val h2 = item.optDouble("h", 0.0) * zoom / 2
         if (from.isBlank() && item.optString("kind") == "Frame") return Offset((x - w2 + 3).toFloat() * density, y.toFloat() * density)
@@ -422,6 +428,7 @@ class NightHandsTest {
 
     private fun shot(note: String, ok: Boolean) = JSONObject().put("ok", ok).put("note", note)
         .put("width", if (folded) 416 else 711).put("height", if (folded) 657 else 942)
+        .put("middle", JSONArray(listOf(middle().x.toDouble(), middle().y.toDouble())))
         .put("screen", screen()).put("cut", cut()).put("saved", saved())
         .put("picture", if (folded) picture(416, 657) else picture(711, 942))
 

@@ -73,10 +73,11 @@ def _board(shot):
             c = b.get("camera") or {}
             z = c.get("zoom", 1)
             rows = []
+            mx, my = shot.get("middle") or (shot["width"] / 2, shot["height"] / 2)
             for it in b.get("items", [])[:20]:
                 w, h = it.get("w", 0) * z, it.get("h", 0) * z
-                x = (it.get("x", 0) - c.get("centerX", 0)) * z + shot["width"] / 2  # x and y are its middle
-                y = (it.get("y", 0) - c.get("centerY", 0)) * z + shot["height"] / 2
+                x = (it.get("x", 0) - c.get("centerX", 0)) * z + mx  # x and y are its middle
+                y = (it.get("y", 0) - c.get("centerY", 0)) * z + my
                 name = it.get("title") or it.get("text") or ""
                 rows.append(f'  {it.get("kind")} {it.get("id")}' + (f' "{name[:30]}"' if name else "") + f" at {x:.0f},{y:.0f} ({w:.0f}x{h:.0f})")
             return rows
