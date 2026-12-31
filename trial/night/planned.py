@@ -23,7 +23,7 @@ You do step {k} now, only this one: {goal}
 What to do there, all of it:
 {todo}{wrong}
 
-Answer with {answer}: from its first line to its last line, every line that stays and every line that is new. Nothing from above or below it, no explanations."""
+Answer with {answer}. No explanations."""
 
 PLACE = """{name} in {file} that you write anew. These lines stand right above it and stay:
 ```kotlin
@@ -275,12 +275,13 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         ok, told = t.put(step["file"], [(at[0][0], at[0][1], ready)])
         log.append({"tool": "Edit", "args": {"file_path": step["file"], "edits": [(at[0][0], at[0][1], ready)], "by": "code"}, "told": told[:3000]})
         return "" if ok else told
-    answer = "the whole place as it reads after this step, in one ```kotlin block" if many == 1 else \
-        f"{many} ```kotlin blocks, one for each place in their order. A block is the whole place as it reads after this step, and nothing of the other places"
+    answer = ("the whole place as it reads after this step, in one ```kotlin block" if many == 1 else
+              f"{many} ```kotlin blocks, one for each place in their order. A block is the whole place as it reads after this step, and nothing of the other places") + \
+        ": from its first line to its last line, every line that stays and every line that is new. Nothing from above or below it"
     if step.get("insert"):
         lo, hi = at[0]
         where = INSERT.format(file=step["file"], above="\n".join(rows[max(0, lo - 1 - step.get("show", 12)):lo - 1]), line=rows[lo - 1], below="\n".join(rows[lo:lo + 6]))
-        answer = "only your new lines, in one ```kotlin block, and don't write any line again that is there"
+        answer = "only your new lines, in one ```kotlin block. Don't write any line again that stands there already, not above them and not below them"
     r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=4500, think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
     code = fenced(r["content"])
     if r["finish"] == "loop" or not code:
@@ -290,6 +291,10 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
     if any(lazy(c, t.ws.read(step["file"])) for c in code):
         return "It leaves lines out and only says so in a comment. Write every line."
     code = [bare(c, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], o) or c for c, o, (lo, hi) in zip(code, old, at)]
+    if step.get("insert") and (more := coder_kt.typed_again(rows, at[0][0], step.get("show", 12), fenced(r["content"])[0])):
+        ok, told = t.put(step["file"], [more])  # it wrote the whole piece with the new lines in it, and nothing got lost
+        log.append({"tool": "Edit", "args": {"file_path": step["file"], "edits": [more]}, "told": told[:3000]})
+        return "" if ok else told
     if not step.get("insert"):
         code = [coder_kt.same_ends(coder_kt.without_copies(c, o, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5]), o) for c, o, (lo, hi) in zip(code, old, at)]
     if step.get("insert"):

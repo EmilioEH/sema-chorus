@@ -154,6 +154,32 @@ def same_ends(new, old):
     return new
 
 
+def typed_again(rows, line, show, code):
+    """Asked for new lines in front of [line] only, a model types the lines above once more with the new ones among them. Fine when every old line is
+    still there, in its order. Returns (first line, last line, the code) for an edit, or None."""
+    def plain(x):
+        return x.strip() if not x.strip().startswith(("//", "*", "/*")) else ""
+    new = [plain(x) for x in code.split("\n")]
+    first = next((x for x in new if len(x) > 3), None)
+    starts = [i for i in range(max(0, line - 1 - show), line - 1) if plain(rows[i]) == first]
+    if len(starts) != 1:
+        return None
+    at, last, j = starts[0], None, 0
+    for i in range(at, min(len(rows), line + 6)):
+        r = plain(rows[i])
+        if not r:
+            continue
+        k = next((n for n in range(j, len(new)) if new[n] == r), None)
+        if k is None:
+            break
+        j, last = k + 1, i
+    if last is None or last < line - 2 or line - 1 - at < 3 or any(len(x) > 3 for x in new[j:]) or open_ends(code) != open_ends("\n".join(rows[at:last + 1])):
+        return None
+    while at and rows[at - 1].strip().startswith(("//", "*", "/*")) and code.lstrip().startswith(("//", "*", "/*")):
+        at -= 1
+    return at + 1, last + 1, code
+
+
 def hoist_consts(before, after):
     """A new `const val` inside of a function or between its parameters can't be there. It goes on a line of its own in front of the outermost function."""
     had = set(re.findall(r"\bconst val (\w+)", before))

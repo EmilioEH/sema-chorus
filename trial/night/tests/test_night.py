@@ -874,6 +874,13 @@ class PlannedTest(unittest.TestCase):
         for hard in ("Where Style is called, pass onStop: when a.on is true a function that stops, otherwise null.", "Under c add var d, done exactly like c.", "Give Nobody a parameter `y: Int = 2`."):
             self.assertEqual(([], hard), new(hard))
 
+    def test_the_whole_piece_typed_again_is_fine_when_nothing_is_lost(self):
+        rows = "a()\n// Two buttons.\nRow {\n    Box(1) {\n        x()\n    }\n}\nb()".split("\n")
+        code = "// Three buttons.\nRow {\n    Box(1) {\n        x()\n    }\n    Box(2) {\n        y()\n    }\n}"
+        self.assertEqual((2, 7, code), kt.typed_again(rows, 7, 5, code))
+        self.assertIsNone(kt.typed_again(rows, 7, 5, code.replace("        x()\n", "")))
+        self.assertIsNone(kt.typed_again(rows, 7, 5, "    Box(2) {\n        y()\n    }"))
+
     def test_new_lines_have_one_spot(self):
         from night import written
         text = ('fun A() {\n    val c = b(\n        1,\n    )\n    for (s in sections) {\n        Box { }\n    }\n    Heading("Board")\n    Box(\n        Modifier.x { say = "Fit" },\n    ) {\n        Icon()\n    }\n}')
