@@ -174,13 +174,13 @@ def in_front(s):
     if s["last"] - s["first"] < 45 or not new or not old:
         return s
     also = [x.strip() for x in re.split(r"(?<=[\w)\"][.;]) ", s["change"]) if not re.search(r"\b(wrap|condition|original|existing|old)\b", x, re.I) and new[2] not in x]
-    return {**s, "last": s["first"], "goal": f"When {new[1]} is true there is a new look, in front of the old code.", "change": f"The line that is there stays as it is, and what comes after it too. In front of it put the look for {new[1]}: if ({new[1]}) {{ ... return }}. "
+    return {**s, "insert": True, "last": s["first"], "goal": f"When {new[1]} is true there is a new look, in front of the old code.", "change": f"Your new lines are one block: if ({new[1]}) {{ ... return }}. "
                                                f"In there {new[2].strip()}. " + " ".join(also) + " Its last line is return."}
 
 
 def as_job(task, d):
     d["steps"] = [in_front(s) for s in d["steps"]]
-    return {"wish": task["request"], "sees": d["sees"], "steps": [{"goal": s["goal"], "file": s["file"], "lines": f"{s['first']}-{s['last']}", "change": s["change"]} for s in ordered(d["steps"])]}
+    return {"wish": task["request"], "sees": d["sees"], "steps": [{"goal": s["goal"], "file": s["file"], "lines": f"{s['first']}-{s['last']}", "change": s["change"], **({"insert": True} if s.get("insert") else {})} for s in ordered(d["steps"])]}
 
 
 def make(t, task, brief, llm, lessons=(), think=3000, memory=None):

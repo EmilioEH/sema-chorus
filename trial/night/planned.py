@@ -37,6 +37,14 @@ And these right below it, they stay too:
 ```"""
 
 
+INSERT = """This is the place in {file}. Your new lines go in right above the line that is marked, and all of this stays:
+```kotlin
+{above}
+{line}    // <- your new lines go above this one
+{below}
+```"""
+
+
 REPAIR = """His wish: {wish}
 
 The work was planned like this, and all of it is in:
@@ -76,6 +84,8 @@ def places(ws, start_text, step, room=0):
     text, out = ws.read(step["file"]), []
     for a, b in sorted(_spans(step["lines"])):
         lo = max(1, moved(start_text, text, a) - room, out[-1][1] + 1 if out else 1)
+        if step.get("insert") and a > 1:  # what was put in front belongs to it
+            lo = moved(start_text, text, a - 1) + 1
         # Lines that were put in behind the last one belong to it too.
         after = start_text.split("\n")[b:b + 1]
         hi = max(lo, moved(start_text, text, b + 1) - 1 if after else text.count("\n") + 1)
@@ -94,6 +104,17 @@ def lazy(code, had):
     """Does it leave lines out and only say so?"""
     had = {l.strip() for l in had.split("\n")}
     return any(re.match(r"(//\s*)?(\.\.\.|…)|//.*\b(rest of|existing code|unchanged|as before|remaining)\b", l.strip(), re.I) for l in code.split("\n") if l.strip() not in had)
+
+
+def icons(repo, text):
+    """A plan says "a Map icon", the app calls it ToolIcons.Map."""
+    out = []
+    for w in dict.fromkeys(re.findall(r"\b([A-Z][a-z]\w+)(?: |-)[Ii]con\b", text)):
+        for f in repo.kotlin(True):
+            for d in repo.decls(f):
+                if d["name"] == w and d["kind"] == "val" and str(d.get("in") or "").split(".")[-1].endswith("Icons") and f"{w} icon is" not in " ".join(out):
+                    out.append(f"The {w} icon is {str(d['in']).split('.')[-1]}.{w}.")
+    return "\n" + " ".join(out) + "\n" if out else ""
 
 
 def used(repo, step, shown, most=60):
@@ -244,6 +265,10 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         return "" if ok else told
     answer = "the whole place as it reads after this step, in one ```kotlin block" if many == 1 else \
         f"{many} ```kotlin blocks, one for each place in their order. A block is the whole place as it reads after this step, and nothing of the other places"
+    if step.get("insert"):
+        lo, hi = at[0]
+        where = INSERT.format(file=step["file"], above="\n".join(rows[max(0, lo - 13):lo - 1]), line=rows[lo - 1], below="\n".join(rows[lo:lo + 6]))
+        answer = "only your new lines, in one ```kotlin block, and don't write any line again that is there"
     r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=4500, think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
     code = fenced(r["content"])
     if r["finish"] == "loop" or not code:
@@ -253,6 +278,12 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
     if any(lazy(c, t.ws.read(step["file"])) for c in code):
         return "It leaves lines out and only says so in a comment. Write every line."
     code = [bare(c, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], o) or c for c, o, (lo, hi) in zip(code, old, at)]
+    if step.get("insert"):
+        new = bare(code[0], rows[max(0, at[0][0] - 13):at[0][0] - 1], rows[at[0][0] - 1:at[0][0] + 6], "")
+        left = missing(step["change"], new)
+        if strict and left:
+            return "Not in it: " + ", ".join(n for _, ns in left for n in ns)
+        code = [new + "\n" + old[0]] if new.strip() else old
     edits = [(lo, hi, c) for (lo, hi), c, o in zip(at, code, old) if c != o]
     if not edits:
         return SAME
@@ -313,7 +344,7 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
             if same == 2 and not missing(step.get("change", ""), start_text):
                 return ""  # it is like that already, as far as code can tell, and the tests come later
             wrong = note + f"\n\nAn earlier answer could not be used. {bad[:1500]}"
-        for _ in range(2 if not bad else 0):
+        for _ in range(2 if not bad and not step.get("insert") else 0):
             # What it left out is a small step of its own, with its code so far as the start.
             rows = t.ws.read(step["file"]).split("\n")
             code = "\n".join("\n".join(rows[lo - 1:hi]) for lo, hi in places(t.ws, start_text, step))
@@ -378,6 +409,7 @@ def carry_out(job, t, llms, log, skip=False):
 
     def do(k, s, **how):
         more = "\n" + draft.look_up(t.repo, s["also"]) + "\n" if s.get("also") else ""
+        more += icons(t.repo, s["goal"] + " " + s.get("change", ""))
         more += used(t.repo, s, places(t.ws, first[s["file"]], s))
         ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], more=more, **{"todo": points(s.get("change", "")), **here})
         return one_step(t, llms, ask, log, s, first[s["file"]], more, **how)
