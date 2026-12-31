@@ -1,6 +1,6 @@
 {
-  "name": "planned-check-2",
-  "parallel": 4,
+  "name": "planned-check-3",
+  "parallel": 5,
   "options": {
     "series": true,
     "rounds": 0,
@@ -18,7 +18,21 @@
         "cudo-draw-rail"
       ],
       "minutes": 300,
-      "first_seed": 4,
+      "first_seed": 5,
+      "jobs": 1,
+      "options": {
+        "job": "night/planned_jobs/draw-rail.json"
+      }
+    },
+    {
+      "models": [
+        "qwen"
+      ],
+      "tasks": [
+        "cudo-draw-rail"
+      ],
+      "minutes": 300,
+      "first_seed": 6,
       "jobs": 1,
       "options": {
         "job": "night/planned_jobs/draw-rail.json"
@@ -32,7 +46,7 @@
         "cudo-map-pill"
       ],
       "minutes": 300,
-      "first_seed": 4,
+      "first_seed": 5,
       "jobs": 1,
       "options": {
         "job": "night/planned_jobs/map-pill.json"
@@ -46,7 +60,7 @@
         "cudo-menu-side"
       ],
       "minutes": 300,
-      "first_seed": 4,
+      "first_seed": 5,
       "jobs": 1,
       "options": {
         "job": "night/planned_jobs/menu-side.json"
@@ -60,7 +74,7 @@
         "cudo-zoom-percent"
       ],
       "minutes": 300,
-      "first_seed": 4,
+      "first_seed": 5,
       "jobs": 1,
       "options": {
         "job": "night/planned_jobs/zoom-percent.json"
