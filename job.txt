@@ -1,0 +1,6 @@
+   0.6 min  YOU   Make me a plant watering list, so I know which plant needs water today
+   1.2 min  SEMA  Tell me about the last time you checked your plants. What did you notice?  [Just build it]
+   2.1 min  YOU   I forget which one I watered
+   2.1 min  SEMA  So you need to track when you last watered each plant. I'd open on a list of your plants, showing the last time each one got water. Should it show the next time it needs water, or just a log of when you did water it?  [Next water time, Water log, Just build it]
+   2.2 min  YOU   About ten plants at home
+   2.2 min  SEMA  That's enough to go on. Should I write the plan for Plant Schedule?  [Just build it, Not yet]
