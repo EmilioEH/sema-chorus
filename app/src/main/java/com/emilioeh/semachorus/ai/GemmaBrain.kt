@@ -97,10 +97,10 @@ class GemmaBrain(
 
         // Where an answer came from and what you really wrote: the app knows that, and the model makes it up. See [Record].
         if (question == null && screen == null) {
-            if (Record.asksWhence(said.text)) Record.meant(said, world)?.let { return origin(said, world, it) }
+            if (Record.asksWhence(said.text)) Record.meant(said, world)?.let { note("[where from: ${it.text.take(60)}]"); return origin(said, world, it) }
             Record.asksWho(said, world)?.let { asks -> whoSaid(said, world, asks)?.let { return it } }
             // "What should we do?" wants somebody who goes first. With work waiting in the Inbox, that comes first.
-            if (Lead.asks(said.text) && world.waitingItems(said.projectId).isEmpty() && world.waitingQuestion(said) == null) return converse(said, world, Lead.told(world, said), lead = true)?.takeIf { Lead.leads(it.text) } ?: Reply(Lead.plainly(said.seed))
+            if (Lead.asks(said.text) && world.waitingItems(said.projectId).isEmpty() && world.waitingQuestion(said) == null) { note("[goes first]"); return converse(said, world, Lead.told(world, said), lead = true)?.takeIf { if (Lead.picking(said, world) != null) Lead.picks(it.text) else Lead.leads(it.text) } ?: Reply(Lead.plainly(said.seed)) }
         }
 
         // "What if we web search to learn more about android apps?", after "tiny apps? That's no fun": that is for Sema, so that it makes better ones.
@@ -136,7 +136,7 @@ class GemmaBrain(
             if (world.chat.lastOrNull { it.id < said.id && !it.mine }?.text == Lookup.WHAT && Gist.hasSubject(said.text) && !Agreed.saysNew(said.text) && !Moods.isHard(said.text) && Fixed.drops(said.text).not()) lookUp(said.copy(text = if (Lookup.wants(said.text) || Prompts.isQuestion(said.text)) said.text else "Look up ${said.text}"), world, must = true)?.let { return it }
             Lookup.withPlace(said, world)?.let { asked -> lookUp(said.copy(text = asked), world, must = true)?.let { return it } }
             // "I meant the bird": then the search was for the wrong thing, and talking about it doesn't help.
-            if (Lookup.corrects(said, world)) lookUp(said, world, must = true)?.let { return if (it.pages.isNotEmpty() && Lookup.wrongMeaning(said.text)) it.copy(text = Lookup.MIXED_UP + it.text) else it }
+            if (Lookup.corrects(said, world)) { note("[the wrong thing]"); lookUp(said, world, must = true)?.let { return if (it.pages.isNotEmpty() && Lookup.wrongMeaning(said.text)) it.copy(text = Lookup.MIXED_UP + it.text) else it } }
             val must = Lookup.wants(said.text) || deep || asks && (Lookup.isFresh(said.text) || Lookup.isNow(said.text))
             if (!Explain.goesOn(said, world) && (if (fact) !world.names(said.text) && !inHere.containsMatchIn(said.text) && (Lookup.isHowTo(said.text) || !Truth.means(said, world)) else !aboutTheApp(said, world) && !Truth.asksForNews(said.text)) && (!Moods.isOpinion(said.text) && !Moods.isIdea(said.text) || fact && Lookup.asksWorth(said.text)) && (must || Lookup.narrows(said, world) || asks && world.settings.online != false && fact))
                 lookUp(said, world, must)?.let { return it }
@@ -233,15 +233,15 @@ class GemmaBrain(
                 Claims.claimsWork(text, world) -> "says it is working on something"
                 n < 2 && !asIs && can().online && Lookup.excuses(text) -> "says it can't look things up"
                 n < 2 && !asIs && Conversation.runsDown(text) -> "puts itself down"
-                n < 2 && lead && !Lead.leads(text) -> "gives the question back"
+                n < 2 && lead && !(if (Lead.picking(said, world) != null) Lead.picks(text) else Lead.leads(text)) -> "gives the question back"
                 n < 2 && !asIs && !lead && asked && Record.onlyAsks(text) -> "only asks back"
                 n < 2 && !self && Pretend.toHaveRead(text) && Research.last(said, world) == null -> "says it read something"
-                Manners.copied(text, seen) -> "said before"; text.length > 600 -> "too long"; else -> null
+                Manners.copied(if (lead) text.replace(Lead.OFFER, "") else text, seen) -> "said before"; text.length > 600 -> "too long"; else -> null
             }
             if (bad != null) { note("[again, $bad: $text]"); steps.end("Not sent: ${why(bad)}", text.ifBlank { null }); saying(null); if ("rough day" in bad) told = listOfNotNull(extra, KIND).joinToString(" "); if ("look things up" in bad) told = listOfNotNull(extra, Lookup.CAN_LOOK).joinToString(" "); if ("itself down" in bad) told = listOfNotNull(extra, Conversation.STAND).joinToString(" "); if ("read something" in bad) told = listOfNotNull(extra, Pretend.TOLD).joinToString(" "); if ("only asks" in bad) told = listOfNotNull(told, "They asked you something. Answer that first, plainly.").joinToString(" "); if ("question back" in bad) told = listOfNotNull(extra, "Your last try only gave the question back: “${text.take(200)}”").joinToString(" "); continue }
             // "You're totally right, I'm still learning that": nobody had said it.
             if (!asIs) Record.putsInYourMouth(text)?.let { one ->
-                steps.begin(What.CHAT); val not = talker.choose(Record.inThere(one, Record.yours(said.id + 1, world.with(said), 8).map { it.second }), "AB")[0]; note("[you never said that %.2f: $one]".format(not))
+                steps.begin(What.CHAT); val not = notThere(one, Record.yours(said.id + 1, world.with(said), 8).map { it.second }); note("[you never said that %.2f: $one]".format(not))
                 if (not < Record.SURELY_NOT) { steps.end("You said something like that"); null } else { steps.end("Not sent like this: it had you say something you didn't", text); one }
             }?.let { one -> if (n < 2) { saying(null); told = listOfNotNull(extra, Record.dontPut(one)).joinToString(" "); true } else { Record.without(text, one).takeIf { it.length > 11 }?.let { text = it }; null } }?.let { continue }
             if ((about || !Limits.refuses(text)) && (a() == null || Claims.toCheck(text, said, world, about))) {
@@ -309,13 +309,18 @@ class GemmaBrain(
         return r.copy(text = if (r.pages.isNotEmpty() && r.from != null && r.from != Lookup.MEMORY) "$none ${Record.CHECKED} ${r.text}" else if (r.text == Lookup.OFFLINE) "$none I can't get online to check it right now." else "$none ${r.text}")
     }
 
+    /** Asked both ways round, because a small model leans towards one letter. */
+    private suspend fun notThere(piece: String, yours: List<String>) = (talker.choose(Record.inThere(piece, yours), "AB")[0] + talker.choose(Record.inThere(piece, yours, noFirst = false), "AB")[1]) / 2
+
     /** "When did I say that?" gets your own words, or a plain "you didn't". The model only points, and the app quotes. */
     private suspend fun whoSaid(said: Msg, world: World, asks: Record.Asks): Reply? {
         if (asks == Record.Asks.WHAT) return Record.lastWords(world, said)?.let { Reply(it) }
         val claim = Record.claim(said, world) ?: return null; val yours = Record.yours(claim.id, world); val piece = Record.piece(claim)
+        if (asks == Record.Asks.RIGHT && !Record.didAgree(said, world)) return Reply(Record.DIDNT_AGREE)
+        if (Record.admits(claim.text)) return Reply(converse(said, world, Record.again(claim), asIs = true)?.text?.takeIf(Record::admits) ?: Record.plainly(Record.Asks.NEVER))
         steps.begin(What.CHAT)
         if (yours.isNotEmpty()) {
-            val not = talker.choose(Record.inThere(piece, yours.map { it.second }), "AB")[0]; note("[not in there %.2f: $piece]".format(not))
+            val not = notThere(piece, yours.map { it.second }); note("[not in there %.2f: $piece]".format(not))
             if (not < Record.NOT_THERE) { val likely = if (yours.size == 1) listOf(1f) else talker.choose(Record.which(piece, yours.map { it.second }), "ABCDEFGHIJKL".take(yours.size)); val (m, words) = yours[likely.withIndex().maxBy { it.value }.index]; steps.end("Found: “${words.take(160)}”")
                 return Reply(when (asks) { Record.Asks.RIGHT -> "About this, from you: “${Prompts.plain(words, 240)}”"; Record.Asks.NEVER -> "I went by this, from you: “${Prompts.plain(words, 240)}” If I read that wrong, tell me."; else -> Record.youDid(m, words) }) }
         }

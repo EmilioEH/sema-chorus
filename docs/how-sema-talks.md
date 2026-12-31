@@ -59,6 +59,19 @@ Since December 30, 2026. Emilio on build 120: "sema just seems kinda dumb and un
 - Only search words and a sentence that Sema writes about what they are for leave the phone, and only after the private filter has read both. Never your own message.
 - While Sema works, one small label under the pearl says what goes on, and the chat shows only dots. Nothing about the work stays under an answer. Emilio on build 149, December 30, 2026: "I don't want see how under each message. I want just some text indicator of work under sema pearl."
 
+- What is popular or new right now always gets looked up. A model on a phone stopped reading long ago, and "people are really into that these days" sounds just as sure when it's made up.
+- "I meant the bird, not the coding language" is a new search and not an apology. Every search knows today's date, and says a word with two meanings in another way.
+
+## What the app knows better than the model
+
+Since December 31, 2026. In a real chat Sema agreed with something nobody had said, stood by it, and answered "so you found that online?" with a question of its own. Played again, it said "yep, I did a quick check" four times out of five. There had been no check. See `talk/Record.kt`.
+
+- "Did you look that up?", "what's the source?": the app answers, from what is saved with the answer. When nothing was behind it, it says so first and looks it up then.
+- "When did I say that?", "I never said that": the app goes through what was really written in this chat. Said? Then it quotes it. Not said? Then Sema says "you didn't, I got that wrong", without excuses.
+- Before "you're right that..." or "like you said" goes out, the same check runs. Nobody gets words put in their mouth.
+- "What should we do?" wants somebody who goes first: two ideas and a pick, and never the question back.
+- The check after each answer only knows what is true about Sema, the app and the work, and the list behind the pearl says just that.
+
 ## When the talk is about Sema itself
 
 Emilio on build 149: "Tiny apps? That's no fun", then "What if we web search to learn more about android apps?" He meant: so that Sema makes better ones. Sema told him where to download apps.

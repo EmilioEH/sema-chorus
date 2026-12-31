@@ -65,6 +65,8 @@ class RecordTest {
         for (t in listOf("I'm not sure. Anyway, what should we do?", "what should we make", "you pick", "idk, you tell me", "any other ideas?", "let's build something", "so what now", "got any app ideas for me?", "I don't know, you tell me")) assertTrue(t, Lead.asks(t))
         for (t in listOf("what should we do about the blue button", "let's build a tea timer", "what should I cook tonight", "tell me about whales", "what do we do if it rains", "ideas are cheap", "what should the button say")) assertFalse(t, Lead.asks(t))
         assertFalse(Lead.leads("We should figure out what the little app is actually for!")); assertFalse(Lead.leads("What do you want to make?"))
+        val two = chat("what should we make", "A bin checker with tonight's color, or a list of plants with the last water day. I'd start with the bins, because the trash can't wait.")
+        assertTrue(Lead.told(two, two.says("you pick")).contains("Take one of those")); assertTrue(Lead.told(two, two.says("any other ideas?")).contains("Offer two small apps"))
         for (i in 0..11) { val t = Lead.plainly(i); assertTrue(t, Lead.leads(t)); assertNull(t, Limits.offered(t, null)); assertNull(t, Manners.broken(t)) }
     }
     @Test fun whatIsGoingOnRightNow() {
@@ -78,5 +80,14 @@ class RecordTest {
         for (t in listOf("no thanks", "not bad", "cool, that helps", "nice, how long does it take to learn?")) assertFalse(t, Lookup.corrects(w.says(t), w))
         assertFalse(chat("hi", "hey").let { Lookup.corrects(it.says("I meant the bird"), it) })
         assertTrue(Research.plan(w.says("the bird!!"), w, today = "Thursday, December 31, 2026").contains("search for 2026"))
+    }
+    @Test fun itTakesNothingBack() {
+        val sorry = chat("Tea is nice.", "You're so right about mornings!", "when did I say that?", "You didn't say that, I got it wrong.")
+        assertTrue(Record.admits(Record.claim(chat("Tea is nice.", "You didn't say that, I got it wrong.").let { it.says("when did I say that?") }, chat("Tea is nice.", "You didn't say that, I got it wrong."))!!.text))
+        assertTrue(Record.didAgree(sorry.says("I'm right about what?"), sorry))
+        val none = chat("Tea is nice.", "We could make a tea timer.")
+        assertFalse(Record.didAgree(none.says("I'm right about what?"), none))
+        // A question in the middle is left out, and the quote shows that.
+        assertEquals("I like tea. … I hate mornings.", Record.yours(3, chat("I like tea. Do you? I hate mornings.", "Ha.")).single().second)
     }
 }

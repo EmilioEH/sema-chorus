@@ -35,6 +35,7 @@ struct Talk {
     // short question about it (is that true?) gets the other one.
     std::array<std::vector<llama_token>, 2> kept;
     int places = 1, at = 0;
+    int over = 0;  // how often it had to read all of it again, see read()
     std::vector<llama_token> & read() { return kept[(size_t) at]; }
     std::atomic<bool> stop{false};
     bool prose = true;  // writes words, not code
@@ -106,6 +107,18 @@ void read(Talk & t, const std::string & prompt, int room) {
     if (same < t.read().size() && !llama_memory_seq_rm(memory, t.at, (llama_pos) same, -1)) {
         llama_memory_seq_rm(memory, t.at, -1, -1);
         same = 0;
+    }
+    // Every other layer of Gemma only looks back a short way (512 pieces of words), and the engine writes over what those
+    // layers don't need for the words that come next. After going back in the text they do need it. The engine says
+    // nothing then, and the model answers with a hole in its memory: until December 31, 2026 the same question got 72%
+    // at the start of a talk and 25% later on. The engine's own server checks for this in the same way.
+    if (const int back = llama_model_n_swa(t.model); same > 0 && back > 0) {
+        const llama_pos first = llama_memory_seq_pos_min(memory, t.at);
+        if (first < 0 || first > std::max(0, (int) same - back + 1)) {
+            llama_memory_seq_rm(memory, t.at, -1, -1);
+            same = 0;
+            t.over++;
+        }
     }
     t.read().resize(same);
     const size_t batch = llama_n_batch(t.ctx);

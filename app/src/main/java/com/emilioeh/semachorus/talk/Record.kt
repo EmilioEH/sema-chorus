@@ -103,16 +103,16 @@ object Record {
     private val small = setOf("when", "said", "that", "this", "never", "didn", "tell", "told", "ever", "even", "actually", "really", "imply", "implied", "mean", "meant", "mention", "mentioned", "asked", "anything", "something", "about", "which", "would", "have", "what", "where", "with", "just", "your", "you're", "those", "words", "mouth", "putting", "already", "wanted", "want", "right", "there", "they", "then", "well", "wait", "think", "remember")
 
     /** What you stated before that, without your questions: a question puts nothing on record. The newest last. */
-    fun yours(before: Int, world: World, most: Int = 12) = world.chat.filter { it.mine && it.id < before }.mapNotNull { m -> m.text.split(sentence).filter { !it.trimEnd().endsWith("?") }.joinToString(" ").trim().ifEmpty { null }?.let { m to it } }.takeLast(most)
+    fun yours(before: Int, world: World, most: Int = 12) = world.chat.filter { it.mine && it.id < before }.mapNotNull { m -> m.text.split(sentence).map { if (it.trimEnd().endsWith("?")) "…" else it }.joinToString(" ").replace(Regex("(… ?)+"), "… ").trim(' ', '…').ifEmpty { null }?.let { m to it } }.takeLast(most)
     /** The part of its message that puts something in your mouth. */
     fun piece(claim: Msg) = claim.text.split(sentence).filter { puts.containsMatchIn(flat(it)) }.joinToString(" ").ifBlank { claim.text }
     /**
      * Five ways to ask this were tried on 18 pairs with the real model, on December 31, 2026. Four of them said yes or no
-     * whatever was there. This one knew all ten that were made up. Of eight that were said, it missed three that were said in other words.
+     * whatever was there. This one, asked both ways round, knew all 13 that were made up, and 8 of 10 that were said.
      */
-    fun inThere(piece: String, yours: List<String>) = Prompts.turn("user", "Somebody claims: “${Prompts.plain(piece, 400)}”\n\nEverything that “you” wrote:\n${yours.joinToString("\n") { "- ${Prompts.plain(it, 300).replace("\n", " ")}" }.ifEmpty { "- (nothing)" }}\n\nIs what is claimed about “you” really in there?\nA. No, it isn't in there.\nB. Yes, it is.\nAnswer with one letter.") + Prompts.ANSWER
+    fun inThere(piece: String, yours: List<String>, noFirst: Boolean = true) = Prompts.turn("user", "Somebody claims: “${Prompts.plain(piece, 400)}”\n\nEverything that “you” wrote:\n${yours.joinToString("\n") { "- ${Prompts.plain(it, 300).replace("\n", " ")}" }.ifEmpty { "- (nothing)" }}\n\nIs what is claimed about “you” really in there?\n${if (noFirst) "A. No, it isn't in there.\nB. Yes, it is." else "A. Yes, it is.\nB. No, it isn't in there."}\nAnswer with one letter.") + Prompts.ANSWER
     fun which(piece: String, yours: List<String>) = Prompts.turn("user", "What the user wrote in a chat:\n${yours.withIndex().joinToString("\n") { (i, t) -> "${'A' + i}. “${Prompts.plain(t, 300).replace("\n", " ")}”" }}\n\nLater the assistant wrote: “${Prompts.plain(piece, 400)}”\n\nWhich of the user's lines is that about?\nAnswer with one letter.") + Prompts.ANSWER
-    const val NOT_THERE = .5f; const val SURELY_NOT = .7f
+    const val NOT_THERE = .6f; const val SURELY_NOT = .75f
 
     private val clock = java.time.format.DateTimeFormatter.ofPattern("h:mm a", java.util.Locale.US)
     fun youDid(m: Msg, words: String = m.text, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()) = "You did, at ${java.time.Instant.ofEpochMilli(m.at).atZone(zone).format(clock)}: “${Prompts.plain(words, 240)}”"
@@ -124,6 +124,12 @@ object Record {
     private val denies = Regex("\\byou (didn'?t|never|did not|hadn'?t)\\b|\\bnothing you said\\b|\\b(put|putting) words\\b|\\bi (made (that|it) up|invented)\\b", RegexOption.IGNORE_CASE)
     fun admits(text: String) = flat(text).let { denies.containsMatchIn(it) && !it.trimEnd().endsWith("?") && !Regex("\\byou're (still |totally )?right (that|about)\\b", RegexOption.IGNORE_CASE).containsMatchIn(it) }
     fun told(claim: Msg) = "The truth: you wrote “${Prompts.plain(piece(claim), 300)}”, and they never said or meant that. It was your mistake. Say plainly that they didn't say it and that you got it wrong, in one or two short sentences, warm and without excuses. Don't stand by it, don't explain how you work, and ask nothing."
+    /** It owned up a moment ago, and you ask once more. Looking for your words again once found some that had nothing to do with it. */
+    fun again(claim: Msg) = "The truth: they never said it, and you owned up to that a moment ago: “${Prompts.plain(claim.text, 300)}” Say once more, in one short sentence, that they didn't say it and that the mistake was yours. Don't stand by it, don't explain how you work, and ask nothing."
+    private val agreed = Regex("\\b(right|correct|exactly|true|agree[d]?|spot on|good point|fair point|yep|yeah|yes)\\b", RegexOption.IGNORE_CASE)
+    /** "I'm right about what?", and Sema did say something like that. */
+    fun didAgree(said: Msg, world: World) = world.chat.filter { it.id < said.id && !it.mine && it.text.isNotBlank() }.takeLast(4).any { agreed.containsMatchIn(flat(it.text)) }
+    const val DIDNT_AGREE = "I don't see where I said you were right. Which part do you mean?"
     fun plainly(asks: Asks) = if (asks == Asks.RIGHT) "Nothing you said, actually. I agreed with something you never said. My mistake." else "You didn't. I got that wrong, sorry."
 
     // ---- before it goes out ----
@@ -153,15 +159,21 @@ object Lead {
         ")\\W*$", RegexOption.IGNORE_CASE)
     fun asks(text: String) = text.replace('\u2019', '\'').trim().let { it.length < 110 && asks.containsMatchIn(it) }
 
+    private val yourPick = Regex("\\b(you|u) (pick|choose|decide|say)\\b|\\bup to you\\b|\\byour (call|pick|choice)\\b|\\bdealer'?s choice\\b", RegexOption.IGNORE_CASE)
+    /** "You pick", with two ideas on the table, means one of those. Null when there are none. */
+    fun picking(said: Msg, world: World): String? = world.chat.lastOrNull { it.id < said.id && !it.mine }?.text?.takeIf { yourPick.containsMatchIn(said.text) && leads(it) && pick.containsMatchIn(it.replace('\u2019', '\'')) }
     fun told(world: World, said: Msg): String {
+        picking(said, world)?.let { return "They leave the choice to you. You offered: “${Prompts.plain(it, 400)}” Take one of those, say which one it is and in a sentence what it will show or do when they open it. Bring up nothing new. You may end with “$OFFER”, and ask nothing else." }
         val named = world.chat.filter { !it.mine && it.id < said.id }.takeLast(6).any { offered.findAll(it.text).count() > 0 }
-        return "They want you to go first, so don't give the question back. Offer two small apps that you could make for them, each in one short sentence that says what it does for them on a normal day. When they told you about something that bugs them or that they like, start from that. Otherwise think of everyday life at home." + (if (named) " Not one that you already brought up here." else "") + " Then say which one you'd make first and why, in a few words. You may end with “Want me to make it?”, and ask nothing else."
+        return "They want you to go first, so don't give the question back. Offer two small apps that you could make for them, each in one short sentence that says what it does for them on a normal day. When they told you about something that bugs them or that they like, start from that. Otherwise think of everyday life at home. It has to work by tapping and typing while it's open: nothing that reminds, alerts, listens, measures or scans." + (if (named) " Not one that you already brought up here." else "") + " Then say which one you'd make first and why, in a few words. You may end with “$OFFER”, and ask nothing else."
     }
     private val offered = Regex("\\b(i'd (make|build|start)|we could (make|build))\\b", RegexOption.IGNORE_CASE)
     private val pick = Regex("\\bi'?d (make|start|go|pick|build|begin|take|do|choose)\\b", RegexOption.IGNORE_CASE)
+    fun picks(text: String) = text.length > 40 && !Record.onlyAsks(text)
     /** Two sentences at least, and something in it to say yes to. */
     fun leads(text: String) = text.replace('\u2019', '\'').split(Regex("(?<=[.!?…:])\\s+")).filter { it.isNotBlank() }.let { l -> (l.count { !it.trimEnd().endsWith("?") } >= 2 || pick.containsMatchIn(text.replace('\u2019', '\''))) && text.length > 90 && !Regex("\\b(figure out|decide|think about|settle) (what|which)\\b|\\bwhat (do|would|are) you (want|like|into|need|thinking|hoping)\\b|\\bwhat kind of\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) }
     private val ready = listOf("a gift list that keeps what people mention all year, so December is easy" to "you'd thank yourself every birthday", "a “what's for dinner” spinner with the ten things you really cook" to "it ends the longest talk of the day", "a list of who borrowed what, with the day they took it" to "you'd get your drill back", "a timer for your tea that shows one huge number" to "it's quick to make and you'd use it tomorrow", "a one-tap log for when you last changed the sheets, the filter and the toothbrush" to "nobody ever knows that", "a list of films people told you to see, and who said it" to "your next free evening is sorted")
     /** When the model can't, the app goes first. */
-    fun plainly(seed: Int): String { val a = ready[Math.floorMod(seed, ready.size)]; val b = ready[Math.floorMod(seed + 2, ready.size)]; return "Two ideas. One is ${a.first}. The other is ${b.first}. I'd make the first one, because ${a.second}. Want me to make it?" }
+    fun plainly(seed: Int): String { val a = ready[Math.floorMod(seed, ready.size)]; val b = ready[Math.floorMod(seed + 2, ready.size)]; return "Two ideas. One is ${a.first}. The other is ${b.first}. I'd make the first one, because ${a.second}. $OFFER" }
+    const val OFFER = "Want me to make it?"
 }
