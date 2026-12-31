@@ -1,386 +1,877 @@
 [
  {
-  "id": "apps-for-itself/new",
-  "objective": "Find out information about Android apps.",
+  "id": "apps-for-itself/0",
+  "objective": "Learn more about Android apps through a web search. Right now: What are Android apps?",
   "queries": [
-   "what are android apps",
-   "how android apps work",
-   "types of android apps"
-  ]
+   "what are Android apps"
+  ],
+  "goal": "Learn more about Android apps through a web search.",
+  "need": "What are Android apps?"
  },
  {
-  "id": "apps-for-itself/kw",
-  "objective": "what are android apps",
+  "id": "apps-for-itself/1",
+  "objective": "Learn more about Android apps through a web search. Right now: What are the different types of Android apps?",
   "queries": [
-   "what are android apps"
-  ]
+   "types of Android applications"
+  ],
+  "goal": "Learn more about Android apps through a web search.",
+  "need": "What are the different types of Android apps?"
  },
  {
-  "id": "mountain/new",
-  "objective": "Outline the major technical steps and components required to build a full-featured Android application that recommends clothing based on current weather conditions.",
+  "id": "apps-for-itself/2",
+  "objective": "Learn more about Android apps through a web search. Right now: What are some popular Android apps for beginners?",
   "queries": [
-   "build complex android app weather clothing",
-   "android app weather data integration steps",
-   "full stack development clothing recommendation app"
-  ]
+   "best simple Android apps for new users"
+  ],
+  "goal": "Learn more about Android apps through a web search.",
+  "need": "What are some popular Android apps for beginners?"
  },
  {
-  "id": "mountain/kw",
-  "objective": "build complex android app weather clothing",
+  "id": "apps-for-itself/all",
+  "objective": "Learn more about Android apps through a web search.",
   "queries": [
-   "build complex android app weather clothing"
-  ]
+   "what are Android apps",
+   "types of Android applications",
+   "best simple Android apps for new users"
+  ],
+  "goal": "Learn more about Android apps through a web search.",
+  "need": ""
  },
  {
-  "id": "bell-sounds/new",
-  "objective": "Find out the theory behind FM synthesis, specifically how it is used to create bell sounds.",
+  "id": "mountain/0",
+  "objective": "Outline the technical steps required to build a large Android application that suggests clothing based on weather. Right now: What are the technical steps to build a complex Android app?",
   "queries": [
-   "FM synthesis bell sounds theory",
-   "how FM synthesis makes bells",
-   "FM synthesis basic theory"
-  ]
+   "steps to build large Android application"
+  ],
+  "goal": "Outline the technical steps required to build a large Android application that suggests clothing based on weather.",
+  "need": "What are the technical steps to build a complex Android app?"
  },
  {
-  "id": "bell-sounds/kw",
-  "objective": "FM synthesis bell sounds theory",
+  "id": "mountain/1",
+  "objective": "Outline the technical steps required to build a large Android application that suggests clothing based on weather. Right now: What technologies are needed for weather integration in an Android app?",
   "queries": [
-   "FM synthesis bell sounds theory"
-  ]
+   "Android app weather data API requirements"
+  ],
+  "goal": "Outline the technical steps required to build a large Android application that suggests clothing based on weather.",
+  "need": "What technologies are needed for weather integration in an Android app?"
  },
  {
-  "id": "cake-flour/new",
-  "objective": "Find out what gluten-free flour to use when baking a chocolate cake for a five-year-old.",
+  "id": "mountain/2",
+  "objective": "Outline the technical steps required to build a large Android application that suggests clothing based on weather. Right now: What are the main components of a clothing recommendation system in an app?",
   "queries": [
-   "gluten free flour for chocolate cake",
-   "best all purpose gluten free flour",
-   "gluten free baking for kids"
-  ]
+   "how to build outfit suggestion logic in Android app"
+  ],
+  "goal": "Outline the technical steps required to build a large Android application that suggests clothing based on weather.",
+  "need": "What are the main components of a clothing recommendation system in an app?"
  },
  {
-  "id": "cake-flour/kw",
-  "objective": "gluten free flour for chocolate cake",
+  "id": "mountain/3",
+  "objective": "Outline the technical steps required to build a large Android application that suggests clothing based on weather. Right now: What are the challenges in creating a comprehensive weather-based fashion app?",
   "queries": [
-   "gluten free flour for chocolate cake"
-  ]
+   "technical hurdles for advanced weather app development"
+  ],
+  "goal": "Outline the technical steps required to build a large Android application that suggests clothing based on weather.",
+  "need": "What are the challenges in creating a comprehensive weather-based fashion app?"
  },
  {
-  "id": "synth-for-four/new",
-  "objective": "Find a good, easy-to-use synthesizer for a four-year-old that does not require reading music.",
+  "id": "mountain/all",
+  "objective": "Outline the technical steps required to build a large Android application that suggests clothing based on weather.",
   "queries": [
-   "easy synth for four year old",
-   "simple electronic keyboard for kids",
-   "best beginner synth for toddlers"
-  ]
+   "steps to build large Android application",
+   "Android app weather data API requirements",
+   "how to build outfit suggestion logic in Android app",
+   "technical hurdles for advanced weather app development"
+  ],
+  "goal": "Outline the technical steps required to build a large Android application that suggests clothing based on weather.",
+  "need": ""
  },
  {
-  "id": "synth-for-four/kw",
-  "objective": "easy synth for four year old",
+  "id": "bell-sounds/0",
+  "objective": "Learn about the theory behind how FM synthesis creates bell-like sounds. Right now: How does FM synthesis create bell sounds?",
   "queries": [
-   "easy synth for four year old"
-  ]
+   "FM synthesis bell sound theory"
+  ],
+  "goal": "Learn about the theory behind how FM synthesis creates bell-like sounds.",
+  "need": "How does FM synthesis create bell sounds?"
  },
  {
-  "id": "bridge/new",
-  "objective": "Find out the date the Golden Gate Bridge was opened.",
+  "id": "bell-sounds/1",
+  "objective": "Learn about the theory behind how FM synthesis creates bell-like sounds. Right now: What are the basic components of FM synthesis?",
   "queries": [
-   "Golden Gate Bridge opening date",
-   "when was golden gate bridge built",
-   "Golden Gate Bridge history"
-  ]
+   "FM synthesis basic concepts"
+  ],
+  "goal": "Learn about the theory behind how FM synthesis creates bell-like sounds.",
+  "need": "What are the basic components of FM synthesis?"
  },
  {
-  "id": "bridge/kw",
-  "objective": "Golden Gate Bridge opening date",
+  "id": "bell-sounds/2",
+  "objective": "Learn about the theory behind how FM synthesis creates bell-like sounds. Right now: What are the common settings for bell sounds in FM synthesis?",
+  "queries": [
+   "FM synthesis bell sound parameters"
+  ],
+  "goal": "Learn about the theory behind how FM synthesis creates bell-like sounds.",
+  "need": "What are the common settings for bell sounds in FM synthesis?"
+ },
+ {
+  "id": "bell-sounds/3",
+  "objective": "Learn about the theory behind how FM synthesis creates bell-like sounds. Right now: What are the common pitfalls when trying to make bell sounds with FM synthesis?",
+  "queries": [
+   "FM synthesis bell sound common mistakes"
+  ],
+  "goal": "Learn about the theory behind how FM synthesis creates bell-like sounds.",
+  "need": "What are the common pitfalls when trying to make bell sounds with FM synthesis?"
+ },
+ {
+  "id": "bell-sounds/all",
+  "objective": "Learn about the theory behind how FM synthesis creates bell-like sounds.",
+  "queries": [
+   "FM synthesis bell sound theory",
+   "FM synthesis basic concepts",
+   "FM synthesis bell sound parameters",
+   "FM synthesis bell sound common mistakes"
+  ],
+  "goal": "Learn about the theory behind how FM synthesis creates bell-like sounds.",
+  "need": ""
+ },
+ {
+  "id": "cake-flour/0",
+  "objective": "Find out what kind of gluten-free flour to use for a chocolate cake for a five-year-old. Right now: What gluten-free flour to use for chocolate cake?",
+  "queries": [
+   "best gluten free flour for chocolate cake"
+  ],
+  "goal": "Find out what kind of gluten-free flour to use for a chocolate cake for a five-year-old.",
+  "need": "What gluten-free flour to use for chocolate cake?"
+ },
+ {
+  "id": "cake-flour/1",
+  "objective": "Find out what kind of gluten-free flour to use for a chocolate cake for a five-year-old. Right now: What are the best gluten-free flour blends for baking?",
+  "queries": [
+   "gluten free all purpose flour options"
+  ],
+  "goal": "Find out what kind of gluten-free flour to use for a chocolate cake for a five-year-old.",
+  "need": "What are the best gluten-free flour blends for baking?"
+ },
+ {
+  "id": "cake-flour/2",
+  "objective": "Find out what kind of gluten-free flour to use for a chocolate cake for a five-year-old. Right now: What are the common mistakes when baking with gluten free flour?",
+  "queries": [
+   "how to bake with gluten free flour"
+  ],
+  "goal": "Find out what kind of gluten-free flour to use for a chocolate cake for a five-year-old.",
+  "need": "What are the common mistakes when baking with gluten free flour?"
+ },
+ {
+  "id": "cake-flour/all",
+  "objective": "Find out what kind of gluten-free flour to use for a chocolate cake for a five-year-old.",
+  "queries": [
+   "best gluten free flour for chocolate cake",
+   "gluten free all purpose flour options",
+   "how to bake with gluten free flour"
+  ],
+  "goal": "Find out what kind of gluten-free flour to use for a chocolate cake for a five-year-old.",
+  "need": ""
+ },
+ {
+  "id": "synth-for-four/0",
+  "objective": "Find a good first synthesizer for a four-year-old who cannot read music. Right now: What is a good first synthesizer for a four year old?",
+  "queries": [
+   "beginner synth for young kids no music reading"
+  ],
+  "goal": "Find a good first synthesizer for a four-year-old who cannot read music.",
+  "need": "What is a good first synthesizer for a four year old?"
+ },
+ {
+  "id": "synth-for-four/1",
+  "objective": "Find a good first synthesizer for a four-year-old who cannot read music. Right now: What are the best simple synthesizers for toddlers?",
+  "queries": [
+   "easy to use synth for preschoolers"
+  ],
+  "goal": "Find a good first synthesizer for a four-year-old who cannot read music.",
+  "need": "What are the best simple synthesizers for toddlers?"
+ },
+ {
+  "id": "synth-for-four/2",
+  "objective": "Find a good first synthesizer for a four-year-old who cannot read music. Right now: What features should a first synth have for a young child?",
+  "queries": [
+   "simple controls synth for 4 year old"
+  ],
+  "goal": "Find a good first synthesizer for a four-year-old who cannot read music.",
+  "need": "What features should a first synth have for a young child?"
+ },
+ {
+  "id": "synth-for-four/all",
+  "objective": "Find a good first synthesizer for a four-year-old who cannot read music.",
+  "queries": [
+   "beginner synth for young kids no music reading",
+   "easy to use synth for preschoolers",
+   "simple controls synth for 4 year old"
+  ],
+  "goal": "Find a good first synthesizer for a four-year-old who cannot read music.",
+  "need": ""
+ },
+ {
+  "id": "bridge/0",
+  "objective": "Find out the opening date of the Golden Gate Bridge.",
   "queries": [
    "Golden Gate Bridge opening date"
-  ]
+  ],
+  "goal": "Find out the opening date of the Golden Gate Bridge.",
+  "need": "When did the Golden Gate Bridge open?"
  },
  {
-  "id": "fold-weight/new",
-  "objective": "Find out the current price of the newest Pixel Fold and compare its weight to the Galaxy Z Fold 8.",
+  "id": "fold-weight/0",
+  "objective": "Find out the price of the newest Pixel Fold and compare its weight to the Galaxy Z Fold 8. Right now: How much is the newest Pixel Fold?",
   "queries": [
-   "newest Pixel Fold price",
-   "Pixel Fold vs Galaxy Z Fold 8 weight",
-   "Pixel Fold specs and weight"
-  ]
+   "current price Pixel Fold"
+  ],
+  "goal": "Find out the price of the newest Pixel Fold and compare its weight to the Galaxy Z Fold 8.",
+  "need": "How much is the newest Pixel Fold?"
  },
  {
-  "id": "fold-weight/kw",
-  "objective": "newest Pixel Fold price",
+  "id": "fold-weight/1",
+  "objective": "Find out the price of the newest Pixel Fold and compare its weight to the Galaxy Z Fold 8. Right now: How does the weight of the newest Pixel Fold compare to the Galaxy Z Fold 8?",
   "queries": [
-   "newest Pixel Fold price"
-  ]
+   "Pixel Fold vs Galaxy Z Fold 8 weight comparison"
+  ],
+  "goal": "Find out the price of the newest Pixel Fold and compare its weight to the Galaxy Z Fold 8.",
+  "need": "How does the weight of the newest Pixel Fold compare to the Galaxy Z Fold 8?"
  },
  {
-  "id": "kotlin-flutter/new",
-  "objective": "Determine whether Kotlin or Flutter is the better language to learn if the goal is to develop an app solely for one's own phone.",
+  "id": "fold-weight/all",
+  "objective": "Find out the price of the newest Pixel Fold and compare its weight to the Galaxy Z Fold 8.",
   "queries": [
-   "Kotlin vs Flutter for phone",
-   "learn Kotlin for android",
-   "learn Flutter for mobile app"
-  ]
+   "current price Pixel Fold",
+   "Pixel Fold vs Galaxy Z Fold 8 weight comparison"
+  ],
+  "goal": "Find out the price of the newest Pixel Fold and compare its weight to the Galaxy Z Fold 8.",
+  "need": ""
  },
  {
-  "id": "kotlin-flutter/kw",
-  "objective": "Kotlin vs Flutter for phone",
+  "id": "kotlin-flutter/0",
+  "objective": "Determine whether Kotlin or Flutter is the better language to learn for developing an app specifically for one's own phone. Right now: Kotlin vs Flutter for single phone app development",
   "queries": [
-   "Kotlin vs Flutter for phone"
-  ]
+   "Kotlin or Flutter for personal phone app"
+  ],
+  "goal": "Determine whether Kotlin or Flutter is the better language to learn for developing an app specifically for one's own phone.",
+  "need": "Kotlin vs Flutter for single phone app development"
  },
  {
-  "id": "first-users/new",
-  "objective": "Discover practical methods for acquiring the initial 100 users for a new application.",
+  "id": "kotlin-flutter/1",
+  "objective": "Determine whether Kotlin or Flutter is the better language to learn for developing an app specifically for one's own phone. Right now: What are the main differences between Kotlin and Flutter?",
   "queries": [
-   "how to get first 100 users app",
-   "getting early users for new app",
-   "best ways to market new app"
-  ]
+   "Kotlin vs Flutter beginner comparison"
+  ],
+  "goal": "Determine whether Kotlin or Flutter is the better language to learn for developing an app specifically for one's own phone.",
+  "need": "What are the main differences between Kotlin and Flutter?"
  },
  {
-  "id": "first-users/kw",
-  "objective": "how to get first 100 users app",
+  "id": "kotlin-flutter/2",
+  "objective": "Determine whether Kotlin or Flutter is the better language to learn for developing an app specifically for one's own phone. Right now: What are the pros and cons of learning Kotlin for mobile apps?",
   "queries": [
-   "how to get first 100 users app"
-  ]
+   "Kotlin mobile development advantages disadvantages"
+  ],
+  "goal": "Determine whether Kotlin or Flutter is the better language to learn for developing an app specifically for one's own phone.",
+  "need": "What are the pros and cons of learning Kotlin for mobile apps?"
  },
  {
-  "id": "tidewell/new",
-  "objective": "Find out the developer or creator of the Tidewell Notes app.",
+  "id": "kotlin-flutter/3",
+  "objective": "Determine whether Kotlin or Flutter is the better language to learn for developing an app specifically for one's own phone. Right now: What are the pros and cons of learning Flutter for mobile apps?",
   "queries": [
-   "Tidewell Notes app developer",
-   "company that makes Tidewell Notes",
-   "Tidewell Notes app creator"
-  ]
+   "Flutter mobile development advantages disadvantages"
+  ],
+  "goal": "Determine whether Kotlin or Flutter is the better language to learn for developing an app specifically for one's own phone.",
+  "need": "What are the pros and cons of learning Flutter for mobile apps?"
  },
  {
-  "id": "tidewell/kw",
-  "objective": "Tidewell Notes app developer",
+  "id": "kotlin-flutter/all",
+  "objective": "Determine whether Kotlin or Flutter is the better language to learn for developing an app specifically for one's own phone.",
+  "queries": [
+   "Kotlin or Flutter for personal phone app",
+   "Kotlin vs Flutter beginner comparison",
+   "Kotlin mobile development advantages disadvantages",
+   "Flutter mobile development advantages disadvantages"
+  ],
+  "goal": "Determine whether Kotlin or Flutter is the better language to learn for developing an app specifically for one's own phone.",
+  "need": ""
+ },
+ {
+  "id": "first-users/0",
+  "objective": "Find out practical ways to acquire the first 100 users for a new application. Right now: How do people get their first 100 users for an app?",
+  "queries": [
+   "getting first 100 users for new app"
+  ],
+  "goal": "Find out practical ways to acquire the first 100 users for a new application.",
+  "need": "How do people get their first 100 users for an app?"
+ },
+ {
+  "id": "first-users/1",
+  "objective": "Find out practical ways to acquire the first 100 users for a new application. Right now: What are some free ways to get initial users for an app?",
+  "queries": [
+   "free marketing strategies for new app users"
+  ],
+  "goal": "Find out practical ways to acquire the first 100 users for a new application.",
+  "need": "What are some free ways to get initial users for an app?"
+ },
+ {
+  "id": "first-users/2",
+  "objective": "Find out practical ways to acquire the first 100 users for a new application. Right now: What are some paid ways to get initial users for an app?",
+  "queries": [
+   "best paid user acquisition methods for small app"
+  ],
+  "goal": "Find out practical ways to acquire the first 100 users for a new application.",
+  "need": "What are some paid ways to get initial users for an app?"
+ },
+ {
+  "id": "first-users/3",
+  "objective": "Find out practical ways to acquire the first 100 users for a new application. Right now: What common mistakes do people make when trying to get their first users?",
+  "queries": [
+   "common mistakes in early app user growth"
+  ],
+  "goal": "Find out practical ways to acquire the first 100 users for a new application.",
+  "need": "What common mistakes do people make when trying to get their first users?"
+ },
+ {
+  "id": "first-users/all",
+  "objective": "Find out practical ways to acquire the first 100 users for a new application.",
+  "queries": [
+   "getting first 100 users for new app",
+   "free marketing strategies for new app users",
+   "best paid user acquisition methods for small app",
+   "common mistakes in early app user growth"
+  ],
+  "goal": "Find out practical ways to acquire the first 100 users for a new application.",
+  "need": ""
+ },
+ {
+  "id": "tidewell/0",
+  "objective": "Find out which company or group is responsible for making the Tidewell Notes app. Right now: Who makes the Tidewell Notes app?",
   "queries": [
    "Tidewell Notes app developer"
-  ]
+  ],
+  "goal": "Find out which company or group is responsible for making the Tidewell Notes app.",
+  "need": "Who makes the Tidewell Notes app?"
  },
  {
-  "id": "streakwell/new",
+  "id": "tidewell/1",
+  "objective": "Find out which company or group is responsible for making the Tidewell Notes app. Right now: What is the company behind the Tidewell Notes app?",
+  "queries": [
+   "Tidewell Notes app creator"
+  ],
+  "goal": "Find out which company or group is responsible for making the Tidewell Notes app.",
+  "need": "What is the company behind the Tidewell Notes app?"
+ },
+ {
+  "id": "tidewell/all",
+  "objective": "Find out which company or group is responsible for making the Tidewell Notes app.",
+  "queries": [
+   "Tidewell Notes app developer",
+   "Tidewell Notes app creator"
+  ],
+  "goal": "Find out which company or group is responsible for making the Tidewell Notes app.",
+  "need": ""
+ },
+ {
+  "id": "streakwell/0",
   "objective": "Find out the number of people who used the Streakwell habit app last month.",
   "queries": [
-   "Streakwell habit app user numbers",
-   "Streakwell app monthly usage statistics",
-   "how many people use Streakwell app"
-  ]
+   "Streakwell habit app monthly user statistics"
+  ],
+  "goal": "Find out the number of people who used the Streakwell habit app last month.",
+  "need": "How many people used the Streakwell habit app last month?"
  },
  {
-  "id": "streakwell/kw",
-  "objective": "Streakwell habit app user numbers",
+  "id": "android-foldables/0",
+  "objective": "Find out what changes were made in the newest Android version specifically for foldable phones. Right now: What are the new features in the latest Android for foldables?",
   "queries": [
-   "Streakwell habit app user numbers"
-  ]
+   "newest Android foldable updates"
+  ],
+  "goal": "Find out what changes were made in the newest Android version specifically for foldable phones.",
+  "need": "What are the new features in the latest Android for foldables?"
  },
  {
-  "id": "android-foldables/new",
-  "objective": "Discover the specific updates and changes in the newest Android version that affect foldable phones.",
+  "id": "android-foldables/1",
+  "objective": "Find out what changes were made in the newest Android version specifically for foldable phones. Right now: How does the newest Android version improve the experience on foldable phones?",
   "queries": [
-   "new android features foldable",
-   "latest android updates for folding phones",
-   "android changes for foldable screens"
-  ]
+   "Android foldable improvements new version"
+  ],
+  "goal": "Find out what changes were made in the newest Android version specifically for foldable phones.",
+  "need": "How does the newest Android version improve the experience on foldable phones?"
  },
  {
-  "id": "android-foldables/kw",
-  "objective": "new android features foldable",
+  "id": "android-foldables/2",
+  "objective": "Find out what changes were made in the newest Android version specifically for foldable phones. Right now: Are there any changes in the latest Android that might cause problems for foldable phones?",
   "queries": [
-   "new android features foldable"
-  ]
+   "Android foldable bugs new version"
+  ],
+  "goal": "Find out what changes were made in the newest Android version specifically for foldable phones.",
+  "need": "Are there any changes in the latest Android that might cause problems for foldable phones?"
  },
  {
-  "id": "flat-bread/new",
-  "objective": "Find out why leaving sourdough in the fridge overnight causes it to come out flat, and what they can do differently.",
+  "id": "android-foldables/all",
+  "objective": "Find out what changes were made in the newest Android version specifically for foldable phones.",
   "queries": [
-   "sourdough flat in fridge",
-   "why sourdough doesn't rise in fridge",
-   "how to fix flat sourdough bread"
-  ]
+   "newest Android foldable updates",
+   "Android foldable improvements new version",
+   "Android foldable bugs new version"
+  ],
+  "goal": "Find out what changes were made in the newest Android version specifically for foldable phones.",
+  "need": ""
  },
  {
-  "id": "flat-bread/kw",
-  "objective": "sourdough flat in fridge",
+  "id": "flat-bread/0",
+  "objective": "Find out why sourdough bread comes out flat when it is left in the fridge overnight. Right now: Why does sourdough get flat in the fridge?",
   "queries": [
-   "sourdough flat in fridge"
-  ]
+   "sourdough flat after fridge overnight"
+  ],
+  "goal": "Find out why sourdough bread comes out flat when it is left in the fridge overnight.",
+  "need": "Why does sourdough get flat in the fridge?"
  },
  {
-  "id": "two-painkillers/new",
+  "id": "flat-bread/1",
+  "objective": "Find out why sourdough bread comes out flat when it is left in the fridge overnight. Right now: What is the best way to proof sourdough?",
+  "queries": [
+   "sourdough proofing temperature and time"
+  ],
+  "goal": "Find out why sourdough bread comes out flat when it is left in the fridge overnight.",
+  "need": "What is the best way to proof sourdough?"
+ },
+ {
+  "id": "flat-bread/2",
+  "objective": "Find out why sourdough bread comes out flat when it is left in the fridge overnight. Right now: What are the common mistakes in sourdough baking?",
+  "queries": [
+   "why sourdough bread doesn't rise"
+  ],
+  "goal": "Find out why sourdough bread comes out flat when it is left in the fridge overnight.",
+  "need": "What are the common mistakes in sourdough baking?"
+ },
+ {
+  "id": "flat-bread/all",
+  "objective": "Find out why sourdough bread comes out flat when it is left in the fridge overnight.",
+  "queries": [
+   "sourdough flat after fridge overnight",
+   "sourdough proofing temperature and time",
+   "why sourdough bread doesn't rise"
+  ],
+  "goal": "Find out why sourdough bread comes out flat when it is left in the fridge overnight.",
+  "need": ""
+ },
+ {
+  "id": "two-painkillers/0",
+  "objective": "Determine if it is safe to take ibuprofen and Tylenol together. Right now: Is it safe to take ibuprofen and Tylenol together?",
+  "queries": [
+   "ibuprofen and Tylenol together safe"
+  ],
+  "goal": "Determine if it is safe to take ibuprofen and Tylenol together.",
+  "need": "Is it safe to take ibuprofen and Tylenol together?"
+ },
+ {
+  "id": "two-painkillers/1",
+  "objective": "Determine if it is safe to take ibuprofen and Tylenol together. Right now: What are the risks of mixing ibuprofen and Tylenol?",
+  "queries": [
+   "side effects of combining ibuprofen and acetaminophen"
+  ],
+  "goal": "Determine if it is safe to take ibuprofen and Tylenol together.",
+  "need": "What are the risks of mixing ibuprofen and Tylenol?"
+ },
+ {
+  "id": "two-painkillers/2",
+  "objective": "Determine if it is safe to take ibuprofen and Tylenol together. Right now: How long can you take ibuprofen and Tylenol together?",
+  "queries": [
+   "maximum dosage ibuprofen and Tylenol combined"
+  ],
+  "goal": "Determine if it is safe to take ibuprofen and Tylenol together.",
+  "need": "How long can you take ibuprofen and Tylenol together?"
+ },
+ {
+  "id": "two-painkillers/all",
   "objective": "Determine if it is safe to take ibuprofen and Tylenol together.",
   "queries": [
-   "take ibuprofen and Tylenol together",
-   "mixing ibuprofen and acetaminophen safe",
-   "ibuprofen and Tylenol side effects"
-  ]
+   "ibuprofen and Tylenol together safe",
+   "side effects of combining ibuprofen and acetaminophen",
+   "maximum dosage ibuprofen and Tylenol combined"
+  ],
+  "goal": "Determine if it is safe to take ibuprofen and Tylenol together.",
+  "need": ""
  },
  {
-  "id": "two-painkillers/kw",
-  "objective": "take ibuprofen and Tylenol together",
+  "id": "night-reading/0",
+  "objective": "Determine if a Boox device would be better than a Kindle Paperwhite for reading at night without causing sleeplessness. Right now: Is a Boox better than a Kindle Paperwhite for night reading?",
   "queries": [
-   "take ibuprofen and Tylenol together"
-  ]
+   "Boox vs Kindle Paperwhite for sleep"
+  ],
+  "goal": "Determine if a Boox device would be better than a Kindle Paperwhite for reading at night without causing sleeplessness.",
+  "need": "Is a Boox better than a Kindle Paperwhite for night reading?"
  },
  {
-  "id": "night-reading/new",
-  "objective": "Determine if a Boox e-reader is better than a Kindle Paperwhite for reading at night without causing sleeplessness.",
+  "id": "night-reading/1",
+  "objective": "Determine if a Boox device would be better than a Kindle Paperwhite for reading at night without causing sleeplessness. Right now: What are the differences in screen technology between a Kindle Paperwhite and a Boox?",
   "queries": [
-   "Boox vs Kindle Paperwhite night reading",
-   "e-reader features for sleeping well",
-   "Boox vs Kindle Paperwhite comparison"
-  ]
+   "Kindle Paperwhite vs Boox screen technology"
+  ],
+  "goal": "Determine if a Boox device would be better than a Kindle Paperwhite for reading at night without causing sleeplessness.",
+  "need": "What are the differences in screen technology between a Kindle Paperwhite and a Boox?"
  },
  {
-  "id": "night-reading/kw",
-  "objective": "Boox vs Kindle Paperwhite night reading",
+  "id": "night-reading/2",
+  "objective": "Determine if a Boox device would be better than a Kindle Paperwhite for reading at night without causing sleeplessness. Right now: What features help prevent reading from keeping you up at night?",
   "queries": [
-   "Boox vs Kindle Paperwhite night reading"
-  ]
+   "e-reader features for better sleep"
+  ],
+  "goal": "Determine if a Boox device would be better than a Kindle Paperwhite for reading at night without causing sleeplessness.",
+  "need": "What features help prevent reading from keeping you up at night?"
  },
  {
-  "id": "how-many-people/new",
-  "objective": "Determine the recommended number of people needed for usability testing where participants are asked to think out loud while using an app.",
+  "id": "night-reading/all",
+  "objective": "Determine if a Boox device would be better than a Kindle Paperwhite for reading at night without causing sleeplessness.",
   "queries": [
-   "how many people for think out loud testing",
-   "usability testing sample size recommendations",
-   "how many users for app testing"
-  ]
+   "Boox vs Kindle Paperwhite for sleep",
+   "Kindle Paperwhite vs Boox screen technology",
+   "e-reader features for better sleep"
+  ],
+  "goal": "Determine if a Boox device would be better than a Kindle Paperwhite for reading at night without causing sleeplessness.",
+  "need": ""
  },
  {
-  "id": "how-many-people/kw",
-  "objective": "how many people for think out loud testing",
+  "id": "how-many-people/0",
+  "objective": "Find out how many people are needed for the \"ask them to think out loud while they do\" method of testing an app with real people. Right now: How many people needed for think aloud testing?",
   "queries": [
-   "how many people for think out loud testing"
-  ]
+   "how many users for think aloud usability testing"
+  ],
+  "goal": "Find out how many people are needed for the \"ask them to think out loud while they do\" method of testing an app with real people.",
+  "need": "How many people needed for think aloud testing?"
  },
  {
-  "id": "phone-ai/new",
-  "objective": "Find out what AI models are available that can run offline on a phone like a Galaxy Fold.",
+  "id": "how-many-people/1",
+  "objective": "Find out how many people are needed for the \"ask them to think out loud while they do\" method of testing an app with real people. Right now: What is the best way to test an app with real people?",
   "queries": [
-   "offline ai model for phone",
-   "run ai on galaxy fold offline",
-   "small ai models for mobile devices"
-  ]
+   "usability testing methods for apps"
+  ],
+  "goal": "Find out how many people are needed for the \"ask them to think out loud while they do\" method of testing an app with real people.",
+  "need": "What is the best way to test an app with real people?"
  },
  {
-  "id": "phone-ai/kw",
-  "objective": "offline ai model for phone",
+  "id": "how-many-people/2",
+  "objective": "Find out how many people are needed for the \"ask them to think out loud while they do\" method of testing an app with real people. Right now: What are the risks of testing an app with real people?",
   "queries": [
-   "offline ai model for phone"
-  ]
+   "risks of user testing apps"
+  ],
+  "goal": "Find out how many people are needed for the \"ask them to think out loud while they do\" method of testing an app with real people.",
+  "need": "What are the risks of testing an app with real people?"
  },
  {
-  "id": "crayon/new",
-  "objective": "Find out how to safely remove crayon marks from a painted wall.",
+  "id": "how-many-people/all",
+  "objective": "Find out how many people are needed for the \"ask them to think out loud while they do\" method of testing an app with real people.",
   "queries": [
-   "remove crayon from painted wall",
-   "how to get crayon off wall paint",
-   "safe way to clean crayon off wall"
-  ]
+   "how many users for think aloud usability testing",
+   "usability testing methods for apps",
+   "risks of user testing apps"
+  ],
+  "goal": "Find out how many people are needed for the \"ask them to think out loud while they do\" method of testing an app with real people.",
+  "need": ""
  },
  {
-  "id": "crayon/kw",
-  "objective": "remove crayon from painted wall",
+  "id": "phone-ai/0",
+  "objective": "Find out what AI models are available that can run offline on a phone, specifically for a Galaxy Fold. Right now: What AI models run offline on a phone?",
+  "queries": [
+   "offline AI models for mobile devices"
+  ],
+  "goal": "Find out what AI models are available that can run offline on a phone, specifically for a Galaxy Fold.",
+  "need": "What AI models run offline on a phone?"
+ },
+ {
+  "id": "phone-ai/1",
+  "objective": "Find out what AI models are available that can run offline on a phone, specifically for a Galaxy Fold. Right now: Which small AI models work well on a Galaxy Fold?",
+  "queries": [
+   "best lightweight AI models for Android phones"
+  ],
+  "goal": "Find out what AI models are available that can run offline on a phone, specifically for a Galaxy Fold.",
+  "need": "Which small AI models work well on a Galaxy Fold?"
+ },
+ {
+  "id": "phone-ai/2",
+  "objective": "Find out what AI models are available that can run offline on a phone, specifically for a Galaxy Fold. Right now: What are the challenges of running AI offline on a phone?",
+  "queries": [
+   "running AI models offline on mobile phone limitations"
+  ],
+  "goal": "Find out what AI models are available that can run offline on a phone, specifically for a Galaxy Fold.",
+  "need": "What are the challenges of running AI offline on a phone?"
+ },
+ {
+  "id": "phone-ai/all",
+  "objective": "Find out what AI models are available that can run offline on a phone, specifically for a Galaxy Fold.",
+  "queries": [
+   "offline AI models for mobile devices",
+   "best lightweight AI models for Android phones",
+   "running AI models offline on mobile phone limitations"
+  ],
+  "goal": "Find out what AI models are available that can run offline on a phone, specifically for a Galaxy Fold.",
+  "need": ""
+ },
+ {
+  "id": "crayon/0",
+  "objective": "Find out how to remove crayon marks from a painted wall. Right now: What is the best way to get crayon off a painted wall?",
   "queries": [
    "remove crayon from painted wall"
-  ]
+  ],
+  "goal": "Find out how to remove crayon marks from a painted wall.",
+  "need": "What is the best way to get crayon off a painted wall?"
  },
  {
-  "id": "tomatoes/new",
-  "objective": "Find out the optimal time to plant tomatoes in central Texas.",
+  "id": "crayon/1",
+  "objective": "Find out how to remove crayon marks from a painted wall. Right now: What kind of cleaner should be used first?",
   "queries": [
-   "when to plant tomatoes central Texas",
-   "tomato planting dates central Texas",
-   "best time to plant tomatoes"
-  ]
+   "gentle cleaner for crayon on paint"
+  ],
+  "goal": "Find out how to remove crayon marks from a painted wall.",
+  "need": "What kind of cleaner should be used first?"
  },
  {
-  "id": "tomatoes/kw",
-  "objective": "when to plant tomatoes central Texas",
+  "id": "crayon/2",
+  "objective": "Find out how to remove crayon marks from a painted wall. Right now: What if the first method doesn't work?",
   "queries": [
-   "when to plant tomatoes central Texas"
-  ]
+   "how to remove stubborn crayon from wall paint"
+  ],
+  "goal": "Find out how to remove crayon marks from a painted wall.",
+  "need": "What if the first method doesn't work?"
  },
  {
-  "id": "looks-amateur/new",
-  "objective": "Find out the design elements that make an app look professional, specifically focusing on fonts and colors.",
+  "id": "crayon/3",
+  "objective": "Find out how to remove crayon marks from a painted wall. Right now: What should be done to protect the paint?",
   "queries": [
-   "professional app design tips",
-   "good fonts for mobile apps",
-   "professional app color schemes"
-  ]
+   "how to test cleaning solution on paint"
+  ],
+  "goal": "Find out how to remove crayon marks from a painted wall.",
+  "need": "What should be done to protect the paint?"
  },
  {
-  "id": "looks-amateur/kw",
-  "objective": "professional app design tips",
+  "id": "crayon/all",
+  "objective": "Find out how to remove crayon marks from a painted wall.",
   "queries": [
-   "professional app design tips"
-  ]
+   "remove crayon from painted wall",
+   "gentle cleaner for crayon on paint",
+   "how to remove stubborn crayon from wall paint",
+   "how to test cleaning solution on paint"
+  ],
+  "goal": "Find out how to remove crayon marks from a painted wall.",
+  "need": ""
  },
  {
-  "id": "coke/new",
-  "objective": "Find out the amount of sugar in a can of Coke.",
+  "id": "tomatoes/0",
+  "objective": "Determine the best time to plant tomatoes in Central Texas. Right now: When is the best time to plant tomatoes in Central Texas?",
   "queries": [
-   "sugar in can of coke",
-   "coke sugar content",
-   "calories in coke can"
-  ]
+   "best time to plant tomatoes Central Texas"
+  ],
+  "goal": "Determine the best time to plant tomatoes in Central Texas.",
+  "need": "When is the best time to plant tomatoes in Central Texas?"
  },
  {
-  "id": "coke/kw",
-  "objective": "sugar in can of coke",
+  "id": "tomatoes/1",
+  "objective": "Determine the best time to plant tomatoes in Central Texas. Right now: What are the risks of planting too early or too late?",
   "queries": [
-   "sugar in can of coke"
-  ]
+   "tomato planting risks Central Texas"
+  ],
+  "goal": "Determine the best time to plant tomatoes in Central Texas.",
+  "need": "What are the risks of planting too early or too late?"
  },
  {
-  "id": "quiet-toddler/new",
-  "objective": "Find out common strategies other parents use to manage a chaotic two-year-old during a restaurant meal without resorting to giving them a phone.",
+  "id": "tomatoes/2",
+  "objective": "Determine the best time to plant tomatoes in Central Texas. Right now: What are the best varieties for Central Texas growing conditions?",
   "queries": [
-   "managing two year old chaos restaurant",
-   "what to do with difficult toddler at dinner",
-   "toddler distractions without phone"
-  ]
+   "best tomato varieties Central Texas climate"
+  ],
+  "goal": "Determine the best time to plant tomatoes in Central Texas.",
+  "need": "What are the best varieties for Central Texas growing conditions?"
  },
  {
-  "id": "quiet-toddler/kw",
-  "objective": "managing two year old chaos restaurant",
+  "id": "tomatoes/all",
+  "objective": "Determine the best time to plant tomatoes in Central Texas.",
   "queries": [
-   "managing two year old chaos restaurant"
-  ]
+   "best time to plant tomatoes Central Texas",
+   "tomato planting risks Central Texas",
+   "best tomato varieties Central Texas climate"
+  ],
+  "goal": "Determine the best time to plant tomatoes in Central Texas.",
+  "need": ""
  },
  {
-  "id": "cheap-interviews/new",
-  "objective": "Determine the usual cost for conducting six one-hour video interviews about an app.",
+  "id": "looks-amateur/0",
+  "objective": "Find out what design elements make an app look professional, specifically focusing on fonts and colors. Right now: What makes an app look professional?",
   "queries": [
-   "cost of app user interviews",
-   "how much to pay for user testing",
-   "price of video interviews for app"
-  ]
+   "app design principles professional look"
+  ],
+  "goal": "Find out what design elements make an app look professional, specifically focusing on fonts and colors.",
+  "need": "What makes an app look professional?"
  },
  {
-  "id": "cheap-interviews/kw",
-  "objective": "cost of app user interviews",
+  "id": "looks-amateur/1",
+  "objective": "Find out what design elements make an app look professional, specifically focusing on fonts and colors. Right now: What are good font choices for app design?",
   "queries": [
-   "cost of app user interviews"
-  ]
+   "best fonts for mobile app design"
+  ],
+  "goal": "Find out what design elements make an app look professional, specifically focusing on fonts and colors.",
+  "need": "What are good font choices for app design?"
  },
  {
-  "id": "wake-word/new",
-  "objective": "Understand the technology that allows phones to constantly listen for a wake word like \"Hey Google\" without using up the battery.",
+  "id": "looks-amateur/2",
+  "objective": "Find out what design elements make an app look professional, specifically focusing on fonts and colors. Right now: What color combinations look professional in an app?",
   "queries": [
-   "how phones listen for hey google",
-   "phone always listening battery drain",
-   "how voice assistants work on phones"
-  ]
+   "professional color palettes for app UI"
+  ],
+  "goal": "Find out what design elements make an app look professional, specifically focusing on fonts and colors.",
+  "need": "What color combinations look professional in an app?"
  },
  {
-  "id": "wake-word/kw",
-  "objective": "how phones listen for hey google",
+  "id": "looks-amateur/3",
+  "objective": "Find out what design elements make an app look professional, specifically focusing on fonts and colors. Right now: What are common mistakes in app design that make it look amateur?",
   "queries": [
-   "how phones listen for hey google"
-  ]
+   "amateur app design mistakes"
+  ],
+  "goal": "Find out what design elements make an app look professional, specifically focusing on fonts and colors.",
+  "need": "What are common mistakes in app design that make it look amateur?"
+ },
+ {
+  "id": "looks-amateur/all",
+  "objective": "Find out what design elements make an app look professional, specifically focusing on fonts and colors.",
+  "queries": [
+   "app design principles professional look",
+   "best fonts for mobile app design",
+   "professional color palettes for app UI",
+   "amateur app design mistakes"
+  ],
+  "goal": "Find out what design elements make an app look professional, specifically focusing on fonts and colors.",
+  "need": ""
+ },
+ {
+  "id": "coke/0",
+  "objective": "Find out the amount of sugar in a can of Coca-Cola.",
+  "queries": [
+   "sugar content in can of Coca-Cola"
+  ],
+  "goal": "Find out the amount of sugar in a can of Coca-Cola.",
+  "need": "How much sugar is in a can of Coke?"
+ },
+ {
+  "id": "quiet-toddler/0",
+  "objective": "Find out what other parents do when a two-year-old causes chaos at a restaurant and how to manage the situation without giving the child a phone. Right now: What do parents do when a two-year-old is chaotic at a restaurant?",
+  "queries": [
+   "managing toddler behavior in restaurants"
+  ],
+  "goal": "Find out what other parents do when a two-year-old causes chaos at a restaurant and how to manage the situation without giving the child a phone.",
+  "need": "What do parents do when a two-year-old is chaotic at a restaurant?"
+ },
+ {
+  "id": "quiet-toddler/1",
+  "objective": "Find out what other parents do when a two-year-old causes chaos at a restaurant and how to manage the situation without giving the child a phone. Right now: What are some non-phone distractions for a two-year-old in public?",
+  "queries": [
+   "toddler entertainment ideas without screens"
+  ],
+  "goal": "Find out what other parents do when a two-year-old causes chaos at a restaurant and how to manage the situation without giving the child a phone.",
+  "need": "What are some non-phone distractions for a two-year-old in public?"
+ },
+ {
+  "id": "quiet-toddler/2",
+  "objective": "Find out what other parents do when a two-year-old causes chaos at a restaurant and how to manage the situation without giving the child a phone. Right now: What are some tips for handling a difficult two-year-old in a restaurant setting?",
+  "queries": [
+   "tips for dining out with a difficult toddler"
+  ],
+  "goal": "Find out what other parents do when a two-year-old causes chaos at a restaurant and how to manage the situation without giving the child a phone.",
+  "need": "What are some tips for handling a difficult two-year-old in a restaurant setting?"
+ },
+ {
+  "id": "quiet-toddler/all",
+  "objective": "Find out what other parents do when a two-year-old causes chaos at a restaurant and how to manage the situation without giving the child a phone.",
+  "queries": [
+   "managing toddler behavior in restaurants",
+   "toddler entertainment ideas without screens",
+   "tips for dining out with a difficult toddler"
+  ],
+  "goal": "Find out what other parents do when a two-year-old causes chaos at a restaurant and how to manage the situation without giving the child a phone.",
+  "need": ""
+ },
+ {
+  "id": "cheap-interviews/0",
+  "objective": "Find out what people usually charge for one hour of video consultation for an app. Right now: What is the typical hourly rate for app consultation?",
+  "queries": [
+   "how much to charge for app feedback session"
+  ],
+  "goal": "Find out what people usually charge for one hour of video consultation for an app.",
+  "need": "What is the typical hourly rate for app consultation?"
+ },
+ {
+  "id": "cheap-interviews/1",
+  "objective": "Find out what people usually charge for one hour of video consultation for an app. Right now: What are some common pricing structures for app user testing?",
+  "queries": [
+   "hourly rate for app review over video"
+  ],
+  "goal": "Find out what people usually charge for one hour of video consultation for an app.",
+  "need": "What are some common pricing structures for app user testing?"
+ },
+ {
+  "id": "cheap-interviews/2",
+  "objective": "Find out what people usually charge for one hour of video consultation for an app. Right now: What factors affect the cost of an app consultation?",
+  "queries": [
+   "what makes app feedback sessions more expensive"
+  ],
+  "goal": "Find out what people usually charge for one hour of video consultation for an app.",
+  "need": "What factors affect the cost of an app consultation?"
+ },
+ {
+  "id": "cheap-interviews/all",
+  "objective": "Find out what people usually charge for one hour of video consultation for an app.",
+  "queries": [
+   "how much to charge for app feedback session",
+   "hourly rate for app review over video",
+   "what makes app feedback sessions more expensive"
+  ],
+  "goal": "Find out what people usually charge for one hour of video consultation for an app.",
+  "need": ""
+ },
+ {
+  "id": "wake-word/0",
+  "objective": "Find out how phones can listen for the \"Hey Google\" command all day without draining the battery. Right now: How do phones listen for voice commands without draining battery?",
+  "queries": [
+   "how phones listen for voice commands low power"
+  ],
+  "goal": "Find out how phones can listen for the \"Hey Google\" command all day without draining the battery.",
+  "need": "How do phones listen for voice commands without draining battery?"
+ },
+ {
+  "id": "wake-word/1",
+  "objective": "Find out how phones can listen for the \"Hey Google\" command all day without draining the battery. Right now: What technology allows phones to always listen for wake words?",
+  "queries": [
+   "always listening voice assistant technology"
+  ],
+  "goal": "Find out how phones can listen for the \"Hey Google\" command all day without draining the battery.",
+  "need": "What technology allows phones to always listen for wake words?"
+ },
+ {
+  "id": "wake-word/2",
+  "objective": "Find out how phones can listen for the \"Hey Google\" command all day without draining the battery. Right now: What are the battery trade-offs for always-on voice detection?",
+  "queries": [
+   "battery drain always on voice assistant"
+  ],
+  "goal": "Find out how phones can listen for the \"Hey Google\" command all day without draining the battery.",
+  "need": "What are the battery trade-offs for always-on voice detection?"
+ },
+ {
+  "id": "wake-word/3",
+  "objective": "Find out how phones can listen for the \"Hey Google\" command all day without draining the battery. Right now: Are there settings to reduce battery use for voice assistants?",
+  "queries": [
+   "reduce battery use Google Assistant settings"
+  ],
+  "goal": "Find out how phones can listen for the \"Hey Google\" command all day without draining the battery.",
+  "need": "Are there settings to reduce battery use for voice assistants?"
+ },
+ {
+  "id": "wake-word/all",
+  "objective": "Find out how phones can listen for the \"Hey Google\" command all day without draining the battery.",
+  "queries": [
+   "how phones listen for voice commands low power",
+   "always listening voice assistant technology",
+   "battery drain always on voice assistant",
+   "reduce battery use Google Assistant settings"
+  ],
+  "goal": "Find out how phones can listen for the \"Hey Google\" command all day without draining the battery.",
+  "need": ""
  }
 ]
