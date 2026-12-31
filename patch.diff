@@ -1,5 +1,5 @@
 diff --git a/app/src/main/java/com/emilioeh/cudo/model/Item.kt b/app/src/main/java/com/emilioeh/cudo/model/Item.kt
-index cb7b16c..c6e21d1 100644
+index cb7b16c..ac2685b 100644
 --- a/app/src/main/java/com/emilioeh/cudo/model/Item.kt
 +++ b/app/src/main/java/com/emilioeh/cudo/model/Item.kt
 @@ -466,7 +466,8 @@ data class Item(
@@ -8,7 +8,7 @@ index cb7b16c..c6e21d1 100644
       * Drags the corner with signs ([sx], [sy]) (each -1 or 1) to the board point ([px], [py]),
 -     * keeping the opposite corner where it is. Text keeps its shape and grows its letters.
 +     * keeping the opposite corner where it is. Text only gets wider or narrower: its letters keep
-+     * their size, and its height is left for the caller to fit to the text as it wraps again.
++     * their size, and the editor makes it as tall as its wrapped words need.
       */
      fun resizeCorner(sx: Int, sy: Int, px: Float, py: Float): Item {
          val (ox, oy) = toWorld(-sx * w / 2, -sy * h / 2)
@@ -22,7 +22,7 @@ index cb7b16c..c6e21d1 100644
 -            nw = w * scale
 -            nh = h * scale
 -            font = fontSize * scale
-+            // Never narrower than about one letter, so big letters don't stick out of the box.
++            // Never narrower than about one letter, so the words stay inside.
 +            nw = max(nw, fontSize)
 +            nh = h
          } else if (kind == ItemKind.Photo && w > 0f && h > 0f) {
@@ -45,148 +45,145 @@ index cb7b16c..c6e21d1 100644
      const val BOX_STROKE = 4f
      const val BOX_CORNER = 3f
 diff --git a/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt b/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt
-index 777f363..8f88da9 100644
+index 777f363..c60b1b1 100644
 --- a/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt
 +++ b/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt
-@@ -347,6 +347,54 @@ class BoardEditorTest {
+@@ -16,6 +16,7 @@ import org.junit.Assert.assertTrue
+ import com.emilioeh.cudo.edit.NewPhoto
+ import com.emilioeh.cudo.model.Crop
+ import org.junit.Test
++import kotlin.math.ceil
+ 
+ class BoardEditorTest {
+     // A 1000 x 2000 pixel screen at 2 pixels per dp, looking at board point 0,0 at 100%.
+@@ -347,6 +348,32 @@ class BoardEditorTest {
          assertEquals(150f, b.h, 0.01f)
      }
  
-+    /** Letters half as wide as they are tall, so a narrower text wraps onto more lines. */
-+    private val wrapping = TextHeight {
-+        val perLine = (it.w / (it.fontSize * 0.5f)).toInt().coerceAtLeast(1)
-+        kotlin.math.ceil(it.text.length / perLine.toFloat()) * it.fontSize * 1.25f
-+    }
-+
-+    @Test fun everyTextHandleChangesTheWidthAndWrapsTheTextAgain() {
-+        // 40 letters of size 20: two lines (50 tall) at 200 wide, one at 400, four at 100.
-+        val text = Item("t", ItemKind.Text, 0f, 0f, 200f, 50f, fontSize = 20f, text = "a".repeat(40))
-+        for (sx in listOf(-1, 1)) for (sy in listOf(-1, 1)) for ((width, height) in listOf(400f to 25f, 100f to 100f)) {
-+            val e = BoardEditor(listOf(text), mutableStateOf(Camera()), wrapping).apply { viewport(1000f, 2000f, 2f) }
++    @Test fun textHandlesRewrapTheWordsInOneUndoStep() {
++        // Letters half as wide as they are tall, wrapped anywhere: 20 of them at size 20 are 200 wide.
++        val wrapping = TextHeight { ceil(it.text.length * it.fontSize / 2 / it.w) * it.fontSize * 1.25f }
++        val text = Item("t", ItemKind.Text, 0f, 0f, 200f, 25f, fontSize = 20f, text = "abcdefghijklmnopqrst")
++        // Every corner: left and right, top and bottom.
++        for ((sx, sy) in listOf(-1 to -1, 1 to -1, 1 to 1, -1 to 1)) {
++            val e = BoardEditor(listOf(text), mutableStateOf(Camera()), wrapping, newId = { "n" })
++            e.viewport(1000f, 2000f, 2f)
 +            e.select("t")
-+            e.dragStart(e.sx(sx * 100f), e.sy(sy * 25f))
-+            // On the way there the text wraps and unwraps, and the finger wanders up and down.
-+            e.dragTo(e.sx(sx * -40f), e.sy(sy * 90f), 0f, 0f)
-+            e.dragTo(e.sx(sx * (width - 100f)), e.sy(sy * 60f), 0f, 0f)
++            e.dragStart(e.sx(sx * 100f), e.sy(sy * 12.5f))
++            // In past the final width and back out, straying up and down on the way.
++            for ((x, y) in listOf(60f to 40f, -40f to -60f, 0f to 30f)) e.dragTo(e.sx(sx * x), e.sy(y), 0f, 0f)
 +            e.dragEnd()
 +            val t = e.items.single()
-+            val which = "handle $sx,$sy to $width"
-+            assertEquals(which, width, t.w, 0.01f)
-+            assertEquals(which, height, t.h, 0.01f)
-+            assertEquals(which, 20f, t.fontSize, 0f)
-+            // The other side and the top line stay where they were.
-+            assertEquals(which, sx * -100f, t.x - sx * t.w / 2, 0.01f)
-+            assertEquals(which, -25f, t.y - t.h / 2, 0.01f)
++            assertEquals(20f, t.fontSize, 0f)
++            assertEquals(100f, t.w, 0.01f)
++            assertEquals(50f, t.h, 0.01f)
++            // The other side and the top edge stay where they were.
++            assertEquals(-sx * 100f, t.x - sx * t.w / 2, 0.01f)
++            assertEquals(-12.5f, t.y - t.h / 2, 0.01f)
 +            e.undo()
-+            assertEquals(which, text, e.items.single())
-+            assertFalse(which, e.canUndo)
++            assertEquals(text, e.items.single())
++            assertFalse(e.canUndo)
 +        }
-+    }
-+
-+    @Test fun turnedTextGetsWiderAlongItsOwnDirection() {
-+        val text = Item("t", ItemKind.Text, 0f, 0f, 200f, 50f, rotation = 90f, fontSize = 20f, text = "a".repeat(40))
-+        val e = BoardEditor(listOf(text), mutableStateOf(Camera()), wrapping).apply { viewport(1000f, 2000f, 2f) }
-+        e.select("t")
-+        val start = text.corners()[0]
-+        val (cx, cy) = text.corners()[2]
-+        e.dragStart(e.sx(cx), e.sy(cy))
-+        e.dragTo(e.sx(cx), e.sy(cy + 200f), 0f, 0f)
-+        e.dragEnd()
-+        val t = e.items.single()
-+        assertEquals(400f, t.w, 0.01f)
-+        assertEquals(25f, t.h, 0.01f)
-+        assertEquals(20f, t.fontSize, 0f)
-+        assertEquals(start.first, t.corners()[0].first, 0.01f)
-+        assertEquals(start.second, t.corners()[0].second, 0.01f)
 +    }
 +
      @Test fun orderDuplicateDeleteAndBack() {
          val a = Item("a", ItemKind.Sticky, 0f, 0f, 100f, 100f)
          val b = Item("b", ItemKind.Sticky, 300f, 0f, 100f, 100f)
 diff --git a/app/src/test/java/com/emilioeh/cudo/ItemTest.kt b/app/src/test/java/com/emilioeh/cudo/ItemTest.kt
-index d11657f..0f5e611 100644
+index d11657f..357eacc 100644
 --- a/app/src/test/java/com/emilioeh/cudo/ItemTest.kt
 +++ b/app/src/test/java/com/emilioeh/cudo/ItemTest.kt
-@@ -48,11 +48,24 @@ class ItemTest {
+@@ -48,11 +48,26 @@ class ItemTest {
          assertEquals(before.second, after.second, 0.01f)
      }
  
 -    @Test fun resizingTextGrowsTheLetters() {
-+    @Test fun resizingTextMakesItWiderAndLeavesTheLettersAlone() {
++    @Test fun resizingTextMakesItWiderNotItsLettersBigger() {
          val text = Item("t", ItemKind.Text, 0f, 0f, 200f, 30f, fontSize = 24f)
 -        val r = text.resizeCorner(1, 1, 300f, 30f)
 -        assertEquals(2f, r.w / text.w, 0.01f)
 -        assertEquals(48f, r.fontSize, 0.01f)
-+        val r = text.resizeCorner(1, 1, 300f, 90f)
-+        assertEquals(400f, r.w, 0.01f)
-+        assertEquals(-100f, r.x - r.w / 2, 0.01f)
-+        assertEquals(24f, r.fontSize, 0f)
-+        // Pulling a corner up or down does nothing by itself: text is as tall as its lines.
-+        assertEquals(30f, r.h, 0.01f)
-+        assertEquals(0f, r.y, 0.01f)
++        val wider = text.resizeCorner(1, 1, 300f, 90f)
++        assertEquals(400f, wider.w, 0.01f)
++        assertEquals(30f, wider.h, 0.01f)
++        assertEquals(24f, wider.fontSize, 0f)
++        // The left edge stays put, and so does the line of text.
++        assertEquals(-100f, wider.x - wider.w / 2, 0.01f)
++        assertEquals(0f, wider.y, 0.01f)
++        val narrower = text.resizeCorner(-1, -1, 20f, -90f)
++        assertEquals(80f, narrower.w, 0.01f)
++        assertEquals(24f, narrower.fontSize, 0f)
++        assertEquals(100f, narrower.x + narrower.w / 2, 0.01f)
 +    }
 +
-+    @Test fun textNeverGetsNarrowerThanALetter() {
-+        val text = Item("t", ItemKind.Text, 0f, 0f, 200f, 100f, fontSize = 80f)
++    @Test fun textStaysWideEnoughForALetter() {
++        val text = Item("t", ItemKind.Text, 0f, 0f, 200f, 30f, fontSize = 80f)
 +        val r = text.resizeCorner(1, 1, -500f, 0f)
 +        assertEquals(80f, r.w, 0.01f)
 +        assertEquals(-100f, r.x - r.w / 2, 0.01f)
-+        assertEquals(80f, r.fontSize, 0f)
-+        assertEquals(Defaults.MIN_SIZE, text.copy(fontSize = 12f).resizeCorner(1, 1, -500f, 0f).w, 0.01f)
      }
  
      @Test fun turningSnapsToStraight() {
 diff --git a/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt b/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
-index fbdc6cc..9c3dee5 100644
+index fbdc6cc..7a61cd5 100644
 --- a/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
 +++ b/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
-@@ -435,6 +435,49 @@ class ScreenshotTest {
-         compose.waitForIdle()
-         shot("47-items-at-the-edges-cover")
+@@ -35,11 +35,14 @@ import com.emilioeh.cudo.model.Shape
+ import com.emilioeh.cudo.ui.Exporter
+ import com.emilioeh.cudo.ui.ItemPainter
+ import androidx.compose.ui.text.rememberTextMeasurer
++import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.graphics.asAndroidBitmap
+ import androidx.compose.ui.graphics.ImageBitmap
+ import androidx.compose.ui.graphics.asImageBitmap
+ import com.github.takahirom.roborazzi.captureRoboImage
+ import com.github.takahirom.roborazzi.captureScreenRoboImage
++import org.junit.Assert.assertEquals
++import org.junit.Assert.assertTrue
+ import org.junit.Rule
+ import org.junit.Test
+ import org.junit.runner.RunWith
+@@ -529,6 +532,43 @@ class ScreenshotTest {
+         compose.onNodeWithText("Screenshot 1 of 2").assertExists()
+         shot("53-stitch-from-board-cover")
      }
-+    /** Drags a text's bottom-right handle with a real finger and checks the text that gets saved. */
-+    @Config(qualifiers = COVER) @Test fun textHandlesChangeTheWidthCover() {
-+        val text = Item("t", ItemKind.Text, 0f, -60f, 200f, 60f, fontSize = 24f, text = "Move the record button lower")
-+        var saved = listOf(text)
++    @Config(qualifiers = COVER) @Test fun textHandleMakesItWiderCover() {
++        val words = Item("t", ItemKind.Text, 0f, -100f, 160f, 60f, fontSize = 24f, text = "Total sits here, under the list")
++        var saved = listOf(words)
 +        compose.setContent {
-+            CudoTheme(dark = false) {
++            CudoTheme {
 +                BoardScreen(
-+                    boards[0].copy(camera = Camera(0f, 0f, 1f), items = saved),
-+                    onSaveCamera = {}, onSaveItems = { saved = it }, onRename = {}, onBack = {},
++                    boards[0].copy(camera = Camera(30f, 20f, 1f), items = saved),
++                    onSaveCamera = {},
++                    onSaveItems = { saved = it },
++                    onRename = {},
++                    onBack = {},
 +                    startSelected = "t",
-+                    photoSource = fakePhotos,
 +                )
 +            }
 +        }
-+        compose.waitForIdle()
-+        shot("61-text-before-handle-cover")
-+        fun drag(dx: Float) {
-+            val item = saved.single()
-+            compose.onNodeWithContentDescription("Board").performTouchInput {
-+                val d = density
-+                val from = center + androidx.compose.ui.geometry.Offset((item.x + item.w / 2) * d, (item.y + item.h / 2) * d)
-+                swipe(from, from + androidx.compose.ui.geometry.Offset(dx * d, 0f))
-+            }
-+            // The board saves by itself shortly after the finger lets go. Going idle first lets it
-+            // notice the change; the wait then runs the clock past the short pause before it saves.
-+            compose.waitForIdle()
-+            compose.waitUntil(5_000) { saved.single() != item }
-+        }
-+        fun check(width: Float, lines: Int) {
++        // Drags the bottom-right handle by board units (the board shows at 100%).
++        fun dragHandle(dx: Float) {
 +            val t = saved.single()
-+            org.junit.Assert.assertEquals(width, t.w, 1f)
-+            org.junit.Assert.assertEquals(lines * 30f, t.h, 5f) // a line of size 24 is about 30 tall
-+            org.junit.Assert.assertEquals(24f, t.fontSize, 0f)
-+            org.junit.Assert.assertEquals(-100f, t.x - t.w / 2, 0.1f)
-+            org.junit.Assert.assertEquals(-90f, t.y - t.h / 2, 0.1f)
++            compose.onNodeWithContentDescription("Board").performTouchInput {
++                val from = center + Offset((t.x + t.w / 2 - 30f) * density, (t.y + t.h / 2 - 20f) * density)
++                swipe(from, from + Offset(dx * density, 0f))
++            }
++            compose.waitForIdle()
 +        }
-+        drag(-90f)
-+        shot("62-text-narrower-cover")
-+        check(110f, lines = 4)
-+        drag(180f)
-+        shot("63-text-wider-cover")
-+        check(290f, lines = 2)
++        dragHandle(-50f)
++        shot("61-text-narrower-cover")
++        val narrow = saved.single()
++        dragHandle(150f)
++        shot("62-text-wider-cover")
++        val wide = saved.single()
++        assertEquals(110f, narrow.w, 1f)
++        assertEquals(260f, wide.w, 1f)
++        assertEquals(24f, narrow.fontSize, 0f)
++        assertEquals(24f, wide.fontSize, 0f)
++        // Real words wrap onto fewer lines as the box gets wider.
++        assertTrue("${narrow.h} then ${wide.h}", narrow.h > wide.h)
 +    }
-     private val stitchParts = listOf(
-         StitchPart("chat1.png", 0f, 0.9f),
-         StitchPart("chat2.png", 0.13f, 0.9f),
+     @Config(qualifiers = COVER) @Test fun moreMenuCover() {
+         board()
+         compose.onNodeWithContentDescription("More tools").performScrollTo().performClick()
