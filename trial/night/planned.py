@@ -649,7 +649,7 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                     t.put(step["file"], [(lo, lo + now.count("\n"), back)])
                     log.append({"tool": "Edit", "args": {"by": "code, lost lines", "lines": gone}, "told": "Put back."})
                     now = back
-                elif not bad and go < 2 and (gone := missing("\n".join(re.sub(r"^\d+\. ", "", x) for x in mine.split("\nGood to know:")[0].split("\n")), now)):
+                elif not bad and go < 2 and (gone := missing("\n".join(re.sub(r"^\d+\. ", "", x) for x in mine.split("\nGood to know:")[0].split("\n")), now + "\n" + "\n".join(re.findall(r"^.*const val .*$", t.ws.read(step["file"]), re.M)))):
                     t.ws.restore(here)
                     bad = "Not in it: " + ", ".join(n for _, ns in gone for n in ns) + "."
                 if not bad or bad == SAME and go:

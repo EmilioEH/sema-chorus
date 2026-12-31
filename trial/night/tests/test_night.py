@@ -832,6 +832,13 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual("    Row()\n    x()", planned.again_made("    Row()", "const val A = 1\n\n    onStop: X,\n    Row()\n    x()", "", ["const val A = 1", "    onStop: X,"]))
         self.assertEqual(["1. Give it `onStop: (() -> Unit)? = null` as its last one.", "2. After that, stop."], planned.points("Give it `onStop: (() -> Unit)? = null` as its last one. After that, stop.").split("\n"))
 
+    def test_a_constant_between_parameters_goes_to_the_top(self):
+        before = "/** A */\n@X\nfun a(\n    b: B,\n) {\n    c()\n}"
+        self.assertEqual('internal const val S = "s"\n\n' + before, kt.hoist_consts(before, before.replace("    b: B,", '    b: B,\n    internal const val S = "s"')))
+        ok = 'const val S = 1\nclass Q {\n    companion object {\n        const val T = 2\n    }\n}'
+        self.assertEqual(ok, kt.hoist_consts("", ok))
+        self.assertEqual('const val S = 1\nfun a() {\n}', kt.hoist_consts("", 'const val S = 1\nfun a() {\n    const val S = 1\n}'))
+
     def test_a_part_of_a_short_function_becomes_the_whole_one(self):
         text = "fun a() {\n    b()\n}\n\n/** x */\nfun c() {\n    Row {\n        d()\n    }\n    e()\n}\n"
         self.assertEqual((5, 11), kt.whole(text, 5, 9))
