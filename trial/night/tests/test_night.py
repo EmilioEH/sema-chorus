@@ -839,6 +839,16 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual(ok, kt.hoist_consts("", ok))
         self.assertEqual('const val S = 1\nfun a() {\n}', kt.hoist_consts("", 'const val S = 1\nfun a() {\n    const val S = 1\n}'))
 
+    def test_a_block_that_nobody_asked_for_goes(self):
+        from night import planned
+        was = "fun Rail() {\n    StyleRail(\n        look = l,\n    )\n}"
+        now = was.replace("        look = l,\n", "        look = l,\n        onStop = onStop,\n")
+        more = now[:-1] + "    Box(\n        if (look != null) {\n            Modifier\n        }\n    )\n}"
+        ask = "1. Pass `onStop: (() -> Unit)? = null` to StyleRail."
+        self.assertEqual(now, planned.unasked(was, more, ask))
+        self.assertEqual(more, planned.unasked(was, more, ask + " Put a Box after it."))
+        self.assertEqual(now, planned.unasked(was, now, ask))
+
     def test_a_part_of_a_short_function_becomes_the_whole_one(self):
         text = "fun a() {\n    b()\n}\n\n/** x */\nfun c() {\n    Row {\n        d()\n    }\n    e()\n}\n"
         self.assertEqual((5, 11), kt.whole(text, 5, 9))

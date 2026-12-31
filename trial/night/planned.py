@@ -3,6 +3,7 @@
 The planner said where and what. So a model writes one step at a time, with only the code of that place in front of it. Code builds after
 every step. After the last one it uses the app the way the tests say. What fails goes back in plain words. When that doesn't help,
 everything starts over with other dice."""
+import difflib
 import re
 import textwrap
 
@@ -72,7 +73,7 @@ def _spans(text):
 
 def moved(before, after, line):
     """Where a line of the first version of a file is now."""
-    import difflib
+
     a, b = before.split("\n"), after.split("\n")
     for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
         if i1 < line <= i2:
@@ -607,6 +608,30 @@ def again_made(was, now, outside, made=()):
     return "\n".join(out)
 
 
+COMMON = {"null", "true", "false", "unit", "modifier", "when", "else", "this", "with", "then", "that", "from", "only", "last", "first", "given"}
+
+
+def unasked(was, now, mine):
+    """The new place without a whole block that is new and has nothing to do with what was asked for: not one word of the points stands in it,
+    and it makes nothing that has a name. A small model goes on writing with something like the examples it saw."""
+    asked = {w.lower() for w in re.findall(r"[A-Za-z_]\w{2,}", mine) if len(w) > 3 or w[0].isupper()} - COMMON
+    old, rows = [x.strip() for x in was.split("\n")], now.split("\n")
+    if coder_kt.open_ends(now) != coder_kt.open_ends(was):
+        return now
+    fresh = [len(x.strip()) <= 3 or x.strip() not in old for x in rows]
+    i = 0
+    while i < len(rows):
+        if fresh[i] and re.match(r"\s*[A-Z]\w*\s*[({]", rows[i]) and not rows[i].rstrip().endswith((")", "}", ",")):
+            end = next((j for j in range(i + 1, len(rows)) if coder_kt.open_ends("\n".join(rows[i:j + 1])) == ("", "")), None)
+            block = rows[i:end + 1] if end else []
+            text = "\n".join(block)
+            if len(block) > 2 and all(fresh[i:end + 1]) and not re.search(r"\b(?:val|var|fun)\b", text) and \
+                    not asked & {w.lower() for w in re.findall(r"[A-Za-z_]\w+", text)}:
+                return unasked(was, "\n".join(rows[:i] + rows[end + 1:]), mine)
+        i += 1
+    return now
+
+
 def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
     """A step with several short places: each is typed anew on its own, so an answer is one piece of code. Returns True when nothing is missing and it builds."""
     before, spans, note = t.ws.snapshot(), _spans(step["lines"]), ""
@@ -645,6 +670,10 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                     t.put(step["file"], [(lo, lo + now.count("\n"), again)])
                     log.append({"tool": "Edit", "args": {"by": "code, made twice"}, "told": "Taken out: " + " / ".join(x.strip() for x in now.split("\n") if x not in again.split("\n"))})
                     now = again
+                if not bad and (less := unasked(was, now, mine)) != now:
+                    t.put(step["file"], [(lo, lo + now.count("\n"), less)])
+                    log.append({"tool": "Edit", "args": {"by": "code, not asked for"}, "told": "Taken out: " + " / ".join(x.strip() for x in now.split("\n") if x not in less.split("\n"))})
+                    now = less
                 if not bad and (gone := lost(was, now, t.ws.read(step["file"]))) and (back := put_back(was, now, gone)) != now:
                     # Told to keep such a line, the model drops it again. Code just puts it back.
                     t.put(step["file"], [(lo, lo + now.count("\n"), back)])
