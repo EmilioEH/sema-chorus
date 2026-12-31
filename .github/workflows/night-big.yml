@@ -1,0 +1,52 @@
+name: Night shift, a bigger model
+
+on:
+  push:
+    branches: [claude/night-shift]
+    paths: ["trial/night/big.py", ".github/workflows/night-big.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: night-big
+  cancel-in-progress: true
+
+jobs:
+  big:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - name: qwen4-35b
+            files: "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF Qwen4-35B-A3B-GSQ-RCO-IQ2_S-00001-of-00002.gguf m-00001-of-00002.gguf,ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf m-00002-of-00002.gguf"
+            model: m-00001-of-00002.gguf
+            args: ""
+            kwargs: '{"reasoning_effort": "low"}'
+          - name: gpt-oss-20b
+            files: "unsloth/gpt-oss-20b-GGUF gpt-oss-20b-Q4_K_M.gguf m.gguf"
+            model: m.gguf
+            args: ""
+            kwargs: '{"reasoning_effort": "low"}'
+    name: big / ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the engine and the model
+        env:
+          FILES: ${{ matrix.files }}
+        run: |
+          df -h / /mnt || true
+          curl -fsSL -o l.tgz https://github.com/ggml-org/llama.cpp/releases/download/b13729/llama-b13729-bin-ubuntu-x64.tar.gz
+          mkdir -p llama && tar xzf l.tgz -C llama && rm l.tgz
+          D=$HOME/m; [ "$(df --output=avail /mnt | tail -1)" -gt "$(df --output=avail / | tail -1)" ] && { sudo mkdir -p /mnt/m; sudo chown "$USER" /mnt/m; D=/mnt/m; }
+          mkdir -p "$D"; echo "D=$D" >> "$GITHUB_ENV"
+          IFS=, ; for x in $FILES; do IFS=' ' read -r repo file name <<< "$x"; curl -fsSL --retry 5 --retry-all-errors -o "$D/$name" "https://huggingface.co/$repo/resolve/main/$file"; done
+          ls -l "$D"; df -h / /mnt || true
+      - name: Ask it
+        env:
+          ARGS: ${{ matrix.args }}
+          KWARGS: ${{ matrix.kwargs }}
+        run: python3 trial/night/big.py "$(find "$PWD/llama" -name llama-server -type f | head -1)" "$D/${{ matrix.model }}"
