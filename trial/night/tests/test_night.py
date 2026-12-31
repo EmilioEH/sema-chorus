@@ -823,8 +823,8 @@ class PlannedTest(unittest.TestCase):
     def test_the_same_kind_of_block_shows_how_to_fill_it(self):
         from night import repo
         rows = ["    solid { moveTo(1f, 2f); close() }", "    solid { box(6f, 6f) }"]
-        self.assertIn("solid { moveTo(1f, 2f); close() }", repo.Repo._same_block(None, rows, 2, "Unresolved reference 'box'."))
-        self.assertEqual("", repo.Repo._same_block(None, ["Row { box() }"], 1, "Unresolved reference 'box'."))
+        self.assertIn("solid { moveTo(1f, 2f); close() }", repo.Project._same_block(None, rows, 2, "Unresolved reference 'box'."))
+        self.assertEqual("", repo.Project._same_block(None, ["Row { box() }"], 1, "Unresolved reference 'box'."))
 
     def test_a_part_of_a_short_function_becomes_the_whole_one(self):
         text = "fun a() {\n    b()\n}\n\n/** x */\nfun c() {\n    Row {\n        d()\n    }\n    e()\n}\n"

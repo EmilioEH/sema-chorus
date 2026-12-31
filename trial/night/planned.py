@@ -317,7 +317,7 @@ MEND = """These lines of {file} were just written, and the app does not build:
 
 They should do this: {goal}
 {more}
-Write these lines anew so that they build and still do the same, in one ```kotlin block, from the first to the last. Change only what is wrong. If a function doesn't exist, use one that does. No explanations."""
+An example only shows how it is written. Sizes, places and names come from the step. Write these lines anew so that they build and still do the same, in one ```kotlin block, from the first to the last. Change only what is wrong. If a function doesn't exist, use one that does. No explanations."""
 
 
 def mend_lines(t, me, step, more, said, log, most=24):
@@ -329,7 +329,7 @@ def mend_lines(t, me, step, more, said, log, most=24):
         rows = t.ws.read(step["file"]).split("\n")
         lo, hi = max(1, at[0] - 2), min(len(rows), at[-1] + 2)
         old = "\n".join(rows[lo - 1:hi])
-        r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": MEND.format(file=step["file"], code=old, said=said[:2500], goal=step["goal"], more=more)}],
+        r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": MEND.format(file=step["file"], code=old, said=said[:2500], goal=step["goal"] + ("\nThey are a part of this:\n" + points(step["change"])[:1500] if step.get("change") else ""), more=more)}],
                     max_tokens=1200, think=0, role="lines", temperature=0.6, effort="low", watch=True, blocks=1)
         code = fenced(r["content"])
         if len(code) != 1 or code[0] == old or lazy(code[0], old):
