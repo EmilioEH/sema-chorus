@@ -1,11 +1,14 @@
 {
-  "name": "planned-2",
-  "parallel": 4,
+  "name": "self-1",
+  "parallel": 3,
   "options": {
     "series": true,
-    "rounds": 0,
+    "rounds": 3,
     "checker": "qwen",
-    "job": "night/planned_jobs/map-pill.json",
+    "past": true,
+    "atlas": true,
+    "drafts": 3,
+    "plan": true,
     "limit": 22000,
     "try_minutes": 100,
     "tries": 1
@@ -16,11 +19,33 @@
         "spark"
       ],
       "tasks": [
+        "cudo-text-box"
+      ],
+      "minutes": 320,
+      "first_seed": 31,
+      "jobs": 1
+    },
+    {
+      "models": [
+        "spark"
+      ],
+      "tasks": [
+        "cudo-blank-name"
+      ],
+      "minutes": 320,
+      "first_seed": 31,
+      "jobs": 1
+    },
+    {
+      "models": [
+        "spark"
+      ],
+      "tasks": [
         "cudo-map-pill"
       ],
       "minutes": 320,
-      "first_seed": 21,
-      "jobs": 4
+      "first_seed": 31,
+      "jobs": 1
     }
   ]
 }
