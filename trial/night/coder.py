@@ -473,6 +473,7 @@ class Try:
         self.built = (self.change(), errors)
         self.log.append({"tool": "builds", "args": {}, "told": errors or "compiles"})
         loose = "" if errors else "; ".join(self.repo.loose_ends(self.change())[:5])
+        self.pinned = bool(errors or loose)  # the lines are named, so the next answer is an edit
         if errors:
             return "Your change so far does not compile yet. What is still missing or wrong:\n" + errors
         return f"Your change so far compiles, but it is not finished: {loose}." if loose else "Your change so far compiles. Make the next edit of your plan, or use Check if nothing is left."
