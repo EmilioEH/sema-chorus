@@ -28,7 +28,7 @@ The last small fixes came after this score: a price says which country it is for
 
 ## What still fails
 
-- **Who pays whom.** "What do people usually pay for that", about interviewing people for his app, gets what consultants charge. Four wordings of the plan didn't change it.
+- **Who pays whom.** "What do people usually pay for that", about interviewing people for his app, gets what consultants charge. Five wordings of the plan didn't change it.
 - An invented product isn't found, and that's said, but the answer may go on about a similar one (Lumora Fold 3, Samsung's Fold 3).
 - It doesn't know that something is left out when its own plan forgot it.
 - Speed on the Fold isn't measured.
