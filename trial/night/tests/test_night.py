@@ -776,6 +776,12 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual("f {\n    g(\n    )\n}", kt.same_ends("f {\n    g(", "f { }"))
         self.assertEqual("}\nA {", kt.same_ends("}\nA {", old))  # other trouble is left as it is
 
+    def test_names_say_where_a_point_belongs_too(self):
+        from night import planned
+        said = ["1. Make arcLeft a plain val.", "2. Take out the onFlip argument where TopPill is called and the onFlip parameter of TopPill."]
+        code = ["var arcLeft = 1", "onFlip = { arcLeft = !arcLeft }", "fun TopPill(onFlip: X)", "other()"]
+        self.assertEqual({1: [1], 2: [2], 3: [2], 4: []}, planned.by_name(said, code, {1: [1], 4: []}))
+
     def test_a_part_of_a_short_function_becomes_the_whole_one(self):
         text = "fun a() {\n    b()\n}\n\n/** x */\nfun c() {\n    Row {\n        d()\n    }\n    e()\n}\n"
         self.assertEqual((5, 11), kt.whole(text, 5, 9))

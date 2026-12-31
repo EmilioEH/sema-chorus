@@ -445,25 +445,67 @@ def by_edits(t, me, step, start_text, log, more="", rounds=3):
     return False
 
 
+SHARE = """A step of a plan for this app, in numbered points:
+{points}
+
+It is about these places in {file}:
+{code}
+
+Which points say to change something, and in which place? For each place give the numbers of the points that change its own lines, and of those that say how. A place that only shows how something is done, or that stays as it is, gets an empty list. Most points belong to one place."""
+SHARE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["places"], "properties": {"places": {"type": "array", "maxItems": 6, "items": {
+    "type": "object", "additionalProperties": False, "required": ["place", "points"], "properties": {"place": {"type": "integer"}, "points": {"type": "array", "maxItems": 9, "items": {"type": "integer"}}}}}}}
+
+
+def by_name(said, code, got):
+    """Adds what the names give away: what goes away has to go in every place that has it, and a name that no place of its point has belongs where it stands."""
+    for n, line in enumerate(said, 1):
+        names = re.findall(r'"([^"]{3,60})"', line) + [w for w in re.findall(r"\b[A-Za-z]\w{3,}\b", line) if re.search(r"[a-z][A-Z]|[A-Z]_[A-Z]", w)]
+        for w in dict.fromkeys(names):
+            has = [i for i, c in enumerate(code, 1) if re.search(r"(?<!\w)" + re.escape(w) + r"(?!\w)", c)]
+            if 0 < len(has) < len(code) and (re.search(AWAY, line, re.I) or not any(n in got.get(i, []) for i in has)):
+                for i in has:
+                    got[i] = sorted({*got.get(i, []), n})
+    return got
+
+
+def share_out(t, me, step, start_text):
+    """Which points of a step belong to which of its places: [the points as text, '' for a place that stays], or None."""
+    rows, at, said = t.ws.read(step["file"]).split("\n"), places(t.ws, start_text, step), points(step.get("change", "")).split("\n")
+    code = "\n\n".join(f"PLACE {i}{', in ' + n if (n := coder_kt.around(rows, lo)) else ''}:\n```kotlin\n" + "\n".join(rows[lo - 1:hi]) + "\n```" for i, (lo, hi) in enumerate(at, 1))
+    d = M.load(me.chat([{"role": "user", "content": SHARE.format(points="\n".join(said), file=step["file"], code=code)}], schema=SHARE_SCHEMA, max_tokens=900, think=600, role="share", temperature=0.3)["content"])
+    got = {p["place"]: sorted({n for n in p["points"] if 0 < n <= len(said)}) for p in (d or {}).get("places") or []}
+    if not any(got.values()):
+        return None
+    by_name(said, ["\n".join(rows[lo - 1:hi]) for lo, hi in at], got)
+    free = [n for n in range(1, len(said) + 1) if not any(n in ns for ns in got.values())]  # what nobody takes is mostly a warning, and good to know everywhere
+    return ["\n".join([said[n - 1] for n in ns] + (["Good to know:"] + [said[n - 1] for n in free] if free else [])) if (ns := got.get(i)) else "" for i in range(1, len(at) + 1)]
+
+
 ONE = """
 
-This is place {i} of {n} of this step{names}. Do only what the step says about this place. The other places are written on their own, before or after, so what they give or need is there."""
+This is one of {n} places of this step{names}. The points for the others are left out, they are written on their own. What they give or need is there."""
 
 
 def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
     """A step with several short places: each is typed anew on its own, so an answer is one piece of code. Returns True when nothing is missing and it builds."""
     before, spans, note = t.ws.snapshot(), _spans(step["lines"]), ""
+    shares = share_out(t, me, step, start_text)
+    if not shares:
+        return False
+    log.append({"tool": "share", "args": {}, "told": "\n---\n".join(x or "nothing" for x in shares)})
     for n in range(rounds):
         bad = ""
-        for i, (a, b) in enumerate(spans, 1):
+        for (a, b), mine in zip(spans, shares):
+            if not mine:
+                continue
             part = {**step, "lines": f"{a}-{b}", "change": ""}  # what the whole step asks for can't be held against one place
             lo, _ = places(t.ws, start_text, part)[0]
             rows = t.ws.read(step["file"]).split("\n")
-            tell = lambda **k: ask(**{**k, "todo": points(step.get("change", "")) + ONE.format(i=i, n=len(spans), names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
+            tell = lambda **k: ask(**{**k, "todo": mine + ONE.format(n=len(spans), names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
             wrong = note
             for go in range(3):
                 bad = one_answer(t, me, tell, part, start_text, log, wrong)
-                if not bad or bad == SAME:
+                if not bad or bad == SAME and go:
                     bad = ""
                     break
                 wrong = note + f"\n\nAn earlier answer could not be used. {bad[:1500]}"
