@@ -953,6 +953,8 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual("Row(Modifier.height(40.dp)) {\n}", planned.put_in(None, Me(), code, "One Row, 40.dp high."))
         self.assertIn("Not in it yet: 40.dp", said[0])
         self.assertEqual(1, len(said))
+        self.assertEqual(code, planned.put_in(None, Me(), code, "Add the same 40.dp Box again."))
+        self.assertEqual(1, len(said))
 
     def test_the_same_line_twice_goes_once(self):
         from night import planned
