@@ -344,6 +344,17 @@ class LookupTest {
         assertTrue(cut.length in 300..480 && cut.endsWith(".")); assertEquals("Short.", Conversation.shorter("Short."))
     }
 
+    @Test fun `a doubt about an answer from the web gets another look`() {
+        val web = Msg(2, false, "Kimi won it.", start, from = "1 page", pages = listOf(WebPage("F1", "https://www.f1.example/x"))); val ask = Msg(1, true, "Who won the last formula 1 championship?", start)
+        fun after(m: Msg, t: String) = Lookup.doubted(Msg(3, true, t, start), World(welcomed = true, chat = listOf(ask, m)))
+        for (t in listOf("That's not right", "thats wrong", "no, that's not true", "nah i don't think so", "you're wrong", "That can't be right")) { assertEquals(t, ask, after(web, t)); assertNull(t, after(web.copy(pages = emptyList()), t)) }
+        for (t in listOf("thanks", "ok what about noise", "that's right", "wrong button lol", "cool, and who came second?")) assertNull(t, after(web, t))
+        assertEquals("I looked again. Kimi Antonelli won it.", Lookup.again(web, Reply("Kimi Antonelli won it.", pages = web.pages, from = "1 page")).text)
+        assertTrue("f1.example" in Lookup.again(web, Reply("Nope.")).text); assertEquals(Lookup.OFFLINE, Lookup.again(web, Reply(Lookup.OFFLINE)).text)
+        for (t in listOf("My internal database seems to have a slight hiccup.", "I don't have real-time access to live sports scores.", "It may be old, since my last update.")) assertTrue(t, Lookup.excuses(t))
+        for (t in listOf("Kimi won it.", "I can't see your screen.", "The last update of the app came in May.")) assertFalse(t, Lookup.excuses(t))
+    }
+
     @Test fun `how sure it is depends on where the answer came from`() {
         val pages = Msg(1, false, "Kimi won it.", start, from = "1 page", pages = listOf(WebPage("F1", "https://www.f1.example/x"))); val head = Msg(1, false, "Old beans.", start, from = Lookup.MEMORY)
         assertTrue("f1.example" in Lookup.stands("How sure are you?", pages)!!); assertTrue("your own memory" in Lookup.stands("is that true", head)!!); assertNull(Lookup.stands("how do you know her", null)); assertNull(Lookup.stands("ok cool", pages)); assertNull(Lookup.stands("you sure?", Msg(1, false, "Ha.", start)))
@@ -379,5 +390,20 @@ class LookupTest {
     @Test fun `papers for researchers come last`() {
         val f = listOf("https://www.sciencedirect.com/x", "https://ceur-ws.org/y", "https://plain.example/z", "https://another.example/w").map { Found("t", it, "text") }
         assertEquals("https://plain.example/z", Lookup.order(f).first().address)
+    }
+
+    @Test fun `bleach always comes with its warning`() {
+        val tip = "Mix a quarter cup of bleach with water, and rinse the stain."
+        assertEquals("$tip Never mix bleach with vinegar, ammonia or other cleaners. That makes a toxic gas.", Lookup.safely(tip))
+        for (t in listOf("Rinse it with cold water.", "Wash it with bleach, but never mix bleach with vinegar.", "She has bleach blonde hair.")) assertEquals(t, Lookup.safely(t))
+    }
+    @Test fun `no stray backslash before a price`() = assertEquals("Nurses get \$25 to \$175.", Prompts.clean("Nurses get \\\$25 to \\\$175."))
+    @Test fun `what holds in one country only says so`() {
+        val jp = Found("BCN", "https://bcnretail.com/a", "「BCNランキング」2026年11月の月次集計データによると、スマートフォンの実売台数ランキングは以下の通りとなった。1位 moto g06（Motorola Mobility）"); val us = Found("Phones", "https://a.example.com/b", "The iPhone 18 sold best in November, says a count of American stores.")
+        val said = "The best-selling Android phone was the moto g06."; val ask = "What is the best selling phone this month?"
+        assertEquals("$said That's for Japan, I found nothing for other places.", Lookup.onlyThere(ask, said, listOf(jp, jp)))
+        assertEquals(said, Lookup.onlyThere(ask, said, listOf(jp, us))); assertEquals(said, Lookup.onlyThere("why do cats purr", said, listOf(jp)))
+        assertEquals("In Japan it was the moto g06.", Lookup.onlyThere(ask, "In Japan it was the moto g06.", listOf(jp)))
+        assertEquals(us, Lookup.order(listOf(jp, jp, us)).first()); assertEquals("the UK", Lookup.land(Found("t", "https://shop.co.uk/x", "Kettles from nine pounds.")))
     }
 }

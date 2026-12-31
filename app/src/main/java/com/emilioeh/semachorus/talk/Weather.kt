@@ -64,7 +64,7 @@ class OpenMeteo : Skies {
     private suspend fun get(address: String): String = withContext(Dispatchers.IO) {
         val conn = URI(address).toURL().openConnection() as HttpURLConnection
         try {
-            conn.connectTimeout = 15_000; conn.readTimeout = 15_000; conn.instanceFollowRedirects = false; conn.setRequestProperty("User-Agent", "SemaChorus-Android")
+            conn.connectTimeout = 7_000; conn.readTimeout = 10_000; conn.instanceFollowRedirects = false; conn.setRequestProperty("User-Agent", "SemaChorus-Android")
             val code = conn.responseCode
             if (code == 429) throw IOException("too many questions for now")
             if (code !in 200..299) throw IOException("it said $code")
