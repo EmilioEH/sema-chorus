@@ -14,6 +14,7 @@ You plan this change. A small helper writes the code, one step at a time. It see
 First decide, for yourself: What does he see and do today, and what then? Which lines do that today? What is the smallest change that gives him what he wrote, everywhere he meets it, and leaves the rest as it is? Is there a way back, and is it remembered, if he wants that?
 
 Then write the plan as JSON:
+"today": the way through the code today, from his touch to what he sees: which function calls which, and the line that decides it, with its number. Two or three short sentences, only what stands above.
 "sees": what he sees and can do when it is done. One or two sentences.
 "steps": 1 to 4 steps, as few as it takes, in an order in which the app builds after each one. Every step changes code. Leave out what only checks or keeps something, code does that afterwards. Names that a later step uses are made in an earlier one.
   "goal": what is different after this step. One sentence.
@@ -21,7 +22,8 @@ Then write the plan as JSON:
   "first", "last": the lines that the helper writes anew, both included, by the numbers above. A whole piece of code that stands by itself, like a whole if, loop or call, 3 to 40 lines.
   "change": what to do there, 2 to 6 short sentences. The real names from the code, the new names, the exact values. Say what stays. Decide everything, never leave it open with "or" or "if needed": the helper takes the wrong one. Say it as a change to these lines, don't write the finished code."""
 
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["sees", "steps"], "properties": {
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["today", "sees", "steps"], "properties": {
+    "today": {"type": "string", "minLength": 40, "maxLength": 700},
     "sees": {"type": "string", "minLength": 15, "maxLength": 500},
     "steps": {"type": "array", "maxItems": 4, "items": {"type": "object", "additionalProperties": False, "required": ["goal", "file", "first", "last", "change"], "properties": {
         "goal": {"type": "string", "minLength": 10, "maxLength": 300}, "file": {"type": "string", "maxLength": 120}, "first": {"type": "integer"}, "last": {"type": "integer"},
@@ -75,11 +77,15 @@ def shown(repo, names, brief, most=6000, uses=3):
             out.append(f"{what}{f}, lines {at[0]}-{at[-1]}:\n" + "\n".join(f"{n:5}\t{rows[n - 1]}" for n in at))
 
     for name in dict.fromkeys(n.split(".")[-1] for n in names):
-        for f in repo.kotlin(True):
-            for d in [d for d in repo.decls(f) if d["name"] == name and d["kind"] in ("fun", "val", "var", "class", "object", "interface")][:2]:
-                put(f, d["start"], min(d["end"], d["start"] + 45), "")
+        made = [(f, d) for f in repo.kotlin(True) for d in [d for d in repo.decls(f) if d["name"] == name and d["kind"] in ("fun", "val", "var", "class", "object", "interface")][:2]]
+        handed = any(d["kind"] == "val" for _, d in made) and any(re.search(rf"\b{name} = (\{{|\w+::)", repo.ws.read(f)) for f in repo.kotlin(True))
+        if handed:
+            made = [(f, d) for f, d in made if d["kind"] != "fun"]  # something handed in under that name: other functions called the same only lead astray
+        for f, d in made:
+            put(f, d["start"], min(d["end"], d["start"] + 45), "")
         spots = [(f, n) for f in repo.kotlin(True) for n, r in enumerate(repo.ws.read(f).split("\n"), 1)
-                if re.search(rf"\b{name}\b", r) and not re.match(r"\s*(import|package|//|\*|/\*)", r) and not re.search(rf"\b(fun|val|var|class|object|interface) (\w+\.)?{name}\b", r) and (f, n) not in seen and (f, n) not in had]
+                if re.search(rf"\b{name}\b", r) and not re.match(r"\s*(import|package|//|\*|/\*)", r) and not re.search(rf"\b(fun|val|var|class|object|interface) (\w+\.)?{name}\b", r) and (f, n) not in seen and (f, n) not in had
+                 and (not handed or re.search(rf"\.{name}\b|\b{name} = ", r))]
         near = {f for f, _ in seen}  # first where it is set, then the files that this is about
         spots.sort(key=lambda u: (not re.search(rf"\b{name} = ", repo.ws.read(u[0]).split("\n")[u[1] - 1]), u[0] not in near))
         for f, n in spots[:uses]:
