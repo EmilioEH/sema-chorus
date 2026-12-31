@@ -253,6 +253,41 @@ def bare(code, above, below, old):
 SAME = "Nothing is different in it."
 
 
+NOTHING = "NOTHING CHANGES"
+
+
+def by_place(t, me, ask, step, at, rows, wrong, think):
+    """A step with several places: one question for each, because asked for all of them at once a small model mixes them up, and types those
+    anew that only stand there to be read. Returns (the new places, what was wrong)."""
+    out, old = [], ["\n".join(rows[lo - 1:hi]) for lo, hi in at]
+    for i, ((lo, hi), had) in enumerate(zip(at, old)):
+        others = "\n".join(f"```kotlin\n{o}\n```" for j, o in enumerate(old) if j != i)
+        where = PLACE.format(name="This is the place", name2="The place", file=step["file"], above="\n".join(rows[max(0, lo - 6):lo - 1]), below="\n".join(rows[hi:hi + 5]), code=had) \
+            + f"\n\nThe step has {len(at) - 1} more place{'s' if len(at) > 2 else ''} in this file. Somebody else writes {'them' if len(at) > 2 else 'it'}, only do the part of the step that belongs into your place:\n{others}"
+        answer, bad = f"your place as it reads after this step, in one ```kotlin block. If nothing of the step belongs into your place, answer only: {NOTHING}", ""
+        for _ in range(3):
+            r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong + (f"\n\nAn earlier answer could not be used. {bad}" if bad else ""))}],
+                        max_tokens=3000, think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=1)
+            code = fenced(r["content"])
+            if not code and NOTHING in r["content"]:
+                out.append(had)
+                break
+            if r["finish"] == "loop" or len(code) != 1:
+                bad = "There was no code in it."
+                continue
+            new = coder_kt.same_ends(bare(code[0], rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], had) or code[0], had)
+            if lazy(new, t.ws.read(step["file"])):
+                bad = "It leaves lines out and only says so in a comment. Write every line."
+            elif coder_kt.open_ends(new) != coder_kt.open_ends(had):
+                bad = "Its brackets don't fit: it has to begin and end where your place begins and ends."
+            else:
+                out.append(new)
+                break
+        else:
+            return None, bad
+    return out, ""
+
+
 def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=False):
     """The model writes the places of a step anew. Returns what was wrong with the answer, or ''."""
     at, rows = places(t.ws, start_text, step), t.ws.read(step["file"]).split("\n")
@@ -270,16 +305,21 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         lo, hi = at[0]
         where = INSERT.format(file=step["file"], above="\n".join(rows[max(0, lo - 13):lo - 1]), line=rows[lo - 1], below="\n".join(rows[lo:lo + 6]))
         answer = "only your new lines, in one ```kotlin block, and don't write any line again that is there"
-    r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=4500, think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
-    code = fenced(r["content"])
-    if r["finish"] == "loop" or not code:
-        return "It said the same words over and over." if code else "There was no code in it."
-    if len(code) != many:
-        return f"There were {len(code)} blocks of code in it, there should be {many}."
-    if any(lazy(c, t.ws.read(step["file"])) for c in code):
-        return "It leaves lines out and only says so in a comment. Write every line."
-    code = [bare(c, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], o) or c for c, o, (lo, hi) in zip(code, old, at)]
-    code = [coder_kt.same_ends(c, o) for c, o in zip(code, old)] if not step.get("insert") else code
+    if many > 1:
+        code, bad = by_place(t, me, ask, step, at, rows, wrong, think)
+        if bad:
+            return bad
+    else:
+        r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=4500, think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
+        code = fenced(r["content"])
+        if r["finish"] == "loop" or not code:
+            return "It said the same words over and over." if code else "There was no code in it."
+        if len(code) != many:
+            return f"There were {len(code)} blocks of code in it, there should be {many}."
+        if any(lazy(c, t.ws.read(step["file"])) for c in code):
+            return "It leaves lines out and only says so in a comment. Write every line."
+        code = [bare(c, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], o) or c for c, o, (lo, hi) in zip(code, old, at)]
+        code = [coder_kt.same_ends(c, o) for c, o in zip(code, old)] if not step.get("insert") else code
     if step.get("insert"):
         code = [textwrap.indent(textwrap.dedent(code[0]), re.match(r"\s*", old[0])[0])]  # as deep as the line it stands in front of
         new = bare(code[0], rows[max(0, at[0][0] - 13):at[0][0] - 1], rows[at[0][0] - 1:at[0][0] + 6], "")
