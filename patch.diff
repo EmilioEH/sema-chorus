@@ -16,6 +16,19 @@ index 92384c2..35a629f 100644
      /** True when two or more items are picked and they aren't already one group. */
      val canGroup: Boolean get() = selectedIds.size >= 2 && pickedGroup == null
  
+diff --git a/app/src/main/java/com/emilioeh/cudo/ui/ItemDrawing.kt b/app/src/main/java/com/emilioeh/cudo/ui/ItemDrawing.kt
+index 8e7e3f4..080ec7d 100644
+--- a/app/src/main/java/com/emilioeh/cudo/ui/ItemDrawing.kt
++++ b/app/src/main/java/com/emilioeh/cudo/ui/ItemDrawing.kt
+@@ -453,7 +453,7 @@ class ItemPainter(private val measurer: TextMeasurer) : TextHeight {
+     }
+ }
+ 
+-private val SelectionColor = Color(0xFF5B4BFF)
++internal val SelectionColor = Color(0xFF5B4BFF)
+ 
+ /** The crop outline with its corner and edge handles, drawn in screen pixels. */
+ fun DrawScope.drawCropFrame(corners: List<Pair<Float, Float>>, handles: List<Pair<Float, Float>>) {
 diff --git a/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt b/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt
 index a07a010..2188780 100644
 --- a/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt
