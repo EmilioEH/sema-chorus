@@ -483,7 +483,9 @@ def share_out(t, me, step, start_text):
 
 ONE = """
 
-This is one of {n} places of this step{names}. The points for the others are left out, they are written on their own. What they give or need is there."""
+This is one of {n} places of this step{names}. Do only the points above here.{others}"""
+OTHERS = """ These are done at the other places, on their own. They only tell you the names that are used:
+{points}"""
 
 
 def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
@@ -498,10 +500,11 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
         for (a, b), mine in zip(spans, shares):
             if not mine:
                 continue
+            other = [x for x in points(step.get("change", "")).split("\n") if x not in mine.split("\n")]
             part = {**step, "lines": f"{a}-{b}", "change": ""}  # what the whole step asks for can't be held against one place
             lo, _ = places(t.ws, start_text, part)[0]
             rows = t.ws.read(step["file"]).split("\n")
-            tell = lambda **k: ask(**{**k, "todo": mine + ONE.format(n=len(spans), names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
+            tell = lambda **k: ask(**{**k, "todo": mine + ONE.format(n=len(spans), others=OTHERS.format(points="\n".join(other)) if other else "", names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
             wrong = note
             for go in range(3):
                 bad = one_answer(t, me, tell, part, start_text, log, wrong)
