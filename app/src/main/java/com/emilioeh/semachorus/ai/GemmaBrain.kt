@@ -439,13 +439,17 @@ class GemmaBrain(
     }
 
     /** What one page says about the question, every note checked against the page. How many it wrote, and those that held and are new. */
-    private suspend fun noteDown(said: Msg, f: Found, question: String, part: String, has: List<Point>, told: List<Point>? = null): Pair<Int, List<String>> {
+    private suspend fun noteDown(said: Msg, f: Found, question: String, part: String, has: List<Point>, told: List<Point>? = null, anybody: Boolean = false): Noted {
         steps.begin(What.PAGE, Lookup.site(f.address))
         val wrote = Research.points(talker.say(Research.notes(f, question, part), 220, .2f, said.seed))
-        return wrote.size to wrote.filter { one -> Lookup.numbersHold(one, said, listOf(f)) && talker.choose(Research.stands(f, one), "AB")[0].also { note("[note %.2f".format(it) + " ${Lookup.site(f.address)}: $one]") } >= Research.STANDS }
+        val new = wrote.filter { one -> Lookup.numbersHold(one, said, listOf(f)) && talker.choose(Research.stands(f, one), "AB")[0].also { note("[note %.2f".format(it) + " ${Lookup.site(f.address)}: $one]") } >= Research.STANDS }
             .filter { one -> has.none { Research.same(it.text, one) } }
             .filter { one -> told == null || talker.choose(Research.isNew(told + has, one), "AB")[0].also { note("[new %.2f".format(it) + ": $one]") } >= .5f }
+        val clear = if (!anybody) new.associateWith { 1f } else new.associateWith { one -> talker.choose(Research.anybody(question, one), "AB")[0].also { note("[anybody %.2f".format(it) + ": $one]") } }
+        return Noted(wrote.size, new.filter { clear.getValue(it) >= Research.ANYBODY }, new.filter { clear.getValue(it) < Research.ANYBODY }.map { it to clear.getValue(it) })
     }
+    /** What a page gave: how many notes, those that hold and anybody gets, and those for people who do it for a living. */
+    private class Noted(val wrote: Int, val held: List<String>, val hard: List<Pair<String, Float>>)
 
     /**
      * The answer was put together from several pages, and the check against all of them at once said no. Then each page
@@ -454,7 +458,7 @@ class GemmaBrain(
     private suspend fun fromNotes(said: Msg, asked: Msg, found: List<Found>, words: String): Reply? {
         val points = mutableListOf<Point>()
         for (f in Lookup.best(found, asked, words, Research.PER_PAGE).take(3)) {
-            val page = WebPage(f.title.ifBlank { Lookup.site(f.address) }, f.address); val held = noteDown(said, f, asked.text, "", points).second
+            val page = WebPage(f.title.ifBlank { Lookup.site(f.address) }, f.address); val held = noteDown(said, f, asked.text, "", points).held
             points += held.map { Point(it, page) }; steps.end(when { held.isEmpty() -> "Nothing in it that helps"; held.size == 1 -> "Wrote down one thing"; else -> "Wrote down ${held.size} things" }, pages = listOf(page))
         }
         if (points.isEmpty()) return null
@@ -482,6 +486,8 @@ class GemmaBrain(
         if (parts.isEmpty()) return Reply(Lookup.PRIVATE)
         val points = known?.points.orEmpty().toMutableList(); val fresh = mutableListOf<Point>(); val missing = mutableListOf<String>()
         val seen = points.map { it.page.address }.toMutableSet(); var gone: java.io.IOException? = null; var failed = 0; var pages = 0
+        // Somebody who uses the trade words gets the notes with trade words.
+        val hard = mutableListOf<Pair<Point, Float>>(); val plainly = !Research.speaksTrade(said.text)
         try {
             for (p in parts) {
                 looking(p.words); steps.begin(What.SEARCH, p.words); note("[looked up: ${p.words}]")
@@ -491,15 +497,17 @@ class GemmaBrain(
                 steps.end(if (read.isEmpty()) "Nothing new came back" else "Found ${read.size} to read", pages = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) })
                 var good = 0
                 for (f in Lookup.best(read, asked, p.words, Research.PER_PAGE)) {
-                    if (good == 2 || pages >= Research.PAGES + 2) break
+                    if (good == 2 || pages >= Research.PAGES + 3) break
                     val page = WebPage(f.title.ifBlank { Lookup.site(f.address) }, f.address); seen += f.address; pages++
-                    val (wrote, held) = noteDown(said, f, question, p.what, points + fresh, more?.points)
+                    val got = noteDown(said, f, question, p.what, points + fresh, more?.points, plainly); val held = got.held; hard += got.hard.map { (t, clear) -> Point(t, page, p.what) to clear }
                     fresh += held.map { Point(it, page, p.what) }; if (held.isNotEmpty()) good++
-                    steps.end(when { held.isEmpty() -> if (more != null && wrote > 0) "Nothing new in it" else "Nothing in it that helps"; held.size == 1 -> "Wrote down one thing"; else -> "Wrote down ${held.size} things" }, pages = listOf(page))
+                    steps.end(when { held.isEmpty() -> if (got.hard.isNotEmpty()) "It's written for experts" else if (more != null && got.wrote > 0) "Nothing new in it" else "Nothing in it that helps"; held.size == 1 -> "Wrote down one thing"; else -> "Wrote down ${held.size} things" }, pages = listOf(page))
                 }
-                if (good == 0) missing += p.what
+                if (good == 0 && hard.none { it.first.part == p.what }) missing += p.what
             }
         } finally { looking(null) }
+        // Only pages for experts came back. Then the plainest of their notes are better than none.
+        if (fresh.size < 4) fresh += hard.sortedByDescending { it.second }.take(4 - fresh.size).map { it.first }
         points += fresh
         if (fresh.isEmpty()) when {
             // One search that fails is no reason to say there's no internet, when the others came back.

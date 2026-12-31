@@ -92,6 +92,7 @@ class ResearchTest {
     @Test fun `a plain question stays a plain question`() {
         val raw = "QUESTION: What are the necessary technical steps and components for building a large Android application?\n1. Android app development steps | building an app step by step\n2. the technical requirements | what an app needs"
         assertEquals("What are the steps for building a large Android application?", Research.read(raw, "How might we climb that mountain? Outline the steps.")!!.question)
+        assertEquals("big mobile applications for beginners", Research.read("QUESTION: How do you plan big applications?\n1. what to plan | complex mobile applications for beginners", "a big app")!!.parts.first().words)
         assertTrue("technical" in Research.read(raw, "give me the technical steps")!!.question)
     }
     @Test fun `a heading stays with its lines, and none stands alone`() {
