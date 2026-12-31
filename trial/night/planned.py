@@ -300,7 +300,8 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
     if step.get("insert"):
         code = [textwrap.indent(textwrap.dedent(code[0]), step.get("dent", re.match(r"\s*", old[0])[0]))]  # as deep as the line it stands in front of
         new = bare(code[0], rows[max(0, at[0][0] - 13):at[0][0] - 1], rows[at[0][0] - 1:at[0][0] + 6], "")
-        left = missing(step["change"], new)
+        there = set(re.findall(r'"([^"\n]{3,60})"', "\n".join(rows)))  # words that stand there already only say where or what like
+        left = [(x, ns) for x, names in missing(step["change"], new) if (ns := [n for n in names if n not in there])]
         if strict and left:
             return "Not in it: " + ", ".join(n for _, ns in left for n in ns)
         if strict and re.search(r"\breturn\b", new) and re.search(r"\(modifier\b|= modifier\b", old[0]) and not re.search(r"\(modifier\b|= modifier\b", new):
@@ -727,6 +728,8 @@ def only_new(t, step, said, lo):
     stands there can get lost or come twice. said: the points. lo: the first line of the place. Returns the step for that, or None."""
     work = [re.sub(r"^\d+\. ", "", x) for x in said.split("\nGood to know:")[0].split("\n") if x.strip() and not idle(x)]
     changes = r"\b(instead|replace|change|rename|move|swap|take out|take away|remove|delete|no longer|wrap)\b|\bmake `?\w+`? (?:a|an|the|start|read)\b"
+    talk = [x for x in work if re.search(r"\bcomment\b", x, re.I) and not re.search(r"\b(and|then)\b", x)]  # a comment that says more is nice to have, and not a new line here
+    work = [x for x in work if x not in talk]
     if not work or any(re.search(changes, re.sub(r"\bchange nothing else\b[^.]*", "", x, flags=re.I), re.I) for x in work):
         return None
     spot = written.below(t.ws.read(step["file"]), work[0])
@@ -742,6 +745,10 @@ def put_new(t, me, ask, new, log, note="", theirs=()):
         if not bad:
             old = base.split("\n")
             fresh = "\n".join(x for x in t.ws.read(new["file"]).split("\n") if x not in old)
+            if not any(x.strip() and not x.strip().startswith(("//", "*", "/*")) for x in fresh.split("\n")):
+                t.ws.restore(here)
+                bad, wrong = "It has no code in it.", note + "\n\nAn earlier answer could not be used. It was only a comment. Write the code."
+                continue
             twice = [w for w in remade(fresh, theirs)]
             again = [w for w in re.findall(r'"([^"\n]{3,})"', fresh) if w in had and w.lower() not in (new["change"] + " " + new["goal"]).lower()]
             if not twice and not again or go == 2 and not twice:
