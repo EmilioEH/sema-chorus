@@ -477,5 +477,51 @@ fun always() {
         self.assertEqual(atlas.brief(a, None), ("", ""))
 
 
+class PlannedTest(unittest.TestCase):
+    """The way through a planned job, with a model and an app made of paper."""
+
+    def test_steps_then_tests_then_repair(self):
+        from unittest import mock
+        from night import planned
+        path = "app/src/main/java/a/b/A.kt"
+        base = "\n".join(f"line {i}" for i in range(1, 60))
+        job = {"wish": "w", "commit": "c", "steps": [{"goal": "g", "file": path, "lines": "20-22", "change": "c"}], "tests": []}
+        files, asked = {path: base}, []
+
+        class Ws:
+            work = "/x"
+            read = staticmethod(lambda p: files[p])
+            restore = staticmethod(lambda d: files.update(d))
+            snapshot = staticmethod(lambda: dict(files))
+            diff = staticmethod(lambda: files[path] if files[path] != base else "")
+
+        class Paper:
+            def __init__(self, *a, **k):
+                self.built, self.repo = (0, 0), None
+            change = staticmethod(Ws.diff)
+            changed_code = staticmethod(lambda: "")
+            builds = staticmethod(lambda: "compiles")
+            check = staticmethod(lambda: (True, ""))
+
+        class Me:
+            def chat(self, messages, **k):
+                asked.append(messages[-1]["content"])
+                return {"content": json.dumps({"sees": "x", "look": [], "edits": [] if len(asked) == 1 else [{"n": len(asked)}]}), "thoughts": "hm"}
+
+        def put_in(t, edits, log):
+            files[path] = files[path].replace("line 21\n", f"line 21\nnew {edits[0]['n']}\n", 1)
+            return []
+
+        out = {}
+        with mock.patch.object(planned.coder, "Try", Paper), mock.patch.object(planned.draft, "put_in", put_in), \
+                mock.patch.object(planned.jobs, "problems", lambda j: []), \
+                mock.patch.object(planned.jobs, "run", side_effect=[(1, 2, "- a wrong"), (2, 2, "")]):
+            self.assertTrue(planned.work(job, {}, Ws, {path: base}, Me, "/old", [], out))
+        self.assertIn("   20\tline 20", asked[0])
+        self.assertIn("enough thinking", asked[1])
+        self.assertIn("- a wrong", asked[2])
+        self.assertEqual([t[:2] for t in out["rounds"][0]["tests"]], [[1, 2], [2, 2]])
+
+
 if __name__ == "__main__":
     unittest.main()
