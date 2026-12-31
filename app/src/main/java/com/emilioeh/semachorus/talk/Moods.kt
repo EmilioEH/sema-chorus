@@ -71,7 +71,11 @@ object Manners {
     private fun flat(s: String) = s.lowercase().filter { it.isLetterOrDigit() || it == ' ' }.trim()
     private fun lines(s: String) = s.split(end).map { flat(it) }.filter { it.length > 14 }
     /** An example that came back word for word, or something Sema said a moment ago. */
-    fun copied(text: String, from: List<String>): Boolean { val all = from.flatMap { lines(it) }.toSet(); return lines(text).any { it in all } }
+    fun copied(text: String, from: List<String>): Boolean {
+        val all = from.flatMap { lines(it) }.toSet(); val mine = lines(text)
+        // A name isn't a repeat. "How many of those can two people play?" lost three good answers, because "Super Mario Bros." ends like a sentence.
+        return mine.any { it in all && (it.split(' ').size >= 5 || it.length * 2 >= mine.sumOf { l -> l.length }) }
+    }
 
     fun sticks(text: String) = sticky.containsMatchIn(text)
 }

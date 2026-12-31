@@ -208,4 +208,17 @@ class GistTest {
         assertFalse("an answer isn't a request", Agreed.namesAThing("a timer for my tea", "What did your mom give you?"))
         for (t in listOf("I wanted to make a whole app for tracking my synth patches", "I want an app", "What if there was an app that locks my phone at 11", "I've got a secret app idea then", "I want a better boss")) assertFalse(t, Agreed.saysNew(t))
     }
+
+    @Test fun aNameIsNotARepeat() {
+        val list = "For that age I'd start with these three. Super Mario Bros. Wonder is an easy one. Mario Kart 8 Deluxe helps them steer."
+        assertFalse(com.emilioeh.semachorus.talk.Manners.copied("Super Mario Bros. Wonder and Mario Kart 8 Deluxe are great for two people. Yoshi's Crafted World can also be enjoyed by two players.", listOf(list)))
+        assertTrue(com.emilioeh.semachorus.talk.Manners.copied("Mario Kart 8 Deluxe helps them steer.", listOf(list)))
+        assertTrue(com.emilioeh.semachorus.talk.Manners.copied("Sure. I can't set reminders for you yet. Want something else?", listOf("I can't set reminders for you yet.")))
+    }
+
+    @Test fun aWishForAnAppOfYoursIsHeard() {
+        val apps = listOf("Cudo", "Recipe Box"); val p = com.emilioeh.semachorus.talk.Prompts
+        for (t in listOf("in cudo the text box should keep its width when i drag it", "I want a shopping list in Recipe Box", "cudo needs bigger handles on the stickies", "I'd like Cudo to remember the last color", "when i drag a frame in cudo it doesn't take its stickies along", "In Cudo, make the text box wider", "I want to be able to lock a box in Cudo", "I want Cudo to open faster")) assertTrue(t, p.isWish(t, apps))
+        for (t in listOf("how's Cudo coming along", "is cudo done?", "i want to show cudo to my wife", "I love how cudo feels now", "what should cudo do next?", "I want a sandwich", "cudos to you, i need sleep", "my wife loves recipe box")) assertFalse(t, p.isWish(t, apps))
+    }
 }

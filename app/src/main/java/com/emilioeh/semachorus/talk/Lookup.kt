@@ -7,13 +7,22 @@ import kotlinx.serialization.json.*
 /** One page that a search found. */
 data class Found(val title: String, val address: String, val text: String)
 
-/** Where Sema looks things up. Only [find]'s words leave the phone, after [Private] has read them. */
-fun interface Looker { suspend fun find(words: String): List<Found> }
+/** Where Sema looks things up. Only what [find] gets leaves the phone, after [Private] has read it. */
+fun interface Looker {
+    suspend fun find(words: String): List<Found>
+    /** With [aim], one sentence that Sema wrote about what this is for, and more words for other sides of the same thing. */
+    suspend fun find(words: String, aim: String?, more: List<String> = emptyList()): List<Found> = find(words)
+}
 
-/** Parallel's free search: no account and no key. It gets the search words, nothing else. */
+/**
+ * Parallel's free search: no account and no key. It gets the search words, and a sentence on what they are for. It picks
+ * the pages, and the parts of each page, by that sentence. Until December 31, 2026 it only got the words, twice. Its own
+ * guide calls that the most common mistake, and Emilio saw it: "just type in keywords and really miss the intent".
+ */
 class WebLooker(private val helper: Mcp = Mcp("https://mcp.parallel.ai/mcp")) : Looker {
     private val json = Json { ignoreUnknownKeys = true }
-    override suspend fun find(words: String): List<Found> = read(helper.call("web_search", buildJsonObject { put("objective", words); putJsonArray("search_queries") { add(words) } }))
+    override suspend fun find(words: String) = find(words, null)
+    override suspend fun find(words: String, aim: String?, more: List<String>): List<Found> = read(helper.call("web_search", buildJsonObject { put("objective", aim ?: words); putJsonArray("search_queries") { (listOf(words) + more).distinct().take(4).forEach { add(it) } } }))
 
     fun read(text: String): List<Found> = runCatching {
         (json.parseToJsonElement(text).jsonObject["results"] as? JsonArray).orEmpty().mapNotNull { r ->
@@ -42,9 +51,10 @@ class DocsLooker(private val helper: Mcp = Mcp("https://developerknowledge.googl
 /** Questions about Android code go to the docs and to the web. Everything else goes to the web. */
 class Looks(private val web: Looker = WebLooker(), private val docs: Looker = DocsLooker()) : Looker {
     // Until December 30, 2026, "steps to build a full android app" went to the docs alone, and they only know code.
-    override suspend fun find(words: String): List<Found> {
+    override suspend fun find(words: String) = find(words, null)
+    override suspend fun find(words: String, aim: String?, more: List<String>): List<Found> {
         val code = if (Lookup.isCoding(words)) try { docs.find(words).take(2) } catch (e: java.io.IOException) { emptyList() } else emptyList()
-        val rest = try { web.find(words) } catch (e: java.io.IOException) { if (code.isEmpty()) throw e else emptyList() }
+        val rest = try { web.find(words, aim, more) } catch (e: java.io.IOException) { if (code.isEmpty()) throw e else emptyList() }
         return (code + rest).distinctBy { it.address }
     }
 }
@@ -74,10 +84,28 @@ object Private {
     private val whose = Regex(",? \\b(?:for|of|with|about|in) (?:my|our) (?:\\w+ )?(?:wife|husband|son|daughter|kid|kids|child|baby|mom|mum|dad|mother|father|brother|sister|friend|partner)\\b(?:,? [A-Z][a-z]+)?", RegexOption.MULTILINE)
     fun canLeaveOut(said: Msg, world: World) = whose.replace(said.text, "").let { t -> t != said.text && t.length > 12 && safe(t.take(120), said, world) != null } || said.text.split(Regex("(?<=[.!?])\\s+|, ")).any { it.length > 12 && safe(it.take(120), said, world) != null }
 
+    private val whom = Regex("\\b(the user|this user|they|their|his|her)('s)? (\\w+ )?(wife|husband|son|daughter|kids?|child|baby|mom|mum|dad|mother|father|brother|sister|grandma|grandpa|friend|boss|partner|girlfriend|boyfriend)('s)?\\b", RegexOption.IGNORE_CASE)
+    private fun row(t: String) = Regex("[\\p{L}\\d']+").findAll(t.lowercase().replace('\u2019', '\'')).map { it.value }.toList()
+    const val IN_A_ROW = 9
+    /**
+     * The sentence that goes along with a search and says what it is for. Sema writes it for a stranger, and it goes through
+     * the same check as the words. Nobody's wife or son is in it, and never [IN_A_ROW] words in a row of what you typed. Null
+     * when it can't go out: the search then does with the words.
+     */
+    fun aim(sentence: String?, said: Msg, world: World, words: List<String> = emptyList()): String? = checked(sentence, said, world)
+        // A short question is hard to say in other words. The search words are Sema's own, so they make a sentence too.
+        ?: words.mapNotNull { safe(it, said, world) }.takeIf { it.isNotEmpty() }?.let { checked("Pages for somebody who is curious and no expert, about: ${it.joinToString(", and ")}", said, world) }
+    private fun checked(sentence: String?, said: Msg, world: World): String? {
+        val t = sentence?.replace(whom, "somebody")?.replace(Regex("\\bthe user('s)?\\b", RegexOption.IGNORE_CASE)) { if (it.value.endsWith("s", true) && "'" in it.value) "somebody's" else "somebody" } ?: return null
+        val clean = safe(t, said, world, 420) ?: return null
+        val out = row(clean).windowed(IN_A_ROW).map { it.joinToString(" ") }.toSet()
+        return clean.takeIf { (world.chat.filter { it.mine }.takeLast(20).map { it.text } + said.text).none { m -> row(m).windowed(IN_A_ROW).any { it.joinToString(" ") in out } } }
+    }
+
     /** The words that may leave the phone, or null when something in them is private. */
-    fun safe(words: String, said: Msg, world: World): String? {
+    fun safe(words: String, said: Msg, world: World, most: Int = 120): String? {
         val clean = words.trim().trim('"', '“', '”', '.', '?', '!').replace(Regex("\\s+"), " ")
-        if (clean.length !in 3..120 || never.any { it.containsMatchIn(clean) } || mine.containsMatchIn(clean)) return null
+        if (clean.length !in 3..most || never.any { it.containsMatchIn(clean) } || mine.containsMatchIn(clean)) return null
         if (names(world, said).any { Regex("\\b${Regex.escape(it)}\\b", RegexOption.IGNORE_CASE).containsMatchIn(clean) }) return null
         // The name of something you are making belongs to you, unless you asked about it by that name.
         if (world.projects.any { !world.isSample(it.id) && it.name.length > 3 && clean.contains(it.name, ignoreCase = true) && !said.text.contains(it.name, ignoreCase = true) }) return null
@@ -107,7 +135,7 @@ object Lookup {
     fun isFresh(text: String) = fresh.containsMatchIn(text) && !isYours(text) && !writing.containsMatchIn(text.trim())
 
     const val YES = "Look it up"; const val NO = "Don't search"
-    const val ASK = "I'd rather look that up than guess. Only the search words leave your phone, and I check them for private things first. They go to Parallel, Google, or Open-Meteo for weather, who may keep them. OK?"
+    const val ASK = "I'd rather look that up. Only search words and a line I write about what they're for leave your phone, and I check them for private things first. Parallel, Google or Open-Meteo may keep them. OK?"
     const val OFF = "I don't know that one, and you told me not to search. You can change that in Settings."
     const val CANT = "I can't do that one. I can look things up and build your apps, but I can't call, send, play or remind."
     const val PRIVATE = "To look that up I'd have to send something private, so I won't. Ask it without that part, and I'll search."
@@ -121,14 +149,20 @@ object Lookup {
     private val pointing = Regex("\\b(you|your|u|sema|we|our|this app|i (should|do|say|tell|make|build)|should i|do i (tell|say))\\b", RegexOption.IGNORE_CASE)
     /** "Is the Switch 2 worth it" once got "is it even out yet?" as an answer. What something is worth, or whether it's out, only the web knows today. */
     private val worth = Regex("^((so|ok|okay|hey|and|but|well|wait|sema|hm+)[, ]+)*(is|are) (?!(it|this|that|these|those|they|life|living|anything|everything|he|she|we|you|i|my|our|your)\\b)[^?.!]{2,50} (worth (it|buying|getting|the (money|price|upgrade|hype))|any good|out yet|still worth (it|buying|getting)|coming out( soon)?)\\b", RegexOption.IGNORE_CASE)
-    fun asksWorth(text: String) = worth.containsMatchIn(text.trim().replace('’', '\''))
-    fun isFact(text: String) = text.replace('’', '\'').trim().let { t -> (isHowTo(t) || (fact.containsMatchIn(t) || worth.containsMatchIn(t)) && !pointing.containsMatchIn(t) && !isYours(t)) && Gist.hasSubject(t) && !Gist.isSum(t) }
+    /** "Is it better to learn Kotlin or Flutter" was answered from memory with "Kotlin is super solid". Two things out in the world get compared by pages. What you should do in your own app is a talk. */
+    /** "Should I take the car or the train then": no page knows your day. */
+    private val yourOwn = Regex("\\b(take|use|eat|drink|run|cook|order) (the|my|our) [^?.!]{2,40}\\bor (the|my|our)\\b", RegexOption.IGNORE_CASE)
+    private val versus = Regex("^((so|ok|okay|hey|and|but|well|wait|sema|hm+)[, ]+)*(is it (better|cheaper|healthier|safer|faster|easier) to|should i|do i|would you) (learn|buy|get|use|take|eat|drink|rent|lease|order|switch to|go with|study|grow|cook|run)\\b[^?.!]{2,70}\\b(or|instead of|over|than)\\b", RegexOption.IGNORE_CASE)
+    fun asksWorth(text: String) = text.trim().replace('’', '\'').let { worth.containsMatchIn(it) || versus.containsMatchIn(it) && !yourOwn.containsMatchIn(it) && !Regex("\\b(my|our|the|your) (app|screen|page|settings|design|build|plan|list)\\b|\\b(button|icon|screen|one)s?\\b", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+    fun isFact(text: String) = text.replace('’', '\'').trim().let { t -> (isHowTo(t) || fact.containsMatchIn(t) && !pointing.containsMatchIn(t) && !isYours(t) || worth.containsMatchIn(t) && !pointing.containsMatchIn(t) && !isYours(t) || versus.containsMatchIn(t) && asksWorth(t)) && Gist.hasSubject(t) && !Gist.isSum(t) }
     // "How do I ask for a raise?" is for a friend, and "do the icons first" is work.
     private val people = Regex("\\bhow (do|can|would|should) (i|you|we|people) (even |ever |just )?(ask|tell|talk|say|deal|get over|stop (feeling|being|thinking)|make (him|her|them|it up)|convince|break up|feel|forgive|apologi[sz]e|cope|move on)\\b", RegexOption.IGNORE_CASE)
     private val knowing = Regex("\\b(how|why|what|which|when|where|who|is it|are they|does|should i|explain|tell me about)\\b", RegexOption.IGNORE_CASE)
     /** It wants to know something, so a long answer to it is full of facts. */
     fun asksToKnow(text: String) = knowing.containsMatchIn(text) && Gist.hasSubject(text)
-    fun isHowTo(text: String) = howTo.containsMatchIn(text.trim()) && !people.containsMatchIn(text)
+    /** "How do people actually get their first 100 users for an app" is about the world, whatever is being made here. */
+    private val others = Regex("^((so|ok|hey|and|but|google|look up)[, ]+)*how (do|did|does|can) (most |other |some )?(people|others|parents|companies|beginners|everybody|everyone|somebody|someone)( else)? (actually |usually |really |normally |even |ever )?[a-z]+", RegexOption.IGNORE_CASE)
+    fun isHowTo(text: String) = (howTo.containsMatchIn(text.trim()) || others.containsMatchIn(text.trim())) && !people.containsMatchIn(text)
     private val coding = Regex("\\b(jetpack|compose|gradle|android (studio|sdk|api|manifest|permission\\w*)|predictive back|composable|viewmodel|workmanager|foreground service|firebase|play console|material (3|components))\\b", RegexOption.IGNORE_CASE)
     /** The docs are written for people who write code. "How to design an android app" got their pages, and an answer full of trade words. */
     fun isCoding(words: String) = coding.containsMatchIn(words)

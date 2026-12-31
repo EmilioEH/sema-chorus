@@ -203,7 +203,7 @@ fun OptionsPage(ui: Ui) {
             if (ui.talks != null) {
                 part("Looking things up")
                 Toggle("Search the web", s.online == true) { d.settings { copy(online = it) } }
-                Say("Sema searches when it doesn't know something for sure. Only the search words leave your phone, and you see which ones. They go to Parallel, a free search service that may keep them, to Google for questions about Android code, or to Open-Meteo for the weather, with the name of your town. The app checks them first and holds back things like phone numbers, addresses and the names of your people and projects.", Type.small, paint.muted, Modifier.padding(top = 10.dp))
+                Say("Sema searches when it doesn't know something for sure. Only search words and a sentence that Sema writes about what they're for leave your phone, never your own message or the chat. The panel behind the pearl shows them. They go to Parallel, a free search service that may keep them, to Google for questions about Android code, or to Open-Meteo for the weather, with the name of your town. The app checks both first and holds back things like phone numbers, addresses and the names of your people and projects.", Type.small, paint.muted, Modifier.padding(top = 10.dp))
             }
 
             part("What Sema knows about you")
