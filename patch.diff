@@ -137,10 +137,10 @@ index d11657f..0f5e611 100644
  
      @Test fun turningSnapsToStraight() {
 diff --git a/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt b/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
-index fbdc6cc..1ef6f7b 100644
+index fbdc6cc..9c3dee5 100644
 --- a/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
 +++ b/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
-@@ -435,6 +435,47 @@ class ScreenshotTest {
+@@ -435,6 +435,49 @@ class ScreenshotTest {
          compose.waitForIdle()
          shot("47-items-at-the-edges-cover")
      }
@@ -167,7 +167,9 @@ index fbdc6cc..1ef6f7b 100644
 +                val from = center + androidx.compose.ui.geometry.Offset((item.x + item.w / 2) * d, (item.y + item.h / 2) * d)
 +                swipe(from, from + androidx.compose.ui.geometry.Offset(dx * d, 0f))
 +            }
-+            // The board saves by itself shortly after the finger lets go.
++            // The board saves by itself shortly after the finger lets go. Going idle first lets it
++            // notice the change; the wait then runs the clock past the short pause before it saves.
++            compose.waitForIdle()
 +            compose.waitUntil(5_000) { saved.single() != item }
 +        }
 +        fun check(width: Float, lines: Int) {
