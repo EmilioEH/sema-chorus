@@ -494,7 +494,7 @@ class GemmaBrain(
                 looking(p.words); steps.begin(What.SEARCH, p.words); note("[looked up: ${p.words}]")
                 val found = try { searched(look, p.words) } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work"); gone = e; failed++; continue }
                 val asked = said.copy(text = "$question ${p.what}")
-                val read = Lookup.about(Lookup.order(found), question).filter { Lookup.site(it.address).isNotEmpty() && it.address !in seen }.distinctBy { Lookup.site(it.address) }.take(4)
+                val read = Lookup.about(Lookup.order(found), question).filter { Lookup.site(it.address).isNotEmpty() && it.address !in seen && (Research.isOn(it, question) || false.also { _ -> note("[about something else: ${Lookup.site(it.address)}]") }) }.distinctBy { Lookup.site(it.address) }.take(4)
                 steps.end(if (read.isEmpty()) "Nothing new came back" else "Found ${read.size} to read", pages = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) })
                 var good = 0
                 for (f in Lookup.best(read, asked, p.words, Research.PER_PAGE)) {

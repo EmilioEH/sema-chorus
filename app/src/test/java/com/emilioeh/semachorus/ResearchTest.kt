@@ -118,4 +118,13 @@ class ResearchTest {
         for (t in listOf("which phone sells best right now", "what about noise", "how do i get red wine out of a white shirt")) assertFalse(t, Research.asksMyPick(w(t).chat.last(), w(t)))
         val x = chat("hi", "Hey.", "where should i start"); assertFalse(Research.asksMyPick(x.chat.last(), x))
     }
+
+    @Test fun `every search says what it is about, and so does every page`() {
+        val m = Research.read("QUESTION: What are the best beginner methods for starting to grow tomatoes on a balcony?\n1. how to set it up | beginner setup guide\n2. what helps on a balcony | balcony growing tips\n3. how often to water | beginner watering schedule", "how do i start growing tomatoes on a balcony")!!
+        m.parts.forEach { assertTrue(it.words, "balcony" in it.words || "tomatoes" in it.words) }
+        fun page(t: String) = Found("Guide", "https://a.example/x", t)
+        assertFalse(Research.isOn(page("Connect your new computer to the power source and pick your language, a guide for beginners."), m.question))
+        assertTrue(Research.isOn(page("Tomatoes in pots grow well when they get six hours of sun."), m.question))
+        assertTrue(Research.isOn(page("Use a small modulation index and two sine waves for a bell sound."), "How does FM synthesis make bell sounds?"))
+    }
 }

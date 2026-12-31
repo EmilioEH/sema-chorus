@@ -76,11 +76,17 @@ object Research {
     // Now and then the model leaves out the line in the middle, and what is there works as search words too.
     private val bare = Regex("^\\s*\\d[.)]\\s*([^|\\n]{8,110})$", RegexOption.MULTILINE)
     private fun words(s: String) = s.trim().trim('"', '“', '”', '.', '?', '!', '[', ']').replace("\"", "")
-    private val filler = setOf("what", "when", "which", "where", "does", "that", "this", "with", "from", "have", "should", "could", "would", "there", "their", "about", "steps", "step", "best", "ways", "need", "needs", "make", "involved", "considerations", "key", "main", "things")
+    private val filler = setOf("what", "when", "which", "where", "does", "that", "this", "with", "from", "have", "should", "could", "would", "there", "their", "about", "steps", "step", "best", "ways", "need", "needs", "make", "involved", "considerations", "key", "main", "things", "beginner", "beginners", "basics", "basic", "guide", "guides", "tips", "method", "methods", "start", "starting", "started", "setup", "simple", "easy", "important", "process", "complete", "people", "person", "someone", "somebody", "first", "good", "better", "most", "work", "works", "using", "want", "wants", "know", "like", "into", "your", "they", "them", "then", "than", "when", "while", "will", "being", "been", "different", "common", "schedule", "never", "made", "help", "helps", "much", "many", "long", "take", "takes")
     private fun heavy(s: String) = Regex("[\\p{L}\\d]{4,}").findAll(s.lowercase()).map { it.value }.filter { it !in filler }.toList()
     /** "architecture patterns", for a question about Android apps, finds buildings. */
     // "How it works for sound generation" was a search about FM synthesis, and FM was the one thing that wasn't in it.
     private fun lettered(words: String, question: String): String = Lookup.short(question)?.takeIf { n -> !Regex("\\b$n\\b", RegexOption.IGNORE_CASE).containsMatchIn(words) }?.let { n -> (Regex("\\b$n\\b( \\p{Ll}{4,})?").find(question)?.value ?: n) + " " + words } ?: words
+    private val tiny = "the and for you can are who why how big new old get got one not its his her our was has had did does out use own way all any off too see set let say may".split(' ').toSet()
+    /** A search for "beginner setup guide" was meant for tomatoes on a balcony, and brought back how to plug in a laptop. A page has to be about the thing itself. */
+    fun isOn(f: Found, question: String): Boolean {
+        fun of(t: String) = Regex("[\\p{L}\\d]{3,}").findAll(t.lowercase()).map { it.value }.filter { it !in filler && it !in tiny }.map { it.take(4) }.toSet()
+        val q = of(question); return q.isEmpty() || of(f.title + "\n" + f.text).any { it in q }
+    }
     private fun onTopic(p: Part, question: String): String {
         val q = heavy(question).map { it.take(5) }; fun shares(s: String) = heavy(s).any { it.take(5) in q }
         return if (q.isEmpty() || shares(p.words)) p.words else if (shares(p.what) && p.what.split(' ').size in 3..10) p.what else (heavy(question).sortedByDescending { it.length }.take(2) + p.words).joinToString(" ")
