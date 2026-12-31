@@ -1,276 +1,286 @@
-diff --git a/app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt b/app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt
-index 92384c2..212608a 100644
---- a/app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt
-+++ b/app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt
-@@ -280,6 +280,20 @@ class BoardEditor(
-             return if (members == ids) g else null
-         }
+diff --git a/app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt b/app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt
+index 9c26be8..5a2d6b6 100644
+--- a/app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt
++++ b/app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt
+@@ -453,9 +453,10 @@ fun BoardScreen(
+     BackHandler(enabled = editor.stitchAsk != null && stitchParts != null) { if (!stitching) closeStitch() }
+     BackHandler(enabled = editor.collageAsk != null && collage != null) { if (!collaging) closeCollage() }
  
-+    /**
-+     * What gets an outline of its own while picked: each whole group as one, and every other
-+     * picked item by itself.
-+     */
-+    val outlined: List<List<Item>>
-+        get() {
-+            val all = picked
-+            val sizes = all.groupingBy { it.group }.eachCount()
-+            val whole = sizes.keys.filterTo(HashSet()) { g ->
-+                g.isNotEmpty() && sizes.getValue(g) > 1 && items.count { it.group == g } == sizes[g]
-+            }
-+            return all.groupBy { if (it.group in whole) true to it.group else false to it.id }.values.toList()
-+        }
-+
-     /** True when two or more items are picked and they aren't already one group. */
-     val canGroup: Boolean get() = selectedIds.size >= 2 && pickedGroup == null
+-    // The corner menu, and the settings for which side it sits on and whether the mini map shows.
++    // The corner menu, and the settings for which side it sits on and whether the mini map is folded.
+     val prefs = remember(context) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+     var arcLeft by remember { mutableStateOf(prefs.getBoolean(PREF_ARC_LEFT, false)) }
++    var mapFolded by remember { mutableStateOf(prefs.getBoolean(PREF_MAP_FOLDED, false)) }
+     val arc = remember(board.id) { ArcState() }
+     var layersOpen by remember { mutableStateOf(false) }
+     val hasPick = editor.selectedIds.isNotEmpty()
+@@ -619,9 +620,14 @@ fun BoardScreen(
+                 }
+                 TopNotes(editor, importing, Modifier.align(Alignment.TopCenter).padding(top = topRoom))
+                 if (chromeShown) {
+-                    // The mini map sits in the bottom corner away from the menu.
++                    // The mini map sits in the bottom corner away from the menu, folded or not.
+                     MiniMap(
+                         editor,
++                        folded = mapFolded,
++                        onFold = {
++                            mapFolded = it
++                            prefs.edit().putBoolean(PREF_MAP_FOLDED, it).apply()
++                        },
+                         modifier = Modifier.align(if (arcLeft) Alignment.BottomEnd else Alignment.BottomStart).padding(12.dp),
+                         mapW = if (openScreen) 168.dp else 132.dp,
+                         mapH = if (openScreen) 112.dp else 84.dp,
+@@ -987,6 +993,7 @@ private fun PlaceHint(editor: BoardEditor, modifier: Modifier = Modifier) {
+ /** Where the board screen keeps its own settings. */
+ private const val PREFS = "cudo_prefs"
+ private const val PREF_ARC_LEFT = "arc_left"
++private const val PREF_MAP_FOLDED = "map_folded"
  
-diff --git a/app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt b/app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt
-index e34ed08..9112c30 100644
---- a/app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt
-+++ b/app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt
-@@ -26,9 +26,13 @@ import androidx.compose.ui.platform.LocalDensity
- import androidx.compose.ui.semantics.contentDescription
- import androidx.compose.ui.semantics.semantics
- import androidx.compose.ui.text.rememberTextMeasurer
-+import androidx.compose.ui.unit.Dp
- import androidx.compose.ui.unit.dp
- import com.emilioeh.cudo.edit.BoardEditor
- import com.emilioeh.cudo.model.Camera
-+import com.emilioeh.cudo.model.Item
-+import com.emilioeh.cudo.model.ItemKind
-+import com.emilioeh.cudo.model.itemsBounds
- import kotlin.math.floor
- 
- /** Board grid spacing in board units (dp at 100% zoom). */
-@@ -114,27 +118,7 @@ fun BoardCanvas(editor: BoardEditor, painter: ItemPainter, modifier: Modifier =
-             val corners = crop.second.corners().map { (x, y) -> editor.screenX(x) to editor.screenY(y) }
-             drawCropFrame(corners, editor.cropHandles().map { it.first })
-         } else {
--            val picked = editor.picked
--            val handles = editor.handles()
--            for (item in picked) {
--                val shape = if (item.isLine) item.lineSamples() else item.corners()
--                val corners = shape.map { (x, y) -> editor.screenX(x) to editor.screenY(y) }
--                drawSelection(
--                    item,
--                    corners,
--                    if (picked.size == 1) handles else null,
--                    fitCorner = picked.size == 1 && item.kind == com.emilioeh.cudo.model.ItemKind.Frame,
--                )
--            }
--            if (picked.size > 1) {
--                com.emilioeh.cudo.model.itemsBounds(picked)?.let { b ->
--                    drawGroupBox(
--                        editor.screenX(b[0]), editor.screenY(b[1]), editor.screenX(b[2]), editor.screenY(b[3]),
--                        grouped = editor.pickedGroup != null,
--                        corners = handles?.corners,
--                    )
--                }
--            }
-+            drawPicked(editor)
-         }
-         editor.attachHover?.let { id ->
-             editor.items.firstOrNull { it.id == id }?.let { t ->
-@@ -206,3 +190,42 @@ private fun DrawScope.drawDots(cam: Camera, color: Color, density: Float) {
-     }
-     drawPoints(points, PointMode.Points, color, strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
- }
-+
-+/**
-+ * The outlines around what's picked. A group gets one box around all of it, not one on every
-+ * item in it. A pick of several things gets a dashed box around them all as well.
-+ */
-+internal fun DrawScope.drawPicked(editor: BoardEditor) {
-+    val picked = editor.picked
-+    val handles = editor.handles()
-+    fun box(items: List<Item>, grouped: Boolean, corners: List<Pair<Float, Float>>? = null, pad: Dp = BoardEditor.GROUP_PAD_DP.dp) {
-+        val b = itemsBounds(items) ?: return
-+        drawGroupBox(
-+            editor.screenX(b[0]), editor.screenY(b[1]), editor.screenX(b[2]), editor.screenY(b[3]),
-+            grouped = grouped,
-+            locked = grouped && items.all { it.locked },
-+            corners = corners,
-+            pad = pad,
-+        )
-+    }
-+    if (editor.pickedGroup != null) {
-+        box(picked, grouped = true, corners = handles?.corners)
-+        return
-+    }
-+    for (part in editor.outlined) {
-+        if (part.size > 1) {
-+            // Tight around the group, inside the dashed box around the whole pick.
-+            box(part, grouped = true, pad = 0.dp)
-+            continue
-+        }
-+        val item = part.single()
-+        val shape = if (item.isLine) item.lineSamples() else item.corners()
-+        drawSelection(
-+            item,
-+            shape.map { (x, y) -> editor.screenX(x) to editor.screenY(y) },
-+            if (picked.size == 1) handles else null,
-+            fitCorner = picked.size == 1 && item.kind == ItemKind.Frame,
-+        )
-+    }
-+    if (picked.size > 1) box(picked, grouped = false)
-+}
-diff --git a/app/src/main/java/com/emilioeh/cudo/ui/ItemDrawing.kt b/app/src/main/java/com/emilioeh/cudo/ui/ItemDrawing.kt
-index 8e7e3f4..01884f2 100644
---- a/app/src/main/java/com/emilioeh/cudo/ui/ItemDrawing.kt
-+++ b/app/src/main/java/com/emilioeh/cudo/ui/ItemDrawing.kt
-@@ -1,5 +1,7 @@
- package com.emilioeh.cudo.ui
- 
-+import com.emilioeh.cudo.edit.BoardEditor
-+import androidx.compose.ui.unit.Dp
- import androidx.compose.ui.geometry.CornerRadius
- import androidx.compose.ui.geometry.Offset
- import androidx.compose.ui.geometry.Size
-@@ -454,6 +456,10 @@ class ItemPainter(private val measurer: TextMeasurer) : TextHeight {
- }
- 
- private val SelectionColor = Color(0xFF5B4BFF)
-+private val LockedColor = Color(0xFF8A879A)
-+
-+private fun DrawScope.lockedStroke() =
-+    Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
- 
- /** The crop outline with its corner and edge handles, drawn in screen pixels. */
- fun DrawScope.drawCropFrame(corners: List<Pair<Float, Float>>, handles: List<Pair<Float, Float>>) {
-@@ -480,11 +486,7 @@ fun DrawScope.drawSelection(item: Item, corners: List<Pair<Float, Float>>, handl
-         if (!item.isLine) close()
-     }
-     if (item.locked) {
--        drawPath(
--            outline,
--            Color(0xFF8A879A),
--            style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
--        )
-+        drawPath(outline, LockedColor, style = lockedStroke())
-         return
-     }
-     drawPath(outline, SelectionColor, style = Stroke(1.5.dp.toPx()))
-@@ -514,23 +516,25 @@ fun DrawScope.drawSelection(item: Item, corners: List<Pair<Float, Float>>, handl
- }
+ /** Back, the board's name on the open screen, then undo and redo, in one small bar at the top left. */
+ /** Back, the board's menu, and undo and redo, in the top corner. */
+diff --git a/app/src/main/java/com/emilioeh/cudo/ui/MiniMap.kt b/app/src/main/java/com/emilioeh/cudo/ui/MiniMap.kt
+index 6292108..3df9d98 100644
+--- a/app/src/main/java/com/emilioeh/cudo/ui/MiniMap.kt
++++ b/app/src/main/java/com/emilioeh/cudo/ui/MiniMap.kt
+@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
+ import androidx.compose.foundation.layout.Row
+ import androidx.compose.foundation.layout.fillMaxHeight
+ import androidx.compose.foundation.layout.height
++import androidx.compose.foundation.layout.padding
+ import androidx.compose.foundation.layout.width
+ import androidx.compose.material3.Icon
+ import androidx.compose.material3.Text
+@@ -35,10 +36,43 @@ import kotlin.math.min
  
  /**
-- * The outline around several picked items: dashed for a loose pick, solid for a group, with
-- * [corners] to size the group by.
-+ * The outline around several picked items: dashed for a loose pick, solid for a group, gray
-+ * dashes for a [locked] group like any locked item, with [corners] to size the group by.
+  * A small map of the whole board with a box for what's on screen. Tap or drag on it to move the
+- * view there.
++ * view there. It folds into a small pill to give the board more room; tapping the pill brings the
++ * map back.
   */
- fun DrawScope.drawGroupBox(
-     l: Float, t: Float, r: Float, b: Float,
-     grouped: Boolean = false,
-     corners: List<Pair<Float, Float>>? = null,
-+    locked: Boolean = false,
-+    pad: Dp = BoardEditor.GROUP_PAD_DP.dp,
- ) {
--    val pad = 6.dp.toPx()
-+    val out = pad.toPx()
-     drawRect(
--        SelectionColor,
--        topLeft = Offset(l - pad, t - pad),
--        size = Size(r - l + 2 * pad, b - t + 2 * pad),
--        style = if (grouped) {
--            Stroke(2.dp.toPx())
--        } else {
--            Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())))
-+        if (locked) LockedColor else SelectionColor,
-+        topLeft = Offset(l - out, t - out),
-+        size = Size(r - l + 2 * out, b - t + 2 * out),
-+        style = when {
-+            locked -> lockedStroke()
-+            grouped -> Stroke(2.dp.toPx())
-+            else -> Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())))
-         },
-     )
-     val r0 = 7.dp.toPx()
-diff --git a/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt b/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt
-index a07a010..fdbcbb4 100644
---- a/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt
-+++ b/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt
-@@ -399,6 +399,22 @@ class BoardEditorTest {
-         assertEquals(setOf("a", "b"), e.selectedIds)
+ @Composable
+-fun MiniMap(editor: BoardEditor, modifier: Modifier = Modifier, mapW: Dp = 150.dp, mapH: Dp = 104.dp) {
++fun MiniMap(
++    editor: BoardEditor,
++    folded: Boolean,
++    onFold: (Boolean) -> Unit,
++    modifier: Modifier = Modifier,
++    mapW: Dp = 150.dp,
++    mapH: Dp = 104.dp,
++) {
++    if (folded) MapPill(onClick = { onFold(false) }, modifier) else OpenMap(editor, onFold = { onFold(true) }, modifier, mapW, mapH)
++}
++
++/** The folded mini map. */
++@Composable
++private fun MapPill(onClick: () -> Unit, modifier: Modifier) {
++    val tint = LocalCanvasColors.current.chromeContent
++    Chrome(modifier, shape = RoundedCornerShape(24.dp)) {
++        Row(
++            Modifier
++                .height(48.dp)
++                .clickable(role = Role.Button, onClick = onClick)
++                .semantics { contentDescription = "Show mini map" }
++                .padding(start = 14.dp, end = 16.dp),
++            verticalAlignment = Alignment.CenterVertically,
++        ) {
++            Icon(ToolIcons.Map, contentDescription = null, modifier = Modifier.size(20.dp), tint = tint)
++            Text("Map", style = MaterialTheme.typography.labelLarge, color = tint, modifier = Modifier.padding(start = 8.dp))
++        }
++    }
++}
++
++/** The map itself, with zoom, fit and fold under it. */
++@Composable
++private fun OpenMap(editor: BoardEditor, onFold: () -> Unit, modifier: Modifier, mapW: Dp, mapH: Dp) {
+     val scheme = MaterialTheme.colorScheme
+     val colors = LocalCanvasColors.current
+     // Read the camera so the map follows the view.
+@@ -109,7 +143,7 @@ fun MiniMap(editor: BoardEditor, modifier: Modifier = Modifier, mapW: Dp = 150.d
+                 drawRect(colors.chromeContent, viewAt, viewSize, style = Stroke(1.5.dp.toPx()))
+             }
+         }
+-        // Zoom back to 100%, or fit the whole board on screen.
++        // Zoom back to 100%, fit the whole board on screen, or fold the map away.
+         Row(Modifier.width(mapW).height(40.dp), verticalAlignment = Alignment.CenterVertically) {
+             Box(
+                 Modifier
+@@ -132,6 +166,17 @@ fun MiniMap(editor: BoardEditor, modifier: Modifier = Modifier, mapW: Dp = 150.d
+             ) {
+                 Icon(ToolIcons.FitAll, contentDescription = null, modifier = Modifier.size(20.dp), tint = colors.chromeContent)
+             }
++            Box(Modifier.width(1.dp).height(20.dp).background(colors.chromeBorder))
++            Box(
++                Modifier
++                    .weight(1f)
++                    .fillMaxHeight()
++                    .clickable(role = Role.Button, onClick = onFold)
++                    .semantics { contentDescription = "Fold mini map" },
++                contentAlignment = Alignment.Center,
++            ) {
++                Icon(ToolIcons.Fold, contentDescription = null, modifier = Modifier.size(20.dp), tint = colors.chromeContent)
++            }
+         }
+       }
+     }
+diff --git a/app/src/main/java/com/emilioeh/cudo/ui/ToolIcons.kt b/app/src/main/java/com/emilioeh/cudo/ui/ToolIcons.kt
+index 6f9cf3b..e35aa6a 100644
+--- a/app/src/main/java/com/emilioeh/cudo/ui/ToolIcons.kt
++++ b/app/src/main/java/com/emilioeh/cudo/ui/ToolIcons.kt
+@@ -437,6 +437,11 @@ object ToolIcons {
+         solid { moveTo(11f, 9f); lineTo(17f, 9f); lineTo(17f, 14f); lineTo(11f, 14f); close() }
      }
  
-+    @Test fun aPickedGroupHasOneOutline() {
-+        fun box(id: String, x: Float, group: String = "") = Item(id, ItemKind.Box, x, 0f, 100f, 100f, filled = true, group = group)
-+        val e = editor(listOf(box("a", 0f, "g"), box("c", 400f), box("b", 200f, "g"), box("d", 600f, "h")))
-+        fun outlined() = e.outlined.map { part -> part.map { it.id } }
-+        assertTrue(outlined().isEmpty())
-+        e.tap(e.sx(0f), e.sy(0f))
-+        assertEquals(listOf(listOf("a", "b")), outlined())
-+        // Loose items, and the last one left of a group, keep their own.
-+        e.pickAll(listOf("a", "c", "d"))
-+        assertEquals(listOf(listOf("a", "b"), listOf("c"), listOf("d")), outlined())
-+        // Ungrouped, still picked: one each again.
-+        e.select("a")
-+        e.ungroup()
-+        assertEquals(listOf(listOf("a"), listOf("b")), outlined())
++    /** A chevron pointing down, for folding something away into the corner. */
++    val Fold = icon("Fold") {
++        line { moveTo(6f, 9.5f); lineTo(12f, 15.5f); lineTo(18f, 9.5f) }
 +    }
 +
-     @Test fun aGroupsCornerSizesTheWholeGroup() {
-         val e = editor(listOf(
-             Item("a", ItemKind.Box, 0f, 0f, 100f, 100f, filled = true, group = "g"),
-diff --git a/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt b/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
-index c206c46..9c1bcd6 100644
---- a/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
-+++ b/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
-@@ -13,6 +13,14 @@ import androidx.compose.ui.test.performScrollTo
- import androidx.compose.ui.test.isPopup
- import androidx.compose.ui.test.onNodeWithText
- import androidx.compose.ui.test.onRoot
-+import androidx.compose.ui.geometry.Size
-+import androidx.compose.ui.graphics.Canvas
-+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
-+import androidx.compose.ui.unit.Density
-+import androidx.compose.ui.unit.LayoutDirection
-+import com.emilioeh.cudo.edit.BoardEditor
-+import com.emilioeh.cudo.ui.drawPicked
+     /** Four corners pointing out, for fitting the whole board on screen. */
+     val FitAll = icon("FitAll") {
+         line {
+diff --git a/app/src/testDebug/java/com/emilioeh/cudo/MiniMapTest.kt b/app/src/testDebug/java/com/emilioeh/cudo/MiniMapTest.kt
+new file mode 100644
+index 0000000..7a7450d
+--- /dev/null
++++ b/app/src/testDebug/java/com/emilioeh/cudo/MiniMapTest.kt
+@@ -0,0 +1,139 @@
++package com.emilioeh.cudo
++
++import android.content.Context
++import androidx.activity.ComponentActivity
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.key
++import androidx.compose.runtime.mutableStateOf
++import androidx.compose.runtime.setValue
++import androidx.compose.ui.geometry.Rect
++import androidx.compose.ui.test.junit4.createAndroidComposeRule
++import androidx.compose.ui.test.onNodeWithContentDescription
++import androidx.compose.ui.test.onNodeWithText
++import androidx.compose.ui.test.onRoot
++import androidx.compose.ui.test.performClick
++import com.emilioeh.cudo.model.Board
++import com.emilioeh.cudo.model.Camera
++import com.emilioeh.cudo.model.Item
++import com.emilioeh.cudo.model.ItemKind
++import com.emilioeh.cudo.ui.BoardScreen
++import com.emilioeh.cudo.ui.CudoTheme
++import com.github.takahirom.roborazzi.captureRoboImage
 +import org.junit.Assert.assertEquals
- import com.emilioeh.cudo.model.Board
- import com.emilioeh.cudo.model.Camera
- import com.emilioeh.cudo.model.Item
-@@ -588,4 +596,42 @@ class ScreenshotTest {
-         compose.onNodeWithText("Group of 2").assertExists()
-         shot("63-group-made-cover")
-     }
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
++import org.junit.Rule
++import org.junit.Test
++import org.junit.runner.RunWith
++import org.robolectric.RobolectricTestRunner
++import org.robolectric.annotation.Config
++import org.robolectric.annotation.GraphicsMode
 +
-+    /** The colors drawn around what's picked, near the board points of [spots]: null where there's nothing. */
-+    private fun outlineAt(items: List<Item>, picked: List<String>, spots: List<Pair<Float, Float>>): List<Int?> {
-+        val e = BoardEditor(items, mutableStateOf(Camera()), { 30f }).apply {
-+            viewport(1000f, 2000f, 2f)
-+            pickAll(picked)
-+        }
-+        val image = ImageBitmap(1000, 2000)
-+        CanvasDrawScope().draw(Density(2f), LayoutDirection.Ltr, Canvas(image), Size(1000f, 2000f)) { drawPicked(e) }
-+        val pixels = image.asAndroidBitmap()
-+        return spots.map { (x, y) ->
-+            val px = e.screenX(x).toInt()
-+            val py = e.screenY(y).toInt()
-+            // 15 pixels each way: more than the box's 12 pixel gap and any gap between dashes.
-+            (-15..15).flatMap { dx -> (-15..15).map { dy -> pixels.getPixel(px + dx, py + dy) } }
-+                .firstOrNull { android.graphics.Color.alpha(it) == 255 }
++private const val MAP = "Mini map. Tap to move the view there"
++private const val FOLD = "Fold mini map"
++private const val PILL = "Show mini map"
++
++/** Folding the mini map into a pill, and keeping it that way. */
++@RunWith(RobolectricTestRunner::class)
++@GraphicsMode(GraphicsMode.Mode.NATIVE)
++@Config(sdk = [35], qualifiers = "w416dp-h657dp-xxhdpi")
++class MiniMapTest {
++    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
++
++    private val items = listOf(Item("s", ItemKind.Sticky, 0f, 0f, 160f, 160f, text = "Hi"), Item("b", ItemKind.Box, 900f, 700f, 200f, 200f))
++    private val prefs get() = compose.activity.getSharedPreferences("cudo_prefs", Context.MODE_PRIVATE)
++    private val cameras = mutableListOf<Camera>()
++
++    /** Which board is open; a new one starts a fresh board screen, as leaving and opening one does. */
++    private var open by mutableStateOf("a")
++
++    private fun start() = compose.setContent {
++        CudoTheme {
++            key(open) {
++                BoardScreen(
++                    Board(open, "Board $open", 1L, 1L, camera = Camera(30f, 20f, 1f), items = items),
++                    onSaveCamera = { cameras += it },
++                    onSaveItems = {},
++                    onRename = {},
++                    onBack = {},
++                )
++            }
 +        }
 +    }
 +
-+    /** A picked group shows one box around it and nothing on the items inside. */
-+    @Test fun aGroupShowsOneBox() {
-+        val purple = 0xFF5B4BFF.toInt()
-+        val gray = 0xFF8A879A.toInt()
-+        val a = Item("a", ItemKind.Box, -80f, 0f, 60f, 100f, filled = true, group = "g")
-+        val b = Item("b", ItemKind.Box, 80f, 0f, 60f, 100f, filled = true, group = "g")
-+        val c = Item("c", ItemKind.Box, 0f, 200f, 60f, 100f, filled = true)
-+        // The inside edges of a and b, then the top of the box between them, then c's left edge.
-+        val spots = listOf(-50f to 0f, 50f to 0f, 0f to -50f, -30f to 200f)
-+        assertEquals(listOf(null, null, purple, null), outlineAt(listOf(a, b, c), listOf("a"), spots))
-+        // Loose items still show one each.
-+        val loose = listOf(a.copy(group = ""), b.copy(group = ""), c)
-+        assertEquals(listOf(purple, purple, purple, null), outlineAt(loose, listOf("a", "b"), spots))
-+        // A group picked with something else keeps its one box.
-+        assertEquals(listOf(null, null, purple, purple), outlineAt(listOf(a, b, c), listOf("a", "c"), spots))
-+        // A locked group's one box looks locked.
-+        val locked = listOf(a.copy(locked = true), b.copy(locked = true), c)
-+        assertEquals(listOf(null, null, gray, null), outlineAt(locked, listOf("a"), spots))
++    private fun tap(description: String) {
++        compose.onNodeWithContentDescription(description).performClick()
++        compose.waitForIdle()
 +    }
- }
++
++    private fun at(description: String): Rect = compose.onNodeWithContentDescription(description).fetchSemanticsNode().boundsInRoot
++    private fun dp(px: Float) = px / compose.density.density
++
++    private fun assertFolded(folded: Boolean) {
++        for (gone in if (folded) listOf(MAP, FOLD, "Fit board") else listOf(PILL)) {
++            compose.onNodeWithContentDescription(gone).assertDoesNotExist()
++        }
++        compose.onNodeWithContentDescription(if (folded) PILL else MAP).assertExists()
++    }
++
++    @Test fun theMapStartsOpenAndFoldsIntoASmallPillInTheSameCorner() {
++        start()
++        assertFolded(false)
++        val map = at(MAP)
++        val button = at(FOLD)
++        assertTrue("fold button ${dp(button.width)} x ${dp(button.height)}", dp(button.width) >= 40f && dp(button.height) >= 40f)
++        compose.onRoot().captureRoboImage("build/outputs/roborazzi/102-map-open-cover.png")
++
++        tap(FOLD)
++        assertFolded(true)
++        val pill = at(PILL)
++        compose.onRoot().captureRoboImage("build/outputs/roborazzi/103-map-folded-cover.png")
++        assertEquals(48f, dp(pill.height), 0.5f)
++        assertTrue("pill ${dp(pill.width)} wide", dp(pill.width) in 48f..100f)
++        assertEquals(map.left, pill.left, 1f)
++        assertEquals("the pill sits on the same bottom edge", button.bottom, pill.bottom, 1f)
++
++        tap(PILL)
++        assertFolded(false)
++        assertEquals(map, at(MAP))
++        // Folding never moves the board.
++        open = "b"
++        compose.waitForIdle()
++        assertEquals(emptyList<Camera>(), cameras)
++    }
++
++    @Test fun foldedStaysFoldedOnTheNextBoardAndSoDoesOpen() {
++        start()
++        tap(FOLD)
++        assertTrue(prefs.getBoolean("map_folded", false))
++        open = "b"
++        compose.waitForIdle()
++        compose.onNodeWithText("Board a").assertDoesNotExist()
++        assertFolded(true)
++
++        tap(PILL)
++        assertFalse(prefs.getBoolean("map_folded", true))
++        open = "c"
++        compose.waitForIdle()
++        assertFolded(false)
++    }
++
++    @Test fun aSavedFoldIsThereWhenTheAppStarts() {
++        prefs.edit().putBoolean("map_folded", true).commit()
++        start()
++        assertFolded(true)
++    }
++
++    @Test fun thePillMovesAcrossWithTheMenu() {
++        start()
++        tap(FOLD)
++        val before = at(PILL)
++        tap("Board menu")
++        compose.onNodeWithText("Move menu to the other side").performClick()
++        compose.waitForIdle()
++        assertFolded(true)
++        val after = at(PILL)
++        assertEquals(before.left, compose.onRoot().fetchSemanticsNode().size.width - after.right, 1f)
++        assertTrue(prefs.getBoolean("arc_left", false) && prefs.getBoolean("map_folded", false))
++    }
++}
