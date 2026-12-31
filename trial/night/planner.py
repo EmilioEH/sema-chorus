@@ -144,6 +144,18 @@ def wrong_with(d, t, soft=True):
     return out
 
 
+def ordered(steps):
+    """What is made comes before what uses it, otherwise the app doesn't build in between: a parameter "folded: Boolean" before "folded = isFolded"."""
+    makes = [set(re.findall(r"\b([a-z]\w+): ?\(?[A-Z(]", s["change"]) + re.findall(r"\b(?:val|var|fun|class|object) (\w+)", s["change"])) for s in steps]
+    needs = [{w for w in re.findall(r"\b[A-Za-z]\w+\b", s["change"])} - m for s, m in zip(steps, makes)]
+    left, out = list(range(len(steps))), []
+    while left:
+        k = next((i for i in left if not any(makes[j] & needs[i] for j in left if j != i)), left[0])
+        left.remove(k)
+        out.append(steps[k])
+    return out
+
+
 def make(t, task, brief, llm, lessons=(), think=3000, memory=None):
     """Returns a job like jobs.py wants it, only without tests, or None. memory: keeps what was looked up for the next plan."""
     where, memory = "".join(brief), {} if memory is None else memory
@@ -169,7 +181,7 @@ def make(t, task, brief, llm, lessons=(), think=3000, memory=None):
         else:
             bad = wrong_with(d, t, soft=not sent_back)
             if not bad:
-                return {"wish": task["request"], "sees": d["sees"], "steps": [{"goal": s["goal"], "file": s["file"], "lines": f"{s['first']}-{s['last']}", "change": s["change"]} for s in d["steps"]]}
+                return {"wish": task["request"], "sees": d["sees"], "steps": [{"goal": s["goal"], "file": s["file"], "lines": f"{s['first']}-{s['last']}", "change": s["change"]} for s in ordered(d["steps"])]}
             note = "\n\nThis was your plan:\n" + r["content"] + "\n\nOnly this is wrong with it, put it right and keep the rest:\n" + "\n".join(bad)
             think, sent_back = min(think, 800), True
     return None

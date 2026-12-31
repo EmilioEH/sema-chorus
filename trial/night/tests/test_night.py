@@ -585,6 +585,12 @@ class PlannerTest(unittest.TestCase):
         self.assertNotIn("Other.kt", text)  # it is there already
 
 
+    def test_what_is_made_comes_before_what_uses_it(self):
+        from night import planner
+        steps = [{"change": "Add var mapFolded, it starts with prefs.getBoolean(PREF_MAP, false)."}, {"change": "Hand folded = mapFolded to MiniMap, and onFold = { mapFolded = !mapFolded }."},
+                 {"change": "Add folded: Boolean = false and onFold: () -> Unit = {} to the parameters."}, {"change": "Add private const val PREF_MAP."}]
+        self.assertEqual([steps.index(s) for s in planner.ordered(steps)], [2, 3, 0, 1])
+
     def test_a_step_that_speaks_about_another_place(self):
         from night import planner
 
