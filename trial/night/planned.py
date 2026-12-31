@@ -19,7 +19,7 @@ Now write step {k}: {goal}
 Write this step now, as JSON:
 "sees": what is different when this step is done. One sentence.
 "look": only if you can't write it without seeing more code: up to three names of functions or classes. Else an empty list.
-"edits": every edit this step needs: "file" as it is written above, "first_line", "first_text", "last_line", "last_text", "new_string". The numbers are the ones above, also after an earlier edit. Empty only if you asked to look at something first."""
+"edits": every edit this step needs: "file" as it is written above, "first_line", "first_text", "last_line", "last_text", "new_string". The texts are those two lines, one line each. The numbers are the ones above, also after an earlier edit. Empty only if you asked to look at something first."""
 
 
 def _spans(text):

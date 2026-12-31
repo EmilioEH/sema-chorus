@@ -26,13 +26,16 @@ ASK = """His request:
 Write the whole change now, as JSON:
 "sees": what he does and what he sees then, when it is done. One or two sentences.
 "look": only if you can't write it without seeing more code: up to three names of functions or classes. Else an empty list.
-"edits": every edit the change needs: "file" as it is written above, "first_line", "first_text", "last_line", "last_text", "new_string". The numbers are the ones above, also after an earlier edit. Empty only if you asked to look at something first."""
+"edits": every edit the change needs: "file" as it is written above, "first_line", "first_text", "last_line", "last_text", "new_string". The texts are those two lines, one line each. The numbers are the ones above, also after an earlier edit. Empty only if you asked to look at something first."""
+
+# One line of code inside JSON: no line break. When a longer text was allowed here, it was cut off in the middle and copied like that into the new code.
+LINE = {"type": "string", "pattern": '^([^"\\\\]|\\\\["\\\\]){0,200}$'}
 
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["sees", "look", "edits"], "properties": {
     "sees": {"type": "string", "minLength": 15, "maxLength": 400},
     "look": {"type": "array", "maxItems": 3, "items": {"type": "string", "maxLength": 60}},
     "edits": {"type": "array", "maxItems": 8, "items": {"type": "object", "additionalProperties": False, "required": ["file", "first_line", "first_text", "last_line", "last_text", "new_string"], "properties": {
-        "file": {"type": "string", "maxLength": 120}, "first_line": {"type": "integer"}, "first_text": {"type": "string", "maxLength": 220}, "last_line": {"type": "integer"}, "last_text": {"type": "string", "maxLength": 220}, "new_string": {"type": "string", "maxLength": 4000}}}}}}
+        "file": {"type": "string", "maxLength": 120}, "first_line": {"type": "integer"}, "first_text": LINE, "last_line": {"type": "integer"}, "last_text": LINE, "new_string": {"type": "string", "maxLength": 4000}}}}}}
 
 ODD = re.compile(r"far too much|The app crashed|FAILED|lies over|don't fit in their place|does NOT stay like that|nothing happens here any more|did exactly the same as before")
 
