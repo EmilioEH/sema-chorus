@@ -42,17 +42,17 @@ Sema is a pair of small AI models that run on a phone. They cost nothing to use,
 
 **Steps**
 - 1 to 5 steps, in an order in which the app still builds after each one. What others use comes first.
-- One step is one place in one file. `lines` may name two places in it: `"120-148, 610-624"`. At most 80 lines.
+- One step is about one thing in one file. `lines` may name up to four places in that file, for example where a setting gets its key, is read and is used: `"120-148, 610-624, 987-989"`. At most 80 lines all together.
 - Name things exactly: the function, the setting's key, the icon, the color. If the app has done the same kind of thing before, point there with `also` and say "do it like X".
 - Say what must stay. Say it when a size must not be fixed or must not fill the screen.
 - Imports are added by themselves. Never mention them.
 
-**Tests.** You write them before the work starts. Code runs them in the real app. Sema sees what fails, in your words, and can't change them. 3 to 7 tests, and each one must fail today or guard something that could break.
+**Tests.** You write them before the work starts. Code runs them in the real app. They run when the last step is in, and again after every repair. After each step before that, code only checks that the app builds. Sema sees what fails, in your words, and can't change them. 3 to 7 tests, and each one must fail today or guard something that could break.
 
 `do` is what someone does, from a fresh start on the small cover screen with a board open:
-`{"do":"tap","target":"b1"}` · `double_tap` · `long_press` · `{"do":"drag","target":"t1","from":"bottom right","dx":40,"dy":0}` (without `from`: the whole thing) · `{"do":"type","target":"Name","text":"Trip"}` · `scroll` (`"direction":"down"`) · `back` · `reopen` (closes and opens the app) · `fold` · `unfold` (the big screen)
+`{"do":"tap","target":"b1"}` · `double_tap` · `long_press` · `{"do":"drag","target":"t1","from":"bottom right","dx":40,"dy":0}` (without `from`: the whole thing) · `{"do":"type","target":"Name","text":"Trip"}` · `scroll` (`"direction":"down"`) · `back` · `reopen` (closes the app, opens it and opens the same board again) · `fold` · `unfold` (the big screen)
 
-`target` is a label on the screen or a thing on the test board: `f1` a frame, `b1` and `b2` boxes, `s1` a sticky, `t1` a text, `p1` a photo. The map's line "On the board" says if `b1` and `b2` are a group. A button that doesn't exist yet: use the label that you gave it in the step.
+`target` is a label on the screen, in whole words: "Zoom" finds "Zoom 100%, tap for 100%", "Fold" does not find "Unfold". A button is looked for by its spoken description and by its text, a full match wins over a part, and a button wins over plain text. Or it's a thing on the test board: `f1` a frame, `b1` and `b2` boxes, `s1` a sticky, `t1` a text, `p1` a photo. The map's line "On the board" says if `b1` and `b2` are a group. A button that doesn't exist yet: use the label that you gave it in the step.
 
 `then` is what has to be true at the end:
 
@@ -60,9 +60,9 @@ Sema is a pair of small AI models that run on a phone. They cost nothing to use,
 |---|---|
 | `{"see":"Lock"}` | it's on the screen, not covered and not cut off. Can add `max_w`, `max_h`, `min_w`, `min_h` (the small screen is 416 by 657, the big one 711 by 942), `clear_of: ["Undo"]`, `enabled`, `selected` |
 | `{"gone":"Delete"}` | it isn't there |
-| `{"saved":"t1.fontSize","is":22}` | the app saved that. Or `"now":"more"`, `"less"`, `"the same"`: compared with right before the last touch. Works for `x y w h fontSize text title` and for a setting's key |
+| `{"saved":"t1.fontSize","is":22}` | the app saved that. Or `"now":"more"`, `"less"`, `"the same"`: compared with right before the last touch. Works for `x y w h fontSize text title` and for a setting's key. A yes/no setting is `true` or `false`, without quotes |
 | `{"box_around":["b1","b2"]}` | one box is drawn around both together. `no_box_around` is the opposite |
-| `{"like_before":true}` | everything goes exactly as in today's app |
+| `{"like_before":true}` | the same steps save the same, draw the same, and the same old buttons and words are there as in today's app. New buttons, and old ones that moved or shrank for them, are fine |
 
 **Tests that only ask if something exists are not enough.** A new thing can be there and still be far too big, cover something else or do nothing. So for anything new on the screen:
 1. how big it may be (`max_w`, `max_h`) and what it must not cover (`clear_of`),
