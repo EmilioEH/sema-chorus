@@ -283,6 +283,8 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         left = missing(step["change"], new)
         if strict and left:
             return "Not in it: " + ", ".join(n for _, ns in left for n in ns)
+        if strict and re.search(r"\breturn\b", new) and re.search(r"\(modifier\b|= modifier\b", old[0]) and not re.search(r"\(modifier\b|= modifier\b", new):
+            return "The outermost thing in it has to get modifier, the one that the function was given, as in the line below: " + old[0].strip() + ". Without it, it stands in the wrong place."
         code = [new + "\n" + old[0]] if new.strip() else old
     edits = [(lo, hi, c) for (lo, hi), c, o in zip(at, code, old) if c != o]
     if not edits:

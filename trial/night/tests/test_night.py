@@ -649,6 +649,24 @@ class PlannedTest(unittest.TestCase):
             with mock.patch("urllib.request.urlopen", return_value=io.BytesIO(rows.encode())):
                 self.assertTrue(m.chat([{"role": "user", "content": "?"}], think=0, watch=True, blocks=blocks)["content"].endswith(end))
 
+    def test_new_code_in_front_gets_the_functions_modifier(self):
+        from night import planned
+        text, put = "fun Map(modifier: Modifier, folded: Boolean) {\n    val a = 1\n\n    Chrome(modifier, shape = s) {\n    }\n}", []
+
+        class T:
+            class ws:
+                read = staticmethod(lambda f: text)
+            put = staticmethod(lambda f, edits: put.append(edits) or (True, "Saved"))
+        step = {"goal": "g", "file": "A.kt", "lines": "4-4", "insert": True, "change": "Your new lines are one block: if (folded) { ... return }. Use 40.dp for the Row."}
+        said = ["    if (folded) {\n        Row(Modifier.height(40.dp)) { }\n        return\n    }", "    if (folded) {\n        Row(modifier.height(40.dp)) { }\n        return\n    }"]
+
+        class Paper:
+            chat = staticmethod(lambda m, **k: {"content": "```kotlin\n" + said.pop(0) + "\n```", "finish": "stop", "thoughts": ""})
+        ask = lambda **k: k["where"]
+        self.assertIn("has to get modifier", planned.one_answer(T, Paper, ask, step, text, [], strict=True))
+        self.assertEqual(planned.one_answer(T, Paper, ask, step, text, [], strict=True), "")
+        self.assertTrue(put[0][0][2].endswith("    }\n    Chrome(modifier, shape = s) {"))
+
     def test_no_more_steps_when_the_app_does_it_already(self):
         from unittest import mock
         from night import planned
