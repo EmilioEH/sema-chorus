@@ -54,7 +54,7 @@ The checker never sees the code or the hidden tests, and the coder never sees th
 
 ## Scores
 
-Planned map pill (a tuning job, and the skill was written after seeing it fail, so not a fair score): first full try 0 of 5; after the change above four finished clean starts, all 5 of 5: 14 minutes on one computer, 19, 26 and 36 minutes on GitHub's slower ones. A fifth is still running after more than an hour.
+Planned map pill (a tuning job, and the skill was written after seeing it fail, so not a fair score): first full try 0 of 5; after the change above five clean starts, all 5 of 5: 14 minutes on one computer, 19, 26, 36 and 65 minutes on GitHub's slower ones.
 
 The checker on versions we know (tuning jobs, Dec 30, so not a fair score): text box 8 of 8 and the real map pill 4 of 4 with the last wording, group box 9 of 9 and broken map pills 7 of 7 one wording earlier, blank name 0 of 3 (no helper on the test phone).
 
