@@ -1,3 +1,5 @@
-testDebugUnitTest
+:app:testDebugUnitTest
 --tests
-*HiddenTest
+*ScreenshotTest.grouped*
+--tests
+*ScreenshotTest.group*
