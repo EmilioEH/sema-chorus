@@ -63,9 +63,9 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
     brief, ways = ("", ""), []
     if options.get("atlas") and options.get("old"):
         # Code uses the app as it is and draws a map of it, a model points at the place he means, and the coder starts there.
-        chart = atlas.draw(ws.work, options["old"], log)
+        chart = atlas.draw(ws.work, options["old"], log, options.get("chart"))
         if chart:
-            out["picked_ways"] = d = atlas.pick(chart, task["request"], llm(options.get("checker") or names[0]))
+            out["picked_ways"] = d = options.get("ways") or atlas.pick(chart, task["request"], llm(options.get("checker") or names[0]))
             brief, ways = atlas.brief(chart, d), atlas.scripts(chart, d)
     past = examples.Past(task["bare"], task["start_commit"]) if options.get("past") and task.get("bare") else None
     failed = []

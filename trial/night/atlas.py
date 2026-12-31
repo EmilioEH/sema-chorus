@@ -3,6 +3,8 @@
 The tour does everything once in the app as it is now and notes the lines that ran. A line that runs at one touch and at few others
 is the place where that touch is handled. So the coder starts there and does not have to search."""
 import collections
+import gzip
+import json
 import pathlib
 import re
 
@@ -161,9 +163,14 @@ PICK_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["ab
     "ways": {"type": "array", "maxItems": 3, "items": {"type": "integer"}}}}
 
 
-def draw(work, old, log=None):
-    """Uses the app as it is and returns its map, or None when that can't be done."""
+def draw(work, old, log=None, saved=None):
+    """Uses the app as it is and returns its map, or None when that can't be done. saved: the rows of an earlier walk through the same code."""
     old = pathlib.Path(old)
+    if saved:
+        files = [str(f.relative_to(old)) for f in sorted(old.glob("**/src/main/**/*.kt"))]
+        a = Atlas(json.loads(gzip.open(saved).read()), lambda f: (old / f).read_text(encoding="utf-8", errors="replace"), files)
+        a.board = app.about(a.ways[0][1][0])
+        return a
     walk = tour.Walk(old, old)
     try:
         tour.run(old, old, t=walk)
@@ -217,7 +224,7 @@ def scripts(a, d, most=8):
     return [s for s in out if not any(k != s and k[:len(s)] == s for k in out)][:most + 2]
 
 
-def brief(a, d, lines=180):
+def brief(a, d, lines=200):
     """What the coder starts with: (what happens at that touch today and where, the code that runs there)."""
     if not d or not (d["ways"] or d["part"]):
         return "", ""
@@ -243,18 +250,26 @@ def brief(a, d, lines=180):
             out.append("  draws there what isn't drawn before it: " + "; ".join(f"{x['name']} ({f.rsplit('/', 1)[-1]} line{'s' * (len(n) > 1)} {', '.join(map(str, n[:5]))})" for f, x, n in pens))
         top = spots[0][0] if spots else 1
         for k, (f, x, hit) in enumerate(pens):
-            weight[(f, x["start"])] += 0.3 / (k + 1) / (rank + 1)
-            where.setdefault((f, x["start"]), (x, hit))
+            weight[(f, x["start"])] += (1.2 if a.happens(i).startswith("it draws a box") else 0.3) / (k + 1) / (rank + 1)
+            where.setdefault((f, x["start"]), (x, []))[1].extend(hit)
         for w, f, x, hit in spots:
             weight[(f, x["start"])] += w / top / (rank + 1) * (0.5 if d["part"] else 1)
-            where[(f, x["start"])] = (x, hit)
+            where.setdefault((f, x["start"]), (x, []))[1].extend(hit)
     helpers = a.ai() if app.AI else []
     for k, (f, x, hit) in enumerate(helpers[1:], 1):  # the first one only passes the question on
         weight[(f, x["start"])] += 0.4 / k
         where.setdefault((f, x["start"]), (x, hit))
     if helpers:
         out.append("- the app's own AI is asked by: " + "; ".join(f"{x['in'] + '.' if x['in'] else ''}{x['name']} ({f.rsplit('/', 1)[-1]} {x['start']}-{x['end']})" for f, x, _ in helpers))
-    head, out = "\n".join(out) + "\n", ["The code that runs there, as it is now. Don't read it again:"]
+    # The lines that do it: the rarest ones of each place, and the ones that draw.
+    marks = {(f, n) for i in d["ways"][:3] for f, _, ns in a.draws(i) for n in ns}
+    for (f, start), (x, hit) in where.items():
+        hit = sorted(set(hit))
+        least = min((a.often[(f, n)] for n in hit if a.often[(f, n)]), default=0)
+        rare = [n for n in hit if a.often[(f, n)] == least]
+        if start > 0 and least and len(rare) <= 0.6 * len(hit) and least <= max(3, NEAR * len(a.ways)):
+            marks |= {(f, n) for n in rare}
+    head, out = "\n".join(out) + "\n", ["The code that runs there, as it is now. Don't read it again." + (" A > after the number marks the lines that do it: they run or draw at this touch and hardly at any other." if marks else "")]
     left = lines
     for (f, start), _ in weight.most_common():
         x, hit = where[(f, start)]
@@ -270,8 +285,8 @@ def brief(a, d, lines=180):
         text, last = [], lo - 1
         for n in sorted(show):
             if n > last + 1:
-                text.append(f"  ... lines {last + 1}-{n - 1} don't run at this touch")
-            text.append(f"{n:5}\t{rows[n - 1]}")
+                text.append(f"  ... lines {last + 1}-{n - 1} left out, they have to do with other things")
+            text.append(f"{n:5}{'>' if (f, n) in marks else ''}\t{rows[n - 1]}")
             last = n
         out.append(f"{f}, lines {lo}-{hi}:\n" + "\n".join(text))
     return head, "\n".join(out) + "\n"
