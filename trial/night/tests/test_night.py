@@ -768,6 +768,86 @@ class PlannedTest(unittest.TestCase):
         self.assertIsNone(jobs.check({"see": "Left", "clear_of": ["Right"]}, [shot], [shot]))
         self.assertIn("lies over", jobs.check({"see": "Left", "clear_of": ["Wide"]}, [shot], [shot]))
 
+    def test_the_brackets_of_the_old_place_say_where_the_new_one_ends(self):
+        old = "Row {\n    A()\n    if (x) {\n        B()\n    }"
+        self.assertEqual(("", "{"), kt.open_ends(old))
+        self.assertEqual("Row {\n    A()", kt.same_ends("Row {\n    A()\n}\n  }\n}", old))
+        self.assertEqual("Row {\n    A(f = {\n        1\n    })", kt.same_ends("Row {\n    A(f = {\n        1\n    })", old))
+        self.assertEqual("f {\n    g(\n    )\n}", kt.same_ends("f {\n    g(", "f { }"))
+        self.assertEqual("}\nA {", kt.same_ends("}\nA {", old))  # other trouble is left as it is
+
+    def test_a_part_of_a_short_function_becomes_the_whole_one(self):
+        text = "fun a() {\n    b()\n}\n\n/** x */\nfun c() {\n    Row {\n        d()\n    }\n    e()\n}\n"
+        self.assertEqual((5, 11), kt.whole(text, 5, 9))
+        self.assertEqual((5, 11), kt.whole(text, 3, 9))  # the closer of the one before is no part of it
+        self.assertEqual((7, 9), kt.whole(text, 7, 9))
+        self.assertEqual((5, 9), kt.whole(text, 5, 9, most=3))
+
+    def test_copied_brackets_from_above_and_below_go(self):
+        old, new = "fun c() {\n    d()", "    }\n}\n\nfun c() {\n    e()\n    f()\n}"
+        self.assertEqual("fun c() {\n    e()", kt.without_copies(new, old, ["    }", "}", ""], ["    f()", "}"]))
+        self.assertEqual("x(", kt.without_copies("x(", "y()", ["}"], ["}"]))
+
+    def test_a_place_that_is_not_there_is_asked_for_again(self):
+        asked = []
+
+        class A:
+            parts, board = {"FrameView": 1}, ""
+
+            def menu(self):
+                return [(4, "tap")]
+
+            def part_menu(self):
+                return ["FrameView"]
+
+        class Me:
+            def chat(self, m, **k):
+                asked.append(m[0]["content"])
+                return {"content": json.dumps({"about": "part", "ways": [], "part": "Frame" if len(asked) == 1 else "FrameView"})}
+        self.assertEqual("FrameView", atlas.pick(A(), "x", Me())["part"])
+        self.assertIn("no part with that name", asked[1])
+
+    def test_a_plan_that_thinks_aloud_is_made_anew(self):
+        from .. import planner
+        step = lambda c: {"goal": "g", "file": "a.kt", "first": 1, "last": 2, "change": c}
+        loud = {"steps": [step("Add a val."), step("Update it. Actually, a function is better. Best: pass onSave."), step("x")]}
+        self.assertTrue(planner.muddled(loud, []))
+        self.assertFalse(planner.muddled({"steps": [step("Add a val."), step("Use it as the best size: 40.dp."), step("x")]}, [(1, "a"), (1, "b")]))
+
+    def test_a_big_step_is_split_into_small_edits(self):
+        from .. import planned
+        rows = ["fun a() {", "    Row {", "        Box {", "            Text(zoom)", "        }", "        Box { Fit() }", "    }", "    val b = 1", "    val c = 2", "}"]
+        step = {"file": "a.kt", "lines": "2-7, 8-9", "goal": "g", "change": "Take out the zoom Box. Make b 2. Add d."}
+
+        class Ws:
+            def read(self, p):
+                return "\n".join(rows)
+
+        class T:
+            ws, got = Ws(), None
+
+            def put(self, path, edits):
+                self.got = edits
+                return True, "Saved."
+        said = iter(["val b = 1)\n}", "    val b = 2", "val d = 3"])
+
+        class Me:
+            def chat(self, m, role="", **k):
+                e = lambda do, a, b, new="": {"do": do, "first": a, "last": b, "new": new}
+                return {"content": json.dumps({"edits": [e("away", 3, 4), e("change", 8, 8, "val b = f {\n        2\n    }"), e("new", 9, 9, "val d = 3"), e("away", 10, 10)]})}
+        self.assertTrue(planned.worth_splitting(step))
+        self.assertFalse(planned.worth_splitting({**step, "lines": "8-9", "change": "Make b 2."}))
+        t = T()
+        edits = planned.split(t, Me(), step, "\n".join(rows), [])
+        self.assertEqual([("away", 3, 5, ""), ("change", 8, 8, "val b = f {\n        2\n    }"), ("new", 9, 9, "val d = 3")], edits)  # one line too few is put right, what lies outside isn't touched
+        self.assertEqual("", planned.small_edits(t, step, edits, []))
+        self.assertEqual([(3, 5, ""), (8, 8, "    val b = f {\n        2\n    }"), (9, 9, "    val c = 2\n    val d = 3")], t.got)
+
+    def test_what_goes_away_is_not_missed(self):
+        from .. import planned
+        self.assertEqual([], planned.missing('Take out the Box with "Zoom, tap for 100%".', "x"))
+        self.assertEqual(["Show map", "ToolIcons.Map"], planned.missing('Take out the "Zoom" Text and make it a button with "Show map" and ToolIcons.Map.', "x")[0][1])
+
 
 if __name__ == "__main__":
     unittest.main()

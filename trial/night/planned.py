@@ -155,6 +155,9 @@ def used(repo, step, shown, most=60):
     return "\nThis is how the app already writes such things. Do it the same way, don't change it here:\n" + "\n".join(out) + "\n" if out else ""
 
 
+AWAY = r"\b(take out|take away|remove|delete|drop|cut out|get rid of)\b"
+
+
 def points(change):
     """The change as a numbered list, one sentence each: a small model skips less then."""
     said = [s.strip() for s in re.split(r"(?<=[\w)\"}][.!?])\s+", change.strip()) if s.strip()]
@@ -168,11 +171,16 @@ def missing(change, code):
     for s in points(change).split("\n"):
         if re.search(r"\b(don't|do not|never|without|instead of|not|stays?|already)\b", s, re.I):
             continue  # it says what not to do, or names something that is there
+        if re.search(AWAY, s, re.I):  # what goes away is named too: only what comes instead of it counts
+            whole, also = s, re.search(r"\band (?:make|put|add|give|show|use|let)\b.*", s, re.I)
+            s = also[0] if also else ""
+        else:
+            whole = s
         names = re.findall(r'"([^"]{3,60})"', s) + re.findall(r"\b[A-Za-z]\w*\((?:true|false|\d+|[A-Z_]{4,}[^()]*)\)", s) + re.findall(r"\b[A-Z]\w+\.[A-Z]\w+\b", s) + re.findall(r"\b[A-Z]+(?:_[A-Z]+)+\b", s) \
             + re.findall(r"\b\d+(?:\.\d+)?f?\.dp\b", s)
         gone = [n for n in dict.fromkeys(names) if re.sub(r"\s+", "", n) not in flat]
         if gone:
-            out.append((re.sub(r"^\d+\. ", "", s), gone))
+            out.append((re.sub(r"^\d+\. ", "", whole), gone))
     return out
 
 
@@ -279,6 +287,8 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
     if any(lazy(c, t.ws.read(step["file"])) for c in code):
         return "It leaves lines out and only says so in a comment. Write every line."
     code = [bare(c, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], o) or c for c, o, (lo, hi) in zip(code, old, at)]
+    if not step.get("insert"):
+        code = [coder_kt.same_ends(coder_kt.without_copies(c, o, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5]), o) for c, o, (lo, hi) in zip(code, old, at)]
     if step.get("insert"):
         code = [textwrap.indent(textwrap.dedent(code[0]), re.match(r"\s*", old[0])[0])]  # as deep as the line it stands in front of
         new = bare(code[0], rows[max(0, at[0][0] - 13):at[0][0] - 1], rows[at[0][0] - 1:at[0][0] + 6], "")
@@ -335,10 +345,113 @@ def mend_lines(t, me, step, more, said, log, most=24):
     return False
 
 
+SPLIT = """A step of a plan for this app:
+{points}
+
+The places it is about, with their line numbers:
+{code}
+
+Split the step into the smallest edits, for a small helper that writes one edit at a time and sees only the lines of that edit. Lines that stay as they are belong to no edit, and a place can also be there only to be read. When all edits are done, the whole step is done. Answer as JSON, "edits", in the order of the lines:
+"do": "away" when lines go away completely and nothing comes in their place, "change" when they are written anew, "new" when new lines come in below a line and all the old ones stay.
+"first", "last": the lines, always whole pieces with all of their brackets. For "new" both are the line above the new ones.
+"new": the new lines themselves, as Kotlin code, every line that stands there afterwards and with every name, size and text that the step gives. Empty for "away". No imports.{note}"""
+
+SPLIT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["edits"], "properties": {"edits": {"type": "array", "minItems": 1, "maxItems": 9, "items": {
+    "type": "object", "additionalProperties": False, "required": ["do", "first", "last", "new"], "properties": {"do": {"type": "string", "enum": ["away", "change", "new"]}, "first": {"type": "integer"}, "last": {"type": "integer"},
+                                                                                                               "new": {"type": "string", "maxLength": 3500}}}}}}
+
+
+def worth_splitting(step, piece=None):
+    """Small steps at one place go well as they are. Several places at once, or something to take out, are too much to type anew.
+    A short [piece] that is whole in itself is typed anew all the same: thinking about line numbers took four times as long there."""
+    spans = _spans(step["lines"])
+    if len(spans) == 1 and piece and piece.count("\n") < 45 and coder_kt.open_ends(piece) == ("", ""):
+        return False
+    return not step.get("insert") and (len(spans) > 1 or bool(re.search(AWAY, step.get("change", ""), re.I)) and spans[0][1] - spans[0][0] > 5)
+
+
+def split(t, me, step, start_text, log, note="", more=""):
+    """The checker model writes a step as small edits. Returns [(what kind, first, last, the new lines)] with only those that code can use, or None.
+    It is slower than the small one, but here hardly anything has to be written."""
+    rows, at = t.ws.read(step["file"]).split("\n"), places(t.ws, start_text, step)
+    code = "\n...\n".join("\n".join(f"{n:5}\t{rows[n - 1]}" for n in range(lo, hi + 1)) for lo, hi in at)
+    d = M.load(me.chat([{"role": "user", "content": SPLIT.format(points=points(step.get("change", "")), code=code, note=note) + more}], schema=SPLIT_SCHEMA, max_tokens=2500, think=1800, role="split", temperature=0.3)["content"])
+    out, last = [], 0
+    for e in sorted((d or {}).get("edits") or [], key=lambda e: (e["first"], e["last"])):
+        kind, a, b, new = e["do"], e["first"], e["last"], e["new"].strip("\n")
+        if kind == "new":
+            b = a
+        else:
+            # One line too few at the end is the usual slip: go on to where the piece ends.
+            while b < len(rows) and b - e["last"] < 3 and coder_kt.open_ends("\n".join(rows[a - 1:b]))[1]:
+                b += 1
+            if coder_kt.open_ends("\n".join(rows[a - 1:b])) != ("", "") and kind == "away":
+                continue
+        if a > b or a <= last - (kind == "new") or not any(lo - 1 <= a and b <= hi for lo, hi in at) or kind != "away" and not new.strip():
+            continue
+        out.append((kind, a, b, new))
+        last = b
+    log.append({"tool": "split", "args": {"edits": out}, "told": str(d)[:1500]})
+    return out or None
+
+
+def small_edits(t, step, edits, log):
+    """Puts the edits of a step in, all at once. Returns what was wrong, or ''."""
+    rows, ready = t.ws.read(step["file"]).split("\n"), []
+    for kind, a, b, new in edits:
+        had = "\n".join(rows[a - 1:b])
+        if kind == "away":
+            ready.append((a, b, ""))
+            continue
+        new = coder_kt.same_ends(bare(new, rows[max(0, a - 9):a - (kind == "change")], rows[b:b + 6], had if kind == "change" else "") or new, had if kind == "change" else "")
+        if coder_kt.open_ends(new) != (coder_kt.open_ends(had) if kind == "change" else ("", "")):
+            return f"The new lines for {a}-{b} have brackets that don't fit: they have to begin and end like the old ones."
+        # As deep as the line it stands for, or below.
+        deep = re.match(r"\s*", had)[0] + ("    " if kind == "new" and had.rstrip().endswith(("{", "(")) else "")
+        new = textwrap.dedent(new)
+        first, _, rest = new.partition("\n")
+        if rest and first == first.lstrip() and min((len(l) - len(l.lstrip()) for l in rest.split("\n") if l.strip()), default=0) >= len(deep) > 0:
+            new = first + "\n" + textwrap.dedent(rest)  # only its first line was moved to the edge
+        new = textwrap.indent(new, deep)
+        ready.append((a, b, new if kind == "change" else had + "\n" + new))
+    ready = [(a, b, n) for a, b, n in ready if n != "\n".join(rows[a - 1:b])]
+    if not ready:
+        return SAME
+    ok, told = t.put(step["file"], ready)
+    log.append({"tool": "Edit", "args": {"file_path": step["file"], "edits": ready, "by": "split"}, "told": told[:3000]})
+    return "" if ok else told
+
+
+def by_edits(t, me, step, start_text, log, more="", rounds=3):
+    """A step that is too much to type anew: as small edits, until nothing of it is missing and the app builds. Returns True when it does."""
+    before, note = t.ws.snapshot(), ""
+    for n in range(rounds):
+        edits = split(t, me, step, start_text, log, note, more)
+        bad = small_edits(t, step, edits, log) if edits else "No edit could be used: first and last have to be whole pieces inside of the places."
+        for _ in range(0 if bad else 2):  # what it left out is a small step of its own
+            code = "\n".join("\n".join(t.ws.read(step["file"]).split("\n")[lo - 1:hi]) for lo, hi in places(t.ws, start_text, step))
+            left = [f"{s} Not in it yet: {', '.join(names)}." for s, names in missing(step.get("change", ""), code)]
+            left += [f"Take out {w} again, the step says not to use it." for w in forbidden(step.get("change", ""), code, start_text)]
+            edits = left and split(t, me, {**step, "change": "\n".join(left)}, start_text, log, "\nMost of the step is done already. These points are what is still wrong.", more)
+            if not edits or small_edits(t, step, edits, log):
+                break
+        if not bad:
+            bad = t.builds()
+            if not t.built[1] or mend_lines(t, me, step, more, bad, log):
+                return True
+            bad = "It did not build:\n" + bad[:1500]
+        t.ws.restore(before)
+        note = f"\n\nAn earlier answer could not be used. {bad[:1800]}\nWrite all edits anew."
+    return False
+
+
 def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
     """Lets the models write a step until it builds. Returns what is still wrong, or ''. Every answer is written from a clean page and the code
     as it was: with its own wrong answer in front of it, a small model writes the same thing again. llms: who writes, one after the other."""
     before, note, bad = t.ws.snapshot(), "", ""
+    here = places(t.ws, start_text, step)
+    if worth_splitting(step, "\n".join(t.ws.read(step["file"]).split("\n")[here[0][0] - 1:here[0][1]]) if len(here) == 1 else None) and by_edits(t, llms[-1](), step, start_text, log, more):
+        return ""
     for go in range(fixes + 1):
         me = llms[min(go // 3, len(llms) - 1)]()
         wrong, same = note, 0
@@ -354,7 +467,8 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
             # What it left out is a small step of its own, with its code so far as the start.
             rows = t.ws.read(step["file"]).split("\n")
             code = "\n".join("\n".join(rows[lo - 1:hi]) for lo, hi in places(t.ws, start_text, step))
-            todo = [f"- {s} Not in it yet: {', '.join(n)}" for s, n in missing(step.get("change", ""), code)]
+            lost = missing(step.get("change", ""), code)
+            todo = [f"- {s} Not in it yet: {', '.join(n)}" for s, n in lost]
             todo += [f"- The step says not to use {w} in what is new. Take it out there." for w in forbidden(step.get("change", ""), code, start_text)]
             if not todo or one_answer(t, me, lambda **k: ask(**{**k, "todo": "Most of it is there already. Only this is still wrong:\n" + "\n".join(todo)}), step, start_text, log, "", think):
                 break
@@ -383,7 +497,7 @@ def telling(brief):
 def mend(t, llms, job, plan, first, said, log, near=()):
     """The whole change is in, and something in the app is not right: the bigger model finds the reason and says what to change, then that is
     a step like the others. Returns what is still wrong, or ''."""
-    at = [(s["file"], lo, hi) for s in job["steps"] for lo, hi in places(t.ws, first[s["file"]], s)]
+    at = [(s["file"], *coder_kt.whole(t.ws.read(s["file"]), lo, hi)) for s in job["steps"] for lo, hi in places(t.ws, first[s["file"]], s)]
     at = [x for i, x in enumerate(at) if x not in at[:i]]
     changed = len(at)
     for f, a, b in near:  # maybe the plan never went where it happens
@@ -412,6 +526,7 @@ def carry_out(job, t, llms, log, skip=False, enough=None):
     enough: looks at the app after each step. When it is right already, the steps that are left would only make it worse."""
     plan = "\n".join(f"{i}. {s['goal']}" for i, s in enumerate(job["steps"], 1))
     first, lost = {s["file"]: t.ws.read(s["file"]) for s in job["steps"]}, []
+    job = {**job, "steps": [s if s.get("insert") else {**s, "lines": ", ".join(f"{a}-{b}" for a, b in sorted({coder_kt.whole(first[s["file"]], *x) for x in _spans(s["lines"])}))} for s in job["steps"]]}
     later = []
 
     def do(k, s, **how):
