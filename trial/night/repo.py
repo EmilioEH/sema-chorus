@@ -346,6 +346,9 @@ class Project:
             if used:
                 return used
             names = {d["name"]: f for f in self.kotlin(True) for d in self.decls(f)}
+            same = [x for x in {**names, **KNOWN} if x.lower() == name.lower() and x != name]
+            if same:
+                return f"it is written {same[0]}, with these capitals"
             near = difflib.get_close_matches(name, names, 4, 0.6)
             return f"nothing here is called {name}." + (f" Close names: {', '.join(near)}" if near else "")
         if "Mixing named and positional" in msg or "parameter 'content'" in msg:
