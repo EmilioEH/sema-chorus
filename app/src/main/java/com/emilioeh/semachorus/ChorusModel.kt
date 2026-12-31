@@ -149,6 +149,10 @@ class ChorusModel(
         catch (e: com.emilioeh.semachorus.work.GitHubException) { if (e.statusCode == 404) null else throw e }
     }
 
+    /** Without a bench there is nothing to set up for changing your own apps, so Settings doesn't bring it up. */
+    val hasBench = MutableStateFlow(false)
+    init { viewModelScope.launch { githubState.collect { on -> if (on is GitHubState.Connected) hasBench.value = on.repos.any { it.fullName.equals("${on.login}/$BENCH_REPO", true) } else if (on is GitHubState.Disconnected) hasBench.value = false } } }
+
     private var looked = 0L
     /** You opened the app again, maybe because a plan is ready. */
     fun cameBack() {

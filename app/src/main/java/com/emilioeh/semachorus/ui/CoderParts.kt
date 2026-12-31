@@ -39,6 +39,8 @@ fun CoderPart(ui: Ui) {
     val state by c.state.collectAsState()
     val speed by c.speed.collectAsState()
     val noChip by c.noChip.collectAsState()
+    val bench by ui.model.hasBench.collectAsState()
+    val second by c.secondState.collectAsState()
     var open by remember { mutableStateOf(false) }
     var confirmingDelete by remember { mutableStateOf(false) }
 
@@ -130,7 +132,7 @@ fun CoderPart(ui: Ui) {
                     }
                 }
             }
-            SecondModel(c)
+            if (bench || second != ModelState.Missing) SecondModel(c)
         }
     }
     Thin()

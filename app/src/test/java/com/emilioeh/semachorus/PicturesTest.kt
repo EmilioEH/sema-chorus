@@ -198,7 +198,7 @@ class PicturesTest {
         { copy(title = "Text box width", newProject = false, steps = listOf(Step(1, "Change", "Write the change, build Drawing and try it out", group = 1, state = StepState.DONE, instructions = com.emilioeh.semachorus.ai.BenchBrain.BENCH))) }, { copy(name = "Drawing", repo = "x/y") })
     @Test fun g01() = shoot("cover-58-bench-build", cover, benched(), at(Place.Inbox, Place.Review(5)))
     @Test fun g02() = shoot("cover-59-bench-keep", tall, benched { copy(tried = true) }, at(Place.Inbox, Place.Review(5))) { rule.onNodeWithText("Keep it").performScrollTo().performClick() }
-    @Test fun g03() = shoot("cover-60-settings-second-model", tall, here = at(Place.Inbox, Place.Options)) { rule.onNodeWithText("Writes the code").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("To change your own apps").performScrollTo() }
+    @Test fun g03() = shoot("cover-60-settings-second-model", tall, here = at(Place.Inbox, Place.Options)) { m -> rule.onNodeWithText("Writes the code").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("To change your own apps").assertDoesNotExist(); m.hasBench.value = true; rule.waitForIdle(); rule.onNodeWithText("To change your own apps").performScrollTo() }
 
     /** The pearl's moves, frame by frame: thinking first, then one row for each idle move. */
     private fun frames(name: String, size: Dp, cell: Dp, dark: Boolean) {
