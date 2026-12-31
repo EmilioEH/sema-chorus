@@ -394,5 +394,10 @@
    "what about how to keep basil alive inside",
    "google why the tips turn brown"
   ]
- }
+ },
+  {"id": "learn-his", "world": "empty", "they": ["Hey what up sema", "I wanna know what kind stuff you can do", "Tiny apps? That's no fun", "What if we web search to learn more about android apps?", "Ok, right. But my question was to you building apps", "You learned nothing from that web search that would help?"]},
+  {"id": "learn-after", "world": "empty", "before": ["I wanna know what kind stuff you can do", "I can pull up information for you, jot things down, and even try making some tiny little apps. They're still a bit rough around the edges, though.", "Tiny apps? That's no fun", "Haha, I know. They're definitely more of a proof of concept than a polished masterpiece right now.", "What if we web search to learn more about android apps?", "You can find out what apps do, like letting you message people or check the weather. You can also learn about the different building blocks of an Android app, which are called components. The pages also mention where you can safely get new apps, like the Google Play Store."], "they": ["Ok, right. But my question was to you building apps", "You learned nothing from that web search that would help?", "so what's stopping you from bigger ones"]},
+  {"id": "learn-kind", "world": "empty", "they": ["could you make something for my workouts", "you should read up on what makes those good first", "what did you get out of that", "ok make it"]},
+  {"id": "learn-online", "world": "empty", "they": ["what can you build", "why not bigger ones?", "can't you just learn that online?", "so are you better at it now?", "cool. when does the next pixel come out"]},
+  {"id": "learn-me", "world": "empty", "they": ["i want to learn to code", "look up a good first project for that", "could you build that for me tho", "google what makes a quiz fun so yours comes out good"]}
 ]

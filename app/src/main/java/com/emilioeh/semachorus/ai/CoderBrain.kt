@@ -1,6 +1,7 @@
 package com.emilioeh.semachorus.ai
 
 import com.emilioeh.semachorus.*
+import com.emilioeh.semachorus.talk.Learn
 import com.emilioeh.semachorus.talk.TalkFailed
 import com.emilioeh.semachorus.talk.Talker
 import com.emilioeh.semachorus.work.Action
@@ -83,7 +84,7 @@ class CoderBrain(
         val explored = if (connectedRepo != null) explore(ws, job) else emptyList()
         val filesListing = ws.list(limit = 80).joinToString("\n").ifBlank { "(empty)" }
         val change = connectedRepo == null && project.kept != null
-        val userBrief = if (connectedRepo == null) webBrief(job, project, ws, change, if (change) Workspace(File(workspacesDir, project.kept!!)).webRoot()?.let { web.shown(it) }.orEmpty() else "") else formatBrief(job, project, true, filesListing, explored)
+        val userBrief = if (connectedRepo == null) webBrief(job, project, ws, change, if (change) Workspace(File(workspacesDir, project.kept!!)).webRoot()?.let { web.shown(it) }.orEmpty() else "", if (change) emptyList() else Learn.forApp(world, listOf(job.title, job.ask).plus(job.answers).joinToString(" "))) else formatBrief(job, project, true, filesListing, explored)
         val system = if (connectedRepo != null) {
             "You are the planner for a coding agent editing an existing GitHub repository. Return JSON only, no markdown fences."
         } else {
@@ -663,13 +664,14 @@ class CoderBrain(
     private fun nouns(t: String) = Regex("\\p{L}{3,}").findAll(t.lowercase()).map { it.value.removeSuffix("s") }.filter { it !in plain }.toSet()
     private val plain = "want app that the with and for make build something tell show how when what which need from this thing one some any more only simple small".split(" ").toSet()
 
-    private fun webBrief(job: Job, project: Project, ws: Workspace, change: Boolean, shown: String = "") = buildString {
+    private fun webBrief(job: Job, project: Project, ws: Workspace, change: Boolean, shown: String = "", learned: List<String> = emptyList()) = buildString {
         appendLine("The app: ${project.name}")
         appendLine("The user's request, word for word: ${job.ask}")
         job.asked.zip(job.answers).forEach { (q, a) -> appendLine("Asked: ${q.take(300)}\nAnswer: $a") }
         if (project.notes.size > 1) appendLine("Notes:\n" + project.notes.drop(1).takeLast(8).joinToString("\n") { "- ${it.text}" })
         if (change) appendLine("The app is there and works. These are its files:\n${WebCoder.files(ws)}\n$shown\nPlan the smallest change that does what the request says. Everything else stays as it is. Change only the part that the request names, and no other part to match it.")
         else appendLine("Plan the smallest app that does this well: one screen, few boxes, the result big. Everything the user named in the request has to be in it, word by word. Leave out only what they didn't ask for. The list is kept by itself after every change, so plan no Save button. For everything that can be added, write into “screen” both: a text box to type it, and an Add button right beside that box. Only a tap on Add adds it, never the typing. No pop-up asks for anything. Whatever can be deleted has its own small Delete button on it.")
+        if (learned.isNotEmpty()) appendLine("What you read about making such an app good. Use what fits this one, and leave out the rest:\n" + learned.joinToString("\n") { "- $it" })
         WebCoder.knowHow((job.answers + job.ask).joinToString("\n")).forEach { appendLine(it) }
         appendLine("""
             Return ONLY JSON with this shape:

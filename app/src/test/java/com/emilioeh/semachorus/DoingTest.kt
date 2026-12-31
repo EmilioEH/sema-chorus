@@ -89,7 +89,7 @@ class DoingTest {
         val job = Job(5, "habit", "Bigger bars", ask = "bigger bars", phase = Phase.WORKING, steps = listOf(Step(6, "Bars", "Make the bars bigger", group = 1), Step(7, "Check", "Open it and press every button", group = 2)))
         val model = open(Slow(), world = SampleWorld.make(System.currentTimeMillis()).let { w -> w.copy(chat = w.chat + before.chat.map { it.copy(id = it.id + 900) }, nextId = 950, jobs = w.jobs.map { it.copy(phase = Phase.DONE) } + job) })
         rule.waitUntil(5000) { model.world.value.jobs.last().steps[0].log.isNotEmpty() }; rule.waitForIdle()
-        rule.onNodeWithContentDescription("Sema's pearl").assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Changed 2 files")); sees("Sema is busy: Building Habit App"); rule.onNodeWithTag("dots").assertExists(); picture("cover-76a-label-of-a-job"); rule.onNodeWithContentDescription("Sema's pearl").performClick()
+        rule.onNodeWithContentDescription("Sema's pearl").assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Changed 2 files")); sees("Sema is busy: Building Habit App"); rule.onNodeWithTag("dots", useUnmergedTree = true).assertExists(); picture("cover-76a-label-of-a-job"); rule.onNodeWithContentDescription("Sema's pearl").performClick()
         for (t in listOf("What I'm working on", "Bigger bars", "Make the bars bigger", "Changed 2 files", "Comes next")) sees(t)
         picture("cover-76-panel-of-a-job")
     }
@@ -109,7 +109,7 @@ class DoingTest {
     @Test fun `the buttons under an answer do what they say`() {
         val brain = Slow(); val model = open(brain, world = looked)
         fun last(what: String) = rule.onAllNodes(hasClickAction() and hasContentDescription(what)).onLast()
-        last("Bad answer").performClick(); rule.waitForIdle(); sees("What was off?"); picture("cover-79-what-was-off"); rule.onNodeWithText("Too long").performClick(); rule.waitForIdle()
+        last("Bad answer").performClick(); rule.waitForIdle(); sees("What was off?"); picture("cover-79-what-was-off"); rule.onNodeWithText("Too long").fetchSemanticsNode().boundsInRoot.let { b -> val bar = rule.onNodeWithContentDescription("Ask Sema or start something").fetchSemanticsNode().boundsInRoot; assertTrue("$b and $bar", b.bottom <= bar.top && b.height > 0) }; rule.onNodeWithText("Too long").performClick(); rule.waitForIdle()
         org.junit.Assert.assertEquals("Too long", model.world.value.chat.last().off); sees("Noted: too long.")
         last("Good answer").performClick(); rule.waitForIdle(); org.junit.Assert.assertEquals(true, model.world.value.chat.last().good); not("Noted: too long.")
         last("Copy").performClick(); rule.waitForIdle(); sees("Copied")

@@ -5,7 +5,8 @@ import kotlinx.serialization.Serializable
 
 /** Something Sema looked into for you, with every point it wrote down and the page that says so. It stays on the phone. */
 @Serializable
-data class Study(val id: Int = 0, val question: String, val points: List<Point>, val missing: List<String> = emptyList(), val at: Long = 0, val projectId: String? = null, /** An answer you saved, word for word. */ val text: String? = null) {
+data class Study(val id: Int = 0, val question: String, val points: List<Point>, val missing: List<String> = emptyList(), val at: Long = 0, val projectId: String? = null, /** An answer you saved, word for word. */ val text: String? = null,
+    /** What Sema took from it for the apps it makes, and whether that holds for every app. See [Learn]. */ val rules: List<String> = emptyList(), val craft: Boolean = false) {
     val pages get() = points.map { it.page }.distinctBy { it.address }
 }
 
@@ -50,7 +51,7 @@ object Research {
 
     // ---- the real question ----
 
-    private fun heard(said: Msg, world: World): String {
+    fun heard(said: Msg, world: World): String {
         val before = world.chat.filter { it.id < said.id && it.text.isNotBlank() && (said.projectId == null || it.projectId == said.projectId) }.takeLast(9)
         return before.joinToString("") { (if (it.mine) "They: " else "Sema: ") + Prompts.plain(it.text, if (it.mine) 400 else if (it === before.last()) 900 else 260).replace("\n", " ") + "\n" } + (said.quotes?.let { q -> world.chat.firstOrNull { it.id == q } }?.let { "The last message is about this one from Sema: “${Prompts.plain(it.text, 400).replace("\n", " ")}”\n" } ?: "") + "They: " + Prompts.plain(said.text, 700).replace("\n", " ") + "   <- the last message"
     }
