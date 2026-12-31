@@ -141,7 +141,7 @@ def _try_out(t, old, ways, log):
 def by_plan(task, ws, start, llms, checker_for, brief, ways, old, log, out, most=4, fixes=3, given=None):
     """Like write, but the bigger model plans, the faster one writes the steps, and the bigger one finds the reason when something is wrong."""
     from . import planned, planner
-    versions, judge, lessons, memory = [], Judge(task, ws, old, log, checker_for), [], {}
+    versions, judge, lessons, memory, near = [], Judge(task, ws, old, log, checker_for), [], {}, planned.telling("".join(brief))
     out["versions"] = []
     for n in range(most):
         v = Version(n + 1)
@@ -151,6 +151,7 @@ def by_plan(task, ws, start, llms, checker_for, brief, ways, old, log, out, most
         if job:
             v.sees = job["sees"]
             stuck, first, text = planned.carry_out(job, t, llms, log)
+            said = stuck
             for r in range(fixes + 1 if not stuck else 0):
                 v.rounds = r + 1
                 v.ok, said, v.told = _try_out(t, old, ways, log)
@@ -158,8 +159,10 @@ def by_plan(task, ws, start, llms, checker_for, brief, ways, old, log, out, most
                     said = judge.closer(t, v)
                 v.files, v.diff = ws.snapshot(), ws.diff()
                 lessons += [p for p in v.problems if p not in lessons]
-                if v.yes or r == fixes or planned.mend(t, llms, job, text, first, said, log):
+                if v.yes or r == fixes or planned.mend(t, llms, job, text, first, said, log, near):
                     break
+            if not v.yes and not v.problems:  # the next plan has to be another one
+                lessons.append(f"This was tried: {' '.join(s['goal'] for s in job['steps'])[:500]} It ended with: {said[:500]}")
         versions.append(v)
         out["versions"].append({"n": v.n, "yes": v.yes, "ok": v.ok, "rounds": v.rounds, "sees": v.sees, "job": job, "told": v.told[:3000], "problems": v.problems, "diff": v.diff[:6000]})
         if v.yes:

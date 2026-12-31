@@ -45,7 +45,7 @@ The work was planned like this, and all of it is in:
 Code used the app, and not everything is right yet:
 {said}
 
-These are the places that were changed, as they read now:
+These are the places that were changed{others}, as they read now:
 {code}
 
 Find the reason in the code first: which lines make the app do that? Then say what to change, for a small helper that sees only one place and does exactly what you say. Answer as JSON:
@@ -280,14 +280,33 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
     return bad
 
 
-def mend(t, llms, job, plan, first, said, log):
+def telling(brief):
+    """The places with the lines that do it, from the map: [(file, first, last)]. Of a long one only the part around those lines."""
+    out = []
+    for f, body in re.findall(r"^(\S+\.kt), lines \d+-\d+:\n((?:(?!\S+\.kt, lines ).*\n?)*)", brief, re.M):
+        ns, hot = [int(n) for n in re.findall(r"^\s*(\d+)>?\t", body, re.M)], [int(n) for n in re.findall(r"^\s*(\d+)>\t", body, re.M)]
+        if hot:
+            lo, hi = (min(ns), max(ns)) if max(ns) - min(ns) < 45 else (max(min(ns), min(hot) - 10), min(max(ns), max(hot) + 10))
+            if hi - lo < 90:
+                out.append((f, lo, hi))
+    return out[:3]
+
+
+def mend(t, llms, job, plan, first, said, log, near=()):
     """The whole change is in, and something in the app is not right: the bigger model finds the reason and says what to change, then that is
     a step like the others. Returns what is still wrong, or ''."""
     at = [(s["file"], lo, hi) for s in job["steps"] for lo, hi in places(t.ws, first[s["file"]], s)]
     at = [x for i, x in enumerate(at) if x not in at[:i]]
+    changed = len(at)
+    for f, a, b in near:  # maybe the plan never went where it happens
+        if f not in first:
+            first[f] = t.ws.read(f)
+        lo, hi = places(t.ws, first[f], {"file": f, "lines": f"{a}-{b}"})[0]
+        if not any(f == g and lo <= y and x <= hi for g, x, y in at):
+            at.append((f, lo, hi))
     rows = {f: t.ws.read(f).split("\n") for f, _, _ in at}
-    code = "\n\n".join(f"PLACE {i}, {f}:\n```kotlin\n" + "\n".join(rows[f][lo - 1:hi]) + "\n```" for i, (f, lo, hi) in enumerate(at, 1))
-    d = M.load(llms[-1]().chat([{"role": "user", "content": REPAIR.format(wish=job["wish"], plan="\n".join(f"{i}. {s['goal']} {s.get('change', '')}" for i, s in enumerate(job["steps"], 1)), said=said[:5000], code=code)}], schema=REPAIR_SCHEMA, max_tokens=900, think=2000,
+    code = "\n\n".join(f"PLACE {i}, {f}{' (not changed yet, runs at this touch)' if i > changed else ''}:\n```kotlin\n" + "\n".join(rows[f][lo - 1:hi]) + "\n```" for i, (f, lo, hi) in enumerate(at, 1))
+    d = M.load(llms[-1]().chat([{"role": "user", "content": REPAIR.format(wish=job["wish"], plan="\n".join(f"{i}. {s['goal']} {s.get('change', '')}" for i, s in enumerate(job["steps"], 1)), said=said[:5000], code=code, others=", and others that run when he does this" if len(at) > changed else "")}], schema=REPAIR_SCHEMA, max_tokens=900, think=2000,
                                role="reason", temperature=0.6, effort="low")["content"])
     if not isinstance(d, dict) or not 1 <= d.get("place", 0) <= len(at):
         return "Nobody found the reason."
