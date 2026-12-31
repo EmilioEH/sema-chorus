@@ -256,6 +256,34 @@ class Report(str):
 SMALL_GRADLE = ["--max-workers=2", "-Pkotlin.compiler.execution.strategy=in-process"]
 
 
+def _words(kt):
+    """The fixed parts of all words in quotes: "Zoom ${z}%, tap" gives "Zoom " and "%, tap"."""
+    out = set()
+    for lit in re.findall(r'"((?:[^"\\\n$]|\\.|\$\{[^}\n]*\}|\$)*)"', kt):
+        out |= {x for x in re.split(r"\$\{[^}]*\}|\$\w+", lit) if len(re.findall(r"[A-Za-z]", x)) >= 3}
+    return out
+
+
+def outdated(task, work, names):
+    """Tests of the app that look for words on the screen that went away because the plan says so (task["takes_away"]). They have to change with
+    the app, and no code can make them pass. Everything else that fails is a mistake."""
+    if not names or not task.get("takes_away") or not task.get("bare"):
+        return []
+    grep = subprocess.run(["git", "-C", task["bare"], "grep", "-h", "-e", '"', task["start_commit"], "--", "app/src/main/*.kt"], capture_output=True, text=True, errors="replace")
+    now = _words("\n".join(f.read_text(encoding="utf-8", errors="replace") for f in (pathlib.Path(work) / "app/src/main").rglob("*.kt")))
+    said = {w.lower() for w in re.findall(r"[A-Za-z]{3,}", task["takes_away"])}
+    gone = [g for g in _words(grep.stdout) - now if {w.lower() for w in re.findall(r"[A-Za-z]{3,}", g)} <= said]
+    out = []
+    for name in names:
+        cls, _, method = name.rpartition(".")
+        for f in (pathlib.Path(work) / "app/src").rglob(cls.rpartition(".")[2] + ".kt"):
+            body = re.search(rf"fun `?{re.escape(method)}`?\(.*?(?=\n[^\n]*@Test|\Z)", f.read_text(encoding="utf-8", errors="replace"), re.S)
+            looks = _words(body[0]) if body else set()
+            if any((g.startswith(w) or w.startswith(g)) and not any(n.startswith(w) for n in now) for w in looks for g in gone):
+                out.append(name)
+    return out
+
+
 def android_visible(task, work, timeout=900):
     """Compiles and runs existing non-screenshot unit tests via Gradle.
 
@@ -286,6 +314,11 @@ def android_visible(task, work, timeout=900):
         return False, "It does not compile:\n" + _shorten_gradle_error(out + "\n" + err, work)
     if ours:
         return _with_request_tests(results, bad, wanted)
+    old = outdated(task, work, [r["name"] for r in bad])
+    task["outdated"] = old
+    bad = [r for r in bad if r["name"] not in old]
+    if old and not bad:
+        return True, "It compiles and all other tests already in the project pass. These look for something that is gone now, as planned, and have to change with it: " + ", ".join(old)
     if bad:
         lines = _format_failed_tests(bad)
         return False, "It compiles, but tests that were already in the project now fail:\n" + "\n".join(lines)

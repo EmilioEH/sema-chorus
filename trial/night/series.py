@@ -4,6 +4,7 @@ Every step is a fresh, short conversation. Code decides when a step is over, nev
 """
 import json
 import pathlib
+import re
 import time
 
 from . import app, atlas, coder, draft, examples, model as M, planned, tester
@@ -62,6 +63,9 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
             notes = "Past changes to this app that may help. They show how this app does things:\n" + "\n\n".join(found) + "\n"
     brief, ways = ("", ""), []
     job = json.loads(pathlib.Path(options["job"]).read_text()) if options.get("job") else None  # the plan and the tests of somebody else (jobs.py)
+    if job:
+        task["takes_away"] = " ".join(x for text in [job["wish"], *(s["goal"] + ". " + s.get("change", "") for s in job["steps"])] for x in re.split(r"(?<=[.;])\s+", text)
+                                      if re.search(r"\b(?:take out|take away|remove|delete|drop|get rid of|gone|no longer|not needed|isn't needed)\b", x, re.I))
     if options.get("atlas") and options.get("old") and not job:
         # Code uses the app as it is and draws a map of it, a model points at the place he means, and the coder starts there.
         chart = atlas.draw(ws.work, options["old"], log, options.get("chart"))
