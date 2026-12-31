@@ -431,5 +431,6 @@
   {"id": "f-agree", "world": "empty", "they": ["I'm thinking about learning the piano", "It's probably too late for me though", "So I was right?"]},
   {"id": "f-lead-1", "world": "empty", "before": ["I just moved and there are boxes everywhere", "Box city. Do you at least have a path to the bed?"], "they": ["barely lol. so what do we build"]},
   {"id": "f-lead-2", "world": "empty", "they": ["surprise me with an app idea", "nah, another one", "ok yes make that"]},
-  {"id": "f-lead-3", "world": "empty", "they": ["now what?", "up to you"]}
+  {"id": "f-lead-3", "world": "empty", "they": ["now what?", "up to you"]},
+  {"id": "mix-apps", "world": "empty", "they": ["search the web for some novel phone apps that came out lately", "not book apps!! novel like fresh, something nobody has done before", "so what's popular in phone apps right now?", "did you find that online?", "what's the source for that"]}
 ]
