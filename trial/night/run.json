@@ -1,6 +1,6 @@
 {
-  "name": "series-13",
-  "parallel": 5,
+  "name": "series-14",
+  "parallel": 4,
   "options": {
     "series": true,
     "rounds": 3,
@@ -21,8 +21,8 @@
         "cudo-map-pill"
       ],
       "minutes": 320,
-      "first_seed": 14,
-      "jobs": 2
+      "first_seed": 16,
+      "jobs": 1
     },
     {
       "models": [
@@ -32,8 +32,8 @@
         "cudo-text-box"
       ],
       "minutes": 320,
-      "first_seed": 14,
-      "jobs": 2
+      "first_seed": 16,
+      "jobs": 1
     },
     {
       "models": [
@@ -43,8 +43,8 @@
         "cudo-blank-name"
       ],
       "minutes": 320,
-      "first_seed": 14,
-      "jobs": 2
+      "first_seed": 16,
+      "jobs": 1
     },
     {
       "models": [
@@ -54,8 +54,8 @@
         "cudo-group-box"
       ],
       "minutes": 320,
-      "first_seed": 14,
-      "jobs": 2
+      "first_seed": 16,
+      "jobs": 1
     }
   ]
 }
