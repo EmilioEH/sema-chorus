@@ -818,6 +818,13 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual("FrameView", atlas.pick(A(), "x", Me())["part"])
         self.assertIn("no part with that name", asked[1])
 
+    def test_a_plan_that_thinks_aloud_is_made_anew(self):
+        from .. import planner
+        step = lambda c: {"goal": "g", "file": "a.kt", "first": 1, "last": 2, "change": c}
+        loud = {"steps": [step("Add a val."), step("Update it. Actually, a function is better. Best: pass onSave."), step("x")]}
+        self.assertTrue(planner.muddled(loud, []))
+        self.assertFalse(planner.muddled({"steps": [step("Add a val."), step("Use it as the best size: 40.dp."), step("x")]}, [(1, "a"), (1, "b")]))
+
 
 if __name__ == "__main__":
     unittest.main()
