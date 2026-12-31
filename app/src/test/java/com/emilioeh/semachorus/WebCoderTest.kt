@@ -155,6 +155,14 @@ class WebCoderTest {
         ws.write("app.js", "let items = kit.load('items', []);\nitems.forEach(show);"); assertTrue(WebCoder.unwired(ws).single().contains("push"))
         for (add in listOf("items.push(x)", "items = [...items, x]", "items = [x, ...items]", "items = items.concat(x)", "items[items.length] = x")) { ws.write("app.js", "let items = kit.load('items', []);\ngo.onclick = () => { $add; kit.save('items', items); };"); assertEquals(add, emptyList<String>(), WebCoder.unwired(ws)) }
     }
+    @Test fun `a new app keeps the basic look, and an old one stays as it was`() {
+        val ws = Workspace(java.nio.file.Files.createTempDirectory("look").toFile()); ws.initWebStarter("Tea"); fun page() = File(ws.workDir, "index.html").readText()
+        assertTrue(page().indexOf("kit.css") in 1 until page().indexOf("style.css")); assertTrue("===== kit.css" in WebCoder.files(ws)); assertFalse(":where" in WebCoder.files(ws))
+        for (head in listOf("<head><link rel=stylesheet href=style.css></head>", "<head><title>T</title></head>", "")) { ws.write("index.html", "<html>$head<body><p>Tea</p></body></html>"); Kit.into(ws); Kit.into(ws)
+            assertEquals(head, 1, Regex("kit\\.css").findAll(page()).count()); if ("style.css" in head) assertTrue(page().indexOf("kit.css") < page().indexOf("style.css")) }
+        assertEquals(emptyList<String>(), Kit.unknown(ws))
+        File(ws.workDir, "kit.css").delete(); ws.write("index.html", "<body>old</body>"); Kit.into(ws); assertEquals("<body>old</body>", page())
+    }
     @Test fun `every kind of app has an example that follows its own rules`() {
         val ws = Workspace(java.nio.file.Files.createTempDirectory("example").toFile()); ws.initWebStarter("Example")
         for (e in Examples.all) { ws.write("index.html", "<body>${e.html}<script src=\"app.js\"></script></body>"); ws.write("app.js", e.js)

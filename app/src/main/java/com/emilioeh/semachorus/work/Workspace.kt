@@ -243,6 +243,7 @@ class Workspace(private val rootDir: File) {
               <meta charset="utf-8" />
               <meta name="viewport" content="width=device-width,initial-scale=1" />
               <title>$safeTitle</title>
+              <link rel="stylesheet" href="${Kit.LOOK}" />
               <link rel="stylesheet" href="style.css" />
             </head>
             <body>
@@ -253,7 +254,7 @@ class Workspace(private val rootDir: File) {
             </html>
             """.trimIndent() + "\n",
         )
-        write("style.css", "body { font-family: sans-serif; margin: 16px; background: #0e0f11; color: #f2f3f5; }\n")
+        write("style.css", "/* What only this app needs. */\n"); write(Kit.LOOK, Kit.CSS)
         write("app.js", "console.log('ready');\n"); write(Kit.FILE, Kit.JS)
         settled()
     }

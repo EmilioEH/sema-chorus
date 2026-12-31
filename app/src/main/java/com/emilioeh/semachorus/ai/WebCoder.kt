@@ -58,8 +58,8 @@ internal class WebCoder(
                 appendLine("Your step: ${step.title}\n${step.instructions}")
                 appendLine(when {
                     change -> "Change only what the request needs. Everything else in the app has to stay and keep working. Use <edit> with a <find> and a <replace>: a few lines of old text copied exactly from the files above, and the new text. Leave out every file that stays the same. Add no list, section or button that wasn't asked for."
-                    "app.js" in step.ownedPaths -> "Use <write>, and not <edit>. Write index.html and app.js, both whole, in one reply. First index.html, then app.js. Every id that app.js uses has to be in index.html. Show results on the page and not with alert(). Read what the user types from boxes on the page and never with prompt() or confirm(). What starts hidden, app.js has to show again. Keep it short: only what the request needs. Give elements a class and set no colors or sizes in app.js, because style.css comes in the next step. Fill the list's own element, and never empty the whole page."
-                    else -> "Use <write path=\"${step.ownedPaths.first()}\"> to write ${step.ownedPaths.joinToString()} whole, once, and no other file. Use the ids and classes from the files above, and don't change those files. Large text and buttons, clear results, dark text on a light page or the other way round. In a list, one entry is one line: a check box stands left of its text, and a Delete button is small and quiet, at the right end of that line. Only the main button gets a strong color."
+                    "app.js" in step.ownedPaths -> "Use <write>, and not <edit>. Write index.html and app.js, both whole, in one reply. First index.html, then app.js. Every id that app.js uses has to be in index.html. Show results on the page and not with alert(). Read what the user types from boxes on the page and never with prompt() or confirm(). What starts hidden, app.js has to show again. Keep it short: only what the request needs. One entry of a list is a div with the class row, and its words have the class name. Give the other elements a class too, and set no colors or sizes in app.js, because style.css comes in the next step. Fill the list's own element, and never empty the whole page."
+                    else -> "Use <write path=\"${step.ownedPaths.first()}\"> to write ${step.ownedPaths.joinToString()} whole, once, and no other file. Use the ids and classes from the files above, and don't change those files. kit.css gives every part a good basic look already, so write only what makes this app nicer: its colors, the main button, the sizes that matter. Keep it under 40 lines. Large text and buttons, clear results, dark text on a light page or the other way round. In a list, one entry is one line: a check box stands left of its text, and a Delete button is small and quiet, at the right end of that line. Only the main button gets a strong color."
                 })
                 if (told.isNotEmpty()) appendLine("\nYour last try, and what came of it:\n$told")
                 append("Do it now, then write <done/>.")
@@ -113,7 +113,7 @@ internal class WebCoder(
      * follows the earlier edits, sees what is already there, and finds the one other file that has these lines.
      */
     private fun put(ws: Workspace, a: Action, owned: Set<String>?, earlier: MutableList<Action.Edit>): String {
-        if ((a as? Action.Write)?.path == Kit.FILE || (a as? Action.Edit)?.path == Kit.FILE) return "ERROR: ${Kit.FILE} stays as it is. Change app.js instead."
+        listOf(Kit.FILE to "app.js", Kit.LOOK to "style.css").forEach { (kept, own) -> if ((a as? Action.Write)?.path == kept || (a as? Action.Edit)?.path == kept) return "ERROR: $kept stays as it is. Change $own instead." }
         val said = apply(ws, a, owned)
         if (a !is Action.Edit) return said
         if (!said.startsWith("ERROR:")) { earlier += a; return said }
@@ -280,10 +280,10 @@ internal class WebCoder(
         /** All files, whole. A small model invents names for what it can't see. */
         fun files(ws: Workspace, most: Int = 26_000): String {
             var left = most
-            return ws.list(limit = 40).filter { it.substringAfterLast('.') in setOf("html", "js", "css", "json", "svg") && it != Kit.FILE }.sortedBy { listOf("html", "js", "css").indexOf(it.substringAfterLast('.')).let { i -> if (i < 0) 9 else i } }.joinToString("\n") { name ->
+            return ws.list(limit = 40).filter { it.substringAfterLast('.') in setOf("html", "js", "css", "json", "svg") && it != Kit.FILE && it != Kit.LOOK }.sortedBy { listOf("html", "js", "css").indexOf(it.substringAfterLast('.')).let { i -> if (i < 0) 9 else i } }.joinToString("\n") { name ->
                 val text = File(ws.workDir, name).readText(); val part = text.take(left); left -= part.length
                 "===== $name =====\n$part${if (part.length < text.length) "\n(the rest is left out)" else ""}"
-            } + (if (File(ws.workDir, Kit.FILE).isFile) "\n" + Kit.SEEN else "")
+            } + (if (File(ws.workDir, Kit.FILE).isFile) "\n" + Kit.SEEN else "") + (if (File(ws.workDir, Kit.LOOK).isFile) "\n" + Kit.SEEN_LOOK else "")
         }
 
         private val used = Regex("getElementById\\(\\s*['\"]([\\w-]+)['\"]\\s*\\)|querySelector(?:All)?\\(\\s*['\"]#([\\w-]+)['\"]\\s*\\)")

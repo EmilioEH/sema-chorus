@@ -8,8 +8,8 @@ import java.io.File
  * differently each time. A plant app never got its days right in an hour, and three tea timers stood still.
  */
 object Kit {
-    const val FILE = "kit.js"
-    private val uses = Regex("\\bkit\\.(?!js\\b)(\\w+)"); private val own = Regex("\\b(const|let|var|function|class) kit\\b")
+    const val FILE = "kit.js"; const val LOOK = "kit.css"
+    private val uses = Regex("\\bkit\\.(?!(?:js|css)\\b)(\\w+)"); private val own = Regex("\\b(const|let|var|function|class) kit\\b")
     private val tag = Regex("[ \\t]*<script[^>]*src=[\"'](\\./)?kit\\.js[\"'][^>]*>\\s*</script>\\n?")
     /** Everything it can do, read from the parts themselves, so that this list can't go out of date. */
     val names: Set<String> = Regex("return \\{ ([\\w, ]+) \\};\\n\\}\\)").find(JS)!!.groupValues[1].split(", ").toSet()
@@ -31,7 +31,7 @@ object Kit {
         val made = Regex("\\b(const|let|var)\\s+$v\\b").findAll(js).count(); val set = Regex("(?<![\\w.$'\"-])$v\\s*(=(?![=>])|[-+*/]=|\\+\\+|--)").findAll(js).count { !Regex("\\b(const|let|var)\\s+$").containsMatchIn(js.substring(maxOf(0, it.range.first - 12), it.range.first)) }
         if (made == 1 && set > 0) "let" else "const" }
     /** Puts the parts next to a page that uses them, before its own code. Nothing happens to a page that doesn't. */
-    fun into(ws: Workspace) {
+    fun into(ws: Workspace) { dressed(ws)
         code(ws).forEach { (name, t) -> if (name.endsWith(".js")) changeable(withoutCopy(t)).let { if (it != t) ws.write(name, it) } }
         val all = code(ws); val page = all["index.html"] ?: return
         if (all.values.none { uses.containsMatchIn(it) } || all.values.any { own.containsMatchIn(it) }) return
@@ -41,6 +41,11 @@ object Kit {
         val now = bare.substring(0, start) + bare.substring(start, at) + "<script src=\"$FILE\"></script>\n" + bare.substring(start)
         if (now != page) ws.write("index.html", now)
     }
+    /** A page that is written whole loses the link to the basic look. Apps from before there was one stay as they are. */
+    fun dressed(ws: Workspace) { if (!File(ws.workDir, LOOK).isFile) return; if (File(ws.workDir, LOOK).readText() != CSS) ws.write(LOOK, CSS)
+        val page = File(ws.workDir, "index.html").takeIf { it.isFile }?.readText() ?: return; val link = "<link rel=\"stylesheet\" href=\"$LOOK\" />"; if (LOOK in page) return
+        val at = Regex("[ \\t]*<link[^>]*stylesheet").find(page)?.range?.first ?: Regex("[ \\t]*<style").find(page)?.range?.first ?: page.indexOf("</head>").takeIf { it >= 0 } ?: page.indexOf("<body").takeIf { it >= 0 } ?: 0
+        ws.write("index.html", page.substring(0, at) + "  $link\n" + page.substring(at)) }
     /** Parts that the page wants and that don't exist. */
     fun unknown(ws: Workspace): List<String> = code(ws).let { all -> if (all.values.any { own.containsMatchIn(it) }) emptyList() else all.flatMap { (name, t) -> uses.findAll(t).map { it.groupValues[1] }.filter { it !in names }.distinct().map { "$name uses kit.$it, and there is no such part. There are only: ${names.joinToString { n -> "kit.$n" }}." } } }
 
@@ -55,6 +60,30 @@ object Kit {
 
     /** What the coder sees of it. */
     const val SEEN = "===== kit.js =====\n(ready-made parts, loaded before app.js. This file stays as it is.)\nconst kit = { load, save, newId, today, addDays, daysBetween, sayDay, due, money, clock, startTimer, stopTimer, timers, secondsLeft, everySecond };"
+
+    const val SEEN_LOOK = "===== kit.css =====\n(a calm basic look that is there already, loaded before style.css. This file stays as it is. It covers the page, headings, buttons and boxes, and these classes: .row is one entry of a list, .name its words, .time, .total and .age big numbers. style.css adds only what this app needs, and wins.)"
+    /** The coder forgot the look of half the parts, so a tea timer had its time in the smallest letters on the page. Everything stands in :where(), so any rule in style.css wins. */
+    const val CSS = """/* The look every small app starts with. style.css comes after it and wins. */
+:where(*) { box-sizing: border-box; }
+:where(html) { font-family: system-ui, sans-serif; line-height: 1.35; -webkit-text-size-adjust: 100%; }
+:where(body) { margin: 0; min-height: 100vh; background: #FBF8F3; color: #1E2420; font-size: 18px; }
+:where(main) { max-width: 640px; margin: 0 auto; padding: 20px 16px 40px; }
+:where(h1) { font-size: 26px; margin: 4px 0 18px; }
+:where(h2) { font-size: 21px; margin: 18px 0 10px; }
+:where(ul, ol) { list-style: none; margin: 0; padding: 0; }
+:where(label) { display: inline-block; margin: 6px 0; }
+:where(button) { font: inherit; font-weight: 600; min-height: 48px; padding: 10px 16px; margin: 4px 0; border-radius: 14px; border: 1px solid color-mix(in srgb, currentColor 22%, transparent); background: transparent; color: inherit; }
+:where(input, select, textarea) { font: inherit; min-height: 48px; max-width: 100%; padding: 10px 12px; margin: 4px 0; border-radius: 12px; border: 1px solid color-mix(in srgb, currentColor 30%, transparent); background: transparent; color: inherit; }
+:where(input[type=number]) { width: 7em; }
+:where(input[type=checkbox], input[type=radio]) { width: 24px; height: 24px; min-height: 24px; padding: 0; margin: 0; flex: none; }
+:where(.row) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; margin: 10px 0; border-radius: 16px; background: color-mix(in srgb, currentColor 6%, transparent); }
+:where(.row button) { min-height: 44px; margin: 0; padding: 8px 10px; font-size: 16px; }
+:where(.row > button:first-child:not(:last-child)) { flex: 1 1 40%; text-align: left; font-size: 19px; }
+:where(.name) { font-size: 19px; font-weight: 600; overflow-wrap: anywhere; }
+:where(.row .name) { flex: 1 1 40%; }
+:where(.age, .due) { font-size: 20px; font-weight: 700; }
+:where(.time, .total, #total) { font-size: 44px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+"""
 
     const val JS = """// The parts that every small app needs and that are easy to get wrong. Tested once, used everywhere.
 const kit = (() => {
