@@ -95,7 +95,7 @@ object Life {
     private val counts = Regex("\\b(count(s|er|ing)?|track(s|er|ing)?|how (many|much)|total|log|tally)\\b", RegexOption.IGNORE_CASE)
     private val daily = Regex("\\b(today('s)?|every ?day|daily|(per|each|a) day)\\b", RegexOption.IGNORE_CASE)
     /** What you asked for and what the page doesn't do over time. */
-    fun unmet(words: String, moments: List<String>, names: List<String> = emptyList()): List<String> = listOfNotNull(sameNextDay(words, moments), goneCount(words, moments), nowhere(words, moments), noCheck(words, moments, names), noClock(words, moments, names))
+    fun unmet(words: String, moments: List<String>, names: List<String> = emptyList()): List<String> = listOfNotNull(sameNextDay(words, moments), goneCount(words, moments), nowhere(words, moments), noCheck(words, moments, names), noClock(words, moments, names), neverMoves(words, moments, names))
 
     // ---- the order of a list ----
 
@@ -132,6 +132,14 @@ object Life {
     /** Every button was pressed, none of them ends anything, and still no time shows. */
     private fun noClock(words: String, moments: List<String>, names: List<String>) = if (moments.size < 3 || names.isEmpty() || !clocks.containsMatchIn(words) || names.any { ends.containsMatchIn(it) } || moments.take(3).any { times(it).isNotEmpty() || Regex("\\d+ ?(s|sec|seconds?|h|hours?)\\b").containsMatchIn(it) }) null
         else "Every button was pressed, and no running time shows on the page. The user wants to see how long it still takes. Fix: a button starts the clock, and the time that is left shows in big numbers right away and every second."
+
+    private val halts = Regex("\\b(pause|stop|reset|cancel|clear|end|done|finish(ed)?)\\b", RegexOption.IGNORE_CASE)
+    /** A tea timer showed 3:00 after a press, and 3:00 four seconds later, two minutes later and the next day. It kept its own number of seconds, and nothing ever took one away. */
+    private fun neverMoves(words: String, moments: List<String>, names: List<String>): String? {
+        if (moments.size < 6 || !clocks.containsMatchIn(words) || names.any { halts.containsMatchIn(it) }) return null
+        val shown = listOf(1, 2, 3, 5).map { i -> times(moments[i]).filter { !it.minutes } }; val at = shown[0].firstOrNull { t -> t.seconds > 10 && shown.all { m -> m.any { it.seconds == t.seconds } } } ?: return null
+        return "The time that is left never goes down: a button was pressed, it showed ${at.words}, and it still showed ${at.words} later. Fix: use the clock in kit.js. The button calls kit.startTimer(\"name\", minutes), draw() writes kit.clock(kit.secondsLeft(\"name\")), and app.js ends with kit.everySecond(draw). Keep no seconds of your own in a list or a variable."
+    }
 
     private val keeps = Regex("\\b(lists?|keep|save|remember|track|ideas?|notes?|log|write down|collect)\\b", RegexOption.IGNORE_CASE)
     private fun echoes(moment: String) = "test" in box.replace(moment, "").lowercase()

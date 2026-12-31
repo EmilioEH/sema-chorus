@@ -357,6 +357,12 @@ class LifeTest {
         ok("03:00", "03:00", "02:56", "00:55", "Your tea is ready"); ok("03:00", "01:10", "01:06", "00:00", "00:00"); bad("stands still", "", "03:00", "02:56", "00:56", "Ready", "00:56"); ok("", "03:00", "02:56", "00:56", "Ready", "00:52")
         ok("Prep 10 min", "Prep 10 min", "Prep 10 min", "Prep 10 min", "Prep 10 min")
     }
+    @Test fun `a clock that never moves is caught`() {
+        val three = "Green tea, 3 min\n3:00\nGreen tea"; val stands = listOf("Green tea, 3 min", three, three, three, three, three); val names = listOf("Green tea, 3 min", "Black tea, 5 min")
+        fun unmet(ask: String, m: List<String>, n: List<String> = names) = com.emilioeh.semachorus.work.Life.unmet(ask, m, n)
+        assertTrue(unmet("a timer for my tea", stands).single().let { "never goes down" in it && "3:00" in it }); assertEquals(emptyList<String>(), unmet("a timer for my tea", stands, names + "Pause"))
+        assertEquals(emptyList<String>(), unmet("a timer for my tea", listOf("", "3:00", "2:56", "0:56", "Done", "0:52"))); assertEquals(emptyList<String>(), unmet("write down when I run", stands))
+    }
     @Test fun `what is gone after closing is caught`() {
         bad("is gone", "No ideas yet", "Test\nBought\n[ ]", "Test\nBought\n[ ]", "No ideas yet\n[box Test]", "No ideas yet"); bad("check mark", "", "Test\n[x]", "Test\n[x]", "Test\n[ ]", "Test\n[ ]")
         ok("", "Test\n[x]", "Test\n[x]", "Test\n[x]", "Test\n[x]"); ok("[box ]", "[box Test]\n12.00", "[box Test]\n12.00", "[box ]", "[box ]")
