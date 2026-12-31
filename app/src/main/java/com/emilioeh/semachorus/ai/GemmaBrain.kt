@@ -280,6 +280,8 @@ class GemmaBrain(
     }
 
     /** The forecast for your town. Null when this isn't about the weather. */
+    /** The weather service sometimes doesn't answer the first time. */
+    private suspend fun <T> twice(ask: suspend () -> T): T = try { ask() } catch (e: java.io.IOException) { note("[${e.message}, once more]"); kotlinx.coroutines.delay(700); ask() }
     private suspend fun weather(said: Msg, world: World, words: String? = null): Reply? {
         if (skies == null || Moods.isHard(said.text)) return null
         val before = world.chat.lastOrNull { it.id < said.id && !it.mine }
@@ -298,8 +300,8 @@ class GemmaBrain(
         looking(town); steps.begin(What.WEATHER, town); note("[weather: $town]"); val from = System.nanoTime()
         try {
             val (name, area) = Weather.split(town)
-            val place = Weather.best(skies.towns(name), area) ?: (if (area != null) Weather.best(skies.towns(town), null) else null) ?: return Reply(Weather.unknown(town), searched = town)
-            val f = skies.forecast(place, fahrenheit)
+            val place = Weather.best(twice { skies.towns(name) }, area) ?: (if (area != null) Weather.best(twice { skies.towns(town) }, null) else null) ?: return Reply(Weather.unknown(town), searched = town)
+            val f = twice { skies.forecast(place, fahrenheit) }
             val days = Weather.days(text, f.days.first().day) ?: return Reply(Weather.TOO_FAR)
             clock.search += System.nanoTime() - from
             steps.end(Weather.facts(f, days, text).substringAfter('\n'), pages = listOf(Weather.page)); looking(null)
