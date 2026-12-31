@@ -69,6 +69,7 @@ class Server(private val context: Context, val file: File, val what: ModelFile, 
     private val key = ByteArray(24).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
     private var link: ServiceConnection? = null
     @Volatile private var gone = false
+    @Volatile private var trouble = ""
     val alive get() = link != null && !gone
 
     /** Loads the model. Throws with the engine's own words when it doesn't start. */
@@ -84,10 +85,10 @@ class Server(private val context: Context, val file: File, val what: ModelFile, 
         link = new
         check(context.bindService(Intent(context, ServerService::class.java), new, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)) { "it would not start" }
         val ready = withTimeoutOrNull(180_000) { while (!gone) { if (healthy()) return@withTimeoutOrNull true; delay(500) }; false }
-        if (ready != true) { stop(); throw IllegalStateException(why() ?: if (ready == null) "it took too long to start" else "it closed while it was starting") }
+        if (ready != true) { stop(); throw IllegalStateException(why() ?: if (ready == null) "it took too long to start ($trouble)" else "it closed while it was starting") }
     }
 
-    private suspend fun healthy() = withContext(Dispatchers.IO) { runCatching { open("/health").let { c -> try { c.responseCode == 200 } finally { c.disconnect() } } }.getOrDefault(false) }
+    private suspend fun healthy() = withContext(Dispatchers.IO) { runCatching { open("/health").let { c -> try { c.responseCode == 200 } finally { c.disconnect() } } }.onFailure { trouble = "$it" }.getOrDefault(false) }
     private fun open(path: String) = (URI("http://127.0.0.1:$port$path").toURL().openConnection() as HttpURLConnection).apply { connectTimeout = 2_000; readTimeout = 2_000; setRequestProperty("Authorization", "Bearer $key") }
 
     /** One question in the server's own form, and its answer as it came. The waiting can be cancelled, and then the server stops writing too. */

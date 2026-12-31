@@ -16,6 +16,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
         android:enableOnBackInvokedCallback="true"
+        android:networkSecurityConfig="@xml/network"
         android:theme="@style/App">
 
         <!-- The doors to the AI chip and the graphics chip. Not required, so the app still opens without them. -->

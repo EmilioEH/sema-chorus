@@ -6,6 +6,7 @@ import com.emilioeh.semachorus.talk.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
+import org.junit.After
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
@@ -27,6 +28,9 @@ class ServerTest {
 
     @Before fun model() { assumeTrue("no model asked for", from != null)
         if (!file.exists()) { val part = File(file.path + ".part"); URI(from!!).toURL().openStream().use { i -> part.outputStream().use { i.copyTo(it) } }; check(part.renameTo(file)) } }
+
+    /** What the server wrote, for the log of a test that failed. */
+    @After fun last() { runCatching { File(context.cacheDir, "server/err").readLines().takeLast(25).forEach { log("err: $it") } } }
 
     private fun body(ask: String, most: Int, think: Int = 0, schema: String? = null) = buildJsonObject {
         putJsonArray("messages") { addJsonObject { put("role", "user"); put("content", ask) } }; put("max_tokens", most + think); put("temperature", 0)

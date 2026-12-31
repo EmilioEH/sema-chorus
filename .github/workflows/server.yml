@@ -50,4 +50,4 @@ jobs:
           disk-size: 8G
           working-directory: app
           script: |
-            gradle --no-daemon connectedDebugAndroidTest -Pemulator -Pandroid.testInstrumentationRunnerArguments.class=com.emilioeh.semachorus.ServerTest -Pandroid.testInstrumentationRunnerArguments.tiny=$TINY > server.log 2>&1 || bad=1; adb logcat -d -s ServerTest:I | cut -c1-400; tail -30 server.log; find build/outputs/androidTest-results -name '*.xml' -exec grep -h -A14 '<failure' {} + | head -60; exit ${bad:-0}
+            gradle --no-daemon connectedDebugAndroidTest -Pemulator -Pandroid.testInstrumentationRunnerArguments.class=com.emilioeh.semachorus.ServerTest -Pandroid.testInstrumentationRunnerArguments.tiny=$TINY > server.log 2>&1 || bad=1; adb logcat -d -s ServerTest:I | cut -c1-300 | tail -120; tail -30 server.log; find build/outputs/androidTest-results -name '*.xml' -exec grep -h -A14 '<failure' {} + | head -60; exit ${bad:-0}
