@@ -187,7 +187,7 @@ def result_of(out, start, commit):
     builds = t.get("fell_back") != "does not work"
     said = [s.strip() for s in re.split(r"(?<=[.!?])\s+", t.get("summary") or "") if s.strip()]
     return {"right": right, "says": said[:6],
-            "checked": (["It builds, and the app's own tests pass"] if builds else []) + (["I used the app before and after. What you asked for is there, and nothing else went differently"] if right else []),
+            "checked": (["It builds, and the app's own tests pass"] if builds else []) + ([f"I used the app, and it holds all {t['tests']} tests of the plan" if t.get("tests") else "I used the app before and after. What you asked for is there, and nothing else went differently"] if right else []),
             "open": [str(p)[:300] for p in ((v or {}).get("problems") or [])][:6] or ([] if right else ["I couldn't check that it does what you asked for"]),
             "files": changed(start, t["files"]), "base": commit, "app": ""}
 
@@ -200,6 +200,8 @@ def work(door, phone, options=None, build=None):
     commit = job.get("commit") or newest(job["app"])
     task = task_of(job, commit)
     out, start, pictures = (build or real)(task, job, phone, options or {})
+    for t in out["tries"] if job.get("plan") else []:
+        t["tests"] = len(job["plan"].get("tests") or [])
     result = result_of(out, start, commit)
     if task.get("outdated"):
         result["checked"] = [c.replace("the app's own tests pass", "all other tests of the app pass") for c in result["checked"]]
