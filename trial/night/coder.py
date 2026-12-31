@@ -179,7 +179,7 @@ class Try:
             base = base or r["used"]
             # After a restart the code it needs is already there, so there has to be room left to work.
             # And once it has looked around enough, it has to make a plan: writing it down is what gets it going.
-            if r["used"] > max(self.limit, base + 7000) or (self.idle >= 10 and not self.stats["restarts"] and not self.change()):
+            if r["used"] > max(self.limit, base + 7000) or (self.idle >= 8 and not self.stats["restarts"] and not self.change()):
                 base = 0
                 messages = self.restart(messages)
         return "used all its turns"
