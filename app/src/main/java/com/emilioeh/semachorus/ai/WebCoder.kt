@@ -380,7 +380,7 @@ internal class WebCoder(
                 else if ("kit.startTimer(" in js && "kit.secondsLeft(" !in js) listOf("app.js calls kit.startTimer(), but never kit.secondsLeft(name), so the time that is left never shows. In draw(), write kit.clock(kit.secondsLeft(name)) with the very same name that kit.startTimer got") else emptyList()
             val inSeconds = Regex("kit\\.startTimer\\(([^;\\n]*)\\)").findAll(js).map { it.groupValues[1].substringAfterLast(',').trim() }.filter { m -> Regex("\\*\\s*60\\b").containsMatchIn(m) || Regex("^\\w+$").matches(m) && Regex("(?<![\\w.])$m\\s*=\\s*[^;\\n]*\\*\\s*60\\b").containsMatchIn(js) }.distinct()
                 .map { "app.js gives kit.startTimer() seconds ($it), but it takes minutes. So 55 minutes would run for 55 hours. Give it the plain number of minutes, without * 60" }.toList()
-            return unset + unused + shut + still + inSeconds
+            return unset + unused + shut + still + inSeconds + Kit.misused(js)
         }
 
         /** A pop-up that asks for a name looks like a warning from the phone, and the page check can't type into it. */
@@ -402,7 +402,7 @@ internal class WebCoder(
             return (maxOf(1, n - 3)..minOf(lines.size, n + 3)).joinToString("\n") { "  ${if (it == n) ">>" else "  "} $it: ${lines[it - 1]}" }
         }
 
-        fun weight(r: PageReport) = if (r.froze) 100 else (Life.faults(r.moments).size + r.unmet.size) * 6 + r.bare.size + (if (r.shows == 0) 50 else 0) + r.errors.distinct().size.coerceAtMost(4) * 10 + r.odd.size * 5 + r.unseen.size * 4 + r.quiet.size * 4 + (if (r.wide > 8) 2 else 0)
+        fun weight(r: PageReport) = if (r.froze) 100 else (Life.faults(r.moments).size + r.unmet.size) * 6 + r.bare.size + r.pale.size.coerceAtMost(2) * 3 + (if (r.shows == 0) 50 else 0) + r.errors.distinct().size.coerceAtMost(4) * 10 + r.odd.size * 5 + r.unseen.size * 4 + r.quiet.size * 4 + (if (r.wide > 8) 2 else 0)
 
         /** The same fault in words for someone who doesn't code. */
         fun plain(wrong: String) = when {

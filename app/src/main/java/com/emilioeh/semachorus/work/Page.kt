@@ -36,6 +36,8 @@ data class PageReport(
     val dated: Boolean = false,
     /** Entering one thing once gave several entries: "typing" when every letter made one, "adding" when the button made two. */
     val twice: String = "",
+    /** Words in nearly the color of what is behind them. */
+    val pale: List<String> = emptyList(),
     /** What the user asked for and the page doesn't do, as far as the app can tell. */
     val unmet: List<String> = emptyList(),
 ) {
@@ -48,6 +50,7 @@ data class PageReport(
         unseen.forEach { add("The app writes into “$it”, but that part never shows on the page.") }
         addAll(Life.faults(moments)); addAll(unmet)
         if (bare.isNotEmpty()) add("The button “${bare.first()}” has no style in style.css and looks unfinished.")
+        pale.take(2).forEach { add("Nobody can read $it: the letters have nearly the color of what is behind them. Fix: in style.css, give them a dark color on a light background, or a light one on a dark background.") }
         if (wide > 8) add("The page is $wide px too wide for a $NARROW px screen, so it scrolls sideways.${if (sticks.isEmpty()) "" else " Fix: the part that sticks out is $sticks."}")
     }
 
@@ -216,7 +219,7 @@ object Page {
     const val PROBE = """(function(){
   var seen=function(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>1&&r.height>1&&s.visibility!='hidden'};
   var all=function(q){return Array.prototype.slice.call(document.querySelectorAll(q))};
-  var out={shows:(document.body?document.body.innerText.trim().length:0)+all('canvas,img,svg').filter(seen).length,wide:Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth),buttons:0,pressed:0,names:[],quiet:[],odd:[],unseen:[],bare:[],sticks:'',done:false};
+  var out={shows:(document.body?document.body.innerText.trim().length:0)+all('canvas,img,svg').filter(seen).length,wide:Math.max(0,document.documentElement.scrollWidth-document.documentElement.clientWidth),buttons:0,pressed:0,names:[],quiet:[],odd:[],unseen:[],bare:[],pale:[],sticks:'',done:false};
   window.__sema=out;
   if(out.wide>8)all('body *').forEach(function(e){if(!out.sticks&&e.getBoundingClientRect().right>document.documentElement.clientWidth+4)out.sticks=e.tagName.toLowerCase()+(e.id?'#'+e.id:typeof e.className=='string'&&e.className?'.'+e.className.split(' ')[0]:'')+', '+Math.round(e.getBoundingClientRect().width)+' px wide'});
   var fill=function(){document.querySelectorAll('select').forEach(function(e){if(!e.value||e.selectedIndex<0){for(var i=0;i<e.options.length;i++)if(e.options[i].value&&!e.options[i].disabled){e.selectedIndex=i;e.dispatchEvent(new Event('change',{bubbles:true}));break}}});
@@ -238,10 +241,15 @@ object Page {
     if(!wrote[e.id])wrote[e.id]=[t];else if(wrote[e.id].indexOf(t)<0&&t)wrote[e.id].push(t)})};
   // A button that got no style next to ones that did looks like a mistake.
   var plainOnes=function(){if(!document.styleSheets.length)return;all('button').filter(seen).forEach(function(e){var s=getComputedStyle(e);if(s.borderTopStyle=='outset'&&s.backgroundColor=='rgb(239, 239, 239)'&&label(e)&&out.bare.indexOf(label(e))<0)out.bare.push(label(e))})};
+  // Mom and Dad stood on the gift list in nearly white on white. Everything worked, and nobody could read it.
+  var rgb=function(c){var m=/rgba?\(([^)]+)\)/.exec(c||'');return m?m[1].split(/[ ,\/]+/).map(Number):null},lum=function(c){var f=function(v){v/=255;return v<=.03928?v/12.92:Math.pow((v+.055)/1.055,2.4)};return .2126*f(c[0])+.7152*f(c[1])+.0722*f(c[2])};
+  var paleOnes=function(){all('body *').forEach(function(e){if(out.pale.length>3||e.disabled||/^(SCRIPT|STYLE|OPTION)$/.test(e.tagName)||!seen(e))return;var t='';for(var i=0;i<e.childNodes.length;i++)if(e.childNodes[i].nodeType==3)t+=e.childNodes[i].textContent;t=t.replace(/\s+/g,' ').trim();if(!/[\w]/.test(t))return;
+    var c=rgb(getComputedStyle(e).color),b=[255,255,255],p=e;if(!c||c.length>3&&c[3]<.3)return;for(;p;p=p.parentElement){var s=getComputedStyle(p);if(s.backgroundImage!='none'||+s.opacity<1)return;var g=rgb(s.backgroundColor);if(g&&(g.length<4||g[3]>.5)){b=g;break}}
+    var x=lum(c),y=lum(b);if((Math.max(x,y)+.05)/(Math.min(x,y)+.05)<1.6){var n=e.tagName.toLowerCase()+(e.id&&!/\d/.test(e.id)?'#'+e.id:typeof e.className=='string'&&e.className?'.'+e.className.trim().split(/\s+/)[0]:'')+' (rgb '+c.slice(0,3).join(',')+' on '+b.slice(0,3).join(',')+')';if(!out.pale.some(function(o){return o.indexOf(n)>=0}))out.pale.push('“'+t.slice(0,30)+'” in '+n)}})};
   // One button of a kind that works is enough: the second “Mark watered” may have nothing left to do.
   var moved={};
   var last=null,was='',restful=function(){return !label(last)||mayRest.test(label(last))||all('canvas,audio,video').length>0};
-  var after=function(){if(last){var l=label(last);if(look()!=was){moved[l]=1;out.quiet=out.quiet.filter(function(q){return q!=l})}else if(!restful()&&!moved[l]&&out.quiet.indexOf(l)<0)out.quiet.push(l);last=null}slips();track();plainOnes()};
+  var after=function(){if(last){var l=label(last);if(look()!=was){moved[l]=1;out.quiet=out.quiet.filter(function(q){return q!=l})}else if(!restful()&&!moved[l]&&out.quiet.indexOf(l)<0)out.quiet.push(l);last=null}slips();track();plainOnes();paleOnes()};
   var used=[],next=function(late){
     // A countdown shows its first tick after a second.
     if(last&&!late&&look()==was&&!restful()){setTimeout(function(){next(true)},1200);return}

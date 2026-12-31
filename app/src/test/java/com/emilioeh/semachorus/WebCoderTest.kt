@@ -363,6 +363,11 @@ class LifeTest {
         val still = "Laundry Timer\nWasher, 55 min\nDryer, 70 min"; val names = listOf("Washer, 55 min", "Dryer, 70 min"); val ask = "something that tells me how long the laundry still needs"
         assertTrue(com.emilioeh.semachorus.work.Life.unmet(ask, List(6) { still }, names).single().contains("no running time")); assertEquals(emptyList<String>(), com.emilioeh.semachorus.work.Life.unmet(ask, listOf(still, "$still\nWasher 54:59", "$still\nWasher 54:55", "$still\nWasher 52:55", "$still", "$still\nWasher 52:51"), names))
     }
+    @Test fun `ready-made parts used the wrong way are caught`() {
+        fun wrong(js: String) = com.emilioeh.semachorus.work.Kit.misused(js)
+        assertTrue(wrong("kit.everySecond = draw;").single().contains("Call it: kit.everySecond(draw)")); assertTrue(wrong("t.textContent = kit.sayDay(item.last, today);").single().contains("2 values")); assertTrue(wrong("kit.startTimer('Tea');").single().contains("takes 2"))
+        assertEquals(emptyList<String>(), wrong("kit.save('a', items.filter(i => i.id !== x)); kit.startTimer(`Tea, ${'$'}{n}`, 3); kit.due(item.last, item.every, today); kit.due(kit.addDays(a, 7)); kit.load('a', []); const now = kit.today(); if (kit.secondsLeft('a, b') === 0) x();\nkit.everySecond(() => { a(1, 2); draw(); });"))
+    }
     @Test fun `what changes later is no const`() {
         fun fix(js: String) = com.emilioeh.semachorus.work.Kit.changeable(js)
         assertEquals("let loads = kit.load('loads', []);\ndel.onclick = () => { loads = loads.filter(l => l !== x); };", fix("const loads = kit.load('loads', []);\ndel.onclick = () => { loads = loads.filter(l => l !== x); };")); assertEquals("let n = 0;\nn++;", fix("const n = 0;\nn++;"))

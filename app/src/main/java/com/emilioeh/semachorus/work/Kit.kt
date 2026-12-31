@@ -44,6 +44,15 @@ object Kit {
     /** Parts that the page wants and that don't exist. */
     fun unknown(ws: Workspace): List<String> = code(ws).let { all -> if (all.values.any { own.containsMatchIn(it) }) emptyList() else all.flatMap { (name, t) -> uses.findAll(t).map { it.groupValues[1] }.filter { it !in names }.distinct().map { "$name uses kit.$it, and there is no such part. There are only: ${names.joinToString { n -> "kit.$n" }}." } } }
 
+    private val takes = mapOf("due" to 1..3, "sayDay" to 1..1, "daysBetween" to 2..2, "addDays" to 2..2, "startTimer" to 2..2, "stopTimer" to 1..1, "secondsLeft" to 1..1, "clock" to 1..1, "money" to 1..1, "save" to 2..2, "load" to 1..2, "everySecond" to 1..1)
+    /** kit.due(item.last, item.every, today) said "today" right after watering, and kit.everySecond = draw called nothing. */
+    fun misused(js: String): List<String> = Regex("\\bkit\\.(\\w+)\\s*(\\(|=(?!=))").findAll(js).mapNotNull { m -> val name = m.groupValues[1]; val want = takes[name] ?: return@mapNotNull null
+        if (m.groupValues[2] != "(") return@mapNotNull "app.js writes kit.$name = …, which calls nothing. Call it: kit.$name(${if (name == "everySecond") "draw" else "…"})"
+        var depth = 0; var count = 0; var any = false; var quote = ' '; var i = m.range.last
+        while (i < js.length) { val c = js[i]; if (quote != ' ') { if (c == '\\') i++ else if (c == quote) quote = ' ' } else when (c) { '"', '\'', '`' -> { quote = c; any = true } '(', '[', '{' -> { if (depth > 0) any = true; depth++ } ')', ']', '}' -> { depth--; if (depth == 0) break } ',' -> if (depth == 1) count++ else -> if (!c.isWhitespace()) any = true }; i++ }
+        val got = if (any) count + 1 else 0
+        if (got in want) null else "app.js gives kit.$name() $got values, but it takes ${if (want.first == want.last) "${want.first}" else "${want.first} or ${want.last}"}. ${if (name == "due") "kit.due(day) says when one day is, like “in 3 days” or “2 days late”. For the next watering give it that day: kit.due(kit.addDays(item.last, item.every))" else "Look at kit.js"}" }.distinct().toList()
+
     /** What the coder sees of it. */
     const val SEEN = "===== kit.js =====\n(ready-made parts, loaded before app.js. This file stays as it is.)\nconst kit = { load, save, newId, today, addDays, daysBetween, sayDay, due, money, clock, startTimer, stopTimer, secondsLeft, everySecond };"
 
@@ -63,7 +72,7 @@ const kit = (() => {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const sayDay = day => { const n = daysBetween(today(), day); if (n === 0) return 'today'; if (n === 1) return 'tomorrow'; if (n === -1) return 'yesterday';
     const d = read(day); return months[d.getMonth()] + ' ' + d.getDate() + (d.getFullYear() === new Date().getFullYear() ? '' : ', ' + d.getFullYear()); };
-  const due = day => { const n = daysBetween(today(), day); return n === 0 ? 'today' : n > 0 ? 'in ' + n + (n === 1 ? ' day' : ' days') : -n + (n === -1 ? ' day late' : ' days late'); };
+  const due = (day, every) => { const n = daysBetween(today(), Number(every) ? addDays(day, every) : day); return n === 0 ? 'today' : n > 0 ? 'in ' + n + (n === 1 ? ' day' : ' days') : -n + (n === -1 ? ' day late' : ' days late'); };
   const clock = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600); return (h ? h + ':' + two(Math.floor(s % 3600 / 60)) : Math.floor(s / 60)) + ':' + two(s % 60); };
   const timers = () => load('kit-timers', {});
   const startTimer = (name, minutes) => { const t = timers(); t[name] = Date.now() + Number(minutes) * 60000; save('kit-timers', t); };

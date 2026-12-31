@@ -100,6 +100,8 @@ class CoderCheck {
         val named = openIt("<style>.out{font-size:18px;color:#fff;background:#123}</style><input id=n type=number><button id=go>Go</button><div id=res class=out></div>", "go.onclick=()=>res.textContent='Each pays '+n.value")
         assertTrue("$named", named.looks.any { it.startsWith("div#res.out, letters 18 px, #ffffff on #112233") && " px down: “Each pays 12”" in it })
         val wide = openIt("<main id=app style='width:100%;padding:24px'><button id=go>Go</button><p id=o></p></main>", "go.onclick=()=>o.textContent+=1"); assertTrue("$wide", wide.wide > 8 && "main#app" in wide.sticks)
+        val pale = openIt("<style>#a{background:#fff;color:#f0f0f0}#b{background:#4a90d9;color:#fff}.x{color:#888}</style><button id=b>Go</button><p id=a>Mom</p><p class=x>later</p>", "b.onclick=()=>b.textContent+='1'")
+        assertTrue("$pale", pale.pale.single().contains("“Mom” in p#a") && pale.broken.any { "Nobody can read" in it })
         val styled = openIt("<style>#a{background:#123;color:#fff}</style><button id=a>One</button><button id=b>Two</button><p id=o></p>", "a.onclick=()=>o.textContent+='1';b.onclick=()=>o.textContent+='2'"); assertTrue("$styled", styled.bare == listOf("Two"))
     }
 

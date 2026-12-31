@@ -105,7 +105,7 @@ class PhonePageCheck(private val context: Context) : PageCheck {
                 val said = page.run("JSON.stringify(window.__sema||null)") ?: return@withContext last.copy(errors = errors.toList(), froze = true)
                 // The answer is text inside text. After a reload it is gone, and what was seen before still counts.
                 val now = runCatching { json.decodeFromString<Seen>(json.decodeFromString<String>(said)) }.getOrNull() ?: return@withContext last.copy(errors = errors.toList())
-                last = PageReport(errors.toList(), shows = now.shows, wide = now.wide, buttons = now.buttons, pressed = now.pressed, names = now.names, quiet = now.quiet, odd = now.odd, unseen = now.unseen, bare = now.bare, sticks = now.sticks)
+                last = PageReport(errors.toList(), shows = now.shows, wide = now.wide, buttons = now.buttons, pressed = now.pressed, names = now.names, quiet = now.quiet, odd = now.odd, unseen = now.unseen, bare = now.bare, pale = now.pale, sticks = now.sticks)
                 if (now.done) { over = true; break }
             }
             if (!over) return@withContext last
@@ -139,7 +139,7 @@ class PhonePageCheck(private val context: Context) : PageCheck {
     }
 
     @Serializable private data class Listed(val order: List<String> = emptyList(), val dated: Boolean = false, val twice: String = "")
-    @Serializable private data class Seen(val shows: Int = 0, val wide: Int = 0, val buttons: Int = 0, val pressed: Int = 0, val names: List<String> = emptyList(), val quiet: List<String> = emptyList(), val odd: List<String> = emptyList(), val unseen: List<String> = emptyList(), val bare: List<String> = emptyList(), val sticks: String = "", val done: Boolean = false)
+    @Serializable private data class Seen(val shows: Int = 0, val wide: Int = 0, val buttons: Int = 0, val pressed: Int = 0, val names: List<String> = emptyList(), val quiet: List<String> = emptyList(), val odd: List<String> = emptyList(), val unseen: List<String> = emptyList(), val bare: List<String> = emptyList(), val pale: List<String> = emptyList(), val sticks: String = "", val done: Boolean = false)
 
     private suspend fun tell(page: WebView): String? = page.run(Page.TELL)?.let { runCatching { json.decodeFromString<String>(it) }.getOrNull() }
 
