@@ -464,7 +464,11 @@ class GemmaBrain(
         val new = wrote.filter { one -> Lookup.numbersHold(one, said, listOf(f)) && talker.choose(Research.stands(f, one), "AB")[0].also { note("[note %.2f".format(it) + " ${Lookup.site(f.address)}: $one]") } >= Research.STANDS }
             .filter { one -> has.none { Research.same(it.text, one) } }
             .filter { one -> told == null || talker.choose(Research.isNew(told + has, one), "AB")[0].also { note("[new %.2f".format(it) + ": $one]") } >= .5f }
-        val clear = if (!anybody) new.associateWith { 1f } else new.associateWith { one -> talker.choose(Research.anybody(question, one), "AB")[0].also { note("[anybody %.2f".format(it) + ": $one]") } }
+        val clear = if (!anybody) new.associateWith { 1f } else new.associateWith { one ->
+            val plain = talker.choose(Research.forWhom(question, one), "AB")[0]; if (plain >= Research.ANYBODY || Learn.isCode(one)) return@associateWith plain
+            // Something they can do counts too, like "draw every screen on paper".
+            val can = talker.choose(Research.anybody(question, one), "AB")[0]; note("[anybody %.2f, can do %.2f".format(plain, can) + ": $one]"); if (can >= Research.CAN_DO) Research.ANYBODY else plain
+        }
         return Noted(wrote.size, new.filter { clear.getValue(it) >= Research.ANYBODY }, new.filter { clear.getValue(it) < Research.ANYBODY }.map { it to clear.getValue(it) })
     }
     /** What a page gave: how many notes, those that hold and anybody gets, and those for people who do it for a living. */
@@ -577,7 +581,7 @@ class GemmaBrain(
                 steps.end(if (read.isEmpty()) "Nothing new came back" else "Found ${read.size} to read", pages = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) })
                 for (f in Lookup.best(read, said.copy(text = "$question ${p.what}"), p.words, Research.PER_PAGE).take(Learn.PAGES / 2)) {
                     val page = WebPage(f.title.ifBlank { Lookup.site(f.address) }, f.address); seen += f.address; pages++
-                    val held = noteDown(said, f, question, p.what, points).held.filter { one -> talker.choose(Learn.canUse(one), "AB")[0].also { note("[can use %.2f".format(it) + ": $one]") } >= Learn.USE }
+                    val held = noteDown(said, f, question, p.what, points).held.filter { one -> !Learn.isCode(one) && talker.choose(Learn.canUse(one), "AB")[0].also { note("[can use %.2f".format(it) + ": $one]") } >= Learn.USE }
                     points += held.map { Point(it, page, p.what) }; steps.end(when { held.isEmpty() -> "Nothing in it that I can use"; held.size == 1 -> "Wrote down one thing"; else -> "Wrote down ${held.size} things" }, pages = listOf(page))
                 }
             }
@@ -589,7 +593,7 @@ class GemmaBrain(
         val rules = lines.filter { l -> talker.choose(Research.backed(points, question, l), "AB")[0].also { note("[rule %.2f".format(it) + ": $l]") } >= Research.BACKED }.ifEmpty { points.take(3).map { it.text } }
         steps.end(if (lines.isNotEmpty() && rules.size == lines.size) "My notes say all of it" else "I left out what my notes don't say", lines.filter { it !in rules }.joinToString("\n").ifBlank { null })
         val craft = Learn.isCraft(question); val used = points.map { it.page }.distinctBy { it.address }
-        return Reply(Learn.learned(rules, craft, Learn.lead(said, said.id)), searched = searched, pages = used, from = Lookup.from(used.size), study = Study(0, question, points, rules = rules, craft = craft))
+        return Reply(Learn.learned(rules, craft, Learn.lead(said, said.id), world.chat.takeLast(8).any { !it.mine && Learn.STILL in it.text }), searched = searched, pages = used, from = Lookup.from(used.size), study = Study(0, question, points, rules = rules, craft = craft))
     }
 
     private suspend fun searched(look: Looker, words: String): List<Found> { val from = System.nanoTime(); try { return try { look.find(words) } catch (e: java.io.IOException) { if ("too many" !in e.message.orEmpty()) throw e; kotlinx.coroutines.delay(BREATH); look.find(words) } } finally { clock.search += System.nanoTime() - from } }

@@ -124,6 +124,9 @@ object Research {
     /** "Shared state needs to be kept in special services" was on the page, and told Emilio nothing. In 24 notes sorted by hand, this kept 11 of the 13 good ones and one of the 11 others. */
     fun anybody(question: String, note: String) = Prompts.turn("user", "Your friend works with people, not with code, and has never done anything like this. They asked: ${Prompts.plain(question, 300)}\n\nYou could tell them: “${Prompts.plain(note, 330)}”\n\nDo they get that right away, and is it something they can do or decide themselves?\nA. Yes.\nB. No, that's for people who do this for a living.\nAnswer with one letter.") + Prompts.ANSWER
     const val ANYBODY = .4f
+    /** The first question. The one above threw out "a heat pump is cheaper to run in all five Texas cities", since nobody can decide that. In 26 notes sorted by hand this got 24 right, and with [anybody] at [CAN_DO] behind it, all of them. */
+    fun forWhom(question: String, note: String) = Prompts.turn("user", "Your friend is curious and no expert. They asked: ${Prompts.plain(question, 300)}\n\nA note for them: “${Prompts.plain(note, 330)}”\n\nWho is that note for?\nA. Anybody, like your friend.\nB. Programmers, engineers or others who do this for a living.\nAnswer with one letter.") + Prompts.ANSWER
+    const val CAN_DO = .3f
     /** The points that anybody gets, as long as there are enough of them. */
     fun <T> everyday(all: List<T>, asked: String, least: Int, text: (T) -> String): List<T> = all.filterNot { isTrade(text(it), asked) }.let { if (it.size >= least) it else all }
     fun stands(f: Found, point: String) = Prompts.turn("user", "A page from the web:\n${page(f)}\n\nSomebody wrote down: ${Prompts.plain(point, 330)}\n\nDoes the page say that?\nA. Yes.\nB. No, or only a part of it.\nAnswer with one letter.") + Prompts.ANSWER

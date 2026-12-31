@@ -15,7 +15,7 @@ object Learn {
 
     private val yourWork = Regex("\\b(what|which|how|anything|everything|stuff|things?)\\b.{0,30}\\b(can|could|do) (you|u|sema)\\b|\\b(can|could|can't|cant|cannot) (you|u|sema) (even |really |actually |only |just |not )*(build|make|do|create|code)|\\b(you|u|sema) (can|can't|cant|could|couldn't|only|just|never)? ?(build|make|made|building|making)\\b|\\b(your|sema's) (skills?|abilit\\w+|apps?)\\b|\\b(tiny|small|little|simple|mini|basic) (\\w+ )?apps?\\b", RegexOption.IGNORE_CASE)
     private val myWork = Regex("\\bI('m| am| can| could| can't| only| just| make| build|'d|'ll)\\b[^.!?]{0,80}\\b(apps?|build|make|making|timers?|trackers?)\\b", RegexOption.IGNORE_CASE)
-    private val grows = Regex("\\b(learn\\w*|teach|taught|stud(y|ied|ying)|train\\w*|practi[cs]e|improv\\w*|get(ting)? (better|smarter|good)|better at|level up|research\\w*|read(ing)? (up|about|on)|(web ?)?search\\w*|look(ed|ing)? (up|into|online)|google|figure (it |this |that )?out|know(ing)? more|find out|help(s|ed|ful)?|useful|use (it|that|any)|pick(ed)? up|(get|got) (\\w+ )?(out of|from) (it|that|those|there|this)|look(ing)? at (how|what|other|some))\\b", RegexOption.IGNORE_CASE)
+    private val grows = Regex("\\b(learn\\w*|teach|taught|stud(y|ied|ying)|train\\w*|practi[cs]e|improv\\w*|get(ting)? (better|smarter|good)|better at|level up|research\\w*|read(ing)? (up|about|on)|(web ?)?search\\w*|look(ed|ing)? (up|into|online)|google|figure (it |this |that )?out|know(ing)? more|find out|help(s|ed|ful)?(?! (me|us|my|our|him|her|them)\\b)|useful|use (it|that|any)|pick(ed)? up|(get|got) (\\w+ )?(out of|from) (it|that|those|there|this)|look(ing)? at (how|what|other|some))\\b", RegexOption.IGNORE_CASE)
     private val setsRight = Regex("\\b(i (meant|mean|was (asking|talking) about)|my (question|point) (was|is)|(was|is) about you|to you (building|making)|not (for )?me|for you)\\b", RegexOption.IGNORE_CASE)
     private fun flat(t: String) = t.replace('\u2019', '\'')
 
@@ -26,13 +26,25 @@ object Learn {
     private val forThem = Regex("\\b(download|install|buy|play store|for me|i (can|could|should|want|need)|to use)\\b", RegexOption.IGNORE_CASE)
     private fun near(said: Msg, world: World) = world.chat.filter { it.id < said.id }.takeLast(6).any { m -> if (m.mine) yourWork.containsMatchIn(flat(m.text)) || what.containsMatchIn(flat(m.text)) else myWork.containsMatchIn(flat(m.text)) }
 
+    /** "Walk me through what it takes to build an app that helps me pick clothes" wants an explanation, whoever builds it. */
+    private fun forAll(said: Msg) = !toYou.containsMatchIn(flat(said.text)) && (Explain.asks(said.text) || Research.wants(said.text) && !yourWork.containsMatchIn(flat(said.text)) && !setsRight.containsMatchIn(flat(said.text)))
+    /** The talk is about something they want to know, so "web search to figure it out" and "is there any more info?" go on with that. It's not about Sema. */
+    private fun forThemselves(said: Msg, world: World): Boolean {
+        val t = flat(said.text); if (forAll(said)) return true
+        if (!grows.containsMatchIn(t) || setsRight.containsMatchIn(t) || asksBack.containsMatchIn(t) || toYou.containsMatchIn(t)) return false
+        val lately = world.chat.filter { it.id < said.id }.takeLast(6)
+        return lately.lastOrNull { it.study != null }?.let { m -> world.studies.any { it.id == m.study && it.rules.isEmpty() } } ?: lately.any { it.mine && forAll(it) }
+    }
+    /** "Can't you just learn that?", "you should read up on it": Sema is the one who learns. */
+    private val toYou = Regex(cantLearn.pattern + "|\\b(you|u) (should|could|need to|have to|gotta|might want to) (\\w+ )?(learn|read|study|research|look|teach)\\b", RegexOption.IGNORE_CASE)
+
     /** What needs no model to tell. Null when the model has to say whose question it is. */
     fun plainly(said: Msg, world: World): Whose? {
-        val t = flat(said.text); if (t.length > 160 || said.projectId != null) return null
+        val t = flat(said.text); if (t.length > 160 || said.projectId != null || forThemselves(said, world)) return null
         val before = world.chat.lastOrNull { it.mine && it.id < said.id }?.text?.let(::flat).orEmpty()
         return when {
             what.containsMatchIn(t) && !grows.containsMatchIn(t) -> Whose.WHAT
-            !near(said, world) -> null
+            !near(said, world) && !yourWork.containsMatchIn(t) -> null
             why.containsMatchIn(t) && !(proposes.containsMatchIn(t) && grows.containsMatchIn(t)) && (apps.containsMatchIn(t) || Regex("\\b(you|u|big(ger)?|more|small|simple)\\b", RegexOption.IGNORE_CASE).containsMatchIn(t)) -> Whose.WHY
             // "Why not bigger ones?", and then "can't you just learn that online?"
             cantLearn.containsMatchIn(t) && world.chat.filter { it.mine && it.id < said.id }.takeLast(2).any { why.containsMatchIn(flat(it.text)) } -> Whose.WHY
@@ -49,7 +61,7 @@ object Learn {
 
     /** Costs nothing, and only says that it's worth asking whose question this is. */
     fun maybe(said: Msg, world: World): Boolean {
-        val t = flat(said.text); if (t.length > 220 || said.projectId != null || !grows.containsMatchIn(t) && !setsRight.containsMatchIn(t)) return false
+        val t = flat(said.text); if (t.length > 220 || said.projectId != null || forThemselves(said, world) || !grows.containsMatchIn(t) && !setsRight.containsMatchIn(t)) return false
         return yourWork.containsMatchIn(t) || near(said, world)
     }
 
@@ -61,12 +73,12 @@ object Learn {
     private val asksBack = Regex("\\b(did|have|has|had|are|were|was) (you|u|any|that|it|anything)\\b|\\byou (learned|learnt|learn|got|found) (nothing|anything|something)\\b|\\bwhat (did|do|have) (you|u)\\b|\\bhow (would|does|did|will|could|can) .{0,60}\\bhelp\\b", RegexOption.IGNORE_CASE)
     fun read(likely: List<Float>, said: Msg): Whose {
         val self = likely[1] + likely[2]; if (self < SURE || self < likely[0]) return Whose.THEIRS
-        val t = flat(said.text); return if (proposes.containsMatchIn(t) && !asksBack.containsMatchIn(t) && !setsRight.containsMatchIn(t)) Whose.LEARN else Whose.ABOUT_YOU
+        val t = flat(said.text); return if (proposes.containsMatchIn(t) && !asksBack.containsMatchIn(t) && !setsRight.containsMatchIn(t)) (if (likely[1] < likely[0]) Whose.THEIRS else Whose.LEARN) else Whose.ABOUT_YOU
     }
 
     // ---- what to learn ----
 
-    private const val AIM = "Sema is an AI in somebody's phone. It makes apps for them that do one job well, on one screen or a few. They want Sema to learn something, so that its apps get better. Work out what Sema should find out. It can write code already, so look for what makes such an app good for the person who uses it: what is on the screen, what people like, what makes them quit. When the chat names a kind of app, it's about that kind. When it doesn't, it's about phone apps in general."
+    private const val AIM = "Sema is an AI in somebody's phone. It makes apps for them that do one job well, on one screen or a few. They want Sema to learn something, so that its apps get better. Work out what Sema should find out. It can write code already, so look for what makes such an app good for the person who uses it: what is on the screen, what people like, what makes them quit. That is never about code, frameworks or how the inside is put together, so search for the user's side, and say “mobile app” even when they say Android. When the chat names a kind of app, it's about that kind. When it doesn't, it's about phone apps in general. Look for what makes a finished app good, never for drafts, prototypes or proofs of concept, even if Sema called its apps that."
     fun split(said: Msg, world: World) = Prompts.turn("system", "$AIM\nWrite exactly three lines:\nQUESTION: what Sema should find out, in one full sentence\n1. what to find out | 3 to 8 search words\n2. what to find out | 3 to 8 search words\nIn the search words, leave out everything about the user and the people in their life.") +
         Prompts.turn("user", "They: can you make me something for my habits\nSema: Sure, a screen with a box for every day.\nThey: you should read up on that first   <- the last message") +
         Prompts.turn("model", "QUESTION: What makes a habit tracker app good to use every day?\n1. what people like in good ones | habit tracker app what users like most\n2. what makes people quit | why people stop using habit tracker apps") +
@@ -76,21 +88,24 @@ object Learn {
     const val PAGES = 4
 
     /** "Publish it in the Play Store" is good advice, and nothing that Sema can do with an app that lives in here. */
-    fun canUse(note: String) = Prompts.turn("user", "Sema makes apps for one person's phone: one screen or a few, with text, buttons, boxes, lists and colors. No accounts, no internet, no notifications, no ads, no team, no store.\n\nSomething Sema read: “${Prompts.plain(note, 330)}”\n\nCan Sema do that in the next app it makes?\nA. Yes.\nB. No, or it's too vague to do anything with.\nAnswer with one letter.") + Prompts.ANSWER
+    fun canUse(note: String) = Prompts.turn("user", "Sema makes apps for one person's phone: one screen or a few, with text, buttons, boxes, lists and colors. No accounts, no internet, no notifications, no ads, no team, no store.\n\nSomething Sema read: “${Prompts.plain(note, 330)}”\n\nCan Sema do that in the next app it makes, so that the person sees it or feels it?\nA. Yes.\nB. No, or it's too vague to do anything with, or it's about how the code is put together.\nAnswer with one letter.") + Prompts.ANSWER
     const val USE = .5f
+    /** What only somebody who writes code would get. It's no rule that the user can picture. */
+    private val code = Regex("\\b[a-z]+[A-Z]\\w*|\\b[A-Z][a-z]+[A-Z]\\w*|\\b(APIs?|SDKs?|frameworks?|architectur\\w*|(middle|data|ui|domain|business|presentation) (layers?|logic)|business rules|librar(y|ies)|repositor\\w+|data ?bases?|back ?end|front ?end|Kotlin|Java(Script)?|Jetpack|Compose|unit tests?|modules?|dependenc\\w+|classes|source code|codebase|threads?|activit(y|ies) and|state holders?|servers?)\\b")
+    fun isCode(t: String) = code.containsMatchIn(t.replace(Regex("\\b(YouTube|iPhone|iPad|iOS|TikTok|WhatsApp|PayPal|FaceTime|LinkedIn|SnapChat|MyFitnessPal|HabitKit|YouTuber|McDonald)\\w*"), "x"))
 
-    private val general = "app apps phone phones mobile android iphone good great better best nice simple small use used using user users make makes made making build building design designed what how why people someone somebody every day screen screens interface experience easy modern well work works".split(' ').map { it.take(5) }.toSet()
+    private val general = "app apps phone phones mobile android iphone good great better best nice simple small use used using user users make makes made making build building design designed what how why people someone somebody every day screen screens interface experience easy modern well work works working finished polished rough draft early stage proof concept prototype basic effective useful helpful successful perfect big large tiny messy complex".split(' ').map { it.take(5) }.toSet()
     /** About apps as such, and not about one kind. That goes into every plan. */
     fun isCraft(question: String) = Regex("[\\p{L}]{3,}").findAll(question.lowercase()).map { it.value.take(5) }.none { it !in general && it !in small }
     private val small = "the and for are does that with who has have from their them they its into can not than more most when which should your you one any other out get keep about".split(' ').map { it.take(5) }.toSet()
 
     fun rules(points: List<Point>, question: String) = Prompts.turn("user", "Sema makes apps for somebody's phone and read this about “${Prompts.plain(question, 200)}”:\n" + points.withIndex().joinToString("\n") { (i, p) -> "${i + 1}. ${Prompts.plain(p.text, 300)}" } +
         "\n\nWrite the two or three things that Sema takes from it for the apps it makes. Each on its own line that starts with a dash and then a verb, like “- Put the one button that matters most where the thumb is.” Everyday words, up to 16 words each, things you can see on a screen. Only what stands above. Nothing else.") + Prompts.ANSWER
-    fun lines(raw: String) = Prompts.clean(raw).lines().map { it.trim() }.filter { Regex("^([-*•]|\\d[.)])").containsMatchIn(it) }.map { it.replace(Regex("^([-*•]|\\d[.)])\\s*"), "").replace("**", "").trim().replaceFirstChar { c -> c.uppercase() } }.map { if (it.last() in ".!") it else "$it." }.filter { it.length in 12..150 }.distinct().take(3)
+    fun lines(raw: String) = Prompts.clean(raw).lines().map { it.trim() }.filter { Regex("^([-*•]|\\d[.)])").containsMatchIn(it) }.map { it.replace(Regex("^([-*•]|\\d[.)])\\s*"), "").replace("**", "").trim().replaceFirstChar { c -> c.uppercase() } }.map { if (it.last() in ".!") it else "$it." }.filter { it.length in 12..150 && !isCode(it) }.distinct().take(3)
 
-    /** What it says about itself has to be true, so these lines are the app's. Only the rules in the middle are the model's. */
-    fun learned(rules: List<String>, craft: Boolean, lead: String): String = lead + (if (craft) " From now on, this goes into every app I plan:\n" else " This goes into the plan when we make it:\n") +
-        rules.joinToString("\n") { "• $it" } + "\n\n" + (if (craft) "$STILL What should we try it on?" else "$STILL Should I plan it?")
+    /** [again]: it already said what reading can't change. What it says about itself has to be true, so these lines are the app's. Only the rules in the middle are the model's. */
+    fun learned(rules: List<String>, craft: Boolean, lead: String, again: Boolean = false): String = lead + (if (craft) " From now on, this goes into every app I plan:\n" else " This goes into the plan when we make it:\n") +
+        rules.joinToString("\n") { "• $it" } + "\n\n" + (if (again) "" else "$STILL ") + (if (craft) "What should we try it on?" else "Should I plan it?")
     /** How it begins depends on how it came to this. */
     fun lead(said: Msg, seed: Int): String = flat(said.text).let { t -> if (asksBack.containsMatchIn(t)) MISSED else if (setsRight.containsMatchIn(t)) "Ah, you meant so that I get better. So I read up on that." else listOf("Good call, that helped.", "Yes, let's. I read up on it.", "Love that. I did, and it helped.")[Math.floorMod(seed, 3)] }
     const val MISSED = "Not from that one, I had searched for the wrong thing. So I just read up on what does help."
