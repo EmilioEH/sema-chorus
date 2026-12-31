@@ -141,7 +141,7 @@ class GemmaBrain(
         if (question == null && screen == null && said.projectId == null && Agreed.saysNew(said.text) && Limits.asked(said.text, null) == null) return Reply("", does = Does.StartNewProject)
         // "A timer for my tea" doesn't say whether to make it. One tap settles that, and a chat about tea doesn't.
         if (question == null && screen == null && said.projectId == null && Agreed.namesAThing(said.text, world.chat.lastOrNull { it.id < said.id && !it.mine }?.text) && Limits.asked(said.text, null) == null) return Fixed.askBuild
-        if ((!asks || Prompts.asksToChange(said.text)) && (question?.await == Await.WHERE || screen != null || Prompts.isOrder(said.text) && Interview.hasSubject(said.text)))
+        if ((!asks || Prompts.asksToChange(said.text)) && (question?.await == Await.WHERE || screen != null || (Prompts.isOrder(said.text) || Prompts.isWish(said.text, world.projects.map { it.name })) && Interview.hasSubject(said.text)))
             ordered(said, world)?.let { return it }
 
         val r = converse(said, world, question?.let { "You asked them: “${it.asks ?: it.text}” They haven't answered that yet. Answer what they say now. The question comes back by itself." })

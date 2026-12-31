@@ -96,6 +96,10 @@ object Prompts {
     /** "Can you add a search bar?" is an order with manners. */
     fun asksToChange(text: String) = asksChange.containsMatchIn(text.trim())
     fun isOrder(text: String) = order.matches(text.trim().replace('’', '\''))
+    private val wish = Regex("^((ok|okay|so|hey|sema|and|also)[, ]+)*(i|we)( really| just)?( want|'?d like|'?d love| need| would (like|love)| wish)\\b(?! to (?!be able|add|change|fix|make|remove|move|hide|rename|replace|sort)\\w)|\\b(should|needs? (to|a|an|its|bigger|smaller|more|less)|has to|(do|does|did)n'?t work|(does|is|do|are|did|ca)n'?t|won'?t|keeps? \\w+ing|is (too|broken|slow|ugly)|are (too|broken|ugly)|(it|its|it's) (too|broken|slow|ugly))\\b|\\b(add|make|change|fix|remove|move|hide|rename|replace|sort|let me)\\b", RegexOption.IGNORE_CASE)
+    private val goes = Regex("\\b(how('s| is| are|s)|what('s| is|s)|status|news|ready|done|finished|coming along|going)\\b", RegexOption.IGNORE_CASE)
+    /** "I want a shopping list in Recipe Box", "in Cudo, the text box should keep its width": a change, for an app of yours that it names. The model still decides. */
+    fun isWish(text: String, apps: List<String>) = text.trim().replace('’', '\'').let { t -> apps.any { it.length > 2 && Regex("(?<![\\p{L}\\d])" + Regex.escape(it) + "(?![\\p{L}\\d])", RegexOption.IGNORE_CASE).containsMatchIn(t) } && wish.containsMatchIn(t) && !goes.containsMatchIn(t) && !t.endsWith("?") && !isQuestion(t) }
     // A new project needs clear words: build, make, an app, something that... Without them Sema asks first.
     private val build = Regex("\\b(build|make|create|design|code|start (a|the|on)|apps?|projects?|widgets?|games?|tools?|websites?|trackers?|something (to|that|for|where|which|like)|(i|we) (want|need)|i'?d (like|love)|idea for)\\b", RegexOption.IGNORE_CASE)
     fun saysBuild(text: String) = build.containsMatchIn(text.replace('’', '\''))
