@@ -20,8 +20,8 @@ Then write the plan as JSON:
 "steps": 1 to 4 steps, as few as it takes, often one is enough, in an order in which the app builds after each one. Every step changes code. Leave out what only checks or keeps something, code does that afterwards. Names that a later step uses are made in an earlier one.
   "goal": what is different after this step. One sentence.
   "file": as it is written above.
-  "first", "last": the lines that the helper writes anew, both included, by the numbers above. A whole piece of code that stands by itself, like a whole if, loop or call, 3 to 60 lines. Two places far apart are two steps, even in the same file.
-  "change": what to do there, 2 to 6 short sentences. The real names from the code, the new names, the exact values. Say what stays. Decide everything, never leave it open with "or" or "if needed": the helper takes the wrong one. Say it as a change to these lines, don't write the finished code.
+  "first", "last": the lines that the helper writes anew, both included, by the numbers above. A whole piece of code that stands by itself, like a whole if, loop or call, 3 to 40 lines. The fewer, the surer. Two places far apart are two steps, even in the same file.
+  "change": what to do there, 2 to 6 short sentences. The real names from the code, the new names, the exact values. Say what stays. Decide everything, never leave it open with "or" or "if needed": the helper takes the wrong one. Say it as a change to these lines, don't write the finished code. When something looks quite different in a new state, don't wrap the old code: put the new look in front of it, as "if (state) {{ the new look; return }}", so that the old code stays as it is.
 
 This is how good a plan has to be. It is from another app, for the wish "I want to turn the ticking off":
 {example}"""
@@ -135,8 +135,8 @@ def wrong_with(d, t):
             out.append(f"Step {i}: it speaks about line {far[0]}, but the helper sees only lines {s['first']} to {s['last']} there. One step is one place. Make a step of its own for the other place, or say in words what has to be known about it.")
         elif vague := OPEN.search(s.get("change", "")):
             out.append(f"Step {i} leaves something open: \"{vague[0].strip()}\". The helper can't decide. Say the one way, with the names and values.")
-        elif s["last"] - s["first"] > 120:
-            out.append(f"Step {i}: {s['last'] - s['first'] + 1} lines are too many for one step, take only the piece that changes.")
+        elif s["last"] - s["first"] > 60:
+            out.append(f"Step {i}: {s['last'] - s['first'] + 1} lines are too many for one step. Take only the lines that change. A new look for a new state goes in front, as if (state) {{ the new look; return }}, then the old lines stay out of it.")
     return out
 
 

@@ -100,8 +100,10 @@ def used(repo, step, shown, most=60):
     """How this app writes the things that the step names (Row, Icon, clickable, ...): a few places of the same file, or else of another one."""
     text = step["goal"] + " " + step.get("change", "")
     words = [w for w in dict.fromkeys(re.findall(r"[A-Za-z]\w{2,}", text)) if re.search(r"[a-z][A-Z]|^[A-Z][a-z]+$", w) or re.search(rf"\b{w}\(", text)]
+    # The plan says it in his words, the app in its own: how a tap and a round shape are written here.
+    words += [w for said, w in ((r"\b(tap|tapped|tapping|taps|button|pill)\b", "clickable"), (r"\b(pill|rounded|round)\b", "RoundedCornerShape")) if re.search(said, text, re.I) and w not in words]
     here = "\n".join("\n".join(repo.ws.read(step["file"]).split("\n")[lo - 1:hi]) for lo, hi in shown)
-    words = [w for w in words if w not in ("Boolean", "String", "Float", "Int", "Unit", "Long", "List") and not re.search(rf"\b(fun|class|object|val|var) {w}\b", here)]
+    words = [w for w in words if w not in ("Boolean", "String", "Float", "Int", "Unit", "Long", "List", step["file"].rsplit("/", 1)[-1][:-3]) and not re.search(rf"\b(fun|class|object|val|var) {w}\b", here)]
     picked, out = {step["file"]: []}, []
     files = [step["file"]] + [f for f in repo.kotlin(True) if f != step["file"] and "/ui/" in f]
     for w in words:
