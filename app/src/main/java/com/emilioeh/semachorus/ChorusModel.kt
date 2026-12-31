@@ -246,7 +246,8 @@ class ChorusModel(
                     val active = director.world.value.jobs.firstOrNull { it.working && !it.paused }
                     WorkService.sync(
                         app,
-                        working = busy == Busy.WORKING || looking,
+                        // An answer in between doesn't end the work. If it did, it couldn't start again once you put the phone away.
+                        working = busy == Busy.WORKING || looking || busy == Busy.TALKING && active != null && active.phase == Phase.WORKING,
                         title = if (looking) "Looking into it" else active?.title ?: "Sema is working",
                         detail = "Running on this phone",
                     )

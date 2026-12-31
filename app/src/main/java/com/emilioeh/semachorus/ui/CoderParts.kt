@@ -25,7 +25,7 @@ import com.emilioeh.semachorus.talk.says
 import java.util.Locale
 
 private fun ModelFile.note(): String = when (file) {
-    QWEN_9B.file -> "Recommended baseline. Tested on Fold 8."
+    QWEN_9B.file -> "The one to start with. Tested on a Fold 8."
     ORNITH_9B.file -> "Faster at reading long code files."
     QWEN_4B.file -> "Lighter on memory and faster to write."
     else -> ""
