@@ -137,7 +137,7 @@ index d11657f..0f5e611 100644
  
      @Test fun turningSnapsToStraight() {
 diff --git a/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt b/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
-index fbdc6cc..7b5c0aa 100644
+index fbdc6cc..fc8b9cd 100644
 --- a/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
 +++ b/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
 @@ -435,6 +435,47 @@ class ScreenshotTest {
@@ -170,20 +170,20 @@ index fbdc6cc..7b5c0aa 100644
 +            compose.mainClock.advanceTimeBy(5_000)
 +            compose.waitForIdle()
 +        }
-+        fun check(width: Float, height: Float) {
++        fun check(width: Float, lines: Int) {
 +            val t = saved.single()
 +            org.junit.Assert.assertEquals(width, t.w, 1f)
-+            org.junit.Assert.assertEquals(height, t.h, 1f)
++            org.junit.Assert.assertEquals(lines * 30f, t.h, 5f) // a line of size 24 is about 30 tall
 +            org.junit.Assert.assertEquals(24f, t.fontSize, 0f)
 +            org.junit.Assert.assertEquals(-100f, t.x - t.w / 2, 0.1f)
 +            org.junit.Assert.assertEquals(-90f, t.y - t.h / 2, 0.1f)
 +        }
 +        drag(-90f)
 +        shot("62-text-narrower-cover")
-+        check(110f, 120f)
++        check(110f, lines = 4)
 +        drag(180f)
 +        shot("63-text-wider-cover")
-+        check(290f, 60f)
++        check(290f, lines = 2)
 +    }
      private val stitchParts = listOf(
          StitchPart("chat1.png", 0f, 0.9f),
