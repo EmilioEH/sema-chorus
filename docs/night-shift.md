@@ -45,7 +45,16 @@ The checker never sees the code or the hidden tests, and the coder never sees th
 - Models like to repeat the lines that come after the ones they replace. Code sees that and leaves them out.
 - The checker needs normal things said out loud. It called a right text box wrong because words wrap in a narrow box, until the tour said that this is how text works.
 
+- **How a small model has to answer decides more than which model it is** (December 31, the map pill, planned by a fresh Claude, Spark 4B writing). As edits in JSON with line numbers: 0 of 5, stuck in step 1 of 4 for 38 minutes. As "write this one place of the file anew", in one plain block of code and without thinking first: all four steps built on the first answer, 6 minutes.
+- Every answer from a clean page. With its own wrong answer in front of it, a small model writes the same thing again. When only a few lines don't build, it gets just those lines.
+- Code compares the step with the new code: names in quotes, calls, icons and sizes that the step names have to be in it, and what the step says not to use may not be in it. What is missing becomes a small step on top of the code so far.
+- Code shows how the app already writes the things a step names (Row, Icon, the setting). That stops invented functions.
+- The bigger model is good at reasons. Told "144 wide, it should be 110 at most" it named the very line, in a file of 170.
+- Tests written before the work have to be tried on a right version first. Three of the planner's seven tests said no to a right pill, because of our own test code.
+
 ## Scores
+
+Planned map pill (a tuning job, and the skill was written after seeing it fail, so not a fair score): first full try 0 of 5; after the change above 5 of 5 in 14 minutes, from a clean start, one run so far.
 
 The checker on versions we know (tuning jobs, Dec 30, so not a fair score): text box 8 of 8 and the real map pill 4 of 4 with the last wording, group box 9 of 9 and broken map pills 7 of 7 one wording earlier, blank name 0 of 3 (no helper on the test phone).
 
