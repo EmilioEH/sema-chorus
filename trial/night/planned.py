@@ -42,13 +42,19 @@ REPAIR = """His wish: {wish}
 The work was planned like this, and all of it is in:
 {plan}
 
-Code used the app and found:
-{said}{code}
+Code used the app, and not everything is right yet:
+{said}
 
-Look for the reason first. Then write only the edits that put it right, as JSON:
-"sees": what will be different. One sentence.
-"look": only if you can't write it without seeing more code: up to three names of functions or classes. Else an empty list.
-"edits": "file" as it is written above, "first_line", "first_text", "last_line", "last_text", "new_string". The texts are how those two lines start, up to the first quote mark in them."""
+These are the places that were changed, as they read now:
+{code}
+
+Find the reason in the code first: which lines make the app do that? Then say what to change, for a small helper that sees only one place and does exactly what you say. Answer as JSON:
+"why": the reason, in one or two sentences, with the names from the code.
+"place": the number of the one place that has to change.
+"change": what to do there, 1 to 4 short sentences, with the exact names and values. Don't write the finished code."""
+
+REPAIR_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["why", "place", "change"], "properties": {
+    "why": {"type": "string", "minLength": 10, "maxLength": 600}, "place": {"type": "integer"}, "change": {"type": "string", "minLength": 10, "maxLength": 900}}}
 
 
 def _spans(text):
@@ -227,36 +233,23 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
     return bad
 
 
-def mend(t, llm_for, ask, log, fixes=3):
-    """The whole change is in, and a test fails: edits wherever they are needed, until it builds."""
-    me, wrong, said, seen, looked = llm_for(), "", "It never wrote an edit.", "", 0
-    for _ in range(fixes + 3):
-        r = me.chat([{"role": "system", "content": draft.SYSTEM}, {"role": "user", "content": ask() + seen + wrong}],
-                    schema=draft.SCHEMA, max_tokens=3500, think=900, role="mend", temperature=0.7, effort="low")
-        d = M.load(r["content"])
-        if not isinstance(d, dict):
-            wrong, said = "\n\n" + draft.AGAIN, "It wrote nothing that can be read."
-        elif d.get("look") and not d.get("edits") and looked < 2:
-            looked += 1
-            seen += "\n\nYou asked to see this:\n" + draft.look_up(t.repo, d["look"]) + "\nNow write the edits."
-            continue
-        elif not d.get("edits"):
-            wrong = f"\n\nYou already thought about it:\n{r['thoughts'][-2000:]}\n\nThat is enough thinking. Write the edits now." if r["thoughts"] else ""
-        else:
-            before = t.change()
-            refused = draft.put_in(t, d["edits"], log)
-            if t.change() != before:
-                said = t.builds()
-                if not t.built[1]:
-                    return ""
-                wrong = f"\n\nYour first go at this is already in the code above, but the app does not build:\n{said[:3000]}\nPut that right."
-            else:
-                said = "\n".join(refused) or "Nothing changed."
-                wrong = f"\n\nAn earlier answer could not be used:\n{said[:2500]}"
-        fixes -= 1
-        if fixes < 0:
-            break
-    return said
+def mend(t, llms, job, plan, first, said, log):
+    """The whole change is in, and something in the app is not right: the bigger model finds the reason and says what to change, then that is
+    a step like the others. Returns what is still wrong, or ''."""
+    at = [(s["file"], lo, hi) for s in job["steps"] for lo, hi in places(t.ws, first[s["file"]], s)]
+    at = [x for i, x in enumerate(at) if x not in at[:i]]
+    rows = {f: t.ws.read(f).split("\n") for f, _, _ in at}
+    code = "\n\n".join(f"PLACE {i}, {f}:\n```kotlin\n" + "\n".join(rows[f][lo - 1:hi]) + "\n```" for i, (f, lo, hi) in enumerate(at, 1))
+    d = M.load(llms[-1]().chat([{"role": "user", "content": REPAIR.format(wish=job["wish"], plan=plan, said=said[:5000], code=code)}], schema=REPAIR_SCHEMA, max_tokens=900, think=2000,
+                               role="reason", temperature=0.6, effort="low")["content"])
+    if not isinstance(d, dict) or not 1 <= d.get("place", 0) <= len(at):
+        return "Nobody found the reason."
+    f, lo, hi = at[d["place"] - 1]
+    step = {"goal": d["why"], "file": f, "lines": f"{lo}-{hi}", "change": d["change"]}
+    more = used(t.repo, step, [(lo, hi)])
+    ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]) + 1, plan=plan + f"\n{len(job['steps']) + 1}. Put right what is still wrong.", k=len(job["steps"]) + 1,
+                                    goal=d["why"], change=points(d["change"]), more=more, **here)
+    return one_step(t, llms, ask, log, step, t.ws.read(f), more, fixes=2)
 
 
 def work(job, task, ws, start, llms, old, log, out, most=3, repairs=4):
@@ -299,7 +292,7 @@ def work(job, task, ws, start, llms, old, log, out, most=3, repairs=4):
                 best = (fine, ws.snapshot())
             if r == repairs:
                 break
-            if mend(t, llms[-1], lambda: REPAIR.format(wish=job["wish"], plan=plan, said=said[:5000], code=t.changed_code()[:9000]), log, fixes=3):
+            if mend(t, llms, job, plan, first, said, log):
                 ws.restore(best[1])  # a repair that doesn't build is thrown away
         rec["diff"] = ws.diff()[:9000]
     if best[1]:

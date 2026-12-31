@@ -569,7 +569,7 @@ class PlannedTest(unittest.TestCase):
             def chat(self, messages, **k):
                 asked.append(messages[-1]["content"])
                 new = f"```kotlin\nline 20\nline 21\nnew {len(asked)}\nline 22\n```"
-                said = ["It is done.", new][len(asked) > 1] if k["role"] == "step" else json.dumps({"sees": "x", "look": [], "edits": [{"n": len(asked)}]})
+                said = ["It is done.", new][len(asked) > 1] if k["role"] == "step" else json.dumps({"why": "it is so", "place": 1, "change": "Do it."})
                 return {"content": said, "thoughts": "", "finish": "stop"}
 
         def put_in(t, edits, log, within=None):
@@ -582,7 +582,7 @@ class PlannedTest(unittest.TestCase):
                 mock.patch.object(planned.jobs, "run", side_effect=[(1, 2, "- a wrong"), (2, 2, "")]):
             self.assertTrue(planned.work(job, {}, Ws, {path: base}, [Me], "/old", [], out))
         self.assertIn("```kotlin\nline 20\nline 21\nline 22\n```", asked[0])
-        self.assertIn("new 2\nline 22\nline 23", files[path])
+        self.assertIn("new 4\nline 22\nline 23", files[path])
         self.assertIn("could not be used", asked[1])
         self.assertIn("- a wrong", asked[2])
         self.assertEqual([t[:2] for t in out["rounds"][0]["tests"]], [[1, 2], [2, 2]])
