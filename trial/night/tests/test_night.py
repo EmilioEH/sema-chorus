@@ -297,6 +297,13 @@ class Slow(unittest.TestCase):
         self.assertEqual(len(tour.differences([], real, fine)), 1)
 
 
+class Jumps(unittest.TestCase):
+    def test_a_size_far_past_the_finger_is_said_out_loud(self):
+        drag = [{"do": "tap", "target": "t1"}, {"do": "drag", "target": "t1", "dx": 40, "dy": 0}]
+        self.assertIn("the finger moved only 40", tour._jump(drag, ["size of t1: it gets wider (150 -> 16149)"])[0])
+        self.assertNotIn("finger", tour._jump(drag, ["size of t1: it gets wider (150 -> 190)"])[0])
+
+
 class Cut(unittest.TestCase):
     def test_words_that_do_not_fit_are_told_once_and_only_when_new(self):
         tap = [{"do": "tap", "target": "Fold map"}]
