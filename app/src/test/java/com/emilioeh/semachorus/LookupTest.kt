@@ -407,6 +407,12 @@ class LookupTest {
         assertEquals("Pretty sure. It came from f1.example and britannica.com, and I checked it against what they say. So it's as right as they are.", Lookup.sureOf("How sure are you?", m)!!.text)
         assertNull(Lookup.sureOf("ok cool", m)); assertNull(Lookup.sureOf("you sure?", m.copy(pages = emptyList())))
     }
+    @Test fun `an answer says a thing once, and how things work is a fact`() {
+        assertEquals("It takes 13 hours and 43 minutes. Some flights take a little longer, up to 14 hours.", Lookup.once("It takes 13 hours and 43 minutes. Some flights take a little longer, up to 14 hours. Some flights take a little longer, lasting around 13 hours."))
+        assertEquals("Yes. It does. It does.", Lookup.once("Yes. It does. It does."))
+        for (t in listOf("how do planes stay up", "how does a heat pump work", "how does fm synthesis work")) assertTrue(t, Lookup.isFact(t))
+        for (t in listOf("how do you feel", "how does it look", "how does the inbox work", "how do i ask for a raise")) assertFalse(t, Lookup.isFact(t))
+    }
     @Test fun `no stray backslash before a price`() = assertEquals("Nurses get \$25 to \$175.", Prompts.clean("Nurses get \\\$25 to \\\$175."))
     @Test fun `what holds in one country only says so`() {
         val jp = Found("BCN", "https://bcnretail.com/a", "「BCNランキング」2026年11月の月次集計データによると、スマートフォンの実売台数ランキングは以下の通りとなった。1位 moto g06（Motorola Mobility）"); val us = Found("Phones", "https://a.example.com/b", "The iPhone 18 sold best in November, says a count of American stores.")

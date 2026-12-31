@@ -400,7 +400,7 @@ class GemmaBrain(
     private suspend fun fromPages(said: Msg, asked: Msg, read: List<Found>, pages: List<WebPage>, words: String): Reply? {
         repeat(2) { n ->
             steps.begin(What.WRITE)
-            val text = Manners.tidy(Prompts.clean(talker.say(Lookup.answer(asked, read, Lookup.day(now()), said.text + (said.again?.let { a -> " (They asked for another try. Last time you said: ${Prompts.plain(a, 300)})" } ?: "")), 220, .2f, said.seed + n * 31)))
+            val text = Lookup.once(Manners.tidy(Prompts.clean(talker.say(Lookup.answer(asked, read, Lookup.day(now()), said.text + (said.again?.let { a -> " (They asked for another try. Last time you said: ${Prompts.plain(a, 300)})" } ?: "")), 220, .2f, said.seed + n * 31))))
             val usable = text.isNotBlank() && Manners.broken(text) == null && text.length <= 700 && !Manners.sticks(text)
             // Nothing in them, it says. Then asking the same pages again is a waste of your time.
             if (Lookup.offPage(text)) { steps.end("These pages don't answer it", text); note("[off the page: $text]"); return null }
