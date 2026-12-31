@@ -1,0 +1,40 @@
+name: Usage run
+on:
+  push:
+    branches: ["usage-run/**"]
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: job }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { cache-disabled: true }
+      - name: Get Cudo as it was, with the change
+        run: |
+          git init -q cudo && cd cudo
+          git fetch -q --depth 1 https://github.com/EmilioEH/cudo "$(cat ../job/start.txt)"
+          git checkout -q FETCH_HEAD
+          if [ -s ../job/patch.diff ]; then git apply --whitespace=nowarn ../job/patch.diff; fi
+          if [ -d ../job/hidden ]; then mkdir -p app/src/test/java/com/emilioeh/cudo && cp ../job/hidden/*.kt app/src/test/java/com/emilioeh/cudo/; fi
+      - name: Gradle
+        run: |
+          cd cudo; mapfile -t A < ../job/args.txt
+          set +e
+          bash ./gradlew --no-daemon --console=plain "${A[@]}" > ../console.txt 2>&1
+          echo $? > ../exit.txt; tail -40 ../console.txt
+      - name: Send back
+        if: always()
+        run: |
+          [ -f exit.txt ] || { echo 'the change could not be applied' > console.txt; echo 96 > exit.txt; }
+          mkdir out && cp console.txt exit.txt out/ && cd out
+          for d in app/build/reports/tests app/build/test-results app/build/outputs/roborazzi; do
+            [ -d ../cudo/$d ] && mkdir -p $(dirname $d) && cp -r ../cudo/$d $(dirname $d)/; done
+          git init -q && git checkout -q -b o && git add -A -f
+          git -c user.name=usage -c user.email=usage@users.noreply.github.com commit -qm "$(cat ../job/id.txt)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" "o:refs/heads/usage-out/${GITHUB_REF_NAME#usage-run/}"
