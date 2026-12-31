@@ -7,7 +7,7 @@ import re
 
 from . import coder, draft, jobs, model as M
 
-SYSTEM = """You change Kotlin code of an Android app made with Jetpack Compose. You do exactly what the step says, with the names it gives, and nothing else. You write only functions that really exist. Look at how the app already does such things and do it the same way. Code adds the imports, never write any."""
+SYSTEM = """You change Kotlin code of an Android app made with Jetpack Compose. You do exactly what the step says, with the names it gives, and nothing else. You write only functions that really exist. Kotlin has no "a ? b : c", it is "if (a) b else c". Look at how the app already does such things and do it the same way. Code adds the imports, never write any."""
 
 ASK = """{wish}
 

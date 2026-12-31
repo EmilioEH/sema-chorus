@@ -596,6 +596,8 @@ class PlannerTest(unittest.TestCase):
         plan = {"steps": [{"file": "a/B.kt", "first": 989, "last": 990, "change": "Add a constant after line 989. Add a state after line 458."},
                           {"file": "a/B.kt", "first": 480, "last": 490, "change": "Remove lines 480-484. Keep the final copy at line 491."}]}
         self.assertEqual([w[:7] for w in planner.wrong_with(plan, T)], ["Step 1:"])
+        vague = {"steps": [{"file": "a/B.kt", "first": 1, "last": 9, "change": "Check if the title is empty. Use a helper property or inline check for that."}]}
+        self.assertIn("leaves something open", planner.wrong_with(vague, T)[0])
 
 
 class PlannedTest(unittest.TestCase):

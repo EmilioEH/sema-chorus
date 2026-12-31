@@ -19,7 +19,7 @@ Then write the plan as JSON:
   "goal": what is different after this step. One sentence.
   "file": as it is written above.
   "first", "last": the lines that the helper writes anew, both included, by the numbers above. A whole piece of code that stands by itself, like a whole if, loop or call, 3 to 40 lines.
-  "change": what to do there, 2 to 6 short sentences. The real names from the code, the new names, the exact values. Say what stays. Say it as a change to these lines, don't write the finished code."""
+  "change": what to do there, 2 to 6 short sentences. The real names from the code, the new names, the exact values. Say what stays. Decide everything, never leave it open with "or" or "if needed": the helper takes the wrong one. Say it as a change to these lines, don't write the finished code."""
 
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["sees", "steps"], "properties": {
     "sees": {"type": "string", "minLength": 15, "maxLength": 500},
@@ -88,6 +88,9 @@ def shown(repo, names, brief, most=6000, uses=3):
     return text[:text.rfind("\n", 0, most)] if len(text) > most else text
 
 
+OPEN = re.compile(r"[^.;]*\b(?:or (?:use|add|create|make|inline|similar|something|whatever)|if (?:needed|necessary|possible)|as needed|something like|some kind of|or so|or equivalent)\b[^.;]*", re.I)
+
+
 def wrong_with(d, t):
     """What code can say about a plan before anybody works on it."""
     out = []
@@ -106,6 +109,8 @@ def wrong_with(d, t):
             out.append(f"Step {i}: {p} has {n} lines, there are no lines {s['first']} to {s['last']}.")
         elif far := [n for a, b in re.findall(r"\blines? (\d+)(?:\s*(?:-|to|and)\s*(\d+))?", s.get("change", "")) for n in (int(a), int(b or a)) if not s["first"] - 15 <= n <= s["last"] + 15]:
             out.append(f"Step {i}: it speaks about line {far[0]}, but the helper sees only lines {s['first']} to {s['last']} there. One step is one place. Make a step of its own for the other place, or say in words what has to be known about it.")
+        elif vague := OPEN.search(s.get("change", "")):
+            out.append(f"Step {i} leaves something open: \"{vague[0].strip()}\". The helper can't decide. Say the one way, with the names and values.")
         elif s["last"] - s["first"] > 80:
             out.append(f"Step {i}: {s['last'] - s['first'] + 1} lines are too many for one step, take only the piece that changes.")
     return out
