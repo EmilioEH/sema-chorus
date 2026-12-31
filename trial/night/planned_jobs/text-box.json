@@ -1,0 +1,25 @@
+{
+  "wish": "The handles on a text box should make it wider, not make the text bigger",
+  "repo": "EmilioEH/cudo",
+  "commit": "ac5d584",
+  "steps": [
+    {
+      "goal": "Pulling a corner of a text changes the size of its box and leaves the size of its letters alone.",
+      "file": "app/src/main/java/com/emilioeh/cudo/model/Item.kt",
+      "lines": "467-494",
+      "change": "In resizeCorner, the branch for ItemKind.Text works out a scale and applies it to nw, nh and font. Take that scaling out, so that a text keeps nw and nh as they were just worked out from the finger, and keeps fontSize. Keep the smallest width that the other kinds have. The branch for ItemKind.Photo stays as it is. Change the comment above the function to match."
+    }
+  ],
+  "tests": [
+    {"name": "Pulling the corner out makes it wider, and the letters stay", "do": [{"do": "tap", "target": "t1"}, {"do": "drag", "target": "t1", "from": "bottom right", "dx": 40, "dy": 0}],
+      "then": [{"saved": "t1.w", "now": "more"}, {"saved": "t1.fontSize", "now": "the same"}]},
+    {"name": "Pushing it in makes it narrower, and the letters stay", "do": [{"do": "tap", "target": "t1"}, {"do": "drag", "target": "t1", "from": "bottom right", "dx": -30, "dy": 0}],
+      "then": [{"saved": "t1.w", "now": "less"}, {"saved": "t1.fontSize", "now": "the same"}]},
+    {"name": "The same on the big screen", "do": [{"do": "unfold"}, {"do": "tap", "target": "t1"}, {"do": "drag", "target": "t1", "from": "bottom right", "dx": 40, "dy": 0}],
+      "then": [{"saved": "t1.w", "now": "more"}, {"saved": "t1.fontSize", "now": "the same"}]},
+    {"name": "A photo still keeps its shape", "do": [{"do": "tap", "target": "p1"}, {"do": "drag", "target": "p1", "from": "bottom right", "dx": 40, "dy": 0}],
+      "then": [{"like_before": true}]},
+    {"name": "A sticky still goes the way it did", "do": [{"do": "tap", "target": "s1"}, {"do": "drag", "target": "s1", "from": "bottom right", "dx": 40, "dy": 40}],
+      "then": [{"like_before": true}]}
+  ]
+}

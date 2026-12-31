@@ -531,6 +531,27 @@ class JobTestsTest(unittest.TestCase):
             self.assertIsNone(jobs.check({"like_before": True}, new, old))
 
 
+class StepWordsTest(unittest.TestCase):
+    CHANGE = ("Right after val colors, draw the pill: 40.dp high, with ToolIcons.Map. It calls onFold(false) and says \"Unfold map\". "
+              "Don't use mapW or any fillMax: it is only as wide as its content.")
+
+    def test_what_is_left_out(self):
+        from night import planned
+        gone = [n for _, names in planned.missing(self.CHANGE, "Icon(ToolIcons.Map); height(40.dp)") for n in names]
+        self.assertEqual(gone, ["Unfold map", "onFold(false)"])
+
+    def test_what_should_not_be_used(self):
+        from night import planned
+        old = "Row(Modifier.width(mapW))"
+        self.assertEqual(planned.forbidden(self.CHANGE, old + "\nBox(Modifier.fillMaxWidth())", old), ["fillMax"])
+        self.assertEqual(planned.forbidden(self.CHANGE, old + "\nBox(Modifier.height(40.dp))", old), [])
+
+    def test_only_blocks_of_code_count(self):
+        from night import planned
+        self.assertEqual(planned.fenced("Here it is:\n```kotlin\na\n  b\n```\nand\n```\nc\n```"), ["a\n  b", "c"])
+        self.assertEqual(planned.fenced("I can't do that."), [])
+
+
 class PlannedTest(unittest.TestCase):
     """The way through a planned job, with a model and an app made of paper."""
 

@@ -1,0 +1,48 @@
+{
+  "wish": "Can the little map fold into a small pill? Remember if I folded it",
+  "repo": "EmilioEH/cudo",
+  "commit": "06cbc86",
+  "steps": [
+    {
+      "goal": "MiniMap can draw itself as a small pill instead of the map.",
+      "file": "app/src/main/java/com/emilioeh/cudo/ui/MiniMap.kt",
+      "lines": "36-61",
+      "change": "Add two parameters at the end of MiniMap: folded: Boolean = false and onFold: (Boolean) -> Unit = {}. Right after val colors, if folded is true, draw only the pill and return. The pill is Chrome(modifier, shape = RoundedCornerShape(50)) around one Row, 40.dp high, with 12.dp padding left and right, centered vertically: the icon ToolIcons.Map (20.dp, tint colors.chromeContent, contentDescription null), a 6.dp gap, then the text \"${editor.camera.value.zoomPercent}%\" in labelLarge and colors.chromeContent. The Row is clickable with Role.Button and calls onFold(false), and its semantics contentDescription is \"Unfold map\". Give the pill no fixed width and don't use mapW, mapH or any fillMax: it's only as wide as its content. The rest of MiniMap stays, and the comment above it says that it can fold into a pill.",
+      "also": ["Chrome"]
+    },
+    {
+      "goal": "The row under the map gets a third button that folds the map.",
+      "file": "app/src/main/java/com/emilioeh/cudo/ui/MiniMap.kt",
+      "lines": "112-138",
+      "change": "In the Row under the map, after the \"Fit board\" Box, add the same 1.dp by 20.dp divider Box again and then one more button Box, made exactly like the \"Fit board\" one (weight(1f), fillMaxHeight, clickable with Role.Button). It calls onFold(true), its contentDescription is \"Fold map\" and its icon is ToolIcons.Minus, 20.dp. onFold: (Boolean) -> Unit is already a parameter of MiniMap. The Row keeps its width mapW and height 40.dp, and the zoom and \"Fit board\" buttons stay as they are. Add folding to the comment above the Row."
+    },
+    {
+      "goal": "The board screen knows if the map is folded and reads it from the saved settings.",
+      "file": "app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt",
+      "lines": "456-459, 987-989",
+      "change": "Under PREF_ARC_LEFT add private const val PREF_MINIMAP_FOLDED = \"minimap_folded\". Under var arcLeft add var mapFolded, done exactly like arcLeft: remembered state that starts with prefs.getBoolean(PREF_MINIMAP_FOLDED, false). Change nothing else, only the end of the comment above to \"whether the mini map is folded\"."
+    },
+    {
+      "goal": "Folding and unfolding works on the board and is saved.",
+      "file": "app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt",
+      "lines": "621-629",
+      "change": "Give the MiniMap call two more arguments: folded = mapFolded, and onFold, a lambda that sets mapFolded to the Boolean it gets and saves it with prefs.edit().putBoolean(PREF_MINIMAP_FOLDED, mapFolded).apply(). mapFolded, prefs and PREF_MINIMAP_FOLDED already exist in this file. The modifier, mapW and mapH stay, so the pill sits in the same corner as the map."
+    }
+  ],
+  "tests": [
+    {"name": "The map has a fold button that fits beside the other two", "do": [],
+      "then": [{"see": "Fold map", "max_w": 60, "max_h": 48, "min_w": 30, "min_h": 30, "clear_of": ["Fit board", "Zoom 100%, tap for 100%", "Open menu"]}, {"see": "Mini map. Tap to move the view there", "max_w": 140, "max_h": 90}, {"see": "Fit board"}, {"gone": "Unfold map"}]},
+    {"name": "Folding leaves only a small pill and saves it", "do": [{"do": "tap", "target": "Fold map"}],
+      "then": [{"see": "Unfold map", "max_w": 110, "max_h": 48, "min_w": 40, "min_h": 36, "clear_of": ["Open menu", "Frames and layers"]}, {"gone": "Mini map. Tap to move the view there"}, {"gone": "Fit board"}, {"gone": "Fold map"}, {"saved": "minimap_folded", "is": true}]},
+    {"name": "Tapping the pill brings the map back and saves that", "do": [{"do": "tap", "target": "Fold map"}, {"do": "tap", "target": "Unfold map"}],
+      "then": [{"see": "Mini map. Tap to move the view there"}, {"see": "Fit board"}, {"gone": "Unfold map"}, {"saved": "minimap_folded", "is": false}]},
+    {"name": "It's still folded after closing and opening the app", "do": [{"do": "tap", "target": "Fold map"}, {"do": "reopen"}],
+      "then": [{"see": "Unfold map", "max_w": 110, "max_h": 48}, {"gone": "Mini map. Tap to move the view there"}]},
+    {"name": "On the big screen it folds into the same small pill", "do": [{"do": "unfold"}, {"do": "tap", "target": "Fold map"}],
+      "then": [{"see": "Unfold map", "max_w": 110, "max_h": 48, "min_w": 40, "min_h": 36, "clear_of": ["Open menu", "Frames and layers"]}, {"gone": "Mini map. Tap to move the view there"}]},
+    {"name": "On the big screen the map comes back too", "do": [{"do": "unfold"}, {"do": "tap", "target": "Fold map"}, {"do": "tap", "target": "Unfold map"}],
+      "then": [{"see": "Mini map. Tap to move the view there"}, {"see": "Fold map", "max_w": 70, "max_h": 48}, {"gone": "Unfold map"}]},
+    {"name": "Fit board and tapping on the map work as they did", "do": [{"do": "tap", "target": "Fit board"}, {"do": "tap", "target": "Mini map. Tap to move the view there"}],
+      "then": [{"like_before": true}]}
+  ]
+}

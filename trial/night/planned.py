@@ -152,6 +152,16 @@ def missing(change, code):
     return out
 
 
+def forbidden(change, code, old):
+    """What the step says not to use, and the new lines have it."""
+    had = {l.strip() for l in old.split("\n")}
+    new = "\n".join(l for l in code.split("\n") if l.strip() not in had and not l.strip().startswith(("//", "*", "/*")))
+    out = []
+    for part in re.findall(r"\b(?:don't|do not|never|without) (?:use |using |touch )?([^.:;]+)", change, re.I):
+        out += [w for w in re.findall(r"\b[a-z]+[A-Z]\w*\b|\b[A-Z]\w*[a-z]\w*[A-Z]\w*\b", part) if re.search(rf"\b{w}", new) and w not in out]
+    return out
+
+
 def one_answer(t, me, ask, step, start_text, log, wrong="", think=0):
     """The model writes the places of a step anew. Returns what was wrong with the answer, or ''."""
     at, rows = places(t.ws, start_text, step), t.ws.read(step["file"]).split("\n")
@@ -226,8 +236,10 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
         for _ in range(2 if not bad else 0):
             # What it left out is a small step of its own, with its code so far as the start.
             rows = t.ws.read(step["file"]).split("\n")
-            gone = missing(step.get("change", ""), "\n".join("\n".join(rows[lo - 1:hi]) for lo, hi in places(t.ws, start_text, step)))
-            if not gone or one_answer(t, me, lambda **k: ask(**{**k, "todo": "Most of it is there already. Only this is still missing:\n" + "\n".join(f"- {s} Not in it yet: {', '.join(n)}" for s, n in gone)}), step, start_text, log, "", think):
+            code = "\n".join("\n".join(rows[lo - 1:hi]) for lo, hi in places(t.ws, start_text, step))
+            todo = [f"- {s} Not in it yet: {', '.join(n)}" for s, n in missing(step.get("change", ""), code)]
+            todo += [f"- The step says not to use {w} in what is new. Take it out there." for w in forbidden(step.get("change", ""), code, start_text)]
+            if not todo or one_answer(t, me, lambda **k: ask(**{**k, "todo": "Most of it is there already. Only this is still wrong:\n" + "\n".join(todo)}), step, start_text, log, "", think):
                 break
         if not bad:
             bad = t.builds()
