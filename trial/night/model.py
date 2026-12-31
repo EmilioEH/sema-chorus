@@ -1,5 +1,8 @@
 """Talks to one llama.cpp server with the model's own thinking and tool calls, and writes everything down."""
+import hashlib
 import json
+import os
+import pathlib
 import re
 import time
 import urllib.error
@@ -43,7 +46,14 @@ class Model:
         if schema:
             body["response_format"] = {"type": "json_schema", "json_schema": {"name": "reply", "strict": True, "schema": schema}}
         t0 = time.time()
-        r = self._stream(body, left, blocks) if (schema or watch) and not tools else self._post(body, left)
+        # Only for working on the code here: the same question with the same dice gets the answer it got before. Scores are never made with it.
+        kept = os.environ.get("NIGHT_KEPT") and pathlib.Path(os.environ["NIGHT_KEPT"]) / (hashlib.sha256(json.dumps([self.name, body, blocks], sort_keys=True).encode()).hexdigest()[:24] + ".json")
+        if kept and kept.is_file():
+            r = json.loads(kept.read_text())
+        else:
+            r = self._stream(body, left, blocks) if (schema or watch) and not tools else self._post(body, left)
+            if kept:
+                kept.write_text(json.dumps(r))
         ch, u, tm = r["choices"][0], r.get("usage") or {}, r.get("timings") or {}
         msg = ch["message"]
         out = {"content": msg.get("content") or "", "thoughts": msg.get("reasoning_content") or "",

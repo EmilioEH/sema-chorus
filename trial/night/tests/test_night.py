@@ -815,6 +815,11 @@ class PlannedTest(unittest.TestCase):
         self.assertTrue(planned.idle("5. Don't change Choice itself or the other settings."))
         self.assertFalse(planned.idle("1. Make arcLeft a plain val; `settings` is already there."))
 
+    def test_a_value_that_is_there_is_not_made_again(self):
+        from night import planned
+        self.assertEqual("    val b = settings.x", planned.again_made("    var b = 1", "    val settings = open()\n    val b = settings.x", "fun a() {\n    val settings = remember { open() }"))
+        self.assertEqual("    val c = 1", planned.again_made("    var b = 1", "    val c = 1", "            val c = 2"))
+
     def test_a_part_of_a_short_function_becomes_the_whole_one(self):
         text = "fun a() {\n    b()\n}\n\n/** x */\nfun c() {\n    Row {\n        d()\n    }\n    e()\n}\n"
         self.assertEqual((5, 11), kt.whole(text, 5, 9))

@@ -592,6 +592,18 @@ def put_back(was, now, gone):
     return "\n".join(new)
 
 
+def again_made(was, now, outside):
+    """The new place without lines that make a value that the file makes elsewhere, in the same depth or less: the model wrote it because it didn't see it."""
+    out = []
+    for line in now.split("\n"):
+        m = re.match(r"([ \t]+)(?:private )?va[lr] (\w+)\b.*[=:]", line)
+        if m and not remade(was, [m[2]]) and coder_kt.open_ends(line) == ("", "") and \
+                any(len(x) <= len(m[1]) for x in re.findall(rf"^([ \t]+)(?:private )?va[lr] {m[2]}\b", outside, re.M)):
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
 def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
     """A step with several short places: each is typed anew on its own, so an answer is one piece of code. Returns True when nothing is missing and it builds."""
     before, spans, note = t.ws.snapshot(), _spans(step["lines"]), ""
@@ -612,7 +624,10 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
             part = {**step, "lines": f"{a}-{b}", "change": ""}  # what the whole step asks for can't be held against one place
             lo, _ = places(t.ws, start_text, part)[0]
             rows = t.ws.read(step["file"]).split("\n")
-            tell = lambda **k: ask(**{**k, "todo": mine + ONE.format(n=len(spans), others=(OTHERS.format(names=", ".join(theirs)) if theirs else "") + ("\nThis is in the file already, written for the other places:\n```\n" + "\n".join(made[-20:]) + "\n```" if made else ""), names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
+            tell = lambda **k: ask(**{**k, "todo": mine + ONE.format(n=len(spans), others=(OTHERS.format(names=", ".join(theirs)) if theirs else "") + ("\nThis is in the file already, don't write it again:\n```\n" + "\n".join(made[-20:]) + "\n```" if made else ""), names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
+            outside = "\n".join(rows[:lo - 1] + rows[places(t.ws, start_text, part)[0][1]:])
+            there = [x.strip() for w in dict.fromkeys(re.findall(r"`(\w+)`|\b([a-z]\w*[A-Z]\w*)\b", mine)) for w in w if w for x in re.findall(rf"^[ \t]+(?:private )?va[lr] {w}\b.*", outside, re.M)[:1]]
+            made = [x for x in there if x not in made] + made
             wrong = note
             here, was = t.ws.snapshot(), "\n".join(rows[lo - 1:places(t.ws, start_text, part)[0][1]])
             for go in range(3):
@@ -621,7 +636,11 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                 if not bad and go < 2 and (twice := [w for w in remade(now, theirs) if w not in remade(was, theirs)]):
                     t.ws.restore(here)
                     bad = f"It makes {', '.join(twice)}. That is done at another place, leave it out here."
-                elif not bad and (gone := lost(was, now, t.ws.read(step["file"]))) and (back := put_back(was, now, gone)) != now:
+                elif not bad and (again := again_made(was, now, outside)) != now and coder_kt.open_ends(again) == coder_kt.open_ends(now):
+                    t.put(step["file"], [(lo, lo + now.count("\n"), again)])
+                    log.append({"tool": "Edit", "args": {"by": "code, made twice"}, "told": "Taken out: " + " / ".join(x.strip() for x in now.split("\n") if x not in again.split("\n"))})
+                    now = again
+                if not bad and (gone := lost(was, now, t.ws.read(step["file"]))) and (back := put_back(was, now, gone)) != now:
                     # Told to keep such a line, the model drops it again. Code just puts it back.
                     t.put(step["file"], [(lo, lo + now.count("\n"), back)])
                     log.append({"tool": "Edit", "args": {"by": "code, lost lines", "lines": gone}, "told": "Put back."})
