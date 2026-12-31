@@ -62,6 +62,8 @@ The checker never sees the code or the hidden tests, and the coder never sees th
 
 ## Scores
 
+**Frozen on December 31, 9:50 AM (Texas), with the code of commit aaab4d8.** Run `unseen-1` is the one try at the three locked changes. Whatever comes out is the score.
+
 Self-planned (Qwen plans, Spark writes, tuning jobs, one run each unless it says more): group box 3 of 3 (from a plan made one run earlier), text box 4 of 4 in 20 minutes on its first plan. Map pill: folds and is remembered, but 2 of 5. Blank name, four files: not right yet.
 
 Planned map pill (a tuning job, and the skill was written after seeing it fail, so not a fair score): first full try 0 of 5; after the change above five clean starts, all 5 of 5: 14 minutes on one computer, 19, 26, 36 and 65 minutes on GitHub's slower ones.

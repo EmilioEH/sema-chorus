@@ -1,0 +1,307 @@
+{
+ "wish": "Draw shouldn't open with the inspext fully open. It should have a rail. The message with stop isn't needed. Put a stop icon in the rail.",
+ "repo": "EmilioEH/cudo",
+ "commit": "9fe4b0e4f48416180078b9f8e951f5f821992382",
+ "steps": [
+  {
+   "goal": "There is a stop icon to use.",
+   "file": "app/src/main/java/com/emilioeh/cudo/ui/ToolIcons.kt",
+   "lines": "703-716",
+   "change": "Add an icon `val Stop = icon(\"Stop\")` to ToolIcons, right after Collapse, with a one-line comment above it. It is a plain filled square from 6f to 18f in both directions, made with `solid` instead of `line`. Nothing else changes."
+  },
+  {
+   "goal": "The style rail can show a stop button under its section icons.",
+   "file": "app/src/main/java/com/emilioeh/cudo/ui/StyleRail.kt",
+   "lines": "89-101, 145-184, 230-231",
+   "change": "Add a top-level `internal const val RAIL_STOP = \"Stop drawing\"` and give StyleRail a new last parameter `onStop: (() -> Unit)? = null`. After the loop over sections, still inside the Column, add one more Box only when onStop is not null. Build it like a section's Box: the same `look` modifiers but with RAIL_STOP in place of s.title, size 48.dp, the same rounded clip, clickable with the rail's `enabled` and Role.Button calling onStop, and RAIL_STOP as its contentDescription. Inside it goes RailGlyph(ToolIcons.Stop, colors.chromeContent). The section icons stay as they are, and without onStop the rail looks the same as today."
+  },
+  {
+   "goal": "RailStage passes the stop button on to the rail and moves it along with the other icons.",
+   "file": "app/src/main/java/com/emilioeh/cudo/ui/RailMotion.kt",
+   "lines": "51-60, 81-83, 94-111, 304-320",
+   "change": "Give RailStage a new last parameter `onStop: (() -> Unit)? = null` and pass it to StyleRail as `onStop = onStop`. StyleRail already has that parameter. Where `titles` is made from the sections, add RAIL_STOP (a String constant from StyleRail.kt) at its end when onStop is not null. That is needed: the animations run over titles, and an icon that isn't in it stays invisible. Don't add anything to `sections`, and leave the animations themselves alone.",
+   "also": [
+    "StyleRail"
+   ]
+  },
+  {
+   "goal": "The message with Stop no longer shows while the pencil is out.",
+   "file": "app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt",
+   "lines": "1275-1305",
+   "change": "In PlaceHint, take out the whole line for ItemKind.Draw, both its eraser text and its pencil text. The pencil then falls under `else -> return` and shows no message. The lines for Box, Frame and Line stay, and so does the Stop button, because those tools still need it."
+  },
+  {
+   "goal": "Taking out the pencil shows the rail with the stop button, not the full panel.",
+   "file": "app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt",
+   "lines": "596-604, 707-715, 978-1001",
+   "change": "In LaunchedEffect(editor.drawing), first set railFocus to null, both when drawing starts and when it ends, so that no section is left open. When drawing starts, still call closeWide(), but set rightOpen to false instead of true; the part for when drawing ends stays. Change the comment above it to match. railShown is already true while editor.drawing is true and rightOpen is false, so the rail comes by itself; don't change railShown. Where RailStage is called, pass onStop: when editor.drawing is true a function that calls editor.stopDrawing(), otherwise null. RailStage already has that parameter.",
+   "also": [
+    "RailStage",
+    "stopDrawing"
+   ]
+  }
+ ],
+ "tests": [
+  {
+   "name": "The pencil comes with a small rail and a stop button, not the full panel or the message",
+   "do": [
+    {
+     "do": "tap",
+     "target": "Open menu"
+    },
+    {
+     "do": "tap",
+     "target": "Draw with the pencil"
+    }
+   ],
+   "then": [
+    {
+     "see": "Stop drawing",
+     "min_w": 40,
+     "max_w": 56,
+     "min_h": 40,
+     "max_h": 56,
+     "clear_of": [
+      "Tool",
+      "Color",
+      "Line",
+      "Undo",
+      "Put the pencil away"
+     ]
+    },
+    {
+     "see": "Tool",
+     "max_w": 56
+    },
+    {
+     "see": "Color",
+     "max_w": 56
+    },
+    {
+     "see": "Line",
+     "max_w": 56
+    },
+    {
+     "gone": "Hide style panel"
+    },
+    {
+     "gone": "Eraser"
+    },
+    {
+     "gone": "Draw with one finger. Two fingers move the board."
+    }
+   ]
+  },
+  {
+   "name": "Stop puts the pencil away, and things can be moved again",
+   "do": [
+    {
+     "do": "tap",
+     "target": "Open menu"
+    },
+    {
+     "do": "tap",
+     "target": "Draw with the pencil"
+    },
+    {
+     "do": "tap",
+     "target": "Stop drawing"
+    },
+    {
+     "do": "tap",
+     "target": "b1"
+    },
+    {
+     "do": "drag",
+     "target": "b1",
+     "dx": 40,
+     "dy": 0
+    }
+   ],
+   "then": [
+    {
+     "saved": "b1.x",
+     "now": "more"
+    },
+    {
+     "gone": "Stop drawing"
+    }
+   ]
+  },
+  {
+   "name": "The pencil draws over a box without moving it, and the rail stays",
+   "do": [
+    {
+     "do": "tap",
+     "target": "Open menu"
+    },
+    {
+     "do": "tap",
+     "target": "Draw with the pencil"
+    },
+    {
+     "do": "drag",
+     "target": "b1",
+     "dx": 40,
+     "dy": 0
+    }
+   ],
+   "then": [
+    {
+     "saved": "b1.x",
+     "now": "the same"
+    },
+    {
+     "see": "Stop drawing",
+     "max_w": 56,
+     "max_h": 56
+    },
+    {
+     "gone": "Hide style panel"
+    }
+   ]
+  },
+  {
+   "name": "The rail opens the eraser and goes back to the rail, with no message",
+   "do": [
+    {
+     "do": "tap",
+     "target": "Open menu"
+    },
+    {
+     "do": "tap",
+     "target": "Draw with the pencil"
+    },
+    {
+     "do": "tap",
+     "target": "Tool"
+    },
+    {
+     "do": "tap",
+     "target": "Eraser"
+    },
+    {
+     "do": "tap",
+     "target": "Back to style rail"
+    }
+   ],
+   "then": [
+    {
+     "see": "Stop drawing",
+     "max_w": 56,
+     "max_h": 56
+    },
+    {
+     "see": "Tool",
+     "max_w": 56
+    },
+    {
+     "gone": "Rub over strokes to erase them"
+    },
+    {
+     "gone": "Back to style rail"
+    }
+   ]
+  },
+  {
+   "name": "Nothing of the pencil is left open when something is picked afterwards",
+   "do": [
+    {
+     "do": "tap",
+     "target": "Open menu"
+    },
+    {
+     "do": "tap",
+     "target": "Draw with the pencil"
+    },
+    {
+     "do": "tap",
+     "target": "Color"
+    },
+    {
+     "do": "tap",
+     "target": "Put the pencil away"
+    },
+    {
+     "do": "tap",
+     "target": "t1"
+    }
+   ],
+   "then": [
+    {
+     "see": "Style rail",
+     "max_w": 64
+    },
+    {
+     "gone": "Back to style rail"
+    },
+    {
+     "gone": "Stop drawing"
+    }
+   ]
+  },
+  {
+   "name": "The same rail on the big screen",
+   "do": [
+    {
+     "do": "unfold"
+    },
+    {
+     "do": "tap",
+     "target": "Open menu"
+    },
+    {
+     "do": "tap",
+     "target": "Draw with the pencil"
+    }
+   ],
+   "then": [
+    {
+     "see": "Stop drawing",
+     "min_w": 40,
+     "max_w": 56,
+     "min_h": 40,
+     "max_h": 56,
+     "clear_of": [
+      "Tool",
+      "Color",
+      "Line",
+      "Undo",
+      "Put the pencil away"
+     ]
+    },
+    {
+     "see": "Tool",
+     "max_w": 56
+    },
+    {
+     "gone": "Hide style panel"
+    },
+    {
+     "gone": "Eraser"
+    },
+    {
+     "gone": "Draw with one finger. Two fingers move the board."
+    }
+   ]
+  },
+  {
+   "name": "Drawing a frame still has its message and its Stop",
+   "do": [
+    {
+     "do": "tap",
+     "target": "Open menu"
+    },
+    {
+     "do": "tap",
+     "target": "Draw a frame"
+    }
+   ],
+   "then": [
+    {
+     "like_before": true
+    }
+   ]
+  }
+ ]
+}

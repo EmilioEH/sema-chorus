@@ -1,6 +1,6 @@
 {
-  "name": "self-8",
-  "parallel": 4,
+  "name": "unseen-1",
+  "parallel": 5,
   "options": {
     "series": true,
     "rounds": 3,
@@ -19,32 +19,43 @@
         "spark"
       ],
       "tasks": [
+        "cudo-frame-fill"
+      ],
+      "minutes": 320,
+      "first_seed": 1,
+      "jobs": 1
+    },
+    {
+      "models": [
+        "spark"
+      ],
+      "tasks": [
+        "cudo-font-search"
+      ],
+      "minutes": 320,
+      "first_seed": 1,
+      "jobs": 1
+    },
+    {
+      "models": [
+        "spark"
+      ],
+      "tasks": [
+        "cudo-double-line"
+      ],
+      "minutes": 320,
+      "first_seed": 1,
+      "jobs": 1
+    },
+    {
+      "models": [
+        "spark"
+      ],
+      "tasks": [
         "cudo-text-box"
       ],
       "minutes": 320,
-      "first_seed": 41,
-      "jobs": 1
-    },
-    {
-      "models": [
-        "spark"
-      ],
-      "tasks": [
-        "cudo-blank-name"
-      ],
-      "minutes": 320,
-      "first_seed": 41,
-      "jobs": 1
-    },
-    {
-      "models": [
-        "spark"
-      ],
-      "tasks": [
-        "cudo-map-pill"
-      ],
-      "minutes": 320,
-      "first_seed": 41,
+      "first_seed": 42,
       "jobs": 1
     },
     {
@@ -55,7 +66,7 @@
         "cudo-group-box"
       ],
       "minutes": 320,
-      "first_seed": 41,
+      "first_seed": 42,
       "jobs": 1
     }
   ]

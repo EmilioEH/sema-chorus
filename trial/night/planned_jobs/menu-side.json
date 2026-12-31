@@ -1,0 +1,270 @@
+{
+ "wish": "Move menu to other side should be in settings",
+ "repo": "EmilioEH/cudo",
+ "commit": "9fe4b0e4f48416180078b9f8e951f5f821992382",
+ "steps": [
+  {
+   "goal": "The app's settings know which side the menu sits on.",
+   "file": "app/src/main/java/com/emilioeh/cudo/data/AppSettings.kt",
+   "lines": "56-75, 102-115",
+   "change": "Add a yes/no setting `var menuLeft: Boolean` to AppSettings, true when the corner menu sits on the left. Do it exactly like `snapping`: a private state `menuLeftState` read with prefs.getBoolean, and a setter that changes the state and saves it. Its key is a new constant K_MENU_LEFT with the value \"arc_left\", and it starts as false. The key must be exactly \"arc_left\", because the board screen already saves the side under that name in the same preferences, and his choice has to survive the update."
+  },
+  {
+   "goal": "Settings has a choice called Menu side, with Left and Right.",
+   "file": "app/src/main/java/com/emilioeh/cudo/ui/SettingsScreen.kt",
+   "lines": "59-61, 87-95, 144-161",
+   "change": "Right under Heading(\"Board\") and above the \"Grid spacing\" Choice, add another Choice, done like the Grid spacing one. Its name is \"Menu side\", its options are \"Left\" and \"Right\" in that order, and its help is one short line saying that the menu sits in that bottom corner and the map in the other. The picked option is 0 when settings.menuLeft is true and 1 when it is false; picking option 0 sets settings.menuLeft to true, picking option 1 sets it to false. menuLeft is the Boolean that AppSettings already has. Don't change Choice itself or the other settings.",
+   "also": [
+    "AppSettings"
+   ]
+  },
+  {
+   "goal": "The board takes the menu's side from Settings, and the board menu no longer has the line for it.",
+   "file": "app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt",
+   "lines": "577-581, 829-835, 1307-1325, 1351-1355",
+   "change": "Make arcLeft a plain `val arcLeft = settings.menuLeft` instead of its own remembered state, so the board moves the menu as soon as the setting changes; `settings` is already there, further up in BoardScreen. Everything that reads arcLeft stays as it is, and so do prefs and mapFolded. Take out the onFlip argument where TopPill is called, the onFlip parameter of TopPill, and the DropdownMenuItem \"Move menu to the other side\". Take out the constant PREF_ARC_LEFT, which nothing uses any more, but keep PREFS and PREF_MAP_FOLDED. The other lines of the board menu keep their order.",
+   "also": [
+    "AppSettings"
+   ]
+  }
+ ],
+ "tests": [
+  {
+   "name": "The board menu no longer has the line, and keeps the others",
+   "do": [
+    {
+     "do": "tap",
+     "target": "Board menu"
+    }
+   ],
+   "then": [
+    {
+     "gone": "Move menu to the other side"
+    },
+    {
+     "see": "Rename"
+    },
+    {
+     "see": "Export"
+    },
+    {
+     "see": "Duplicate board"
+    },
+    {
+     "see": "Settings"
+    },
+    {
+     "see": "Delete board"
+    }
+   ]
+  },
+  {
+   "name": "Settings shows the side, and it starts on the right",
+   "do": [
+    {
+     "do": "tap",
+     "target": "Board menu"
+    },
+    {
+     "do": "tap",
+     "target": "Settings"
+    },
+    {
+     "do": "scroll",
+     "direction": "down"
+    }
+   ],
+   "then": [
+    {
+     "see": "Menu side: Right",
+     "selected": true,
+     "max_h": 60
+    },
+    {
+     "see": "Menu side: Left",
+     "selected": false,
+     "max_h": 60,
+     "clear_of": [
+      "Menu side: Right"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Picking Left is saved, and menu and map don't sit on each other",
+   "do": [
+    {
+     "do": "tap",
+     "target": "Board menu"
+    },
+    {
+     "do": "tap",
+     "target": "Settings"
+    },
+    {
+     "do": "scroll",
+     "direction": "down"
+    },
+    {
+     "do": "tap",
+     "target": "Menu side: Left"
+    },
+    {
+     "do": "tap",
+     "target": "Close settings"
+    }
+   ],
+   "then": [
+    {
+     "saved": "arc_left",
+     "is": true
+    },
+    {
+     "see": "Open menu",
+     "clear_of": [
+      "Undo",
+      "Hide map"
+     ]
+    },
+    {
+     "see": "Hide map"
+    }
+   ]
+  },
+  {
+   "name": "Picking Right brings it back",
+   "do": [
+    {
+     "do": "tap",
+     "target": "Board menu"
+    },
+    {
+     "do": "tap",
+     "target": "Settings"
+    },
+    {
+     "do": "scroll",
+     "direction": "down"
+    },
+    {
+     "do": "tap",
+     "target": "Menu side: Left"
+    },
+    {
+     "do": "tap",
+     "target": "Menu side: Right"
+    }
+   ],
+   "then": [
+    {
+     "saved": "arc_left",
+     "is": false
+    },
+    {
+     "see": "Menu side: Right",
+     "selected": true
+    },
+    {
+     "see": "Menu side: Left",
+     "selected": false
+    }
+   ]
+  },
+  {
+   "name": "The side is remembered after the app is opened again",
+   "do": [
+    {
+     "do": "tap",
+     "target": "Board menu"
+    },
+    {
+     "do": "tap",
+     "target": "Settings"
+    },
+    {
+     "do": "scroll",
+     "direction": "down"
+    },
+    {
+     "do": "tap",
+     "target": "Menu side: Left"
+    },
+    {
+     "do": "reopen"
+    },
+    {
+     "do": "tap",
+     "target": "Board menu"
+    },
+    {
+     "do": "tap",
+     "target": "Settings"
+    },
+    {
+     "do": "scroll",
+     "direction": "down"
+    }
+   ],
+   "then": [
+    {
+     "saved": "arc_left",
+     "is": true
+    },
+    {
+     "see": "Menu side: Left",
+     "selected": true
+    }
+   ]
+  },
+  {
+   "name": "The same on the big screen",
+   "do": [
+    {
+     "do": "unfold"
+    },
+    {
+     "do": "tap",
+     "target": "Board menu"
+    },
+    {
+     "do": "tap",
+     "target": "Settings"
+    },
+    {
+     "do": "scroll",
+     "direction": "down"
+    },
+    {
+     "do": "tap",
+     "target": "Menu side: Left"
+    }
+   ],
+   "then": [
+    {
+     "saved": "arc_left",
+     "is": true
+    },
+    {
+     "see": "Menu side: Left",
+     "selected": true,
+     "max_w": 220,
+     "max_h": 60
+    }
+   ]
+  },
+  {
+   "name": "For someone who never touched it, the menu opens where it always did",
+   "do": [
+    {
+     "do": "tap",
+     "target": "Open menu"
+    }
+   ],
+   "then": [
+    {
+     "like_before": true
+    }
+   ]
+  }
+ ]
+}
