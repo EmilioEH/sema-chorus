@@ -150,7 +150,7 @@ class SparkActivity : Activity() {
                 link(if (part) "Go on with the second model" else "Add the second model, Qwen (${gb(qwen.bytes)}), and time how long the two take to change places") { download(qwen) }
             }
             fileOf(spark).exists() -> {
-                say("Start the test", before + "Spark answers the same question about Cudo that it got in my tests. That takes about 10 minutes.\n\nClose your other apps first, Sema Chorus too. Then leave this screen open. If the phone gets too hot, the test stops by itself.")
+                say("Ready to test", before + "Spark answers the same question about Cudo that it got in my tests. That takes about 10 minutes.\n\nClose your other apps first, Sema Chorus too. Then leave this screen open. If the phone gets too hot, the test stops by itself.")
                 button("Start the test") { start() }
             }
             else -> {

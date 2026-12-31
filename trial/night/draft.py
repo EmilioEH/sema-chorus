@@ -76,8 +76,9 @@ def put_in(t, edits, log):
             refused.append(f"Edit {i} was not made. {wrong or p + ' can not be changed.'}")
             continue
         rows = t.ws.read(p).split("\n")
-        a = find_line(rows, e.get("first_line", 0), e.get("first_text", ""))
-        b = a and (a if e.get("last_line") == e.get("first_line") else find_line(rows, e.get("last_line", 0), e.get("last_text", ""), a))
+        first, last = ((e.get(k) or "").strip("\n").split("\n") for k in ("first_text", "last_text"))
+        a = find_line(rows, e.get("first_line", 0), first[0])
+        b = a and (a if e.get("last_line") == e.get("first_line") and len(last) == 1 else find_line(rows, e.get("last_line", 0) + len(last) - 1, last[-1], a))
         if not a or not b:
             n, what = (e.get("first_line", 0), e.get("first_text", "")) if not a else (e.get("last_line", 0), e.get("last_text", ""))
             lo = max(1, min(n, len(rows)) - 6)

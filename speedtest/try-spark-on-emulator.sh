@@ -20,10 +20,10 @@ adb install -r "$1"; open_app
 wait_for "Get the model" 10; shot 1-start
 tap "Download"; wait_for "Downloading" 10; sleep 4; shot 2-downloading
 tap "Pause"; wait_for "Go on downloading" 10; shot 3-paused
-tap "Go on downloading"; wait_for "Start the test" 200; shot 4-ready
+tap "Go on downloading"; wait_for "Ready to test" 200; shot 4-ready
 tap "Start the test"; sleep 1; look; shot 5-testing
-wait_for "Share the result" 200; shot 6-result
+wait_for "Copy it instead" 200; shot 6-result
 grep -qF "It never got that far" ui.xml || fail "should say that it never got that far"
-adb shell am force-stop $app; open_app; wait_for "Share the result" 10
-tap "Share"; sleep 3; shot 7-share
-adb logcat -d | grep -E "FATAL EXCEPTION" && fail "it crashed" || echo "no crash"
+adb shell am force-stop $app; open_app; wait_for "Copy it instead" 10
+tap "Copy it instead"; sleep 1; shot 7-copied
+ adb logcat -d | grep -E "FATAL EXCEPTION" && fail "it crashed" || echo "no crash"

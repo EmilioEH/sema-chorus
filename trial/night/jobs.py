@@ -1,0 +1,141 @@
+"""A job that somebody else planned for Sema: the wish, small steps, and tests that were written before the work starts.
+
+The tests are not code. Each one says what to do in the app and what has to be true then, and plain code uses the app and looks.
+So anybody can write them, Sema can run them and can't change them, and what fails is told in plain words."""
+import json
+import re
+
+from . import app, tour
+
+DOES = {"tap", "double_tap", "long_press", "drag", "type", "scroll", "back", "reopen", "fold", "unfold", "wait"}
+SAYS = {"see", "gone", "saved", "box_around", "no_box_around", "like_before"}
+
+
+def problems(job):
+    """What is wrong with the job itself, before anybody works on it."""
+    out = []
+    for key in ("wish", "steps", "tests"):
+        if not job.get(key):
+            out.append(f"The job has no {key}.")
+    for i, s in enumerate(job.get("steps") or [], 1):
+        for key in ("goal", "file", "lines"):
+            if not s.get(key):
+                out.append(f"Step {i} has no {key}.")
+        if s.get("lines") and not re.fullmatch(r"\d+-\d+(, ?\d+-\d+)*", str(s["lines"])):
+            out.append(f"Step {i}: lines should read like 120-148.")
+    for i, t in enumerate(job.get("tests") or [], 1):
+        for s in t.get("do") or []:
+            if s.get("do") not in DOES:
+                out.append(f"Test {i}: there is no {s.get('do')!r}. There is {', '.join(sorted(DOES))}.")
+        if not t.get("then"):
+            out.append(f"Test {i} says nothing about what should be true.")
+        for e in t.get("then") or []:
+            if len(SAYS & set(e)) != 1:
+                out.append(f"Test {i}: every line of then needs exactly one of {', '.join(sorted(SAYS))}.")
+    return out
+
+
+def _find(shot, label):
+    """The things on the screen with that label or those words. "Fold map" also finds "Fold map, tap to hide it"."""
+    want = label.lower().strip()
+    names = lambda n: [str(n.get(k) or "").lower().strip() for k in ("desc", "text", "value")]
+    whole = [n for n in shot.get("screen", []) if want in names(n)]
+    return whole or [n for n in shot.get("screen", []) if any(want in x for x in names(n))]
+
+
+def _value(shot, name):
+    """What the app saved under a name like "t1.fontSize", or the name of a setting. None when there is nothing."""
+    facts = app._facts(shot)
+    thing, _, field = name.rpartition(".")
+    for k, v in facts.items():
+        m = re.match(r".*\[([^\[\]]+)\]\.([^\[\]]+)$", k)
+        if thing and m and m.group(1).startswith(thing) and m.group(2) == field:
+            return v
+    return next((v for k, v in facts.items() if k.split(": ", 1)[1] == name), None)
+
+
+def _number(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def _boxes(shots):
+    """The boxes that are drawn at the end and weren't when it started."""
+    return [l.removeprefix("a box is drawn around ") for l in app.drawn_changes(shots[0], shots[-1]) if l.startswith("a box is drawn around ")]
+
+
+def check(e, new, old):
+    """One line of a test. Returns None when it holds, or what is wrong, in words he would use."""
+    end, before = new[-1], new[-2] if len(new) > 1 else new[0]
+    if "see" in e:
+        hits = _find(end, e["see"])
+        if not hits:
+            near = [n.get("desc") or n.get("text") for n in end.get("screen", []) if (n.get("desc") or n.get("text")) and n.get("desc") != "Board"]
+            return f"{e['see']!r} isn't on the screen. There is: {', '.join(dict.fromkeys(near[:12])) or 'nothing with a label'}"
+        n = min(hits, key=lambda n: n["w"] * n["h"])
+        for side, name in (("w", "wide"), ("h", "tall")):
+            if e.get(f"max_{side}") is not None and n[side] > e[f"max_{side}"]:
+                return f"{e['see']!r} is {n[side]} {name}, it should be {e[f'max_{side}']} at most"
+            if e.get(f"min_{side}") is not None and n[side] < e[f"min_{side}"]:
+                return f"{e['see']!r} is {n[side]} {name}, it should be {e[f'min_{side}']} at least"
+        if n["x"] < -2 or n["y"] < -2 or n["x"] + n["w"] > end["width"] + 2 or n["y"] + n["h"] > end["height"] + 2:
+            return f"{e['see']!r} sticks out of the screen"
+        if n.get("over"):
+            return f"something lies over {e['see']!r}, so he can't see all of it"
+        for other in e.get("clear_of") or []:
+            for o in _find(end, other):
+                if n["x"] < o["x"] + o["w"] and o["x"] < n["x"] + n["w"] and n["y"] < o["y"] + o["h"] and o["y"] < n["y"] + n["h"]:
+                    return f"{e['see']!r} lies over {other!r}"
+        for key, field, flip in (("enabled", "disabled", True), ("selected", "selected", False)):
+            if e.get(key) is not None and bool(n.get(field)) != (not e[key] if flip else e[key]):
+                return f"{e['see']!r} is {'' if not e[key] else 'not '}{key}"
+        return None
+    if "gone" in e:
+        return f"{e['gone']!r} is still there" if _find(end, e["gone"]) else None
+    if "saved" in e:
+        now, was, name = _value(end, e["saved"]), _value(before, e["saved"]), e["saved"]
+        if "is" in e:
+            same = now == e["is"] or _number(now) is not None and _number(e["is"]) is not None and abs(_number(now) - _number(e["is"])) < 0.51 or str(now).lower() == str(e["is"]).lower()
+            return None if same else f"{name} is {now}, it should be {e['is']}"
+        a, b = _number(was), _number(now)
+        if a is None or b is None:
+            return f"the app saved no {name}"
+        way = e.get("now", "the same")
+        fine = {"the same": abs(a - b) < 0.51, "more": b > a + 0.5, "less": b < a - 0.5}.get(way)
+        return None if fine else f"{name} went from {a:g} to {b:g}, it should be {way}" + (" as before" if way == "the same" else " than before")
+    if "box_around" in e or "no_box_around" in e:
+        drawn, want = _boxes(new), e.get("box_around", e.get("no_box_around"))
+        want = [want] if isinstance(want, str) else want
+        name = want[0] if len(want) == 1 else " and ".join(want) + " together"
+        there = any(d == name or set(re.findall(r"\w+", d)) - {"and", "together"} == set(want) for d in drawn)
+        if there == ("box_around" in e):
+            return None
+        return f"there is {'no' if not there else 'a'} box around {name}. Boxes are around: {'; '.join(drawn) or 'nothing'}"
+    if "like_before" in e:
+        rows = tour.differences([{}] * (len(new) - 1), new, old)
+        return None if not rows else "this should go like in the old app, but now: " + "; ".join(rows[0][1])[:300] + ". Before: " + "; ".join(rows[0][2])[:300]
+    return "this line of the test can't be read"
+
+
+def run(job, new, old):
+    """Uses both apps the way the tests say. Returns (how many hold, how many there are, what is wrong as text)."""
+    tests = job["tests"]
+    got, wrong = app.play(new, [t.get("do") or [] for t in tests], timeout=900)
+    if wrong and not got:
+        return 0, len(tests), "It does not build: " + wrong[:1500]
+    need = [i for i, t in enumerate(tests) if any("like_before" in e for e in t["then"])]
+    was = dict(zip(need, app.play(old, [tests[i].get("do") or [] for i in need], timeout=900)[0])) if need else {}
+    out, fine = [], 0
+    for i, (t, shots) in enumerate(zip(tests, got)):
+        way = " > ".join(app.step_words(s) for s in t.get("do") or []) or "open the board"
+        lost = next((s for s in shots if s.get("crash") or not s.get("ok", True)), None)
+        bad = [lost["note"]] if lost else [w for e in t["then"] if (w := check(e, shots, was.get(i, shots)))]
+        if not lost:
+            bad += [f"the words {c['text']!r} don't fit, he only reads {c['seen']!r}" for c in shots[-1].get("cut") or []][:2]
+        if bad:
+            out.append(f"- {t.get('name') or way}\n  How: {way}\n" + "\n".join(f"  Wrong: {b}" for b in bad))
+        else:
+            fine += 1
+    return fine, len(tests), "\n".join(out)
