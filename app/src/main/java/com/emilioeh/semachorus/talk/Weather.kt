@@ -199,6 +199,10 @@ object Weather {
         if (wantsAdvice(said.text)) " Then give them one clear outfit, piece by piece, that fits those numbers. A good pick here: ${wear(f, days.first().coerceAtMost(f.days.lastIndex), said.text)}. Don't ask what they own." else "") +
         Prompts.turn("user", "${facts(f, days, said.text)}\n\nMy question: ${Prompts.plain(said.text, 400)}" + (verdict(f, days, said.text)?.let { "\nThe answer to it: $it Say that first, in your own words." } ?: "")) + Prompts.ANSWER
 
+    private val bareNumber = Regex("\\b((?:high|low)s? (?:of |around |about |near )+)(-?\\d{1,3})\\b(?! ?(?:°|degrees|%|mph|km|[ap]m\\b|:|to \\d))", RegexOption.IGNORE_CASE)
+    /** "A high of 70 and a low of 48": 70 what? */
+    fun signed(answer: String) = bareNumber.replace(answer) { it.groupValues[1] + it.groupValues[2] + "°" }
+
     private val wet = Regex("\\b(rain\\w*|umbrella|showers?|wet|drizzl\\w*|storm\\w*|snow\\w*)\\b", RegexOption.IGNORE_CASE)
     private val dry = Regex("\\b(no|not|won't|without|isn't|zero|skip|leave|dry|don't|unlikely|low|slim|small|little|only|just|barely|hardly)\\b", RegexOption.IGNORE_CASE)
     private val number = Regex("-?\\d+")

@@ -321,7 +321,7 @@ class GemmaBrain(
             val asked = said.copy(text = text); var out: String? = null
             for (n in 0..1) {
                 val t = Manners.tidy(Prompts.clean(write(Weather.answer(f, days, asked), if (n == 0) .6f else .3f, said.seed + n * 31)))
-                if (t.length in 12..420 && Manners.broken(t) == null && !Manners.sticks(t) && Weather.holds(t, f, days, text)) { out = t; break }
+                if (t.length in 12..420 && Manners.broken(t) == null && !Manners.sticks(t) && Weather.holds(t, f, days, text)) { out = Weather.signed(t); break }
                 note("[weather again: $t]"); steps.end("Not sent: it didn't match the forecast", t); saying(null)
             }
             return Reply(out ?: Weather.plainly(f, days, text), searched = place.full, pages = listOf(Weather.page), from = "the forecast", does = if (answered != null) Does.KnowTown(place.full) else Does.Nothing)

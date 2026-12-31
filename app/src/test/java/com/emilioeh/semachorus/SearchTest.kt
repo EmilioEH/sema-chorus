@@ -75,6 +75,19 @@ class SearchTest {
         assertFalse(Research.canMixUp("• Test: try a hidden spot first.")); assertTrue(Research.canMixUp("• Blipblox: it's for ages 4 to 12.")); assertFalse("a step is no fact about something", Research.canMixUp("2. Design UI/UX: draw every screen before it gets built.")); assertTrue(Research.canMixUp("• Price: about 200 dollars.")); assertFalse(Research.canMixUp("It opened in 1937."))
     }
 
+    @Test fun `your own day isn't on the web, and what a page leaves out is no answer`() {
+        for (x in listOf("Should I take the car or the train then", "should i eat the soup or the salad")) assertFalse(x, Lookup.asksWorth(x))
+        for (x in listOf("should i buy the pixel 11 or the galaxy s26", "should i take a bus or a cab from the airport in denver")) assertTrue(x, Lookup.asksWorth(x))
+        for (x in listOf("• Travel: The provided information doesn't detail specific routes.", "• Trains: The forecasts don't offer specific information regarding delays.")) assertTrue(x, Research.saysNothing(x))
+        for (x in listOf("• Blend: most brands don't include xanthan gum.", "• Bus: the A Line goes to the airport.")) assertFalse(x, Research.saysNothing(x))
+        assertTrue(Research.isTrade("Minimize coupling by having functions handle one job.", "")); assertFalse(Research.isTrade("Couples with a baby need a quick start.", ""))
+    }
+
+    @Test fun `a temperature looks like one`() {
+        assertEquals("Foggy with a high of 70° and a low of 48°.", Weather.signed("Foggy with a high of 70 and a low of 48."))
+        for (x in listOf("A high of 70°F and a low around 48 degrees.", "Wind up to 15 mph, and 40% rain.", "Highs of 60 to 65.")) assertEquals(x, Weather.signed(x))
+    }
+
     @Test fun `no page numbers and dates behind a line`() {
         assertEquals(listOf("• Blend: add 1 teaspoon of xanthan gum.", "• Early: go before the rush.", "• Spring: mid March (after the last frost).", "• Walk: go outside for a bit."),
             Research.lines("- Blend: add 1 teaspoon of xanthan gum (from page 4).\n- Early: go before the rush (Table for Three, 2026-10-05; Lovely Indeed, 2020-06-03).\n- Spring: mid March (after the last frost).\n- Walk: go outside for a bit (Knowles, source 3)."))
