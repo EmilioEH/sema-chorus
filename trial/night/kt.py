@@ -169,6 +169,8 @@ def typed_again(rows, line, show, code):
         r = plain(rows[i])
         if not r:
             continue
+        if i >= line and not any(len(x) > 3 for x in new[j:]):
+            break
         k = next((n for n in range(j, len(new)) if new[n] == r), None)
         if k is None:
             break
