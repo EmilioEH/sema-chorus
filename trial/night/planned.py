@@ -445,11 +445,53 @@ def by_edits(t, me, step, start_text, log, more="", rounds=3):
     return False
 
 
+ONE = """
+
+This is place {i} of {n} of this step{names}. Do only what the step says about this place. The other places are written on their own, before or after, so what they give or need is there."""
+
+
+def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
+    """A step with several short places: each is typed anew on its own, so an answer is one piece of code. Returns True when nothing is missing and it builds."""
+    before, spans, note = t.ws.snapshot(), _spans(step["lines"]), ""
+    for n in range(rounds):
+        bad = ""
+        for i, (a, b) in enumerate(spans, 1):
+            part = {**step, "lines": f"{a}-{b}", "change": ""}  # what the whole step asks for can't be held against one place
+            lo, _ = places(t.ws, start_text, part)[0]
+            rows = t.ws.read(step["file"]).split("\n")
+            tell = lambda **k: ask(**{**k, "todo": points(step.get("change", "")) + ONE.format(i=i, n=len(spans), names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
+            wrong = note
+            for go in range(3):
+                bad = one_answer(t, me, tell, part, start_text, log, wrong)
+                if not bad or bad == SAME:
+                    bad = ""
+                    break
+                wrong = note + f"\n\nAn earlier answer could not be used. {bad[:1500]}"
+            if bad:
+                break
+        if not bad:
+            code = "\n".join("\n".join(t.ws.read(step["file"]).split("\n")[lo - 1:hi]) for lo, hi in places(t.ws, start_text, step))
+            left = [f"{s} Not in it yet: {', '.join(names)}." for s, names in missing(step.get("change", ""), code)]
+            left += [f"Take out {w} again, the step says not to use it." for w in forbidden(step.get("change", ""), code, start_text)]
+            edits = left and split(t, me, {**step, "change": "\n".join(left)}, start_text, log, "\nMost of the step is done already. These points are what is still wrong.", more)
+            if edits:
+                small_edits(t, step, edits, log)
+            bad = t.builds()
+            if not t.built[1] or mend_lines(t, me, step, more, bad, log):
+                return True
+            bad = "It did not build:\n" + bad[:1500]
+        t.ws.restore(before)
+        note = f"\n\nAn earlier try at this step could not be used. {bad[:1800]}"
+    return False
+
+
 def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
     """Lets the models write a step until it builds. Returns what is still wrong, or ''. Every answer is written from a clean page and the code
     as it was: with its own wrong answer in front of it, a small model writes the same thing again. llms: who writes, one after the other."""
     before, note, bad = t.ws.snapshot(), "", ""
     here = places(t.ws, start_text, step)
+    if len(here) > 1 and not step.get("insert") and all(hi - lo < 50 for lo, hi in here) and by_places(t, llms[-1](), ask, step, start_text, log, more):
+        return ""
     if worth_splitting(step, "\n".join(t.ws.read(step["file"]).split("\n")[here[0][0] - 1:here[0][1]]) if len(here) == 1 else None) and by_edits(t, llms[-1](), step, start_text, log, more):
         return ""
     for go in range(fixes + 1):

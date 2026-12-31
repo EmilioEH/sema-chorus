@@ -172,6 +172,12 @@ def without_copies(new, old, above, below):
     return new
 
 
+def around(rows, line):
+    """The name of the function that a line stands in, or that begins right there, or ''."""
+    d = [d for d in declarations("\n".join(rows)) if d["kind"] == "fun" and d["start"] <= line <= d["end"]]
+    return d[-1]["name"] if d else ""
+
+
 def whole(text, lo, hi, most=50):
     """A place that begins or ends in the middle of a short function becomes the whole function: that is easier to write anew than a part with open brackets."""
     rows = text.split("\n")
