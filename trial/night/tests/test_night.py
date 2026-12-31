@@ -787,6 +787,10 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual(["var a by mutableStateOf(true)"], planned.fenced("```kotlin\nvar a by mutableBooleanStateOf(true)\n```"))
         self.assertEqual(["K_MENU_LEFT", "menuLeftState"], planned.NAME.findall("K_MENU_LEFT and `menuLeftState`, AI, Row"))
 
+    def test_a_name_of_another_place_is_not_made_twice(self):
+        from night import planned
+        self.assertEqual(["menuLeft"], planned.remade("var menuLeft: Boolean\n  x = menuLeftState", ["menuLeft", "menuLeftState"]))
+
     def test_a_part_of_a_short_function_becomes_the_whole_one(self):
         text = "fun a() {\n    b()\n}\n\n/** x */\nfun c() {\n    Row {\n        d()\n    }\n    e()\n}\n"
         self.assertEqual((5, 11), kt.whole(text, 5, 9))

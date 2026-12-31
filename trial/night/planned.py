@@ -493,6 +493,11 @@ This is one of {n} places of this step{names}. Do only the points above here.{ot
 OTHERS = """ These names are made at the other places. Use them here as they are, and don't make them here: {names}."""
 
 
+def remade(code, names):
+    """Names that belong to another place and are made in this code all the same."""
+    return [w for w in names if re.search(rf"\b(?:var|val|fun|class|object)\s+(?:\w+\.)?{re.escape(w)}\b", code)]
+
+
 def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
     """A step with several short places: each is typed anew on its own, so an answer is one piece of code. Returns True when nothing is missing and it builds."""
     before, spans, note = t.ws.snapshot(), _spans(step["lines"]), ""
@@ -501,7 +506,7 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
         return False
     log.append({"tool": "share", "args": {}, "told": "\n---\n".join(x or "nothing" for x in shares)})
     for n in range(rounds):
-        bad = ""
+        bad, made = "", []
         for (a, b), mine in zip(spans, shares):
             if not mine:
                 continue
@@ -510,16 +515,22 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
             part = {**step, "lines": f"{a}-{b}", "change": ""}  # what the whole step asks for can't be held against one place
             lo, _ = places(t.ws, start_text, part)[0]
             rows = t.ws.read(step["file"]).split("\n")
-            tell = lambda **k: ask(**{**k, "todo": mine + ONE.format(n=len(spans), others=OTHERS.format(names=", ".join(theirs)) if theirs else "", names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
+            tell = lambda **k: ask(**{**k, "todo": mine + ONE.format(n=len(spans), others=(OTHERS.format(names=", ".join(theirs)) if theirs else "") + ("\nThis is in the file already, written for the other places:\n```\n" + "\n".join(made[-20:]) + "\n```" if made else ""), names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
             wrong = note
+            here, was = t.ws.snapshot(), "\n".join(rows[lo - 1:places(t.ws, start_text, part)[0][1]])
             for go in range(3):
                 bad = one_answer(t, me, tell, part, start_text, log, wrong)
+                now = "\n".join(t.ws.read(step["file"]).split("\n")[slice(lo - 1, places(t.ws, start_text, part)[0][1])])
+                if not bad and go < 2 and (twice := [w for w in remade(now, theirs) if w not in remade(was, theirs)]):
+                    t.ws.restore(here)
+                    bad = f"It makes {', '.join(twice)}. That is done at another place, leave it out here."
                 if not bad or bad == SAME and go:
                     bad = ""
                     break
                 wrong = note + f"\n\nAn earlier answer could not be used. {bad[:1500]}"
             if bad:
                 break
+            made += [r for r in now.split("\n") if r.strip() and r not in was.split("\n")]
         if not bad:
             code = "\n".join("\n".join(t.ws.read(step["file"]).split("\n")[lo - 1:hi]) for lo, hi in places(t.ws, start_text, step))
             left = [f"{s} Not in it yet: {', '.join(names)}." for s, names in missing(step.get("change", ""), code)]
