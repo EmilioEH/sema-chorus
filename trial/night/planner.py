@@ -16,7 +16,7 @@ First decide, for yourself: What does he see and do today, and what then? Which 
 Then write the plan as JSON:
 "sees": what he sees and can do when it is done. One or two sentences.
 "look": only if you can't plan it without seeing more code: up to three names of functions or classes. Then leave "steps" empty.
-"steps": 1 to 4 steps, in an order in which the app builds after each one. Names that a later step uses are made in an earlier one.
+"steps": 1 to 4 steps, as few as it takes, in an order in which the app builds after each one. Every step changes code. Leave out what only checks or keeps something, code does that afterwards. Names that a later step uses are made in an earlier one.
   "goal": what is different after this step. One sentence.
   "file": as it is written above.
   "first", "last": the lines that the helper writes anew, both included, by the numbers above. A whole piece of code that stands by itself, like a whole if, loop or call, 3 to 40 lines.
@@ -33,6 +33,9 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["sees", 
 def wrong_with(d, t):
     """What code can say about a plan before anybody works on it."""
     out = []
+    idle = [s for s in d.get("steps") or [] if re.search(r"\bno (?:code )?changes? (?:is |are )?(?:needed|required|necessary)|\bnothing (?:has )?to change", s.get("change", ""), re.I)]
+    if len(idle) < len(d.get("steps") or []):
+        d["steps"] = [s for s in d["steps"] if s not in idle]  # a step that says there is nothing to do
     for i, s in enumerate(d.get("steps") or [], 1):
         named = re.search(r"[\w./-]+\.\w+", s.get("file", ""))  # it likes to add the lines: "BoardCanvas.kt, lines 119-128"
         p, bad = t._path(named[0] if named else "")

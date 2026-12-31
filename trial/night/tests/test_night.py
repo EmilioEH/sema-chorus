@@ -562,7 +562,9 @@ class PlannerTest(unittest.TestCase):
                 read = staticmethod(lambda p: "x\n" * 200)
             _path = staticmethod(lambda p: (p, "" if p == "a/B.kt" else "no"))
         plan = {"steps": [{"file": "a/B.kt, lines 3-9", "first": 3, "last": 9}, {"file": "a/C.kt", "first": 1, "last": 2}, {"file": "a/B.kt", "first": 190, "last": 400}]}
+        plan["steps"].append({"file": "a/B.kt", "first": 1, "last": 2, "change": "Keep it as is. No change needed here."})
         wrong = planner.wrong_with(plan, T)
+        self.assertEqual(len(plan["steps"]), 3)
         self.assertEqual(plan["steps"][0]["file"], "a/B.kt")
         self.assertEqual([w[:7] for w in wrong], ["Step 2:", "Step 3:"])
 

@@ -103,7 +103,8 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
                 rec["end"] = "every test of the job holds" if fine else "some tests of the job fail"
             elif options.get("drafts") and brief[0]:
                 if options.get("plan"):
-                    v = draft.by_plan(task, ws, start, [lambda: llm(maker, minutes=60), lambda: llm(checker, minutes=60)], lambda: llm(checker), brief, ways, options["old"], log, rec, most=options["drafts"])
+                    v = draft.by_plan(task, ws, start, [lambda: llm(maker, minutes=60), lambda: llm(checker, minutes=60)], lambda: llm(checker), brief, ways, options["old"], log, rec, most=options["drafts"],
+                                      given=json.loads(pathlib.Path(options["given"]).read_text()) if options.get("given") else None)
                 else:
                     v = draft.write(task, ws, start, lambda: llm(maker, minutes=60), lambda: llm(checker), brief, ways, options["old"], log, rec, most=options["drafts"])
                 ws.restore(v.files if v else start)

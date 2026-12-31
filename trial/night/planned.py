@@ -162,6 +162,9 @@ def forbidden(change, code, old):
     return out
 
 
+SAME = "Nothing is different in it."
+
+
 def one_answer(t, me, ask, step, start_text, log, wrong="", think=0):
     """The model writes the places of a step anew. Returns what was wrong with the answer, or ''."""
     at, rows = places(t.ws, start_text, step), t.ws.read(step["file"]).split("\n")
@@ -180,7 +183,7 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0):
         return "It leaves lines out and only says so in a comment. Write every line."
     edits = [(lo, hi, c) for (lo, hi), c, o in zip(at, code, old) if c != o]
     if not edits:
-        return "Nothing is different in it."
+        return SAME
     ok, told = t.put(step["file"], edits)
     log.append({"tool": "Edit", "args": {"file_path": step["file"], "edits": edits}, "told": told[:3000]})
     return "" if ok else told
@@ -227,11 +230,14 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
     before, note, bad = t.ws.snapshot(), "", ""
     for go in range(fixes + 1):
         me = llms[min(go // 3, len(llms) - 1)]()
-        wrong = note
+        wrong, same = note, 0
         for _ in range(3):
             bad = one_answer(t, me, ask, step, start_text, log, wrong, think)
+            same += bad == SAME
             if not bad:
                 break
+            if same == 2 and not missing(step.get("change", ""), start_text):
+                return ""  # it is like that already, as far as code can tell, and the tests come later
             wrong = note + f"\n\nAn earlier answer could not be used. {bad[:1500]}"
         for _ in range(2 if not bad else 0):
             # What it left out is a small step of its own, with its code so far as the start.
