@@ -34,7 +34,8 @@ def wrong_with(d, t):
     """What code can say about a plan before anybody works on it."""
     out = []
     for i, s in enumerate(d.get("steps") or [], 1):
-        p, bad = t._path(s.get("file", ""))
+        named = re.search(r"[\w./-]+\.\w+", s.get("file", ""))  # it likes to add the lines: "BoardCanvas.kt, lines 119-128"
+        p, bad = t._path(named[0] if named else "")
         if bad or t.ws.clean(p) is None:
             out.append(f"Step {i}: there is no file {s.get('file')!r}.")
             continue
@@ -67,5 +68,6 @@ def make(t, task, brief, llm, lessons=(), think=3000):
             bad = wrong_with(d, t)
             if not bad:
                 return {"wish": task["request"], "sees": d["sees"], "steps": [{"goal": s["goal"], "file": s["file"], "lines": f"{s['first']}-{s['last']}", "change": s["change"]} for s in d["steps"]]}
-            note = "\n\nAn earlier plan could not be used:\n" + "\n".join(bad)
+            note = "\n\nThis was your plan:\n" + r["content"] + "\n\nOnly this is wrong with it, put it right and keep the rest:\n" + "\n".join(bad)
+            think = min(think, 800)
     return None

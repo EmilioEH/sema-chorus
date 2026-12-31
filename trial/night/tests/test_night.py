@@ -552,6 +552,21 @@ class StepWordsTest(unittest.TestCase):
         self.assertEqual(planned.fenced("I can't do that."), [])
 
 
+class PlannerTest(unittest.TestCase):
+    def test_a_file_name_with_lines_behind_it(self):
+        from night import planner
+
+        class T:
+            class ws:
+                clean = staticmethod(lambda p: p)
+                read = staticmethod(lambda p: "x\n" * 200)
+            _path = staticmethod(lambda p: (p, "" if p == "a/B.kt" else "no"))
+        plan = {"steps": [{"file": "a/B.kt, lines 3-9", "first": 3, "last": 9}, {"file": "a/C.kt", "first": 1, "last": 2}, {"file": "a/B.kt", "first": 190, "last": 400}]}
+        wrong = planner.wrong_with(plan, T)
+        self.assertEqual(plan["steps"][0]["file"], "a/B.kt")
+        self.assertEqual([w[:7] for w in wrong], ["Step 2:", "Step 3:"])
+
+
 class PlannedTest(unittest.TestCase):
     """The way through a planned job, with a model and an app made of paper."""
 
