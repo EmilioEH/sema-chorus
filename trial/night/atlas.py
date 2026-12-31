@@ -25,8 +25,13 @@ class Atlas:
             m = re.search(r"^package ([\w.]+)", read(f), re.M)
             by_name[(m.group(1).replace(".", "/") if m else "") + "/" + f.rsplit("/", 1)[-1]] = f
         self.often = collections.Counter()
-        had, start = set(), set()
+        had, start, self.askers = set(), set(), collections.Counter()
         for steps, shots in rows:
+            for shot in shots:
+                for at in shot.get("asked") or []:
+                    f, n = at.rsplit(":", 1)
+                    if f in by_name:
+                        self.askers[(by_name[f], int(n))] += 1
             for k, shot in enumerate(shots[:2]):
                 if k == 0 or steps[0]["do"] == "unfold":
                     start |= {(by_name[f], n) for f, v in (shot.get("ran") or {}).items() if f in by_name for n in v}
@@ -58,6 +63,15 @@ class Atlas:
     def part_menu(self):
         return [f"{n}: {d['doc'][:130] or 'no note'}" for n, (_, d) in self.parts.items()]
 
+    def ai(self, most=4):
+        """Who asks the app's own AI: [(file, declaration, lines)], the closest to the question first."""
+        out = {}
+        for f, n in self.askers:
+            d = max((d for d in kt.declarations(self.read(f)) if d["start"] <= n <= d["end"]), key=lambda d: d["start"], default=None)
+            if d:
+                out.setdefault((f, d["start"]), (f, d, []))[2].append(n)
+        return list(out.values())[:most]
+
     def places(self, i, most=6):
         """Where way i is handled: [(weight, file, declaration, its telling lines)], the most telling first."""
         steps, shots, ran = self.ways[i]
@@ -76,7 +90,8 @@ class Atlas:
                     inside[(d["start"], d["name"])].append((n, d))
             for hits in inside.values():
                 lines = sorted(n for n, _ in hits)
-                out.append((sum(1 / self.often[(f, n)] for n in lines), f, hits[0][1], lines))
+                # Rare counts more than long: one line that runs only here says more than a whole panel that shows often.
+                out.append((max(1 / self.often[(f, n)] for n in lines) * len(lines) ** 0.5, f, hits[0][1], lines))
         return sorted(out, key=lambda x: -x[0])[:most]
 
     def draws(self, i, most=4):
@@ -99,8 +114,8 @@ class Atlas:
     def happens(self, i):
         """What the last touch of way i does in the app as it is, in a few words."""
         steps, shots, _ = self.ways[i]
-        lines = [tour.PLACE.sub("", l.strip()) for l in tour._lines(tour._sizes(tour._items(app._step(shots[-2], shots[-1]))))]
-        keep = [l.removesuffix(", proportions changed") for l in lines if not l.startswith(("The drawing", "moved: ", "No buttons or words", "saved camera", "saved place"))]
+        lines = [tour.PLACE.sub("", l.strip()).replace(", proportions changed", "") for l in tour._lines(tour._sizes(tour._items(app._step(shots[-2], shots[-1]))))]
+        keep = [l for l in lines if not l.startswith(("The drawing", "moved: ", "No buttons or words", "saved camera", "saved place"))]
         moved = [l for l in lines if l.startswith("saved place")]
         first = [l for l in keep if l.startswith(("saved ", "the letters"))] + moved
         rest = [re.sub(r"^\+? ?\[\w+\] | in a window on top, use its words", "", l) for l in keep if l not in first and not l.startswith("gone: ") and l != "The screen now:"]
@@ -189,7 +204,12 @@ def brief(a, d, lines=180):
         weight[(f, x["start"])], where[(f, x["start"])] = 9, (x, list(range(x["start"], x["end"] + 1)))
         for g, n in used:
             weight[(g, -n)], where[(g, -n)] = 8, ({**x, "start": max(1, n - 12), "end": n + 14, "line": n}, [n])
-    for rank, i in enumerate(d["ways"]):
+    ways = list(d["ways"])
+    for i in d["ways"]:  # what happens with nothing in a box and with words in it belong together
+        steps = a.ways[i][0]
+        if steps[-1]["do"] == "type":
+            ways += [j for j, (s, _, _) in enumerate(a.ways) if j not in ways and s[:-1] == steps[:-1] and s[-1]["do"] == "type" and s[-1].get("target") == steps[-1].get("target")]
+    for rank, i in enumerate(ways[:4]):
         spots = a.places(i)
         out.append(f"- {gesture(a.ways[i][0])}: {a.happens(i)}\n  runs, the most telling first: " + "; ".join(f"{x['in'] + '.' if x['in'] else ''}{x['name']} ({f.rsplit('/', 1)[-1]} {x['start']}-{x['end']})" for _, f, x, _ in spots))
         pens = a.draws(i)
@@ -202,6 +222,12 @@ def brief(a, d, lines=180):
         for w, f, x, hit in spots:
             weight[(f, x["start"])] += w / top / (rank + 1)
             where[(f, x["start"])] = (x, hit)
+    helpers = a.ai() if app.AI else []
+    for k, (f, x, hit) in enumerate(helpers[1:], 1):  # the first one only passes the question on
+        weight[(f, x["start"])] += 0.4 / k
+        where.setdefault((f, x["start"]), (x, hit))
+    if helpers:
+        out.append("- the app's own AI is asked by: " + "; ".join(f"{x['in'] + '.' if x['in'] else ''}{x['name']} ({f.rsplit('/', 1)[-1]} {x['start']}-{x['end']})" for f, x, _ in helpers))
     head, out = "\n".join(out) + "\n", ["The code that runs there, as it is now. Don't read it again:"]
     left = lines
     for (f, start), _ in weight.most_common():

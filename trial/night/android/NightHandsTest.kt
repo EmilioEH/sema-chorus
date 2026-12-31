@@ -63,7 +63,11 @@ class NightHandsTest {
     private var asked = 0
     private var patient = false
 
+    private val askers = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+
     private fun answer(prompt: String): String {
+        Throwable().stackTrace.filter { it.className.startsWith("com.emilioeh.cudo.") && "Night" !in it.className && it.lineNumber > 0 }
+            .forEach { askers += it.className.substringBefore('$').substringBeforeLast('.').replace('.', '/') + "/" + it.fileName + ":" + it.lineNumber }
         val names = listOf("Garden plans", "Trip notes", "Team goals", "Budget ideas", "Launch steps", "Kitchen list", "Reading corner", "Summer photos", "Paint colors",
             "Movie night", "Moving day", "School week", "Bird walk", "Tool shed", "Music mix", "Tea party", "Camp gear", "Bike routes")
         val n = asked++
@@ -436,6 +440,7 @@ class NightHandsTest {
         .put("middle", JSONArray(listOf(middle().x.toDouble(), middle().y.toDouble())))
         .put("screen", screen()).put("cut", cut()).put("saved", saved())
         .put("picture", if (folded) picture(416, 657) else picture(711, 942))
+        .put("asked", JSONArray(askers.toList().also { askers.clear() }))
         .put("ran", ran())  // last, because taking the picture is what draws
 
     @Test fun play() {
