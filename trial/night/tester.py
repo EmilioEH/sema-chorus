@@ -153,8 +153,21 @@ def _most(ask, good, llm, votes, looks=None, **kw):
     return next((d for d in looks if good(d) == stands), looks[0])
 
 
+_judged = {}  # the last verdict, by the exact words it was about
+
+
 def judge_each(task, told, llm, most=10, think=0, votes=3):
-    """The verdict in small steps: each thing he wants, against everything that was seen, and each difference alone for what got lost."""
+    """The verdict in small steps: each thing he wants, against everything that was seen, and each difference alone for what got lost.
+    The very same facts are not judged twice, that only costs time and lets a chance no throw away a right version."""
+    key = (task["request"], told)
+    if key not in _judged:
+        v = _judge_each(task, told, llm, most, think, votes)
+        _judged.clear()
+        _judged[key] = v
+    return _judged[key]
+
+
+def _judge_each(task, told, llm, most, think, votes):
     board = " ".join(re.findall(r"[\w-]+(?: and [\w-]+)+ are a group\.", next((l for l in told.splitlines() if l.startswith("On the board: ")), "")))
     board = "\n".join([board] * bool(board) + [l for l in told.splitlines() if l == tour.NO_AI or l == tour.WRAPS])
     wanted, bad, parts, rows = [], [], [], []

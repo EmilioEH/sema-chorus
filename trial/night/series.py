@@ -114,6 +114,8 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
                 passed, report = t.check() if v else (False, "")
                 if v and v.yes and passed:
                     t.summary, rec["end"] = v.sees, "a version that works"
+                elif options.get("plan"):  # the closest one, said as it is: hours of small edits never got one right
+                    t.summary, rec["end"] = v.sees if v else "", "no version was right, this is the closest one"
                 else:
                     if v:
                         t.extra = ("\n\nYou already worked on this.\n\nYour change so far:\n" + t.change()[:9000] + "\n\nThe last check said: " + report[:2500]
@@ -133,14 +135,15 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
         rec["verdicts"] = []
         if rec["diff"] and rec["fell_back"] != "does not work":
             # Somebody else tests it. What they find goes back once or twice, while the change is still fresh.
-            for round_ in range(options.get("rounds", 3)):
+            rounds = 1 if options.get("plan") else options.get("rounds", 3)
+            for round_ in range(rounds):
                 try:
                     found = tester.look_around(ws.work, options.get("old"), log)
                     v = tester.test({**task, "request": task["request"] + ("\n\n" + spec if spec else "")}, ws.work, llm(checker), log, rec["summary"], old=options.get("old"), found=found)
                 except M.OutOfTime:
                     break
                 rec["verdicts"].append({k: v[k] for k in ("works", "problems", "asked_for")} | {"by": checker, "round": round_})
-                if v["works"] or stop - time.time() < 20 * 60 or round_ + 1 >= options.get("rounds", 3) or not v["problems"]:
+                if v["works"] or stop - time.time() < 20 * 60 or round_ + 1 >= rounds or not v["problems"]:
                     break
                 fix = coder.Try(task, ws, llm(maker, minutes=60), log, spec=spec, limit=options.get("limit", 26_000), past=past, old=options.get("old"), max_turns=45, brief=(brief[0], ""),
                                 notes=said + f"You already made this change:\n{ws.diff()[:9000]}\n\nSomeone used the app and found:\n" + "\n".join("- " + p for p in v["problems"]) + "\nFix that. Look for the real cause first.\n")
