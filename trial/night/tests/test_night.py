@@ -208,6 +208,18 @@ class Trying(unittest.TestCase):
         t.do("Edit", json.loads(call["arguments"]))
         self.assertIn("label + 1", t.change())
 
+    def test_a_line_the_check_named_is_not_forgotten(self):
+        t = coder.Try({"request": "x"}, project(), None, [])
+        edit = lambda a, b: t.do("Edit", {"file_path": "MiniMap.kt", "old_string": a, "new_string": b})
+        edit("        Text(label)", "        Text(label, Modifier.fillMaxWidth())\n        Text(label, Modifier.fillMaxSize())")
+        t.named = [b.split(": ", 1)[1] for b in t.stretched()]
+        self.assertEqual(len(t.named), 2)
+        edit("Text(label, Modifier.fillMaxSize())", "Text(label)")
+        self.assertIn("fillMaxWidth", t.nudge("Edit"))
+        self.assertTrue(t.brooding())
+        edit("Text(label, Modifier.fillMaxWidth())", "Text(label)")
+        self.assertEqual(t.nudge("Edit"), "")
+
     def test_calls_written_as_text(self):
         got = model.stray_calls('<tool_call>\n<function=Grep>\n<parameter=pattern>\nMini\n</parameter>\n</function>\n</tool_call>', ["Grep"])
         self.assertEqual(json.loads(got[0]["function"]["arguments"]), {"pattern": "Mini"})
