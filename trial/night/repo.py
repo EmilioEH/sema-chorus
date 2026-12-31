@@ -100,6 +100,12 @@ class Project:
         if not old.strip():
             return False, "old_string is empty. Give the exact lines to replace."
         n = text.count(old)
+        if n == 0 and self._loose(text, old) is None:
+            # Off by a comma at the end: both texts have it, the file doesn't.
+            a, b = old.rstrip(), new.rstrip()
+            if a[-1:] in ",;" and b[-1:] == a[-1:] and (text.count(a[:-1]) == 1 or self._loose(text, a[:-1]) is not None):
+                old, new = a[:-1], b[:-1]
+                n = text.count(old)
         if n == 0:
             hit = self._loose(text, old)
             if hit is None:

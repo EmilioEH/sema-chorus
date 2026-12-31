@@ -108,6 +108,13 @@ class Editing(unittest.TestCase):
         self.assertIn("Icons has no Folded. It has: Fold, Map", self.p.explain(f"e: {self.f}:13:20 Unresolved reference 'Folded'."))
 
 
+class Commas(unittest.TestCase):
+    def test_a_comma_too_much_at_the_end_does_not_stop_an_edit(self):
+        t = coder.Try({"request": "x"}, project(), None, [])
+        self.assertIn("Saved", t.do("Edit", {"file_path": "MiniMap.kt", "old_string": "        Text(label),", "new_string": "        Text(label + 2),"}))
+        self.assertIn("+        Text(label + 2)\n", t.change())
+
+
 class Telling(unittest.TestCase):
     def test_only_changes_are_told(self):
         n = {"kind": "button", "text": "", "desc": "Hide map", "value": "", "x": 1, "y": 2, "w": 48, "h": 48}
