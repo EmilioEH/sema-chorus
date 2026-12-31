@@ -110,6 +110,7 @@ class Try:
         self.good = None         # the last files that compiled and passed
         self.used_app = None     # (text of the change, what was seen)
         self.refused = self.same_said = 0
+        self.pinned = False
         self.reads, self.toured, self.idle, self.trouble, self.effort, self.built, self.extra, self._facts, self.loose = [], None, 0, False, None, None, "", None, None
         self.phone = app.Phone(ws.work, old)
         self.stats = {"edits": 0, "refused_edits": 0, "checks": 0, "broken_builds": 0, "app": 0, "restarts": 0, "reviews": []}
@@ -183,7 +184,7 @@ class Try:
 
     def brooding(self):
         """It has a plan or a change to repair, and has only been looking for a while."""
-        enough = 3 if self.change() else 4
+        enough = 4 if not self.change() else 1 if self.pinned else 3
         return (self.change() or self.stats["restarts"]) and self.idle >= enough and (self.idle - enough) % 3 == 0
 
     def act(self, messages, ts):
@@ -206,6 +207,7 @@ class Try:
         if name in ("Check", "Finish"):
             self.trouble = True  # there is something to work out now
         if name in ("Edit", "Write", "Check", "UseApp", "Finish"):
+            self.pinned = self.pinned and name in ("Check", "Finish")
             self.idle = 0
             return ""
         self.idle += 1
@@ -481,6 +483,7 @@ class Try:
     def t_check(self, **_):
         passed, report = self.check()
         loose = self.repo.loose_ends(self.change()) if passed else []
+        self.pinned = not passed or bool(loose)  # code can name the very lines: then one look is enough
         if loose:
             report += "\n\nNot finished: " + "; ".join(loose[:5]) + "."
             if loose != self.loose:  # trying the app takes minutes, so the first time this is enough
@@ -491,7 +494,8 @@ class Try:
             report += "\n\nWhat he would notice:\n" + told
             big = self.stretched() if re.search(r"[Ss]omething new.* lies over", told) else []
             if big:
-                report += "\nThe likely reason, in your own new lines:\n" + "\n".join(big) + "\nfillMax... stretches a part as far as it can, here over the whole screen. Take it out, or give the part a width and height of its own."
+                self.pinned = True
+                report += "\nThe likely reason, in your own new lines:\n" + "\n".join(big) + "\nfillMax... stretches a part as far as it can, here over the whole screen. Take it out, or give the part a width and height of its own. Make that edit first."
             if not n:
                 report += "\nSo nothing on the screen leads to what you made. If it needs a button or a tap to start, that is missing: it has to be there on the screen as he sees it when he opens the app."
         return report
