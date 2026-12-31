@@ -155,6 +155,16 @@ class WebCoderTest {
         ws.write("app.js", "let items = kit.load('items', []);\nitems.forEach(show);"); assertTrue(WebCoder.unwired(ws).single().contains("push"))
         for (add in listOf("items.push(x)", "items = [...items, x]", "items = [x, ...items]", "items = items.concat(x)", "items[items.length] = x")) { ws.write("app.js", "let items = kit.load('items', []);\ngo.onclick = () => { $add; kit.save('items', items); };"); assertEquals(add, emptyList<String>(), WebCoder.unwired(ws)) }
     }
+    @Test fun `every kind of app has an example that follows its own rules`() {
+        val ws = Workspace(java.nio.file.Files.createTempDirectory("example").toFile()); ws.initWebStarter("Example")
+        for (e in Examples.all) { ws.write("index.html", "<body>${e.html}<script src=\"app.js\"></script></body>"); ws.write("app.js", e.js)
+            assertEquals(e.about, emptyList<String>(), WebCoder.unwired(ws) + WebCoder.popups(ws) + Kit.unknown(ws)); assertEquals(e.about, e.js, Kit.changeable(e.js))
+            Regex("at\\(\"([\\w-]+)\"\\)").findAll(e.js).forEach { assertTrue("${e.about}: ${it.value}", "id=\"${it.groupValues[1]}\"" in e.html) } }
+        fun kind(words: String) = Examples.of(words)?.about.orEmpty()
+        assertEquals("a pasta timer", kind("a timer for my tea")); assertEquals("a pasta timer", kind("something that tells me how long the laundry still needs"))
+        assertEquals("repairs for every room", kind("By person\nsomewhere to keep gift ideas for people")); assertTrue("filters" in kind("so I know which plant needs water today\nI forget which one I watered"))
+        assertTrue("paint" in kind("helps me remember what i put in the freezer, like what it is and when i put it in")); assertTrue("pages" in kind("I want to count my pushups every day")); assertEquals("a list of birds", kind("a shopping list")); assertEquals("", kind("an app that splits the dinner bill with friends")); assertEquals("", kind("a dice for board games"))
+    }
     @Test fun `someone who asks how old things are gets ages, and no box about saving`() {
         val said = WebCoder.knowHow("make me an app that helps me remember what i put in the freezer, like what it is and when i put it in").joinToString("\n")
         assertTrue("How old things are" in said && "Lists:" in said); assertTrue("A check box shows what is saved" !in said)
