@@ -359,9 +359,23 @@ def set_later(t, step, said, log):
     return ok
 
 
+def no_such_argument(t, step, said, log):
+    """An argument that the function doesn't take, on a line of its own, and the step says nothing about it: it goes."""
+    rows, out = t.ws.read(step["file"]).split("\n"), []
+    for n, name in re.findall(re.escape(step["file"].rsplit("/", 1)[-1]) + r":(\d+):\d+[: ]+No parameter with name '(\w+)' found", said):
+        line = rows[int(n) - 1]
+        if re.fullmatch(rf"\s*{name} = [^\n]*,?", line) and coder_kt.open_ends(line) == ("", "") and not re.search(rf"\b{name}\b", step.get("all", step.get("change", ""))):
+            out.append(int(n))
+    if not out:
+        return False
+    ok, _ = t.put(step["file"], [(n, n, "") for n in sorted(set(out))])
+    log.append({"tool": "Edit", "args": {"by": "code, no such argument"}, "told": "Taken out: " + " / ".join(rows[n - 1].strip() for n in sorted(set(out)))})
+    return ok
+
+
 def mend_lines(t, me, step, more, said, log, most=24):
     """The compiler names the lines. So the model gets only those, with a line around them, and writes them anew. Returns True when it builds."""
-    if set_later(t, step, said, log):
+    if no_such_argument(t, step, said, log) | set_later(t, step, said, log):
         said = t.builds()
         if not t.built[1]:
             return True
@@ -757,7 +771,7 @@ def put_new(t, me, ask, new, log, note="", theirs=()):
         bad = one_answer(t, me, ask, new, base, log, wrong, strict=go < 2)
         if not bad:
             old = base.split("\n")
-            fresh = "\n".join(x for x in t.ws.read(new["file"]).split("\n") if x not in old)
+            fresh = "\n".join(x for x in t.ws.read(new["file"]).split("\n") if x not in old and not x.startswith("import "))
             if not any(x.strip() and not x.strip().startswith(("//", "*", "/*")) for x in fresh.split("\n")):
                 t.ws.restore(here)
                 bad, wrong = "It has no code in it.", note + "\n\nAn earlier answer could not be used. It was only a comment. Write the code."
@@ -770,7 +784,7 @@ def put_new(t, me, ask, new, log, note="", theirs=()):
                 bad_ = [i for i, x in enumerate(now, 1) if x not in old and re.fullmatch(rf"\s*\.{re.escape(w)}\w*\([^()]*\)", x)]
                 if bad_ and t.put(new["file"], [(i, i, "") for i in bad_])[0]:
                     log.append({"tool": "Edit", "args": {"by": "code, not to be used"}, "told": f"Taken out: {w}"})
-                    fresh = "\n".join(x for x in t.ws.read(new["file"]).split("\n") if x not in old)
+                    fresh = "\n".join(x for x in t.ws.read(new["file"]).split("\n") if x not in old and not x.startswith("import "))
             no = forbidden(new.get("all", new["change"]), fresh, base)
             if not twice and not again and not no or go == 2 and not twice:
                 return ""

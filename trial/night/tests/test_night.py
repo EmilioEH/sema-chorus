@@ -915,6 +915,24 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual(good, planned.as_it_was(was, new.replace("state(p)", "state(q)"), "Make a a plain value. Everything that reads a stays, and so do prefs and fold."))
         self.assertEqual(new, planned.as_it_was(was, new, "Make fold a plain state object."))
 
+    def test_a_box_without_content_aligns_nothing(self):
+        line = "Box(\n    Modifier.width(1.dp),\n    contentAlignment = Alignment.Center,\n)"
+        self.assertEqual("Box(\n    Modifier.width(1.dp),\n)", kt.empty_boxes("", line))
+        self.assertEqual(line + " {\n}", kt.empty_boxes("", line + " {\n}"))
+        self.assertEqual(line, kt.empty_boxes(line, line))
+
+    def test_an_argument_that_nobody_takes_goes(self):
+        from night import planned
+        class T:
+            ws = types.SimpleNamespace(read=lambda f: "Box(\n    Modifier,\n    align = Center,\n)")
+            def put(self, f, edits):
+                self.edits = edits
+                return True, "Saved"
+        t, said = T(), "e: x/A.kt:3:5 No parameter with name 'align' found."
+        self.assertTrue(planned.no_such_argument(t, {"file": "x/A.kt", "change": "Add a Box."}, said, []))
+        self.assertEqual([(3, 3, "")], t.edits)
+        self.assertFalse(planned.no_such_argument(t, {"file": "x/A.kt", "change": "Add a Box with align."}, said, []))
+
     def test_state_that_is_set_later_is_var(self):
         from night import planned
         class T:

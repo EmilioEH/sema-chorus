@@ -182,6 +182,29 @@ def typed_again(rows, line, show, code):
     return at + 1, last + 1, code
 
 
+def empty_boxes(before, after):
+    """A Box without { } takes a modifier and nothing else: contentAlignment there doesn't compile, and there is no content to align."""
+    old = set(before.split("\n"))
+    for _ in range(6):
+        bare = blank(after)
+        for m in re.finditer(r"(?<![\w.])Box\(", bare):
+            depth, end = 0, None
+            for i in range(m.end() - 1, len(bare)):
+                depth += (bare[i] in "([{") - (bare[i] in ")]}")
+                if depth == 0:
+                    end = i
+                    break
+            if end is None or re.match(r"\s*\{", bare[end + 1:]) or re.search(r"\bcontent\s*=", bare[m.end():end]):
+                continue
+            gone = re.search(r"\n[ \t]*contentAlignment = Alignment\.\w+,?(?=\n)", after[m.end():end + 1])
+            if gone and (gone[0].strip("\n") not in old or after[m.start():end + 1] not in before):
+                after = after[:m.end() + gone.start()] + after[m.end() + gone.end():]
+                break
+        else:
+            return after
+    return after
+
+
 def hoist_consts(before, after):
     """A new `const val` inside of a function or between its parameters can't be there. It goes on a line of its own in front of the outermost function."""
     had = set(re.findall(r"\bconst val (\w+)", before))
