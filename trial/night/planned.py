@@ -22,6 +22,20 @@ Write this step now, as JSON:
 "edits": every edit this step needs: "file" as it is written above, "first_line", "first_text", "last_line", "last_text", "new_string". The texts are how those two lines start, up to the first quote mark in them. The numbers are the ones above, also after an earlier edit. Empty only if you asked to look at something first."""
 
 
+REPAIR = """His wish: {wish}
+
+The work was planned like this, and all of it is in:
+{plan}
+
+Code used the app and found:
+{said}{code}
+
+Look for the reason first. Then write only the edits that put it right, as JSON:
+"sees": what will be different. One sentence.
+"look": only if you can't write it without seeing more code: up to three names of functions or classes. Else an empty list.
+"edits": "file" as it is written above, "first_line", "first_text", "last_line", "last_text", "new_string". The texts are how those two lines start, up to the first quote mark in them."""
+
+
 def _spans(text):
     return [tuple(map(int, s.split("-"))) for s in re.findall(r"\d+-\d+", str(text))]
 
@@ -53,37 +67,37 @@ def code_of(ws, start_text, step, room=6):
     return "\n".join(f"{step['file']}, lines {lo}-{hi}:\n" + "\n".join(f"{n:5}\t{rows[n - 1]}" for n in range(lo, hi + 1)) for lo, hi in places(ws, start_text, step, room))
 
 
-def one_step(t, me, messages, log, fixes=3, within=None):
-    """Lets the model write until it builds. Returns what is still wrong, or ''."""
-    looked, cut, said = 0, False, "It never wrote an edit."
-    tries = 0
-    while tries <= fixes:
-        r = me.chat(messages, schema=draft.SCHEMA, max_tokens=3500, think=900, role="step", temperature=0.7, effort="low")
+def one_step(t, llm_for, ask, log, fixes=4, within=None):
+    """Lets the model write until it builds. Returns what is still wrong, or ''. ask() is the question with the code as it is now.
+    Every answer is written from a clean page: with its own wrong answer in front of it, a small model writes the same thing again."""
+    seen, wrong, looked, said, me = "", "", 0, "It never wrote an edit.", llm_for()
+    for _ in range(fixes + 3):
+        r = me.chat([{"role": "system", "content": draft.SYSTEM}, {"role": "user", "content": ask() + seen + wrong}],
+                    schema=draft.SCHEMA, max_tokens=3500, think=900, role="step", temperature=0.7, effort="low")
         d = M.load(r["content"])
         if not isinstance(d, dict):
-            tries += 1
-            said = "It wrote nothing that can be read."
-            messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + draft.AGAIN}
-            continue
-        messages.append({"role": "assistant", "content": r["content"]})
-        if d.get("look") and not d.get("edits") and looked < 2:
+            wrong, said = "\n\n" + draft.AGAIN, "It wrote nothing that can be read."
+        elif d.get("look") and not d.get("edits") and looked < 2:
             looked += 1
-            messages.append({"role": "user", "content": draft.look_up(t.repo, d["look"]) + "\n\nNow write the edits."})
+            seen += "\n\nYou asked to see this:\n" + draft.look_up(t.repo, d["look"]) + "\nNow write the edits."
             continue
-        if not d.get("edits") and r["thoughts"] and not cut:
-            cut = True
-            messages.append({"role": "user", "content": f"There is no edit in it. This is how far you had thought:\n{r['thoughts'][-2500:]}\n\nThat is enough thinking. Write the edits now."})
-            continue
-        tries += 1
-        before = t.change()
-        refused = draft.put_in(t, d.get("edits") or [], log, within and within())
-        if refused or t.change() == before:
-            said = "\n".join(refused) or "Nothing changed." + (" Only the lines you were shown belong to this step." if within else "")
+        elif not d.get("edits"):
+            wrong = f"\n\nYou already thought about it:\n{r['thoughts'][-2000:]}\n\nThat is enough thinking. Write the edits now." if r["thoughts"] else ""
         else:
-            said = t.builds()
-            if not t.built[1]:
-                return ""
-        messages.append({"role": "user", "content": f"Code put your edits in and built the app. This is still wrong:\n{said[:4000]}{t.changed_code()[:6000] if t.change() else ''}\n\nThe edits that were made are saved. Write only the edits that put it right, in the same form."})
+            before = t.change()
+            refused = draft.put_in(t, d["edits"], log, within and within())
+            changed = t.change() != before
+            if changed:
+                said = t.builds()
+                if not t.built[1]:
+                    return ""
+                wrong = f"\n\nPart of this is already in the code above, but the app does not build:\n{said[:3000]}\nWrite only the edits that put it right."
+            else:
+                said = "\n".join(refused) or "Nothing changed." + (" Only the lines you were shown belong to this step." if within else "")
+                wrong = f"\n\nAn earlier answer could not be used:\n{said[:2500]}"
+        fixes -= 1
+        if fixes < 0:
+            break
     return said
 
 
@@ -103,14 +117,12 @@ def work(job, task, ws, start, llm_for, old, log, out, most=3, repairs=4):
         stuck = ""
         for k, s in enumerate(job["steps"], 1):
             more = "\n" + draft.look_up(t.repo, s["also"]) + "\n" if s.get("also") else ""
-            ask = ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], change=s.get("change", ""),
-                             where="The code there, as it is now:\n" + code_of(ws, first[s["file"]], s) + "\n", more=more)
-            stuck = one_step(t, llm_for(), [{"role": "system", "content": draft.SYSTEM}, {"role": "user", "content": ask}], log,
-                             within=lambda: {s["file"]: places(ws, first[s["file"]], s)})
+            stuck = one_step(t, llm_for, lambda: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], change=s.get("change", ""),
+                                                            where="The code there, as it is now:\n" + code_of(ws, first[s["file"]], s) + "\n", more=more),
+                             log, within=lambda: {s["file"]: places(ws, first[s["file"]], s)})
             rec["steps"].append(stuck or "done")
             if stuck:
                 break
-        messages = None
         for r in range(repairs + 1):
             if stuck:
                 break
@@ -129,10 +141,8 @@ def work(job, task, ws, start, llm_for, old, log, out, most=3, repairs=4):
                 best = (fine, ws.snapshot())
             if r == repairs:
                 break
-            messages = [{"role": "system", "content": draft.SYSTEM}, {"role": "user", "content":
-                f"His wish: {job['wish']}\n\nThe work was planned like this, and all of it is in:\n{plan}\n\nCode used the app and found:\n{said[:5000]}{t.changed_code()[:9000]}\n\n"
-                "Look for the reason first. Then write only the edits that put it right, as JSON with \"sees\", \"look\" and \"edits\"."}]
-            stuck = one_step(t, llm_for(), messages, log, fixes=2)
+            if one_step(t, llm_for, lambda: REPAIR.format(wish=job["wish"], plan=plan, said=said[:5000], code=t.changed_code()[:9000]), log, fixes=3):
+                ws.restore(best[1])  # a repair that doesn't build is thrown away
         rec["diff"] = ws.diff()[:9000]
     if best[1]:
         ws.restore(best[1])
