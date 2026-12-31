@@ -154,6 +154,57 @@ def same_ends(new, old):
     return new
 
 
+def typed_again(rows, line, show, code):
+    """Asked for new lines in front of [line] only, a model types the lines above once more with the new ones among them. Fine when every old line is
+    still there, in its order. Returns (first line, last line, the code) for an edit, or None."""
+    def plain(x):
+        return x.strip() if not x.strip().startswith(("//", "*", "/*")) else ""
+    new = [plain(x) for x in code.split("\n")]
+    first = next((x for x in new if len(x) > 3), None)
+    starts = [i for i in range(max(0, line - 1 - show), line - 1) if plain(rows[i]) == first]
+    if len(starts) != 1:
+        return None
+    at, last, j = starts[0], None, 0
+    for i in range(at, min(len(rows), line + 6)):
+        r = plain(rows[i])
+        if not r:
+            continue
+        if i >= line and not any(len(x) > 3 for x in new[j:]):
+            break
+        k = next((n for n in range(j, len(new)) if new[n] == r), None)
+        if k is None:
+            break
+        j, last = k + 1, i
+    if last is None or last < line - 2 or line - 1 - at < 3 or any(len(x) > 3 for x in new[j:]) or open_ends(code) != open_ends("\n".join(rows[at:last + 1])):
+        return None
+    while at and rows[at - 1].strip().startswith(("//", "*", "/*")) and code.lstrip().startswith(("//", "*", "/*")):
+        at -= 1
+    return at + 1, last + 1, code
+
+
+def empty_boxes(before, after):
+    """A Box without { } takes a modifier and nothing else: contentAlignment there doesn't compile, and there is no content to align."""
+    old = set(before.split("\n"))
+    for _ in range(6):
+        bare = blank(after)
+        for m in re.finditer(r"(?<![\w.])Box\(", bare):
+            depth, end = 0, None
+            for i in range(m.end() - 1, len(bare)):
+                depth += (bare[i] in "([{") - (bare[i] in ")]}")
+                if depth == 0:
+                    end = i
+                    break
+            if end is None or re.match(r"\s*\{", bare[end + 1:]) or re.search(r"\bcontent\s*=", bare[m.end():end]):
+                continue
+            gone = re.search(r"\n[ \t]*contentAlignment = Alignment\.\w+,?(?=\n)", after[m.end():end + 1])
+            if gone and (gone[0].strip("\n") not in old or after[m.start():end + 1] not in before):
+                after = after[:m.end() + gone.start()] + after[m.end() + gone.end():]
+                break
+        else:
+            return after
+    return after
+
+
 def hoist_consts(before, after):
     """A new `const val` inside of a function or between its parameters can't be there. It goes on a line of its own in front of the outermost function."""
     had = set(re.findall(r"\bconst val (\w+)", before))

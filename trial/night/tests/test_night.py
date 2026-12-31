@@ -874,6 +874,30 @@ class PlannedTest(unittest.TestCase):
         for hard in ("Where Style is called, pass onStop: when a.on is true a function that stops, otherwise null.", "Under c add var d, done exactly like c.", "Give Nobody a parameter `y: Int = 2`."):
             self.assertEqual(([], hard), new(hard))
 
+    def test_the_whole_piece_typed_again_is_fine_when_nothing_is_lost(self):
+        rows = "a()\n// Two buttons.\nRow {\n    Box(1) {\n        x()\n    }\n}\nb()".split("\n")
+        code = "// Three buttons.\nRow {\n    Box(1) {\n        x()\n    }\n    Box(2) {\n        y()\n    }\n}"
+        self.assertEqual((2, 7, code), kt.typed_again(rows, 7, 5, code))
+        self.assertIsNone(kt.typed_again(rows, 7, 5, code.replace("        x()\n", "")))
+        self.assertIsNone(kt.typed_again(rows, 7, 5, "    Box(2) {\n        y()\n    }"))
+
+    def test_new_lines_lose_only_what_stands_around_them(self):
+        from night import planned
+        above, below = ["Box(", "    Modifier", ") {", "    x()", "}"], ["}", "end()"]
+        new = "Line()\nBox(\n    Modifier\n) {\n    y()\n}"
+        self.assertEqual(new, planned.edges(new, above, below))
+        self.assertEqual("new()", planned.edges("// The menu, which side it is on and if the map is folded.\nnew()", ["// The menu, which side it is on and if the map shows.", "a()"], []))
+        self.assertEqual("new()", planned.edges("    x()\n}\nnew()\n}\nend()", above, below).strip())
+
+    def test_new_lines_have_one_spot(self):
+        from night import written
+        text = ('fun A() {\n    val c = b(\n        1,\n    )\n    for (s in sections) {\n        Box { }\n    }\n    Heading("Board")\n    Box(\n        Modifier.x { say = "Fit" },\n    ) {\n        Icon()\n    }\n}')
+        self.assertEqual((5, "    "), written.below(text, "Right after val c, if folded is true, draw the pill."))
+        self.assertEqual((8, "    "), written.below(text, "After the loop over sections, still inside the Column, add a Box."))
+        self.assertEqual((9, "    "), written.below(text, 'Right under Heading("Board") and above the "Grid" Choice, add another Choice.'))
+        self.assertEqual((14, "    "), written.below(text, 'In the Row, after the "Fit" Box, add one more.'))
+        self.assertIsNone(written.below(text, "The pill is a Row."))
+
     def test_a_sentence_says_its_place(self):
         from night import written
         spots = lambda s: written.spots(self.RAIL, s)
@@ -891,6 +915,24 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual(good, planned.as_it_was(was, new, "Make a a plain `val a = settings.a`."))
         self.assertEqual(good, planned.as_it_was(was, new.replace("state(p)", "state(q)"), "Make a a plain value. Everything that reads a stays, and so do prefs and fold."))
         self.assertEqual(new, planned.as_it_was(was, new, "Make fold a plain state object."))
+
+    def test_a_box_without_content_aligns_nothing(self):
+        line = "Box(\n    Modifier.width(1.dp),\n    contentAlignment = Alignment.Center,\n)"
+        self.assertEqual("Box(\n    Modifier.width(1.dp),\n)", kt.empty_boxes("", line))
+        self.assertEqual(line + " {\n}", kt.empty_boxes("", line + " {\n}"))
+        self.assertEqual(line, kt.empty_boxes(line, line))
+
+    def test_an_argument_that_nobody_takes_goes(self):
+        from night import planned
+        class T:
+            ws = types.SimpleNamespace(read=lambda f: "Box(\n    Modifier,\n    align = Center,\n)")
+            def put(self, f, edits):
+                self.edits = edits
+                return True, "Saved"
+        t, said = T(), "e: x/A.kt:3:5 No parameter with name 'align' found."
+        self.assertTrue(planned.no_such_argument(t, {"file": "x/A.kt", "change": "Add a Box."}, said, []))
+        self.assertEqual([(3, 3, "")], t.edits)
+        self.assertFalse(planned.no_such_argument(t, {"file": "x/A.kt", "change": "Add a Box with align."}, said, []))
 
     def test_state_that_is_set_later_is_var(self):
         from night import planned
