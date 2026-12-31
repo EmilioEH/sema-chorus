@@ -218,6 +218,9 @@ class Trying(unittest.TestCase):
         self.assertIn("fillMaxWidth", t.nudge("Edit"))
         self.assertTrue(t.brooding())
         edit("Text(label, Modifier.fillMaxWidth())", "Text(label)")
+        t.no_fill = 1
+        self.assertIn("Not saved", edit("        Text(label)", "        Text(label, Modifier.fillMaxSize())"))
+        t.edited = True
         with mock.patch.object(t, "do", return_value="It compiles."):
             self.assertIn("It compiles", t.nudge("Edit"))
         self.assertEqual(t.nudge("Edit"), "")

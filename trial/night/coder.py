@@ -112,6 +112,7 @@ class Try:
         self.used_app = None     # (text of the change, what was seen)
         self.refused = self.same_said = 0
         self.pinned, self.named, self.edited, self.again = False, [], False, 0
+        self.no_fill = 0         # how often an edit that stretches something over the screen is still refused
         self.reads, self.toured, self.idle, self.trouble, self.effort, self.built, self.extra, self._facts, self.loose = [], None, 0, False, None, None, "", None, None
         self.phone = app.Phone(ws.work, old)
         self.stats = {"edits": 0, "refused_edits": 0, "checks": 0, "broken_builds": 0, "app": 0, "restarts": 0, "reviews": []}
@@ -211,7 +212,7 @@ class Try:
             self.pinned = self.pinned and name in ("Check", "Finish")
             self.idle = 0
             rest = [b for b in self.stretched(r"fillMax|" + FIXED) if b.split(": ", 1)[1] in self.named] if self.named and name == "Edit" else []
-            if rest and self.edited and self.again < 3:
+            if rest and self.again < 5:
                 self.again += 1
                 self.pinned, self.idle = True, 1  # the next answer is an edit again
                 return "\n\n(Still there from what the check named: " + "; ".join(rest) + ". Change that now too.)"
@@ -437,6 +438,11 @@ class Try:
             return wrong
         if self.ws.clean(p) is None or p in getattr(self.ws, "locked", ()):
             return f"{p} can't be changed."
+        if self.no_fill and str(new_string).count("fillMax") > str(old_string).count("fillMax"):
+            self.no_fill -= 1
+            self.edited = False
+            return ("Not saved: fillMax... would stretch this over the whole screen, which hides his board. "
+                    "Send the edit again and leave the size out, with nothing in its place: then the part is as big as what is in it.")
         ok, told = self.repo.edit(p, old_string, new_string, bool(replace_all))
         self.stats["edits" if ok else "refused_edits"] += 1
         self.edited = ok
@@ -509,10 +515,12 @@ class Try:
             big = self.stretched() if re.search(r"[Ss]omething new.* lies over", told) else []
             if big:
                 self.again, self.pinned, self.named = 0, True, [b.split(": ", 1)[1] for b in big]
+                self.no_fill = 3
                 report += "\nThe likely reason, in your own new lines:\n" + "\n".join(big) + "\nfillMax... stretches a part as far as it can, here over the whole screen. Take it out, or give the part a width and height of its own. Make that edit first."
             tight = self.stretched(FIXED) if not big and "don't fit in their place" in told else []
             if tight:
                 self.again, self.pinned, self.named = 0, True, [b.split(": ", 1)[1] for b in tight]
+                self.no_fill = 3
                 report += "\nThe likely reason, in your own new lines:\n" + "\n".join(tight) + "\nA fixed width or height leaves too little room for the words, their icon and the padding. Delete those .width and .height pieces and put nothing in their place: without them a part is as big as what is in it. (Not fillMax..., that stretches it over the whole screen.) Make that edit first."
             if not n:
                 report += "\nSo nothing on the screen leads to what you made. If it needs a button or a tap to start, that is missing: it has to be there on the screen as he sees it when he opens the app."
