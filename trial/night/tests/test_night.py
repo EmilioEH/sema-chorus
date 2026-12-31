@@ -825,6 +825,43 @@ class PlannedTest(unittest.TestCase):
         self.assertTrue(planner.muddled(loud, []))
         self.assertFalse(planner.muddled({"steps": [step("Add a val."), step("Use it as the best size: 40.dp."), step("x")]}, [(1, "a"), (1, "b")]))
 
+    def test_every_place_gets_only_its_own_part_of_the_step(self):
+        from .. import planned
+        rows = [f"line {n}" for n in range(1, 31)]
+        step = {"file": "a.kt", "lines": "3-4, 10-11, 20-21", "change": "Add a setting. Show it in the list as \"Side\". Don't touch Choice.", "goal": "g"}
+
+        class Ws:
+            text = "\n".join(rows)
+
+            def read(self, p):
+                return self.text
+
+        class T:
+            ws, got = Ws(), []
+
+            def put(self, path, edits):
+                self.got.append(edits)
+                return True, "Saved."
+        asked = []
+
+        class Me:
+            def chat(self, m, role="", **k):
+                asked.append(m[-1]["content"])
+                return {"content": json.dumps({"places": [{"place": 1, "points": [1]}, {"place": 2, "points": [2]}, {"place": 3, "points": []}]}) if role == "sort" else "```kotlin\nnew\n```", "finish": "stop"}
+        t, start = T(), "\n".join(rows)
+        which = planned.sort_out(t, Me(), step, start, False)
+        self.assertEqual({1: ["Add a setting.", "Don't touch Choice."], 2: ['Show it in the list as "Side".', "Don't touch Choice."], 3: []}, which)
+        ask = lambda **k: k.get("todo", "all") + "|" + k["where"]
+        self.assertEqual("", planned.one_answer(t, Me(), ask, step, start, [], sorted_=which))
+        self.assertEqual([(3, 4, "new"), (10, 11, "new")], t.got[0])
+        self.assertEqual(3, len(asked))
+        self.assertNotIn("Side", asked[1])
+
+    def test_what_goes_away_is_not_missed(self):
+        from .. import planned
+        self.assertEqual([], planned.missing('Take out the Box with "Zoom, tap for 100%".', "x"))
+        self.assertEqual(["Show map", "ToolIcons.Map"], planned.missing('Take out the "Zoom" Text and make it a button with "Show map" and ToolIcons.Map.', "x")[0][1])
+
 
 if __name__ == "__main__":
     unittest.main()

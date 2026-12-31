@@ -155,6 +155,9 @@ def used(repo, step, shown, most=60):
     return "\nThis is how the app already writes such things. Do it the same way, don't change it here:\n" + "\n".join(out) + "\n" if out else ""
 
 
+AWAY = r"\b(take out|take away|remove|delete|drop|cut out|get rid of)\b"
+
+
 def points(change):
     """The change as a numbered list, one sentence each: a small model skips less then."""
     said = [s.strip() for s in re.split(r"(?<=[\w)\"}][.!?])\s+", change.strip()) if s.strip()]
@@ -168,11 +171,16 @@ def missing(change, code):
     for s in points(change).split("\n"):
         if re.search(r"\b(don't|do not|never|without|instead of|not|stays?|already)\b", s, re.I):
             continue  # it says what not to do, or names something that is there
+        if re.search(AWAY, s, re.I):  # what goes away is named too: only what comes instead of it counts
+            whole, also = s, re.search(r"\band (?:make|put|add|give|show|use|let)\b.*", s, re.I)
+            s = also[0] if also else ""
+        else:
+            whole = s
         names = re.findall(r'"([^"]{3,60})"', s) + re.findall(r"\b[A-Za-z]\w*\((?:true|false|\d+|[A-Z_]{4,}[^()]*)\)", s) + re.findall(r"\b[A-Z]\w+\.[A-Z]\w+\b", s) + re.findall(r"\b[A-Z]+(?:_[A-Z]+)+\b", s) \
             + re.findall(r"\b\d+(?:\.\d+)?f?\.dp\b", s)
         gone = [n for n in dict.fromkeys(names) if re.sub(r"\s+", "", n) not in flat]
         if gone:
-            out.append((re.sub(r"^\d+\. ", "", s), gone))
+            out.append((re.sub(r"^\d+\. ", "", whole), gone))
     return out
 
 
@@ -253,25 +261,51 @@ def bare(code, above, below, old):
 SAME = "Nothing is different in it."
 
 
-NOTHING = "NOTHING CHANGES"
+SORT = """A step of a plan for this app has several places in one file. The step, as numbered points:
+{points}
+
+The places, as they read now:
+{code}
+
+{gone}Which points have to be done in which place? A place can also be there only to be read, because the step names something in it: then its list is empty. A point that only says what stays belongs to no place. Every point that changes something belongs to one place, seldom to two. Answer as JSON: "places": a list with one entry for each place, in their order, like [{{"place": 1, "points": [2, 3]}}, {{"place": 2, "points": []}}]."""
+
+SORT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["places"], "properties": {"places": {"type": "array", "minItems": 2, "maxItems": 6, "items": {
+    "type": "object", "additionalProperties": False, "required": ["place", "points"], "properties": {"place": {"type": "integer"}, "points": {"type": "array", "maxItems": 12, "items": {"type": "integer"}}}}}}}
 
 
-def by_place(t, me, ask, step, at, rows, wrong, think):
+def sort_out(t, me, step, start_text, less):
+    """Which sentences of a step belong to which of its places. A small model that sees all of the step at every place does the wrong part there.
+    Returns {number of the place: its sentences}, or None."""
+    rows, at = t.ws.read(step["file"]).split("\n"), places(t.ws, start_text, step)
+    said = points(step.get("change", "")).split("\n")
+    if len(at) < 2 or len(said) < 2:
+        return None
+    code = "\n\n".join(f"Place {i}, lines {lo}-{hi}:\n```kotlin\n" + "\n".join(rows[lo - 1:hi]) + "\n```" for i, (lo, hi) in enumerate(at, 1))
+    d = M.load(me.chat([{"role": "user", "content": SORT.format(points="\n".join(said), code=code, gone="What the step says to take out is out already, leave those points away unless something is left of them. " if less else "")}],
+                       schema=SORT_SCHEMA, max_tokens=400, think=1200, role="sort", temperature=0.3)["content"])
+    out = {p["place"]: sorted({n for n in p["points"] if 1 <= n <= len(said)}) for p in (d or {}).get("places") or [] if 1 <= p["place"] <= len(at)}
+    if not d or not any(out.values()) and not less:
+        return None
+    stays = [n for n, l in enumerate(said, 1) if re.search(r"\b(don't|do not|never|stays?|keep|keeps|leave)\b", l, re.I)]
+    return {k: [re.sub(r"^\d+\. ", "", said[n - 1]) for n in sorted(set(v) | set(stays))] if v else [] for k, v in ((i, out.get(i, [])) for i in range(1, len(at) + 1))}
+
+
+def by_place(t, me, ask, step, at, rows, wrong, think, sorted_):
     """A step with several places: one question for each, because asked for all of them at once a small model mixes them up, and types those
     anew that only stand there to be read. Returns (the new places, what was wrong)."""
     out, old = [], ["\n".join(rows[lo - 1:hi]) for lo, hi in at]
-    for i, ((lo, hi), had) in enumerate(zip(at, old)):
-        others = "\n".join(f"```kotlin\n{o}\n```" for j, o in enumerate(old) if j != i)
-        where = PLACE.format(name="This is the place", name2="The place", file=step["file"], above="\n".join(rows[max(0, lo - 6):lo - 1]), below="\n".join(rows[hi:hi + 5]), code=had) \
-            + f"\n\nThe step has {len(at) - 1} more place{'s' if len(at) > 2 else ''} in this file. Somebody else writes {'them' if len(at) > 2 else 'it'}, only do the part of the step that belongs into your place:\n{others}"
-        answer, bad = f"your place as it reads after this step, in one ```kotlin block. If nothing of the step belongs into your place, answer only: {NOTHING}", ""
+    for i, ((lo, hi), had) in enumerate(zip(at, old), 1):
+        mine = (sorted_ or {}).get(i)
+        if sorted_ and not mine:
+            out.append(had)
+            continue
+        where = PLACE.format(name="This is the place", name2="The place", file=step["file"], above="\n".join(rows[max(0, lo - 6):lo - 1]), below="\n".join(rows[hi:hi + 5]), code=had)
+        answer, bad = "the whole place as it reads after this step, in one ```kotlin block", ""
+        todo = {"todo": "\n".join(f"{n}. {x}" for n, x in enumerate(mine, 1)) + "\n(The step has more places in this file. Those are not yours.)"} if mine else {}
         for _ in range(3):
-            r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong + (f"\n\nAn earlier answer could not be used. {bad}" if bad else ""))}],
+            r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong + (f"\n\nAn earlier answer could not be used. {bad}" if bad else ""), **todo)}],
                         max_tokens=3000, think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=1)
             code = fenced(r["content"])
-            if not code and NOTHING in r["content"]:
-                out.append(had)
-                break
             if r["finish"] == "loop" or len(code) != 1:
                 bad = "There was no code in it."
                 continue
@@ -288,7 +322,7 @@ def by_place(t, me, ask, step, at, rows, wrong, think):
     return out, ""
 
 
-def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=False):
+def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=False, sorted_=None):
     """The model writes the places of a step anew. Returns what was wrong with the answer, or ''."""
     at, rows = places(t.ws, start_text, step), t.ws.read(step["file"]).split("\n")
     many, old = len(at), ["\n".join(rows[lo - 1:hi]) for lo, hi in at]
@@ -306,7 +340,7 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         where = INSERT.format(file=step["file"], above="\n".join(rows[max(0, lo - 13):lo - 1]), line=rows[lo - 1], below="\n".join(rows[lo:lo + 6]))
         answer = "only your new lines, in one ```kotlin block, and don't write any line again that is there"
     if many > 1:
-        code, bad = by_place(t, me, ask, step, at, rows, wrong, think)
+        code, bad = by_place(t, me, ask, step, at, rows, wrong, think, sorted_)
         if bad:
             return bad
     else:
@@ -389,9 +423,6 @@ Which lines go away completely, with nothing in their place? Only what the step 
 CUT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["why", "cut"], "properties": {"why": {"type": "string", "maxLength": 400}, "cut": {"type": "array", "maxItems": 6, "items": {
     "type": "object", "additionalProperties": False, "required": ["first", "last"], "properties": {"first": {"type": "integer"}, "last": {"type": "integer"}}}}}}
 
-AWAY = r"\b(take out|take away|remove|delete|drop|cut out|get rid of)\b"
-
-
 def cut_out(t, me, step, start_text, log):
     """To take something out, a small model would have to write everything else once more. So it only names the lines, and code takes them out.
     Returns True when something went and the brackets still fit."""
@@ -422,8 +453,11 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
     as it was: with its own wrong answer in front of it, a small model writes the same thing again. llms: who writes, one after the other."""
     before, note, bad = t.ws.snapshot(), "", ""
     whole, less = before, cut_out(t, llms[-1](), step, start_text, log)
-    if less:
+    if not less:
+        sorted_ = sort_out(t, llms[-1](), step, start_text, False)
+    else:
         before = t.ws.snapshot()
+        sorted_ = sort_out(t, llms[-1](), step, start_text, True)
         ask = (lambda old: lambda **k: old(**{**k, "todo": k.get("todo") or points(step.get("change", "")) + "\n\nWhat has to go away is gone from the lines already. Do what is left of this."}))(ask)
     for go in range(fixes + 1):
         me = llms[min(go // 3, len(llms) - 1)]()
@@ -432,7 +466,7 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
             t.ws.restore(whole)
         wrong, same = note, 0
         for i in range(3):
-            bad = one_answer(t, me, ask, step, start_text, log, wrong, think, strict=i < 2)  # the third time it may be right after all
+            bad = one_answer(t, me, ask, step, start_text, log, wrong, think, strict=i < 2, sorted_=sorted_)  # the third time it may be right after all
             same += bad == SAME
             if not bad:
                 break
@@ -443,9 +477,11 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
             # What it left out is a small step of its own, with its code so far as the start.
             rows = t.ws.read(step["file"]).split("\n")
             code = "\n".join("\n".join(rows[lo - 1:hi]) for lo, hi in places(t.ws, start_text, step))
-            todo = [f"- {s} Not in it yet: {', '.join(n)}" for s, n in missing(step.get("change", ""), code)]
+            lost = missing(step.get("change", ""), code)
+            todo = [f"- {s} Not in it yet: {', '.join(n)}" for s, n in lost]
             todo += [f"- The step says not to use {w} in what is new. Take it out there." for w in forbidden(step.get("change", ""), code, start_text)]
-            if not todo or one_answer(t, me, lambda **k: ask(**{**k, "todo": "Most of it is there already. Only this is still wrong:\n" + "\n".join(todo)}), step, start_text, log, "", think):
+            if not todo or one_answer(t, me, lambda **k: ask(**{**k, "todo": "Most of it is there already. Only this is still wrong:\n" + "\n".join(todo)}), step, start_text, log, "", think,
+                                      sorted_=sorted_ and {i: ["Most of it is there already. Only this is still wrong:"] + [f"{s} Not in it yet: {', '.join(n)}" for s, n in lost if s in v] if any(s in v for s, _ in lost) else [] for i, v in sorted_.items()}):
                 break
         if not bad:
             bad = t.builds()
