@@ -258,28 +258,33 @@ def mend(t, llms, job, plan, first, said, log):
     return one_step(t, llms, ask, log, step, t.ws.read(f), more, fixes=2)
 
 
+def carry_out(job, t, llms, log):
+    """All steps of a plan, one after the other. Returns (what is still wrong or '', the files as they were, the plan as text)."""
+    plan = "\n".join(f"{i}. {s['goal']}" for i, s in enumerate(job["steps"], 1))
+    first = {s["file"]: t.ws.read(s["file"]) for s in job["steps"]}
+    for k, s in enumerate(job["steps"], 1):
+        more = "\n" + draft.look_up(t.repo, s["also"]) + "\n" if s.get("also") else ""
+        more += used(t.repo, s, places(t.ws, first[s["file"]], s))
+        ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], more=more, **{"todo": points(s.get("change", "")), **here})
+        stuck = one_step(t, llms, ask, log, s, first[s["file"]], more)
+        if stuck:
+            return f"Step {k} never built. {stuck}", first, plan
+    return "", first, plan
+
+
 def work(job, task, ws, start, llms, old, log, out, most=3, repairs=4):
     """Returns True when every test of the job holds and the app's own tests too."""
     wrong = jobs.problems(job)
     if wrong:
         raise ValueError("The job can't be done like this: " + " ".join(wrong))
-    plan = "\n".join(f"{i}. {s['goal']}" for i, s in enumerate(job["steps"], 1))
     out["rounds"], best = [], (-1, None)
     for n in range(most):
         ws.restore(start)
-        first = {s["file"]: ws.read(s["file"]) for s in job["steps"]}
-        rec = {"n": n + 1, "steps": [], "tests": []}
+        rec = {"n": n + 1, "steps": "", "tests": []}
         out["rounds"].append(rec)
         t = coder.Try(task, ws, None, log, old=old)
-        stuck = ""
-        for k, s in enumerate(job["steps"], 1):
-            more = "\n" + draft.look_up(t.repo, s["also"]) + "\n" if s.get("also") else ""
-            more += used(t.repo, s, places(ws, first[s["file"]], s))
-            ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], more=more, **{"todo": points(s.get("change", "")), **here})
-            stuck = one_step(t, llms, ask, log, s, first[s["file"]], more)
-            rec["steps"].append(stuck or "done")
-            if stuck:
-                break
+        stuck, first, plan = carry_out(job, t, llms, log)
+        rec["steps"] = stuck or "done"
         for r in range(repairs + 1):
             if stuck:
                 break

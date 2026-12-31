@@ -138,32 +138,74 @@ def _try_out(t, old, ways, log):
     return not odd and bool(r.rows), told + t.hints(told, len(r.rows)), told
 
 
-def write(task, ws, start, llm_for, checker_for, brief, ways, old, log, out, most=5, fixes=2, facts=None):
-    """Returns the best Version, with .yes when the checker said yes to it. out: a dict that keeps the count of things.
-    Each version that does something is judged at once: what is wrong goes back while the change is fresh."""
-    versions, judged, lessons = [], {}, []
+def by_plan(task, ws, start, llms, checker_for, brief, ways, old, log, out, most=4, fixes=3):
+    """Like write, but the bigger model plans, the faster one writes the steps, and the bigger one finds the reason when something is wrong."""
+    from . import plan, planned
+    versions, judge, lessons = [], Judge(task, ws, old, log, checker_for), []
     out["versions"] = []
+    for n in range(most):
+        v = Version(n + 1)
+        ws.restore(start)
+        t = coder.Try(task, ws, None, log, brief=brief, old=old)
+        job = plan.make(t, task, brief, llms[-1](), lessons)
+        if job:
+            v.sees = job["sees"]
+            stuck, first, text = planned.carry_out(job, t, llms, log)
+            for r in range(fixes + 1 if not stuck else 0):
+                v.rounds = r + 1
+                v.ok, said, v.told = _try_out(t, old, ways, log)
+                if v.ok:
+                    said = judge.closer(t, v)
+                v.files, v.diff = ws.snapshot(), ws.diff()
+                lessons += [p for p in v.problems if p not in lessons]
+                if v.yes or r == fixes or planned.mend(t, llms, job, text, first, said, log):
+                    break
+        versions.append(v)
+        out["versions"].append({"n": v.n, "yes": v.yes, "ok": v.ok, "rounds": v.rounds, "sees": v.sees, "job": job, "told": v.told[:3000], "problems": v.problems, "diff": v.diff[:6000]})
+        if v.yes:
+            return v
+    return closest(versions)
 
-    def judge(told):
-        if told not in judged:
-            judged[told] = tester.judge_each(task, told, checker_for())
-        return judged[told]
 
-    def look_closer(t, v):
-        """What is wrong with a version that builds and does something: the touch itself, the app's own tests, then everything else in the app."""
-        got = judge(v.told)
+class Judge:
+    """Looks at a version that builds and does something. The same thing told twice is judged once."""
+
+    def __init__(self, task, ws, old, log, checker_for):
+        self.task, self.ws, self.old, self.log, self.checker_for, self.judged = task, ws, old, log, checker_for, {}
+
+    def __call__(self, told):
+        if told not in self.judged:
+            self.judged[told] = tester.judge_each(self.task, told, self.checker_for())
+        return self.judged[told]
+
+    def closer(self, t, v):
+        """What is wrong with it: the touch itself, the app's own tests, then everything else in the app. Sets v.yes and v.problems."""
+        got = self(v.told)
         if got["works"]:
             passed, report = t.check()
             if not passed:
                 return report
-            told, n = tester.look_around(ws.work, old, log)
+            told, n = tester.look_around(self.ws.work, self.old, self.log)
             if n:
-                v.told, got = told, judge(told)
+                v.told, got = told, self(told)
         v.problems = got["problems"]
         if got["works"]:
             v.yes = True
             return ""
         return v.told + "\nSomeone looked at that and says it is not right yet:\n" + "\n".join("- " + p for p in v.problems)
+
+
+def closest(versions):
+    """None is right. Closest is one that does something in the app, best one that several came to on their own."""
+    good = [v for v in versions if v.ok]
+    return max(good, key=lambda v: sum(w.told == v.told for w in good), default=None) or next((v for v in versions if v.files), None)
+
+
+def write(task, ws, start, llm_for, checker_for, brief, ways, old, log, out, most=5, fixes=2, facts=None):
+    """Returns the best Version, with .yes when the checker said yes to it. out: a dict that keeps the count of things.
+    Each version that does something is judged at once: what is wrong goes back while the change is fresh."""
+    versions, judge, lessons = [], Judge(task, ws, old, log, checker_for), []
+    out["versions"] = []
 
     for n in range(most):
         v, me = Version(n + 1), llm_for()
@@ -197,7 +239,7 @@ def write(task, ws, start, llm_for, checker_for, brief, ways, old, log, out, mos
                 continue
             v.ok, said, v.told = (False, "", "") if refused else _try_out(t, old, ways, log)
             if v.ok:
-                said = look_closer(t, v)
+                said = judge.closer(t, v)
             v.files, v.diff = ws.snapshot(), ws.diff()
             if v.yes:
                 break
@@ -211,6 +253,4 @@ def write(task, ws, start, llm_for, checker_for, brief, ways, old, log, out, mos
         out["versions"].append({"n": v.n, "yes": v.yes, "ok": v.ok, "rounds": v.rounds, "sees": v.sees, "told": v.told[:3000], "problems": v.problems, "diff": v.diff[:6000]})
         if v.yes:
             return v
-    # None is right. Closest is one that does something in the app, best one that several came to on their own.
-    good = [v for v in versions if v.ok]
-    return max(good, key=lambda v: sum(w.told == v.told for w in good), default=None) or next((v for v in versions if v.files), None)
+    return closest(versions)
