@@ -31,7 +31,7 @@ interface Brain {
 
 data class Question(val text: String, val chips: List<String> = emptyList(), val aim: String = "")
 
-data class Reply(val text: String, val chips: List<String> = emptyList(), val does: Does = Does.Nothing, /** Small talk or a joke. */ val light: Boolean = false, val searched: String? = null, val pages: List<WebPage> = emptyList(), /** How long it took and who did what, while two voices are being compared. */ val took: String? = null, /** What you two settled on, when your own words are only “make it”. */ val idea: String? = null, /** What Sema did to get here. */ val did: List<Did> = emptyList())
+data class Reply(val text: String, val chips: List<String> = emptyList(), val does: Does = Does.Nothing, /** Small talk or a joke. */ val light: Boolean = false, val searched: String? = null, val pages: List<WebPage> = emptyList(), /** How long it took and who did what, while two voices are being compared. */ val took: String? = null, /** What you two settled on, when your own words are only “make it”. */ val idea: String? = null, /** What Sema did to get here. */ val did: List<Did> = emptyList(), /** Where it came from, set by code. */ val from: String? = null, /** The notes it made on the way. */ val study: com.emilioeh.semachorus.talk.Study? = null)
 
 /** What should happen besides the words. The Director does it, so the AI can't do anything that is not listed here. */
 sealed interface Does {
@@ -89,7 +89,7 @@ object Fixed {
     fun drops(text: String) = drop.matches(text.trim().replace('’', '\''))
     const val NOT_YET = "Not yet"
     const val BUILD_IT = "Build it"; const val JUST_TALKING = "Just talking"
-    val askBuild = Reply("Is that something you'd like me to build, or are we just talking?", listOf(BUILD_IT, JUST_TALKING), Does.AskBuild)
+    val askBuild = Reply("Want me to build that, or are we just talking?", listOf(BUILD_IT, JUST_TALKING), Does.AskBuild)
     private val yes = Regex("^(ok(ay)?|yes|yeah|yep|yup|sure|please|build (it|that)|do it|go( ahead| for it)?|let's (build|do|make) (it|that))([, ]+(please|build (it|that)|do it|go ahead))*$", RegexOption.IGNORE_CASE)
     private val no = Regex("^(no+|nah|nope|not (now|really|yet)|just (talking|chatting|kidding|thinking)|never ?mind|nvm|forget it)([, ]+(just (talking|chatting|kidding|thinking)|thanks|not now|never ?mind))*$", RegexOption.IGNORE_CASE)
     /** Yes, no, or null when you said something else. */

@@ -16,7 +16,7 @@ class ChromeCheck(private val pictures: File) : PageCheck {
     var opened = 0
     override suspend fun check(root: File): PageReport = withContext(Dispatchers.IO) {
         val probe = File.createTempFile("probe", ".js").apply { writeText(Page.PROBE) }; val rules = File.createTempFile("rules", ".txt").apply { writeText(Page.RULES) }
-        val life = File.createTempFile("life", ".json").apply { writeText(buildJsonObject { put("clock", Page.CLOCK); put("use", Page.USE); put("order", Page.ORDER); put("tell", Page.TELL); put("again", Page.again(emptyList()).replace("([])", "(NAMES)")); put("watched", Life.WATCHED); put("away", Life.AWAY) }.toString()) }
+        val life = File.createTempFile("life", ".json").apply { writeText(buildJsonObject { put("clock", Page.CLOCK); put("use", Page.USE); put("order", Page.ORDER); put("looks", Page.LOOKS); put("tell", Page.TELL); put("again", Page.again(emptyList()).replace("([])", "(NAMES)")); put("watched", Life.WATCHED); put("away", Life.AWAY) }.toString()) }
         val run = ProcessBuilder("node", File("open-page.mjs").absolutePath, root.canonicalPath, probe.path, rules.path, File(pictures, "page-${++opened}").absolutePath, life.path).redirectError(ProcessBuilder.Redirect.INHERIT).start()
         val said = run.inputStream.bufferedReader().readText(); run.waitFor(2, TimeUnit.MINUTES)
         Json { ignoreUnknownKeys = true }.decodeFromString<PageReport>(said.trim().lines().last())
@@ -90,6 +90,15 @@ class CoderCheck {
         assertTrue("$teas", teas.moments.size == 6 && teas.broken.isEmpty())
         val gift = openIt("<input id=m><select id=who><option value=''>Pick</option><option value=Mom>Mom</option></select><button id=add>Add</button><ul id=l></ul>", "let g=JSON.parse(localStorage.g||'[]');const draw=()=>l.innerHTML=g.map(x=>'<li>'+x).join('');add.onclick=()=>{if(!m.value||!who.value)return;g.push(who.value+' '+m.value);localStorage.g=JSON.stringify(g);m.value='';who.value='';draw()};draw()")
         assertTrue("$gift", "Mom Test" in gift.moments[1] && gift.quiet.isEmpty() && Life.unmet("Keep gift ideas for people", gift.moments).isEmpty())
+        // A tea timer of December 30: minutes below zero before anything runs, and a tap on "Tea is ready!" broke it.
+        val below = openIt("<button id=a>Green Tea</button><div id=t></div><div id=r></div>", "let e=+localStorage.e||null;const f=s=>Math.floor(s/60)+':'+s%60;const draw=()=>{const l=Math.ceil((e-Date.now())/1000);t.textContent=e&&l<=0?'':f(l);r.textContent=e&&l<=0?'Tea is ready!':''};a.onclick=()=>{e=Date.now()+180000;localStorage.e=e;draw()};setInterval(draw,1000);draw()")
+        assertTrue("$below", below.broken.any { ":-" in it && "Show no time then" in it })
+        val tapped = openIt("<button id=a>Green Tea</button><div id=t></div><div id=r></div>", clock + "let e=+localStorage.e||null;const draw=()=>{const l=e?Math.ceil((e-Date.now())/1000):0;t.textContent=l>0?f(l):'';r.textContent=e&&l<=0?'Tea is ready!':''};a.onclick=()=>{e=Date.now()+180000;localStorage.e=e;draw()};r.addEventListener('click',()=>{e=null;localStorage.e=e.toString();draw()});setInterval(draw,1000);draw()")
+        assertTrue("$tapped", tapped.broken.any { "toString" in it })
+        val closes = openIt("<button id=a>Green Tea</button><div id=t></div><div id=r></div>", clock + "let e=+localStorage.e||null;const draw=()=>{const l=e?Math.ceil((e-Date.now())/1000):0;t.textContent=l>0?f(l):'';r.textContent=e&&l<=0?'Tea is ready!':''};a.onclick=()=>{e=Date.now()+180000;localStorage.e=e;draw()};r.addEventListener('click',()=>{e=null;localStorage.removeItem('e');draw()});setInterval(draw,1000);draw()")
+        assertTrue("$closes", closes.broken.isEmpty() && closes.moments.size == 6)
+        val named = openIt("<style>.out{font-size:18px;color:#fff;background:#123}</style><input id=n type=number><button id=go>Go</button><div id=res class=out></div>", "go.onclick=()=>res.textContent='Each pays '+n.value")
+        assertTrue("$named", named.looks.any { it.startsWith("div#res.out, letters 18 px, #ffffff on #112233") && " px down: “Each pays 12”" in it })
         val wide = openIt("<main id=app style='width:100%;padding:24px'><button id=go>Go</button><p id=o></p></main>", "go.onclick=()=>o.textContent+=1"); assertTrue("$wide", wide.wide > 8 && "main#app" in wide.sticks)
         val styled = openIt("<style>#a{background:#123;color:#fff}</style><button id=a>One</button><button id=b>Two</button><p id=o></p>", "a.onclick=()=>o.textContent+='1';b.onclick=()=>o.textContent+='2'"); assertTrue("$styled", styled.bare == listOf("Two"))
     }
@@ -139,7 +148,7 @@ class CoderCheck {
                         w.job(item.jobId)!!.let { j -> log("PLAN  ${j.title}: ${j.plan}"); j.steps.forEach { log("      ${it.title} ${it.ownedPaths}: ${it.instructions}") } }
                         d.approve(item.id); until(1) { it.item(item.id)!!.outcome != null }; until(150) { x -> x.items.any { it.id > item.id && it.open } }; continue
                     }
-                    if (item?.kind == Kind.STUCK) { log("STUCK ${item.title}. ${item.body}"); if (++stuck > 2) error("It gave up: ${item.title}"); d.decide(item.id, item.options[0].label); until(150) { x -> x.items.any { it.id > item.id && it.open } }; continue }
+                    if (item?.kind == Kind.STUCK) { log("STUCK ${item.title}. ${item.body}"); if (item.title == "It already does that") return item; if (++stuck > 2) error("It gave up: ${item.title}"); d.decide(item.id, item.options[0].label); until(150) { x -> x.items.any { it.id > item.id && it.open } }; continue }
                     val asked = w.chat.last { !it.mine }
                     d.say(if (asked.await == Await.BUILD) Fixed.BUILD_IT else left.removeFirstOrNull() ?: Fixed.JUST_BUILD, asked.projectId, replyTo = asked.id)
                     delay(300)
@@ -150,6 +159,7 @@ class CoderCheck {
                 log("BUILD ${first.sub} ${first.findings.map { it.text }}")
                 File(first.webPreviewPath!!).copyRecursively(File(out, "app-first")); d.tried(first.id); d.keep(first.id)
                 val second = toBuild(case.change, emptyList())
+                if (second.kind == Kind.STUCK) return@runBlocking
                 log("BUILD ${second.sub} ${second.findings.map { it.text }}"); File(out, "change.diff").writeText(second.diff)
                 File(second.webPreviewPath!!).copyRecursively(File(out, "app-changed"))
             } finally { scope.cancel() }

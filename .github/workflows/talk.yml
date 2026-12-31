@@ -17,6 +17,7 @@ on:
       - app/talk-on-emulator.sh
       - .github/workflows/talk.yml
   workflow_dispatch:
+    inputs: { only: { description: "app: only the app on an emulator, without the talks beside it", required: false } }
 
 permissions:
   contents: read
@@ -28,6 +29,7 @@ env:
 
 jobs:
   talk:
+    if: inputs.only != 'app'
     # Understanding: what do you mean, and is it true? Voice: does it sound like docs/how-sema-talks.md?
     # Questions: what it asks before a plan, and what it calls a new app. Ninety: the blind voice test, through the app.
     strategy: { fail-fast: false, matrix: { part: [understanding-1of4, understanding-2of4, understanding-3of4, understanding-4of4, work-1of4, work-2of4, work-3of4, work-4of4, voice-1, voice-2, voice-3, voice-4, voice-5, voice-6, voice-7, questions, ninety-1, ninety-2, ninety-3, fresh-1, fresh-2, fresh-3] } }
@@ -65,7 +67,7 @@ jobs:
     # It takes long, so a new push waits for it instead of stopping it.
     concurrency: { group: "talk-app-${{ github.ref }}" }
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 100
     permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4

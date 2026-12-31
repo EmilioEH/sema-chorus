@@ -307,5 +307,92 @@
    "help me understand how a mortgage works",
    "my mom just called and we fought again"
   ]
+ },
+ {
+  "id": "his-mountain",
+  "world": "empty",
+  "before": [
+   "Ah ok I see. Hmm walk me through the technical needs of building an android app that will help me pick clothes based on the weather.",
+   "Whoa, that's a huge ask for our first big project. Building a full Android app like that means a ton of moving parts, from live weather data to picking the right outfit. That's a whole other mountain to climb."
+  ],
+  "they": [
+   "How might we climb that mountain? Outline the steps.",
+   "No not a small app. A big app. Web search to figure it out.",
+   "Take your time. Look at a few sources. Make some notes.",
+   "Try figuring out how to design an android app.",
+   "Can you web search to see if there is any more info?",
+   "which of those would you do first"
+  ]
+ },
+ {
+  "id": "research-garden",
+  "world": "empty",
+  "they": [
+   "i kinda want to grow tomatoes this year",
+   "never grown anything lol",
+   "no not in the ground, on my balcony. can you look into how to do that",
+   "it only gets sun in the morning though. does that still work",
+   "what kind should i get then"
+  ]
+ },
+ {
+  "id": "research-synth",
+  "world": "empty",
+  "they": [
+   "ok so fm synthesis. i play by feel, never got the theory",
+   "look at a few sources and explain how it makes those bell sounds",
+   "and how is that different from a normal synth",
+   "anything else i should know before i buy one"
+  ]
+ },
+ {
+  "id": "research-kid",
+  "world": "empty",
+  "they": [
+   "my daughter wakes up at 5 every day",
+   "do some research on why toddlers wake up so early, take your time",
+   "she's almost two and naps till 4",
+   "what would you try first"
+  ]
+ },
+ {
+  "id": "research-swim",
+  "world": "empty",
+  "they": [
+   "compare a heat pump and a gas furnace for me",
+   "in texas i mean",
+   "which one is cheaper to run",
+   "ok what about noise"
+  ]
+ },
+ {
+  "id": "research-interview",
+  "world": "empty",
+  "they": [
+   "i have to run user interviews with nurses next month",
+   "dig into what makes that hard",
+   "no i mean hard to recruit them, not the talking",
+   "can you check if there's more on paying them"
+  ]
+ },
+ {
+  "id": "lookup-turns",
+  "world": "empty",
+  "they": [
+   "is the switch 2 worth it",
+   "no i mean for a five year old",
+   "look up what games are good for that age",
+   "how many of those can two people play together"
+  ]
+ },
+ {
+  "id": "lookup-thin",
+  "world": "empty",
+  "they": [
+   "who makes the Tidewell Notes app",
+   "look it up",
+   "what about how to keep basil alive inside",
+   "google why the tips turn brown"
+  ]
  }
 ]

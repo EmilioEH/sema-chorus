@@ -83,7 +83,7 @@ class CoderBrain(
         val explored = if (connectedRepo != null) explore(ws, job) else emptyList()
         val filesListing = ws.list(limit = 80).joinToString("\n").ifBlank { "(empty)" }
         val change = connectedRepo == null && project.kept != null
-        val userBrief = if (connectedRepo == null) webBrief(job, project, ws, change) else formatBrief(job, project, true, filesListing, explored)
+        val userBrief = if (connectedRepo == null) webBrief(job, project, ws, change, if (change) Workspace(File(workspacesDir, project.kept!!)).webRoot()?.let { web.shown(it) }.orEmpty() else "") else formatBrief(job, project, true, filesListing, explored)
         val system = if (connectedRepo != null) {
             "You are the planner for a coding agent editing an existing GitHub repository. Return JSON only, no markdown fences."
         } else {
@@ -91,7 +91,8 @@ class CoderBrain(
         }
 
         val notes = mutableListOf<Pair<String, String>>()
-        val candidateA = timedSay(qwenChat(system, listOf("user" to userBrief)), most = 1100, heat = 0.25f, seed = job.id + 11)
+        val web1 = if (connectedRepo == null) ::planned else null // a small app's plan is cut off when it goes in circles
+        val candidateA = timedSay(qwenChat(system, listOf("user" to userBrief)), most = 1100, heat = 0.25f, seed = job.id + 11, enough = web1)
         val chosenRaw = if (job.team) {
             val candidateB = timedSay(qwenChat(system, listOf("user" to userBrief)), most = 1100, heat = 0.45f, seed = job.id + 47)
             val pick = judgeBestOfTwo(
@@ -120,9 +121,20 @@ class CoderBrain(
                 most = 1100,
                 heat = 0.1f,
                 seed = job.id + 99,
+                enough = web1,
             )
             parsed = parsePlanJson(retry, job, ws, connectedRepo != null, change)
         }
+
+        // "With the tip", said the request, and the plan left the tip calculation for later.
+        if (connectedRepo == null && !change) parsed?.let { p -> leftOut(job, p) }?.let { left ->
+            val again = timedSay(qwenChat(system, listOf("user" to userBrief, "assistant" to stripThink(chosenRaw).take(2500),
+                "user" to "Your plan leaves out: ${left.joinToString("; ")}. The user's request says: “${job.ask}” Whatever they named there has to be in the plan: a box or button for it in “screen”, and what it does in “does”. Add nothing else. Write the whole JSON again, corrected.")), most = 1100, heat = 0.1f, seed = job.id + 71, enough = web1)
+            parsePlanJson(again, job, ws, false, false)?.let { better -> if (leftOut(job, better).orEmpty().size < left.size) parsed = better }
+        }
+
+        // "Not now: the white tea button is missing", in the plan that adds the white tea button.
+        if (connectedRepo == null && change) parsed?.let { p -> val asked = nouns(job.ask); val rest = p.doc.notNow.filter { n -> nouns(n).none { it in asked } }; if (rest.size < p.doc.notNow.size) parsed = p.copy(doc = p.doc.copy(notNow = rest.ifEmpty { listOf("Everything else stays as it is") })) }
 
         val finalPlan = parsed ?: if (connectedRepo != null) fallbackPlan(job, ws, true) else assemblePlan(job.title, web.steps(change, "what the request needs", job.ask, ""), PlanDoc(listOf(job.title), listOf("Anything you didn't ask for"), "Try it before you keep it."), ws, false)
         return finalPlan.copy(
@@ -163,7 +175,11 @@ class CoderBrain(
             if (step.short == "Build") {
                 runBuildStep(ws, wsId, step, job, world, project, connectedRepo)
             } else if (connectedRepo == null) {
-                with(web) { edit(ws, step, job, project, change = project.kept != null || step.short.equals("Fix", ignoreCase = true)) }
+                val shown = project.kept?.let { Workspace(File(workspacesDir, it)).webRoot() }?.let { web.shown(it) }.orEmpty()
+                // Asked for the order that is there already, it turned the list around and needed eight minutes to turn it back.
+                val order = Life.orderAsked(listOf(job.ask))?.takeIf { step.short == "Change" && job.ask.length < 60 && !Regex("\\b(and|also|but|plus)\\b", RegexOption.IGNORE_CASE).containsMatchIn(job.ask) }
+                if (order != null && project.kept?.let { Workspace(File(workspacesDir, it)).webRoot() }?.let { runCatching { web.look(it) }.getOrNull() }?.let { it.order.size == 3 && Life.wrongOrder(listOf(job.ask), it) == null } == true) { emit(alreadyDoes(order)); return@flow }
+                with(web) { edit(ws, step, job, project, change = project.kept != null || step.short.equals("Fix", ignoreCase = true), shown = shown) }
             } else {
                 runEditStep(ws, step, job, project, connectedRepo != null)
             }
@@ -367,7 +383,7 @@ class CoderBrain(
             // "Put the oldest ones at the top" of a list that has them there already.
             val order = Life.orderAsked(listOf(job.ask))
             if (keptRoot != null && order != null && ws.unifiedDiff().isBlank() && seen.before?.let { Life.wrongOrder(listOf(job.ask), it) == null && it.order.size == 3 } == true) {
-                emit(Work.Stuck("It already does that", "I entered three things into the app you kept, and it showed ${order.say}.", "So there was nothing to change, and I left it alone.", "If you see something else, tell me what is at the top and what should be."))
+                emit(alreadyDoes(order))
                 return
             }
             val findings = findings(seen.report, seen.lost)
@@ -524,7 +540,7 @@ class CoderBrain(
     /** Only what was really seen. Whether it looks right or does what you meant is not something code can tell. */
     private fun findings(report: PageReport?, lost: List<String> = emptyList()): List<Finding> {
         if (report == null) return listOf(Finding("I couldn't open it myself, so nothing is checked yet"))
-        val presses = when (report.pressed) { 0 -> null; 1 -> "I pressed its button, and nothing broke"; else -> "I pressed ${if (report.pressed >= report.buttons) "all ${report.pressed}" else "${report.pressed}"} buttons, and nothing broke" }
+        val presses = when (report.pressed) { 0 -> null; 1 -> "I pressed its button, and nothing broke"; else -> "I pressed ${if (report.pressed == 2 && report.buttons <= 2) "both" else if (report.pressed >= report.buttons) "all ${report.pressed}" else "${report.pressed}"} buttons, and nothing broke" }
         val wrong = report.broken.map { WebCoder.plain(it) }.distinct() + report.quiet.map { "Pressing “$it” does nothing that I can see" }
         val kept = report.moments.size >= 5 && "Test" in report.moments[2] && "Test" in report.moments[3]
         val gone = lost.map { Finding("The button “$it” isn't there anymore") }
@@ -637,33 +653,43 @@ class CoderBrain(
         )
     }
 
-    private fun webBrief(job: Job, project: Project, ws: Workspace, change: Boolean) = buildString {
+    private fun alreadyDoes(order: Life.Order) = Work.Stuck("It already does that", "I entered three things into the app you kept, and it showed ${order.say}.", "So there was nothing to change, and I left it alone.", "If you see something else, tell me what is at the top and what should be.")
+
+    /** What the plan puts off although the request names it, and it stands nowhere else in the plan. "History of past splits" is only about the splitting that the whole app is for. */
+    private fun leftOut(job: Job, plan: Plan): List<String>? {
+        val asked = nouns(job.ask); val has = nouns(plan.title + " " + job.title + " " + plan.doc.youGet.joinToString(" ") + " " + plan.steps.joinToString(" ") { it.instructions })
+        return plan.doc.notNow.filter { n -> nouns(n).any { w -> w in asked && has.none { it.startsWith(w) || w.startsWith(it) } } }.ifEmpty { null }
+    }
+    private fun nouns(t: String) = Regex("\\p{L}{3,}").findAll(t.lowercase()).map { it.value.removeSuffix("s") }.filter { it !in plain }.toSet()
+    private val plain = "want app that the with and for make build something tell show how when what which need from this thing one some any more only simple small".split(" ").toSet()
+
+    private fun webBrief(job: Job, project: Project, ws: Workspace, change: Boolean, shown: String = "") = buildString {
         appendLine("The app: ${project.name}")
         appendLine("The user's request, word for word: ${job.ask}")
         job.asked.zip(job.answers).forEach { (q, a) -> appendLine("Asked: ${q.take(300)}\nAnswer: $a") }
         if (project.notes.size > 1) appendLine("Notes:\n" + project.notes.drop(1).takeLast(8).joinToString("\n") { "- ${it.text}" })
-        if (change) appendLine("The app is there and works. These are its files:\n${WebCoder.files(ws)}\nPlan the smallest change that does what the request says. Everything else stays as it is.")
-        else appendLine("Plan the smallest app that does this well: one screen, few boxes, the result big. Leave out whatever wasn't asked for.")
+        if (change) appendLine("The app is there and works. These are its files:\n${WebCoder.files(ws)}\n$shown\nPlan the smallest change that does what the request says. Everything else stays as it is. Change only the part that the request names, and no other part to match it.")
+        else appendLine("Plan the smallest app that does this well: one screen, few boxes, the result big. Everything the user named in the request has to be in it, word by word. Leave out only what they didn't ask for.")
         WebCoder.knowHow((job.answers + job.ask).joinToString("\n")).forEach { appendLine(it) }
         appendLine("""
             Return ONLY JSON with this shape:
             {
               "title": "short title (2-5 words)",
-              "youGet": ["what the user can do with it, in plain words"],
-              "notNow": ["what is left out"],
-              "watchFor": "one thing to look at when trying it",
+              "youGet": ["what the user can do with it, in plain words, at most 5"],
               "screen": "${if (change) "what looks different on the page" else "what is on the page, from top to bottom: boxes with their labels, buttons with their words, where the result shows"}",
               "does": "${if (change) "exactly what to change, and in which file" else "what each button does, how the result is worked out, what is saved"}",
-              "example": "one example of using it: what the user types or taps, and which part of the page answers. Don't work out any result."
+              "example": "one example of using it: what the user types or taps, and which part of the page answers. Don't work out any result.",
+              "watchFor": "one thing to look at when trying it",
+              "notNow": ["what is left out, at most 3"]
             }""".trimIndent())
     }
 
     private fun parsePlanJson(raw: String, job: Job, ws: Workspace, isRepo: Boolean, change: Boolean = false): Plan? {
         val obj = extractJson(raw) ?: return null
         val title = obj["title"]?.jsonPrimitive?.contentOrNull?.trim().takeUnless { it.isNullOrBlank() } ?: job.title
-        val youGet = (obj["youGet"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }.orEmpty()
+        val youGet = (obj["youGet"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }.orEmpty().distinct().take(8)
             .ifEmpty { listOf(if (isRepo) "Focused changes for “$title” on a new branch" else "A working offline version of $title") }
-        val notNow = (obj["notNow"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }.orEmpty()
+        val notNow = (obj["notNow"] as? JsonArray)?.mapNotNull { it.jsonPrimitive.contentOrNull?.trim()?.takeIf(String::isNotEmpty) }.orEmpty().distinct().take(5)
             .ifEmpty { listOf("Unrelated screens or features") }
         val watchFor = obj["watchFor"]?.jsonPrimitive?.contentOrNull?.trim().takeUnless { it.isNullOrBlank() }
             ?: "Check that everything fits neatly on both cover and inner screens."
@@ -740,8 +766,34 @@ class CoderBrain(
         val clean = stripThink(raw).replace(Regex("```(?:json)?", RegexOption.IGNORE_CASE), "").replace("```", "").trim()
         val start = clean.indexOf('{')
         val end = clean.lastIndexOf('}')
-        if (start < 0 || end <= start) return null
-        return runCatching { json.parseToJsonElement(clean.substring(start, end + 1)).jsonObject }.getOrNull()
+        if (start < 0) return null
+        return (if (end <= start) null else runCatching { json.parseToJsonElement(clean.substring(start, end + 1)).jsonObject }.getOrNull()) ?: mend(clean.substring(start))?.let { runCatching { json.parseToJsonElement(it).jsonObject }.getOrNull() }
+    }
+
+    /** The plan is all there, or its list of what is left out goes on and on: "Split by who owes howsoeververver", ninety times, and no plan. */
+    private fun planned(text: String): Boolean {
+        val said = stripThink(text); if (said.trimEnd().endsWith("}") && extractJson(said) != null) return true
+        val list = Regex("\"(notNow|youGet)\"\\s*:\\s*\\[([^\\]]*)$").find(said) ?: return false
+        return Regex("\"[^\"]*\"\\s*,").findAll(list.groupValues[2]).count() >= if (list.groupValues[1] == "notNow") 5 else 8
+    }
+
+    /** What a cut-off answer holds up to its last complete value, closed properly. */
+    internal fun mend(text: String): String? {
+        val open = ArrayDeque<Char>(); var i = 0; var good = -1; var closers = ""; var value = false
+        while (i < text.length) {
+            when (val c = text[i]) {
+                '"' -> {
+                    var k = i + 1; while (k < text.length && text[k] != '"') k += if (text[k] == '\\') 2 else 1
+                    if (k >= text.length) break
+                    i = k; if (value || open.lastOrNull() == '[') { good = i; closers = open.reversed().joinToString("") { if (it == '{') "}" else "]" }; value = false }
+                }
+                '{', '[' -> { open.addLast(c); value = false }
+                '}', ']' -> { open.removeLastOrNull() ?: return null; good = i; closers = open.reversed().joinToString("") { if (it == '{') "}" else "]" }; if (open.isEmpty()) break }
+                ':' -> value = true
+            }
+            i++
+        }
+        return if (good < 0) null else text.substring(0, good + 1) + closers
     }
 
     private fun trimTurns(turns: MutableList<Pair<String, String>>, maxChars: Int) {

@@ -88,7 +88,9 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     /** What is saved, without the clock. */
     fun rightNow(said: Msg, world: World, now: Long, zone: ZoneId) = "RIGHT NOW\n" + moment(now, zone) + "\n" +
         Prompts.plain(world.facts(said.projectId, said.aboutItem?.takeIf { world.item(it) != null }, now, zone).substringAfter('\n'), 4500) +
-        world.aboutYou.takeLast(12).let { n -> if (n.isEmpty()) "" else "\nWhat they asked you to remember: " + n.joinToString("; ") { Prompts.plain(it.text, 140).trimEnd('.') } + "." }
+        world.aboutYou.takeLast(12).let { n -> if (n.isEmpty()) "" else "\nWhat they asked you to remember: " + n.joinToString("; ") { Prompts.plain(it.text, 140).trimEnd('.') } + "." } +
+        world.chat.filter { it.id < said.id && it.good == false }.takeLast(3).let { n -> if (n.isEmpty()) "" else "\nAnswers of yours that they gave a thumbs down: " + n.joinToString("; ") { "“${Prompts.plain(it.text, 90)}”" + (it.off?.let { o -> " (${Prompts.plain(o, 60)})" } ?: "") } + "." } +
+        (Research.last(said, world)?.let { "\n" + Research.recall(it) } ?: "")
 
     /** The same facts, for the check afterwards. There "you" would be the one who checks. */
     fun truth(said: Msg, world: World, now: Long, can: Able, zone: ZoneId = ZoneId.systemDefault()) = able(can).substringAfter("\n").substringBefore("Only when they really ask").trim()
@@ -102,7 +104,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
         while (i < all.size && !all[i].mine) i++ // it starts with the user
         while (i < all.size) {
             val run = all.drop(i).takeWhile { it.mine == all[i].mine }
-            out.append(Prompts.turn(if (all[i].mine) "user" else "model", run.joinToString("\n") { Prompts.plain(it.text, 600) })); i += run.size
+            out.append(Prompts.turn(if (all[i].mine) "user" else "model", run.joinToString("\n") { Prompts.plain(it.text, if (it.study != null) 1500 else 700) })); i += run.size
         }
         return out.toString()
     }
@@ -113,7 +115,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     /** Everything up to where Sema starts to speak. [note] is something the app found for this one message. */
     fun prompt(said: Msg, world: World, now: Long, can: Able, note: String? = null, zone: ZoneId = ZoneId.systemDefault()): String =
         Prompts.turn("system", fixed(can) + rightNow(said, world, now, zone) + "\n\n" + shown(can)) + chat(said, world) +
-            Prompts.turn("user", Prompts.plain(said.text, 2500) + (note?.let { "\n\n$NOTE, not from them: $it)" } ?: "")) + Prompts.ANSWER
+            Prompts.turn("user", (said.quotes?.let { q -> world.chat.firstOrNull { it.id == q } }?.let { "(They picked this message of yours to answer: “${Prompts.plain(it.text, 400)}”)\n" } ?: "") + Prompts.plain(said.text, 2500) + (note?.let { "\n\n$NOTE, not from them: $it)" } ?: "")) + Prompts.ANSWER
 
     /**
      * The same conversation, marked the way Qwen wants it. Its own earlier answers carry the empty thinking part too. Then
@@ -142,7 +144,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
         return Heard(text.removeRange(m.range).trim(), act.takeUnless { act != Act.GitHub && blank.matches(what.ifEmpty { of }) || of.equals("moon diary", ignoreCase = true) || it is Act.LookUp && it.words.isBlank() || it is Act.Remember && it.what.isBlank() || it is Act.Build && it.what.isBlank() })
     }
     /** What may show on the screen while it is still being written: nothing that could become a line in brackets. */
-    fun soFar(raw: String, talking: Boolean = false): String { val t = raw.substringBefore(NOTE).substringBefore('[').substringBefore('<').replace("**", "").trim()
+    fun soFar(raw: String, talking: Boolean = false): String { val t = Manners.kindSoFar(raw.substringBefore(NOTE).substringBefore('[').substringBefore('<').replace("**", "").trim())
         if (!talking) return t
         // What may turn into an offer waits until its sentence is complete, so that nothing on the screen disappears again.
         val all = t.split(end); val open = all.last().takeIf { !Regex("[.!?…]$").containsMatchIn(it) }
@@ -166,6 +168,8 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
     private val lead = Regex("^((and|but|so|or|honestly|also|well|just a thought|anyway|you know)[,.]? )*(if you|maybe|we could|we can|i could|i can|i'd|i'll|want( me)?|how about|next time|since you)\\b", RegexOption.IGNORE_CASE)
     private val sells = Regex("\\b(apps?|build|trackers?|counter|log|whip up|sketch( out)?|make (a|an|you|something|one)|tiny tool|track (that|those|it|how)|bounce ideas)\\b", RegexOption.IGNORE_CASE)
     /** B can't let a squirrel go by without offering an app for it. That sentence and what follows it go, when there is something left without it. */
+    /** A good answer that runs on stops after a whole sentence. Three of them were thrown away once, and "that came out as nonsense" was all he got. */
+    fun shorter(text: String, most: Int = 480): String { if (text.length <= 600) return text; var n = 0; return text.split(end).filter { it.isNotBlank() }.takeWhile { s -> n += s.length + 1; n <= most }.joinToString(" ").trim().ifEmpty { text } }
     fun withoutPitch(text: String): String { val kept = text.split(end).takeWhile { !(lead.containsMatchIn(it.trim().replace('’', '\'')) && sells.containsMatchIn(it)) }.joinToString(" ").trim(); return if (kept.length < 12) text else kept }
     private val openers = Regex("^(i (totally |completely |really )?(get|hear|understand) (that|it|you|ya|this)( feeling)?|i know, i (know|get it)|fair enough|good question|great question|that's a (great|good) question)[,.!]+\\s+", RegexOption.IGNORE_CASE)
 
@@ -202,6 +206,19 @@ object Agreed {
     fun saysNew(text: String) = text.trim().replace('’', '\'').let { t -> fresh.containsMatchIn(t) && Interview.hasSubject(t) && !Moods.isIdea(t) && !Regex("\\b(maybe|might|someday|thinking|wonder|what if|joke|to help|for the (habit|recipe))\\b", RegexOption.IGNORE_CASE).containsMatchIn(t) && t.length < 400 }
     /** "What if the app asked how I feel?" is thinking out loud. That gets "Should I make it?" and never starts by itself. */
     fun saysMake(text: String) = text.replace('’', '\'').let { t -> order.containsMatchIn(t) && "?" !in t && !Moods.isIdea(t) && !Prompts.isQuestion(t) && !Regex("\\b(maybe|might|someday|thinking|wonder|what if|idea)\\b", RegexOption.IGNORE_CASE).containsMatchIn(t) }
+    private val thing = Regex("^((ok|okay|so|hey|hi|sema|please|maybe|just|well|and|or)[, ]+)*(" +
+        "(a|an|another|some kind of|like a) ([\\w'-]+ ){0,3}(apps?|tracker|timer|counter|tool|checklist|planner|calculator|splitter|log|widget|reminder)( app)? (for|that|which|to|where|with|so|of)\\b|" +
+        "((i|we) (want|need|would like|would love)|i'd (like|love)) (a way |an easy way |something |somewhere |a place )?to (count|track|keep track of|log|time|collect) (my|our|the|how|what|when|all)\\b|" +
+        "(something|somewhere|some ?place|an? ((easy|simple|quick|better|small|little|good) )?(way|place|spot|thing|page)) ((simple|small|easy|quick|little) )?(" +
+        "(that|which|where) ((would|could|can|will|i can|i could) )?(tells?|shows?|reminds?|helps?|counts?|tracks?|lets?|saves?|lists?|splits?|picks?|warns?|times?|logs?|remembers?|keeps? (track|score|count|an eye|all|my|the|our)|works? out|adds? up)|" +
+        "to (help (me|us)|keep (track|score|count|all|my|the|our|\\w+ ideas)|track|count|log|remind (me|us)|tell me|show me|save (my|the|all|\\w+ ideas)|write down|note down|split|time|list|plan|store|collect))\\b)", RegexOption.IGNORE_CASE)
+    private const val TOOL = "(apps?|counter|tracker|timer|checklist|list|tool|planner|calculator|log)"
+    private val offers = Regex("\\b((we|i) (could|can) (easily |just |totally )?|i'd |i would )(make|build|create|put together|set up|whip up) ((it|that|this|one) (?!(a )?(work|clear|right|up|to (you|your|him|her|them)|for it))|(you |us )?(a|an) ([\\w-]+ ){0,3}$TOOL\\b)|\\b(a|an) ([\\w-]+ ){0,2}$TOOL (would|could|might) (be perfect|be great|work|do|help)\\b", RegexOption.IGNORE_CASE)
+    /** "We could make it count your days", said Sema, and there was nothing to say yes to. */
+    fun offersToMake(answer: String) = offers.containsMatchIn(answer.replace('’', '\''))
+    private val told = Regex("\\b(is|was|are|were|happened|broke|died|went|said|got|bugs|bothers) \\w+[.!]*$|\\b(someone|somebody) (told|said|gave)\\b", RegexOption.IGNORE_CASE)
+    /** "A timer for my tea" names a thing to make, and says no more. It once got a chat about tea, and nothing was ever built. An answer to a question can sound the same, so then it isn't one. */
+    fun namesAThing(text: String, before: String?) = text.trim().replace('’', '\'').let { t -> t.length < 240 && "?" !in t && before?.trim()?.endsWith("?") != true && thing.containsMatchIn(t) && !told.containsMatchIn(t) && !Moods.isHard(t) && Interview.hasSubject(t) }
     private val opens = Regex("\\b(idea|apps?|i (want|wanted|need|wish|keep|always|never|forget|can never|hate|lose)|help me|helps? me)\\b", RegexOption.IGNORE_CASE)
     /** What you said about an idea before "ok make it". Sema's one sentence for it once left out that it was about the freezer. */
     fun yourWords(world: World, before: Int): List<String> {
@@ -259,6 +276,7 @@ object Limits {
         Limit("(lock|locks|locking|block|blocks|blocking|close|closes) (up |out )?(the |your |my |you out of |other |all )?(\\w+ )?(phone|screen|apps?|feed|instagram|tiktok|internet)|locks? you out|(try to |trying to )?(open|opening|launch|use|using|pick up) (a |an |any |the |your |another |that )?((\\w+ )?(social|distracting|other|addictive|scrolling)( media)? (apps?|feeds?|site)|before you (hit )?send|your (keyboard|autocorrect|messages|texts)|social media|instagram|tiktok|reddit|youtube|phone)|(replaces?|changes?|hides?|swaps?) (the |your )?(app )?icons?|(turns?|makes?|making) (the|your) (whole )?(phone|screen)( \\w+){0,2} (gr[ae]y|boring|ugly|dim|less)|(takes?|taking) over (the|your) (whole )?(screen|phone)|covers? (the|your) (whole )?screen", "lock or block the phone or other apps, or see what you do in them"),
         Limit("(track|tracks|tracking|count|counts) how (many|much|long|often)( times)? (you|i) (open|scroll|use|are on|'re on|look at|pick up)[^.]{0,30}|(your|my) screen time|(your|my|the) (phone|battery)('s)? (usage|use)|usage or battery", "see how you use the phone or other apps"),
         Limit("sync(s|ed|ing)?|share(d|s)? (it |the |a |them )?(\\w+ )?(with|between|list|pool)|you('d| can| could|'ll)? both (can |could )?(see|add|edit|use)|both of you (can |could )?(see|add|edit)|(her|his|their|both) phones?", "share anything between two phones"),
+        Limit("before (you|it|they) (hit |press |tap |actually )?sends?", "look at what you write in other apps"),
         Limit("gps|(your|my) location|where you are|calendar", "know where you are or read the calendar"),
         Limit("(on|to|onto|from) (the |my |your )?home ?screen|widgets?", "go on the home screen"),
     )

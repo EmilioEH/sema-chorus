@@ -160,6 +160,7 @@ private fun SaveableStateHolder.Page(ui: Ui, top: Place, pair: Boolean, sheet: B
         is Place.InProject -> work { SaveableStateProvider("project${top.id}") { ProjectPage(ui, top) } }
         is Place.Review -> work { SaveableStateProvider("review${top.itemId}") { ReviewPage(ui, top.itemId, beside = false) } }
         Place.NewProject -> Box(Modifier.imePadding()) { SaveableStateProvider("new") { NewProjectPage(ui) } }
+        is Place.Notes -> SaveableStateProvider("notes${top.id}") { NotesPage(ui, top.id) }
         Place.Options -> Box(Modifier.imePadding()) { SaveableStateProvider("options") { OptionsPage(ui) } }
         is Place.TryBuild -> {}
     }

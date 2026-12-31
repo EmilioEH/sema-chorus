@@ -19,6 +19,20 @@ class TalksCheck {
         override suspend fun towns(name: String) = listOf(Town("Austin", "Texas", "United States", "US", 30.27, -97.74), Town("Ennis", "Texas", "United States", "US", 32.33, -96.63), Town("Portland", "Oregon", "United States", "US", 45.5, -122.7), Town("Portland", "Maine", "United States", "US", 43.7, -70.3)).filter { it.name.equals(name, true) }
         override suspend fun forecast(town: Town, fahrenheit: Boolean) = Forecast(town, 48, 43, List(8) { Sky(java.time.LocalDate.of(2026, 12, 30).plusDays(it.toLong()), listOf(2, 63, 0, 3)[it % 4], 58 + it, 39 + it, listOf(10, 80, 0, 25)[it % 4], if (it == 0) 21 else 8, java.time.LocalTime.of(7, 27), java.time.LocalTime.of(17, 41)) }, fahrenheit)
     }
+    /** The real web, and everything it answered goes into the log, so that the same talk can be had again without a web. */
+    private class Kept(private val web: Looker) : Looker {
+        val all = mutableListOf<JsonElement>()
+        override suspend fun find(words: String) = web.find(words).also { f -> all += buildJsonObject { put("words", words); putJsonArray("found") { f.take(6).forEach { addJsonObject { put("t", it.title); put("a", it.address); put("x", it.text.take(6000)) } } } } }
+        fun packed(): String { val o = java.io.ByteArrayOutputStream(); java.util.zip.GZIPOutputStream(o).use { it.write(JsonArray(all).toString().toByteArray()) }; return java.util.Base64.getEncoder().encodeToString(o.toByteArray()) }
+    }
+    /** What the web answered some other time, to the search that is most like this one. */
+    private class Saved(file: File) : Looker {
+        private val all = Json.parseToJsonElement(file.readText()).jsonArray.map { it.jsonObject.let { o -> o.getValue("words").jsonPrimitive.content to o.getValue("found").jsonArray.map { f -> f.jsonObject.let { Found(it.getValue("t").jsonPrimitive.content, it.getValue("a").jsonPrimitive.content, it.getValue("x").jsonPrimitive.content) } } } }
+        private fun words(s: String) = Regex("[a-z\\d]{3,}").findAll(s.lowercase()).map { it.value.take(6) }.toSet()
+        override suspend fun find(words: String): List<Found> { val w = words(words)
+            val (q, f) = all.map { (q, f) -> Triple(q, f, words(q).let { x -> x.count { it in w }.toFloat() / (x + w).size }) }.maxByOrNull { it.third }!!.let { (q, f, n) -> if (n < (System.getenv("NEAR") ?: ".25").toFloat()) throw java.io.IOException("nothing saved like “$words”, nearest “$q”") else q to f }
+            println("[saved: “$words” -> “$q”]"); return f }
+    }
     private val now = 1_798_628_400_000L
     private val sample = SampleWorld.make(now).let { it.copy(settings = it.settings.copy(online = true)) }
     private val out = File(System.getenv("OUT") ?: "talks-check.txt")
@@ -52,7 +66,8 @@ class TalksCheck {
         val b = ComputerTalker(model!!, System.getenv("ENGINE")); val a = System.getenv("CODER")?.let { ComputerTalker(it, System.getenv("ENGINE")) }
         val notes = mutableListOf<String>(); var had = 0; fun reads() = (b.read + (a?.read ?: 0)).let { n -> (n - had).also { had = n } }
         val can = Able(code = true, github = true, online = true); var steps = emptyList<Did>()
-        val brain = GemmaBrain(b, SampleBrain(), { true }, { now }, { notes += it }, { can }, look = if (System.getenv("WEB") != null) Looks() else Looker { throw java.io.IOException("no web here") }, duo = a?.let { TestDuo(it) }, clocks = true, doing = { steps = it }, skies = if (System.getenv("WEB") != null) OpenMeteo() else CalmSkies, fahrenheit = true)
+        val kept = Kept(Looks()); val pages: Looker = if (System.getenv("WEB") != null) kept else System.getenv("PAGES")?.let { Saved(File(it)) } ?: Looker { throw java.io.IOException("no web here") }
+        val brain = GemmaBrain(b, SampleBrain(), { true }, { now }, { notes += it }, { can }, look = pages, duo = a?.let { TestDuo(it) }, clocks = true, doing = { steps = it }, skies = if (System.getenv("WEB") != null) OpenMeteo() else CalmSkies, fahrenheit = true)
         val only = System.getenv("ONLY")?.split(',')
         val all = Json.parseToJsonElement(javaClass.getResource("/talks.json")!!.readText()).jsonArray.map { it.jsonObject }
         runBlocking { for (c in all) { val id = c.getValue("id").jsonPrimitive.content; if (only != null && id !in only || System.getenv("PART")?.let { val (n, of) = it.split("of").map(String::toInt); all.indexOf(c) % of != n - 1 } == true) continue
@@ -60,18 +75,25 @@ class TalksCheck {
             // "new" is the app as it is right after the install: nobody has said yet that it may go online.
             var w = if (kind == "sample") sample else if (kind == "new") sample.copy(settings = sample.settings.copy(online = null)) else World(welcomed = true, settings = sample.settings.copy(online = if (kind == "new-empty") null else true))
             log("\n## $id")
+            // What was said before, word for word, so that "that mountain" means the same as it did for him.
+            c["before"]?.jsonArray?.forEachIndexed { i, t -> w = w.copy(nextId = w.nextId + 1, chat = w.chat + Msg(w.nextId, i % 2 == 0, t.jsonPrimitive.content, now)) }
             for (line in c.getValue("they").jsonArray) { val msg = Msg(w.nextId, true, line.jsonPrimitive.content, now)
                 w = w.copy(nextId = w.nextId + 1, chat = w.chat + msg)
                 val s = System.nanoTime(); var first = 0L; notes.clear(); reads()
                 val r = brain.reply(msg, w); val took = (System.nanoTime() - s) / 1e9
                 val shown = r.text + when (val d = r.does) { Does.Nothing, Does.Listen -> ""; else -> " {$d${r.idea?.let { i -> ": $i" } ?: ""}}" }
                 log("THEY  ${msg.text}\nSEMA  ${shown.replace("\n", " / ")}   (" + "%.1f s, %d read)".format(took, reads()))
-                r.took?.let { log("        $it") }
+                r.took?.let { log("        $it") }; r.from?.let { log("        FROM $it") }
                 r.did.forEach { log("        · ${it.says(false)} ${it.ms} ms${it.end?.let { e -> ": ${e.replace("\n", " / ")}" } ?: ""}${it.thought?.let { t -> " «${t.replace("\n", " / ")}»" } ?: ""}") }
                 notes.filter { !it.startsWith("[Look") }.forEach { log("        ${it.replace("\n", " / ")}") }
                 // As the app would go on: what was settled gets asked or started, and that is where this talk ends.
-                w = w.copy(nextId = w.nextId + 1, aboutYou = if (r.does is Does.KnowTown) w.aboutYou + Note(w.nextId, "Sema", Weather.note((r.does as Does.KnowTown).town)) else if (r.does is Does.Remember) w.aboutYou + Note(w.nextId, "You", (r.does as Does.Remember).what) else w.aboutYou, chat = w.chat + Msg(w.nextId, false, r.text.ifBlank { "On it. First question: when do you use it most?" }, now, searched = r.searched, pages = r.pages))
-            } } }
+                // Kept first, and by itself: inside the copy below it got lost, and "any more info?" started from nothing.
+                val noted = r.study?.let { st -> st.copy(id = if (st.id != 0) st.id else 9000 + w.nextId) }
+                noted?.let { st -> w = w.copy(studies = w.studies.filter { it.id != st.id } + st) }
+                w = w.copy(nextId = w.nextId + 1, aboutYou = if (r.does is Does.KnowTown) w.aboutYou + Note(w.nextId, "Sema", Weather.note((r.does as Does.KnowTown).town)) else if (r.does is Does.Remember) w.aboutYou + Note(w.nextId, "You", (r.does as Does.Remember).what) else w.aboutYou, chat = w.chat + Msg(w.nextId, false, r.text.ifBlank { "On it. First question: when do you use it most?" }, now, searched = r.searched, pages = r.pages, study = noted?.id))
+                r.study?.points?.forEach { log("        NOTE ${it.text}  (${Lookup.site(it.page.address)})") }
+            } }
+            if (kept.all.isNotEmpty()) kept.packed().chunked(3000).forEach { log("KEPT $it") } }
     }
     /**
      * The same, but through the whole app: what you say in the middle of Sema's questions about an app. Emilio, December

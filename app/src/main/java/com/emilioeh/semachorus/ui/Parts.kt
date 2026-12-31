@@ -101,7 +101,7 @@ fun Pill(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, fill:
     }
 }
 
-enum class Mark { BACK, NEXT, CLOSE, UP, PLUS, DOWN, CHECK, GEAR }
+enum class Mark { BACK, NEXT, CLOSE, UP, PLUS, DOWN, CHECK, GEAR, COPY, AGAIN, GOOD, BAD, MORE, CHATS }
 
 @Composable
 fun Icon(mark: Mark, says: String?, color: Color = paint.text, size: Dp = 20.dp) {
@@ -119,6 +119,14 @@ private fun DrawScope.draw(mark: Mark, c: Color) {
         Mark.PLUS -> { line(.5f, .15f, .5f, .85f); line(.15f, .5f, .85f, .5f) }
         Mark.DOWN -> { line(.2f, .36f, .5f, .66f); line(.5f, .66f, .8f, .36f) }
         Mark.CHECK -> { line(.18f, .52f, .4f, .74f); line(.4f, .74f, .82f, .28f) }
+        Mark.COPY -> { val r = androidx.compose.ui.geometry.CornerRadius(.12f * s); val st = Stroke(w)
+            drawRoundRect(c, Offset(.34f * s, .34f * s), Size(.54f * s, .54f * s), r, style = st); line(.14f, .24f, .14f, .56f); line(.24f, .14f, .56f, .14f); drawArc(c, 180f, 90f, false, Offset(.14f * s, .14f * s), Size(.2f * s, .2f * s), style = st) }
+        Mark.AGAIN -> { drawArc(c, -50f, 300f, false, Offset(.14f * s, .14f * s), Size(.72f * s, .72f * s), style = Stroke(w, cap = StrokeCap.Round)); line(.76f, .02f, .74f, .24f); line(.74f, .24f, .96f, .26f) }
+        Mark.GOOD, Mark.BAD -> { fun y(v: Float) = if (mark == Mark.GOOD) v else 1 - v
+            line(.12f, y(.44f), .12f, y(.88f)); line(.12f, y(.44f), .3f, y(.44f)); line(.3f, y(.44f), .3f, y(.88f)); line(.12f, y(.88f), .3f, y(.88f))
+            line(.3f, y(.46f), .5f, y(.1f)); line(.5f, y(.1f), .6f, y(.2f)); line(.6f, y(.2f), .56f, y(.4f)); line(.56f, y(.4f), .88f, y(.42f)); line(.88f, y(.42f), .78f, y(.86f)); line(.78f, y(.86f), .3f, y(.86f)) }
+        Mark.MORE -> { for (x in listOf(.16f, .5f, .84f)) drawCircle(c, .075f * s, Offset(x * s, .5f * s)) }
+        Mark.CHATS -> { line(.12f, .22f, .88f, .22f); line(.12f, .5f, .7f, .5f); line(.12f, .78f, .5f, .78f) }
         Mark.GEAR -> {
             line(.1f, .3f, .9f, .3f); line(.1f, .7f, .9f, .7f)
             drawCircle(c, .12f * s, Offset(.65f * s, .3f * s)); drawCircle(c, .12f * s, Offset(.35f * s, .7f * s))

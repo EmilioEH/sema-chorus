@@ -30,6 +30,8 @@ data class PageReport(
     val moments: List<String> = emptyList(),
     /** Three things were entered: Mango of June 15, Apple of September 20, Zebra of February 10. This is how the page lists them. */
     val order: List<String> = emptyList(),
+    /** Every part with words on it, after the page was used once: its real name, its size and its colors. */
+    val looks: List<String> = emptyList(),
     /** Whether the page asked for a date with each. */
     val dated: Boolean = false,
     /** What the user asked for and the page doesn't do, as far as the app can tell. */
@@ -40,7 +42,7 @@ data class PageReport(
         if (froze) add("The page freezes and stops answering.")
         else if (errors.isEmpty() && shows == 0) add("The page is empty.")
         addAll(errors.distinct().take(4))
-        odd.forEach { add("The page shows “$it” where a real value should be.") }
+        odd.forEach { add("The page shows “$it” where a real value should be." + if (":-" in it) " Fix: when nothing is running, or the time is over, there is no time left to work out. Show no time then." else "") }
         unseen.forEach { add("The app writes into “$it”, but that part never shows on the page.") }
         addAll(Life.faults(moments)); addAll(unmet)
         if (bare.isNotEmpty()) add("The button “${bare.first()}” has no style in style.css and looks unfinished.")
@@ -87,7 +89,7 @@ object Life {
         }
     }
 
-    private val slip = Regex("\\b(NaN|undefined|Infinity|Invalid Date)\\b|\\[object Object\\]")
+    private val slip = Regex("\\b(NaN|undefined|Infinity|Invalid Date)\\b|\\[object Object\\]|-?\\d+:-\\d+")
     private val counts = Regex("\\b(count(s|er|ing)?|track(s|er|ing)?|how (many|much)|total|log|tally)\\b", RegexOption.IGNORE_CASE)
     private val daily = Regex("\\b(today('s)?|every ?day|daily|(per|each|a) day)\\b", RegexOption.IGNORE_CASE)
     /** What you asked for and what the page doesn't do over time. */
@@ -121,6 +123,14 @@ object Life {
     private fun echoes(moment: String) = "test" in box.replace(moment, "").lowercase()
     private fun nowhere(words: String, moments: List<String>) = if (moments.size < 3 || !keeps.containsMatchIn(words) || "[box Test]" !in moments[1] + moments[2] || moments.any(::echoes)) null
         else "“Test” was typed in and saved, and it shows up nowhere on the page. Fix: after saving, draw the whole list again where it can be seen, with everything that was entered."
+
+    private val part = Regex("^([^,]*#[^,]*), .*, \\d+ by (\\d+) px, (\\d+) px down(: “(.*)”)?$")
+    /** "A bigger amount" got so big that you had to scroll for it. What showed at a glance has to stay on the first screen. */
+    fun pushedOut(was: List<String>, now: List<String>, high: Int = 800): List<String> {
+        fun ends(l: List<String>) = l.mapNotNull { part.matchEntire(it) }.filter { m -> m.groupValues[5].any(Char::isDigit) }.associate { m -> m.groupValues[1] to (m.groupValues[2].toInt() + m.groupValues[3].toInt() to m.groupValues[5]) }
+        val before = ends(was)
+        return ends(now).filter { (name, e) -> e.first > high && (before[name]?.first ?: return@filter false) <= high }.map { (name, e) -> "$name with “${e.second}” doesn't fit on the first screen anymore: it ends ${e.first} px down, and the screen is $high px high. Before this change it fitted. Fix: only what the user named gets another size, everything else goes back to the size it had. If one number should be big, app.js puts that number in an element of its own, like <span class=\"amount\">, on a line of its own, and only that one gets big." }.take(1)
+    }
 
     /** What worked in [was] and doesn't in [now]. A fix once got rid of a lost check mark by getting rid of the check boxes and the list. */
     fun lost(was: List<String>, now: List<String>, asked: String = ""): List<String> {
@@ -190,7 +200,7 @@ object Page {
   // Only what can be seen counts: a result written into a hidden box is the very thing to catch.
   var look=function(){var s='';try{s=JSON.stringify(localStorage)}catch(x){}
     return [talked,document.body.innerText,all('button').filter(seen).map(function(e){return e.disabled}).join('~'),all('input,textarea,select').map(function(e){return e.type=='checkbox'||e.type=='radio'?e.checked:e.value}).join('~'),all('body,body *').filter(seen).map(function(e){return e.tagName+(e.getAttribute('class')||'')+(e.getAttribute('style')||'')}).join('~'),s].join('|')};
-  var slips=function(){(document.body.innerText.match(/\b(NaN|undefined|Infinity)\b|\[object Object\]/g)||[]).forEach(function(w){if(out.odd.indexOf(w)<0)out.odd.push(w)})};
+  var slips=function(){(document.body.innerText.match(/\b(NaN|undefined|Infinity)\b|\[object Object\]|-?\d+:-\d+/g)||[]).forEach(function(w){if(out.odd.indexOf(w)<0)out.odd.push(w)})};
   // Some buttons may do nothing: there is nothing to clear, or it only makes a sound or draws.
   var mayRest=/^(reset|clear|cancel|close|delete|remove|undo|stop|pause|back|ok|play|sound)\b/i;
   // What the app writes and where: a part that changes and was never once to be seen is a result you miss.
@@ -209,13 +219,19 @@ object Page {
     after();
     var todo=all('button,[role=button],input[type=submit],input[type=button]').filter(function(e){return seen(e)&&!e.disabled&&used.indexOf(e)<0});
     if(!out.pressed)out.buttons=todo.length;
+    // “Tap the message to close it”: such a part is no button, and what is behind it breaks just as well.
+    var tap=!todo.length&&window.__tap&&used.length<20&&window.__tap(used);if(tap){used.push(tap);last=null;try{tap.click()}finally{setTimeout(function(){next()},120)}return}
     if(!todo.length||out.pressed>=14){for(var k in wrote)if(!shown[k]&&wrote[k].length>1&&out.unseen.indexOf(k)<0)out.unseen.push(k);out.done=true;return}
     var b=todo[0];used.push(b);out.pressed++;fill();if(label(b)&&out.names.indexOf(label(b))<0)out.names.push(label(b));last=b;was=look();
     try{b.click()}finally{setTimeout(function(){next()},120)}};
   track();setTimeout(function(){next()},60)})()"""
 
     /** Runs before the page's own code, only in the check: a clock that can be put forward, also over a reload. */
-    const val CLOCK = """(function(){var D=Date,k='__later',off=0;try{off=+(sessionStorage.getItem(k)||0)}catch(x){}
+    const val CLOCK = """(function(){var taps=window.__taps=[],add=EventTarget.prototype.addEventListener;
+  EventTarget.prototype.addEventListener=function(n){if(n=='click'&&this instanceof Element&&taps.indexOf(this)<0)taps.push(this);return add.apply(this,arguments)};
+  window.__tap=function(used){return taps.concat(Array.prototype.slice.call(document.querySelectorAll('[id]')).filter(function(e){return e.onclick})).filter(function(e){var r=e.getBoundingClientRect();
+    return e.isConnected&&r.width>1&&r.height>1&&!/^(HTML|BODY|BUTTON|INPUT|A|LABEL|SELECT|TEXTAREA)$/.test(e.tagName)&&e.getAttribute('role')!='button'&&!e.querySelector('button,input,a,select')&&used.indexOf(e)<0})[0]};
+  var D=Date,k='__later',off=0;try{off=+(sessionStorage.getItem(k)||0)}catch(x){}
   window.Date=new Proxy(D,{construct:function(t,a){return a.length?new (Function.prototype.bind.apply(t,[null].concat(a)))():new t(t.now()+off)},apply:function(){return new D(D.now()+off).toString()},get:function(t,n){return n=='now'?function(){return D.now()+off}:Reflect.get(t,n)}});
   window.__jump=function(ms){off+=ms;sessionStorage.setItem(k,String(off));return 1}})()"""
 
@@ -225,6 +241,13 @@ object Page {
     if(n.nodeType!=1||/^(SCRIPT|STYLE|TEMPLATE|NOSCRIPT)$/.test(n.tagName))return;var s=getComputedStyle(n);if(s.display=='none'||s.visibility=='hidden')return;
     if(n.tagName=='INPUT'||n.tagName=='TEXTAREA'||n.tagName=='SELECT'){out.push(/^(checkbox|radio)$/.test(n.type)?(n.checked?'[x]':'[ ]'):/^(button|submit)$/.test(n.type)?n.value:'[box '+n.value+']');return}
     for(var i=0;i<n.childNodes.length;i++)walk(n.childNodes[i])};walk(document.body);return out.join('\n').slice(0,3000)})()"""
+
+    /** What each part really is and how it looks. A model that only reads the files styled “.result-box p”, and there was no p. */
+    const val LOOKS = """(function(){var out=[],hex=function(c){var m=c.match(/[\d.]+/g);return !m||m[3]==='0'?'':'#'+m.slice(0,3).map(function(x){return ('0'+(+x).toString(16)).slice(-2)}).join('')};
+  Array.prototype.slice.call(document.querySelectorAll('body *')).forEach(function(e){if(out.length>=30||/^(SCRIPT|STYLE|TEMPLATE|OPTION)$/.test(e.tagName))return;var r=e.getBoundingClientRect(),s=getComputedStyle(e);if(r.width<2||r.height<2||s.visibility=='hidden')return;
+    var t=Array.prototype.filter.call(e.childNodes,function(n){return n.nodeType==3}).map(function(n){return n.textContent}).join(' ').replace(/\s+/g,' ').trim();if(!t&&!/^(INPUT|SELECT|TEXTAREA)$/.test(e.tagName))return;
+    var c=typeof e.className=='string'&&e.className.trim()?'.'+e.className.trim().split(/\s+/).join('.'):'',b=hex(s.backgroundColor);
+    out.push(e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+c+', letters '+Math.round(parseFloat(s.fontSize))+' px'+(+s.fontWeight>=600?' bold':'')+', '+hex(s.color)+(b?' on '+b:'')+', '+Math.round(r.width)+' by '+Math.round(r.height)+' px, '+Math.round(r.top+scrollY)+' px down'+(t?': “'+t.slice(0,60)+'”':''))});return JSON.stringify(out)})()"""
 
     /** Uses the page once, from the start: fills the boxes, presses every button that adds or starts something, and ticks what can be ticked. */
     const val USE = """(function(){var out={done:false};window.__used=out;
@@ -259,9 +282,10 @@ object Page {
     var b=named&&all('button,[role=button],input[type=submit],input[type=button]').filter(function(e){return !e.disabled&&/\b(add|save|put|log|new|enter|keep)\b|^\+/i.test(label(e))})[0];
     if(!b){out.done=true;return}try{b.click()}finally{setTimeout(next,150)}};next()})()"""
 
-    /** The next day, once more: buttons that did nothing the first time. "Watered" has nothing to do on the day it was watered. */
+    /** The next day, once more: buttons that did nothing the first time, and what only shows when the time is over, like "Tea is ready!". "Watered" has nothing to do on the day it was watered. */
     fun again(names: List<String>) = """(function(names){var out={done:false,changed:[]};window.__again=out;
-  var look=function(){return document.body.innerText+JSON.stringify(localStorage)},i=0,next=function(){if(i>=names.length){out.done=true;return}
+  var look=function(){return document.body.innerText+JSON.stringify(localStorage)},i=0,tapped=[],next=function(){
+    if(i>=names.length){var tap=tapped.length<4&&window.__tap&&window.__tap(tapped);if(!tap){out.done=true;return}tapped.push(tap);try{tap.click()}finally{setTimeout(next,120)}return}
     var n=names[i++],b=Array.prototype.slice.call(document.querySelectorAll('button,[role=button],input[type=submit],input[type=button]')).filter(function(e){return !e.disabled&&e.getBoundingClientRect().width>1&&(e.innerText||e.value||e.getAttribute('aria-label')||e.title||'').trim().replace(/\s+/g,' ').slice(0,40)==n})[0];
     if(!b){next();return}var was=look();try{b.click()}finally{setTimeout(function(){if(look()!=was)out.changed.push(n);next()},200)}};next()})(${kotlinx.serialization.json.JsonArray(names.map { kotlinx.serialization.json.JsonPrimitive(it) })})"""
 }

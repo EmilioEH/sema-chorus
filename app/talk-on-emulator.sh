@@ -38,17 +38,26 @@ echo "=== the words grow on the screen, and the pearl shows what Sema did"
 tap "Ask Sema or start something"; write "tell me something nice about squirrels"; tap "Send"; lengths=""
 end=$((SECONDS + 300)); while [ $SECONDS -lt $end ]; do look; n=$(python3 -c 'import re,html; s=html.unescape(open("ui.xml",encoding="utf-8",errors="ignore").read()); m=re.search(r" text=\"([^\"]*)\"[^>]*content-desc=\"Sema is answering\"",s); print(len(m.group(1)) if m else "")'); [ -n "$n" ] && { lengths="$lengths $n"; [ -z "${grew:-}" ] && { shot growing; grew=1; }; }; has "Sema is " || break; done
 echo "letters on the screen while it wrote:$lengths"; [ "$(echo $lengths | tr ' ' '\n' | sort -u | grep -c .)" -ge 2 ] || fail "the words didn't grow"
-tap "Sema's pearl"; sees "How I got there"; sees "Wrote an answer"; shot steps; tap "Close"; not "How I got there"
+tap "Sema's pearl"; sees "How I got there"; sees "Wrote an answer"; shot steps; tap "Close the panel"; not "How I got there"
 echo "=== today's weather, from the real service"
-ask "whats the weather today and what should i wear"; sees "leave your phone"; tap "Look it up"; sees "Which town are you in" 60; ask "Austin"; sees "°"; sees "open-meteo.com"; tap "Sema's pearl"; sees "Got the forecast for Austin"; shot weather-steps; tap "Close"
+ask "whats the weather today and what should i wear"; sees "leave your phone"; tap "Look it up"; sees "Which town are you in" 60; ask "Austin"; sees "°"; sees "open-meteo.com"; tap "Sema's pearl"; sees "Got the forecast for Austin"; shot weather-steps; tap "Close the panel"
 ask "Thanks"
+echo "=== looking into something: notes from the pages, and an answer from the notes"
+tap "Ask Sema or start something"; write "look at a few sources: how do i start growing tomatoes on a balcony"; sees "tomatoes on a balcony" 60; tap "Send"
+# A search can be over in half a second, and then it reads already.
+for _ in $(seq 120); do look; { has "Looking up" || has "Sema is busy: Reading" || has "Split your question up"; } && break; sleep 1; done; has "Looking up" || has "Reading" || fail "should see: Looking up, or Reading"
+ shot looking-into; tap "Sema's pearl"; sees "Split your question up"; shot looking-into-steps; tap "Close the panel"; quiet 1100; said; shot looked-into
+# A long answer starts at its first line. What stands under it comes when you scroll.
+for _ in 1 2 3 4 5; do look; has "pages. See how" && break; adb shell input swipe 600 1300 600 600 300; sleep 1; done; sees "notes from"; sees "pages. See how"; shot looked-into-end
+tap "Open"; sees "notes from"; shot notes
+not "laptop"; for _ in 1 2 3 4 5 6 7 8; do look; has "Sema wrote each note" && break; not "laptop"; adb shell input swipe 600 1500 600 500 300; sleep 1; done; sees "Sema wrote each note"; shot notes-end; back; tap "Projects"; sees "notes from"; tap "Sema"
 echo "=== Android closes the model to free memory"
 timeout 20 adb shell su 0 kill -9 $first; sleep 2; [ "$(talker)" != "$first" ] || fail "could not close the model"
 ask "What did you find in the dark mode build"
 [ "$(talker)" != "$first" ] || fail "the model was not closed"
 echo "=== asking for work"
 ask "Add a shopping list to the recipe box"; not "Where should this go?"
-tap "Projects"; tap "Recipe Box"; tap "Direct Recipe Box"; adb shell input keyevent BACK; sleep 1; tap "Open the chat"; sees "The plan has"; adb shell input swipe 624 920 624 200 400; sees "Add a shopping list to the recipe box" 10; shot recipe-box; back
+tap "Projects"; tap "Recipe Box"; tap "Direct Recipe Box"; adb shell input keyevent BACK; sleep 1; tap "Open the chat"; sees "The plan has"; pull "Chat" 200; sees "Add a shopping list to the recipe box" 10; shot recipe-box; back
 back; tap "Sema"
 echo "=== a new app: questions one at a time, and a name made of what it is for"
 ask "Make me an app for packing lists"; sees "Packing"; sees "Just build it"

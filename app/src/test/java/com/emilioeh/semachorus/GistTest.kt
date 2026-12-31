@@ -62,13 +62,13 @@ class GistTest {
 
     @Test fun `real questions still search`() {
         assertEquals("", real.filter { !Gist.hasSubject(it) }.joinToString("\n"))
-        for (t in real.filter { "workout" !in it }) { val (r, sent) = ask(t, mind = Eager("eiffel tower height")); assertTrue("$t: ${r.text}", sent.size == 1) }
+        for (t in real.filter { "workout" !in it }) { val (r, sent) = ask(t, mind = Eager("eiffel tower height")); assertTrue("$t: ${r.text}", sent.size in 1..2) } // the second one in other words
         // Search words that lost what it was about are not worth a search.
         assertEquals(emptyList<String>(), ask("why do cats purr", mind = Eager("What is the situation")).second)
         // "When was that?" right after a search is about what was found.
         val after = empty.with(true to "who built the eiffel tower", false to "Gustave Eiffel's company.", searched = true)
-        assertEquals(1, ask("when was that", after, Eager("eiffel tower built year")).second.size); assertEquals(0, ask("what's the deal?", after).second.size)
-        assertEquals(1, ask("look it up", empty.with(true to "how old is the eiffel tower", false to "I don't know that one."), Eager("eiffel tower age")).second.size)
+        assertTrue(ask("when was that", after, Eager("eiffel tower built year")).second.size in 1..2); assertEquals(0, ask("what's the deal?", after).second.size)
+        assertTrue(ask("look it up", empty.with(true to "how old is the eiffel tower", false to "I don't know that one."), Eager("eiffel tower age")).second.size in 1..2)
         assertEquals(Gist.ASK_BACK, ask("look it up").first.text)
     }
 
@@ -157,6 +157,7 @@ class GistTest {
             assertNotNull(t, com.emilioeh.semachorus.talk.Limits.offered(t, app))
         for (t in listOf("I can't actually lock your phone, though.", "No photos yet, so you'd tap what you have.", "One screen with tonight's color on it, huge.", "A simple list with the name of the patch.", "You open the app and it shows one big color.", "I'd make the gear icon a little sleeker."))
             assertNull(t, com.emilioeh.semachorus.talk.Limits.offered(t, app))
+        assertNotNull(com.emilioeh.semachorus.talk.Limits.offered("I can build a tiny little checker that verifies the word before you hit send.", "my phone changed meeting to meatball"))
         assertNull(com.emilioeh.semachorus.talk.Limits.offered("That alarm of yours has no mercy.", "Morning!"))
         assertNotNull(com.emilioeh.semachorus.talk.Limits.offered("It doesn't lock anything, it just gives you a notification that says you've been here a while.", "a tiny tracker app")); assertNull(com.emilioeh.semachorus.talk.Limits.offered("I can't send reminders, alarms or notifications, you'd open it yourself.", "an app"))
         assertNull(com.emilioeh.semachorus.talk.Limits.offered("If I could, I'd make a little app that plays a loud shush sound.", "ugh"))
@@ -199,6 +200,12 @@ class GistTest {
 
     @Test fun `a clear wish for a new app starts one`() {
         for (t in listOf("I want an app that tells me when my plants need water", "start a new project for tracking gas mileage", "i want an app that reminds me to drink it", "Build me a pushup counter")) assertTrue(t, Agreed.saysNew(t))
+        for (t in listOf("a timer for my tea", "something that tells me how long the laundry still needs", "somewhere to keep gift ideas for people", "maybe a checklist for packing", "just a counter for my pushups", "a simple way to track my water", "some place to save my recipes", "Something to remind me to water the plants", "I want to count my pushups every day", "i need a way to keep track of what we owe")) assertTrue(t, Agreed.namesAThing(t, "Hey."))
+        for (t in listOf("something to eat", "something for dinner", "a way out of this meeting", "a day for the history books", "something that happened at work", "somewhere to go this weekend", "a guy at work told me a joke", "a timer for my tea is broken", "something that matters to me", "a list of regrets", "somewhere to eat with my wife")) assertFalse(t, Agreed.namesAThing(t, "Hey."))
+        for (t in listOf("I want to count on you", "I want to time travel", "I need to log off", "we want to track down that guy")) assertFalse(t, Agreed.namesAThing(t, "Hey."))
+        for (t in listOf("I think a simple counter would be perfect. We could make it keep track of your daily total.", "I’d make it one big button.")) assertTrue(t, Agreed.offersToMake(t))
+        for (t in listOf("We could make a run for it.", "You could make a list.", "I can make you laugh, though.", "I can make it work.", "We can make that right.")) assertFalse(t, Agreed.offersToMake(t))
+        assertFalse("an answer isn't a request", Agreed.namesAThing("a timer for my tea", "What did your mom give you?"))
         for (t in listOf("I wanted to make a whole app for tracking my synth patches", "I want an app", "What if there was an app that locks my phone at 11", "I've got a secret app idea then", "I want a better boss")) assertFalse(t, Agreed.saysNew(t))
     }
 }

@@ -10,6 +10,7 @@ on:
       - app/src/main/java/com/emilioeh/semachorus/ai/WebCoder.kt
       - app/src/main/java/com/emilioeh/semachorus/work/Page*.kt
       - app/src/main/java/com/emilioeh/semachorus/work/ActionParser.kt
+      - app/src/main/java/com/emilioeh/semachorus/work/Workspace.kt
       - app/src/test/java/com/emilioeh/semachorus/CoderCheck.kt
       - app/open-page.mjs
       - .github/workflows/job.yml

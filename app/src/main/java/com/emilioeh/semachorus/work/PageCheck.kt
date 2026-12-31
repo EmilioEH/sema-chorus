@@ -112,14 +112,15 @@ class PhonePageCheck(private val context: Context) : PageCheck {
             // Once more from the start, and then time goes by.
             suspend fun open(ms: Long): String? { loaded = false; page.run("window.__jump&&__jump($ms)"); page.reload(); withTimeoutOrNull(8_000) { while (!loaded) delay(50) } ?: return null; delay(900); return tell(page) }
             page.run("localStorage.clear()")
-            val moments = mutableListOf<String>()
+            val moments = mutableListOf<String>(); var looks = emptyList<String>()
             suspend fun add(text: String?): Boolean { if (text != null) moments += text; return text != null }
             if (add(open(0)) && page.run(Page.USE) != null) {
                 for (i in 0 until 40) { delay(150); if (page.run("!!(window.__used&&__used.done)") != "false") break }
+                page.run(Page.LOOKS)?.let { looks = runCatching { json.decodeFromString<List<String>>(json.decodeFromString<String>(it)) }.getOrDefault(emptyList()) }
                 add(tell(page)) && run { delay(Life.WATCHED * 1000L); add(tell(page)) } && add(open(Life.AWAY * 1000L)) && run { delay(Life.WATCHED * 1000L); val later = tell(page); add(open(86_400_000)) && add(later) }
             }
-            if (moments.size == 6 && last.quiet.isNotEmpty() && page.run(Page.again(last.quiet)) != null) {
-                delay(300L * last.quiet.size + 200)
+            if (moments.size == 6 && page.run(Page.again(last.quiet)) != null) {
+                delay(300L * last.quiet.size + 700)
                 page.run("JSON.stringify(window.__again?__again.changed:[])")?.let { runCatching { json.decodeFromString<List<String>>(json.decodeFromString<String>(it)) }.getOrNull() }?.let { woke -> last = last.copy(quiet = last.quiet - woke.toSet()) }
             }
             val had = errors.toList()
@@ -130,7 +131,7 @@ class PhonePageCheck(private val context: Context) : PageCheck {
                     page.run("JSON.stringify(window.__order||null)")?.let { runCatching { json.decodeFromString<Listed>(json.decodeFromString<String>(it)) }.getOrNull() }?.let { last = last.copy(order = it.order, dated = it.dated) }
                 }
             }
-            last.copy(errors = had, moments = moments)
+            last.copy(errors = had, moments = moments, looks = looks)
         } finally {
             page.destroy()
             runCatching { WebStorage.getInstance().deleteOrigin("https://$host") }

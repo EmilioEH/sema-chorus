@@ -89,6 +89,16 @@ class WorkspaceTest {
         assertEquals(File(wsWrangler.workDir, "dist").canonicalFile, wsWrangler.webRoot()?.canonicalFile)
     }
 
+    @Test fun `right code isn't called broken`() {
+        fun ok(js: String, ext: String = "js") = assertNull(js, Workspace.checkBalancedBrackets(js, ext))
+        // The freezer list of December 30: written right three times, sent back three times.
+        ok("function escapeHtml(str) {\n  return str.replace(/[&<>\"']/g, m => ({ '&': '&amp;', '\"': '&quot;', \"'\": '&#39;' })[m]);\n}")
+        ok("x.innerHTML = `<ul>${'$'}{items.map(i => `<li class=\"${'$'}{i.done ? 'x' : ''}\">${'$'}{i.name}</li>`).join('')}</ul>`;")
+        ok("const a = b / 2, c = (d + e) / f; const u = 'http://x'; // it's {"); ok("if (/^\\d{1,2}\\/[(]$/.test(v)) { go() }"); ok("return /[)]/.test(s) ? 1 / 2 : 0")
+        ok("/* don't { */ a { background: url(http://x.y/z.png); font: 12px/1.5 'A' }", "css")
+        for (bad in listOf("function f() { if (a) { b() }", "f(1, [2, 3)", "`${'$'}{a`", "a.map(x => ({ n: x }));}")) assertNotNull(bad, Workspace.checkBalancedBrackets(bad))
+    }
+
     @Test fun cleanRemovesWorkspaceFolder() {
         val dir = tmp.newFolder("ws6")
         val ws = Workspace(dir)

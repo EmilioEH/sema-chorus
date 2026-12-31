@@ -105,8 +105,17 @@ class WebCoderTest {
         assertNull(built.fix); assertEquals("no model needed", turns, shop.coder.prompts.size); assertFalse(WebCoder.fit(shop.ws))
     }
 
+    @Test fun `the app itself gives a forgotten button a style`() {
+        val check = PageCheck { root -> PageReport(shows = 20, buttons = 1, pressed = 1, names = listOf("Split"), bare = if (File(root, "style.css").readText().startsWith("button {")) emptyList() else listOf("Split")) }
+        val linked = page.replace("<h1>", "<link rel=\"stylesheet\" href=\"style.css\"><h1>")
+        val shop = Shop(tmp.newFolder(), Coder(write("index.html", linked) + write("app.js", good) + write("style.css", ".x { color: red }") + "<done/>"), check)
+        shop.run(shop.writes); shop.ws.write("style.css", ".x { color: red }\n"); val built = shop.run(shop.build).last() as Work.Built
+        assertEquals("no model for that", 1, shop.coder.prompts.size); assertNull(built.fix); assertTrue(".x { color: red }" in shop.file("style.css"))
+    }
+
     @Test fun `what is known about time and days comes only when it's about that`() {
         assertEquals(0, WebCoder.knowHow("an app that splits the dinner bill").size); assertEquals(1, WebCoder.knowHow("a timer for my tea").size); assertEquals(2, WebCoder.knowHow("I want to count my pushups every day").size); assertEquals(1, WebCoder.knowHow("Let me check off a gift I already bought").size)
+        assertTrue(WebCoder.knowHow("so I know which plant needs water today. I forget which one I watered").any { it.startsWith("Things that come back") }); assertTrue(WebCoder.knowHow("something to track my water").none { it.startsWith("Things that come back") })
     }
 
     @Test fun `a change that breaks the app is no build`() {
@@ -162,6 +171,79 @@ class WebCoderTest {
         val never = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", quiet) + "<done/>", "no idea"), check)
         never.run(never.writes); val bad = never.run(never.build).last() as Work.Built
         assertEquals(listOf("Pressing “Split” does nothing that I can see"), bad.findings.map { it.text }); assertEquals("Fix it", bad.fix)
+    }
+
+    @Test fun `a right repair in the wrong wrapping counts, and one that doesn't fit is told why`() {
+        val stood = PageReport(shows = 20, buttons = 1, pressed = 1, names = listOf("Split"), quiet = listOf("Split"))
+        val check = PageCheck { root -> if ("30.00" in File(root, "app.js").readText()) stood.copy(quiet = emptyList()) else stood }
+        val quiet = "const out = document.getElementById('out');\nconst go = document.getElementById('go');\nconst twenty = 20;\nconst ten = 10;\ngo.onclick = () => { };"
+        val whole = "<edit path=\"app.js\">\n" + quiet.replace("{ }", "{ out.textContent = '30.00' }") + "\n</edit>\n<done/>"
+        val shop = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", quiet) + "<done/>", whole), check)
+        shop.run(shop.writes); assertNull((shop.run(shop.build).last() as Work.Built).fix); assertTrue("30.00" in shop.file("app.js"))
+        // Half a file in an edit would wipe out the rest.
+        val half = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", quiet) + "<done/>", "<edit path=\"app.js\">\nout.textContent = '30.00'\n</edit>\n<done/>", whole), check)
+        half.run(half.writes); val lines = half.run(half.build); assertNull((lines.last() as Work.Built).fix)
+        assertTrue(half.coder.prompts[2], "Your last fix didn't fit" in half.coder.prompts[2] && "const ten = 10;" in half.coder.prompts[2])
+    }
+
+    @Test fun `one rule for the look goes into the style that is there`() {
+        val old = "* { box-sizing: border-box; }\nbody { color: #eee; background: #111 }\nbutton {\n  padding: 12px;\n  font-size: 18px;\n}\n.out p { font-size: 28px; }\n@media (min-width: 600px) {\n  .out p { font-size: 30px; }\n}\nh1 { margin: 0 }\ninput { padding: 8px }\n"
+        val new = WebCoder.mix(old, ".out p {\n  font-size: 48px;\n}\n")!!
+        assertTrue(new, "48px" in new && "28px" !in new || new.indexOf("48px") > new.indexOf("28px")); assertTrue("the rest stays", "30px" in new && "#111" in new && "padding: 12px" in new)
+        assertTrue("half a rule adds to the whole one", WebCoder.mix(old, "button { font-size: 30px }")!!.let { "padding: 12px" in it && it.indexOf("30px", it.indexOf("padding: 12px")) > 0 })
+        assertNull("not only rules", WebCoder.mix(old, "Here you go: make it bigger")); assertNull("a whole new look", WebCoder.mix(old, (1..9).joinToString("\n") { ".n$it { color: red }" }))
+        // The way it went: the same rule twice in the wrong wrapping, turned down, and then everything else was gone.
+        val shop = Shop(tmp.newFolder(), Coder("<edit path=\"style.css\">\n.out p {\n  font-size: 48px;\n}\n</edit>\n<done/>"), null, mapOf("index.html" to page, "app.js" to good, "style.css" to old))
+        val lines = shop.run(shop.change); assertEquals(1, shop.coder.prompts.size); assertTrue("$lines", lines.last() is Work.Done); assertTrue("48px" in shop.file("style.css") && "padding: 12px" in shop.file("style.css"))
+    }
+
+    @Test fun `a part without a word about where it goes finds its place`() {
+        val html = "<main>\n  <div id=\"tea\">\n    <button id=\"g\">Green</button>\n    <button id=\"b\">Black</button>\n  </div>\n  <p id=\"t\"></p>\n</main>\n"
+        assertEquals(html.replace("Black</button>\n", "Black</button>\n    <button id=\"w\">White</button>\n"), WebCoder.blend(html, "  <div id=\"tea\">\n    <button id=\"g\">Green</button>\n    <button id=\"b\">Black</button>\n    <button id=\"w\">White</button>\n  </div>"))
+        val js = "let n = 0;\nfunction draw() {\n  if (n) {\n    show(n);\n  }\n  log();\n}\nfunction save() {\n  keep(n);\n}\nstart(3);\nstart(5);\n"
+        assertEquals("a line after others", js.replace("start(5);\n", "start(5);\nstart(2);\n"), WebCoder.blend(js, "start(3);\nstart(5);\nstart(2);"))
+        assertEquals("one whole function", js.replace("  if (n) {\n    show(n);\n  }\n  log();\n", "  show(n || 1);\n"), WebCoder.blend(js, "function draw() {\n  show(n || 1);\n}"))
+        assertNull("nothing to go by", WebCoder.blend(js, "show(8);\nshow(9);")); assertNull("lines got lost", WebCoder.blend(js, "let n = 0;\nstart(5);")); assertNull("left out", WebCoder.blend(js, "let n = 0;\n// ... rest\nstart(5);"))
+        assertNull("nothing new", WebCoder.blend(js, "start(3);\nstart(5);"))
+    }
+
+    @Test fun `a change that nobody can see isn't done yet`() {
+        fun look(px: String) = PageReport(shows = 20, buttons = 1, pressed = 1, names = listOf("Split"), looks = listOf("div#out.out, letters $px, #ffffff: “30.00”"))
+        val check = PageCheck { root -> look(if ("#out" in File(root, "style.css").readText()) "48 px" else "18 px") }
+        val shop = Shop(tmp.newFolder(), Coder("<edit path=\"style.css\">\n.out p { font-size: 48px; }\n</edit>\n<done/>", "<edit path=\"style.css\">\n#out { font-size: 48px; }\n</edit>\n<done/>"), check, mapOf("index.html" to page, "app.js" to good, "style.css" to "body { margin: 0 }\nbutton { padding: 9px }\n"))
+        shop.run(shop.change); assertTrue("it sees the page", "div#out.out, letters 18 px" in shop.coder.prompts[0])
+        val built = shop.run(shop.build).last() as Work.Built; assertTrue("made no difference" in shop.coder.prompts[1]); assertNull(built.fix); assertTrue("#out" in shop.file("style.css"))
+    }
+
+    @Test fun `asked for what is there already, it says so at once`() {
+        val sorted = PageReport(shows = 20, buttons = 1, pressed = 1, names = listOf("Split"), order = listOf("Zebra", "Mango", "Apple"), dated = true, looks = listOf("p#out"))
+        fun ask(order: List<String>): List<Work> { val shop = Shop(tmp.newFolder(), Coder("<done/>"), PageCheck { sorted.copy(order = order) }, mapOf("index.html" to page, "app.js" to good)); val job = shop.job.copy(ask = "Put the oldest ones at the top")
+            return runBlocking { shop.brain.work(shop.change, job, shop.world.copy(jobs = listOf(job))).toList() } }
+        assertEquals("It already does that", (ask(listOf("Zebra", "Mango", "Apple")).single() as Work.Stuck).title); assertTrue(ask(listOf("Apple", "Mango", "Zebra")).size > 1)
+    }
+
+    @Test fun `a bigger amount stays on the first screen`() {
+        fun look(size: Int, high: Int) = listOf("h1, letters 28 px bold, #212529, 348 by 42 px, 20 px down: “Bill 1”", "div#pays.big, letters $size px bold, #0d6efd, 308 by $high px, 460 px down: “Each Person Pays \$1.12”")
+        assertTrue(Life.pushedOut(look(32, 96), look(64, 400)).single().startsWith("div#pays.big with “Each Person Pays \$1.12” doesn't fit")); assertEquals(emptyList<String>(), Life.pushedOut(look(32, 96), look(48, 200))); assertEquals(emptyList<String>(), Life.pushedOut(look(32, 500), look(64, 800)))
+    }
+
+    @Test fun `a plan that goes in circles is cut off and still counts`() = runBlocking {
+        val start = "{\"title\":\"Bill Splitter\",\"youGet\":[\"See what each pays with the tip\"],\"screen\":\"a box: \\\"Bill\\\"\",\"does\":\"adds the tip and divides the bill\",\"example\":\"\",\"watchFor\":\"x\",\"notNow\":[\"History\", "
+        val coder = object : Talker { var turns = 0; var cut = 0
+            override suspend fun choose(prompt: String, letters: String) = letters.map { 1f / letters.length }
+            override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = error("not this way")
+            override suspend fun until(prompt: String, most: Int, heat: Float, seed: Int, enough: (String) -> Boolean): String { turns++; var said = start; for (n in 1..90) { said += "\"By who owes $n\", "; if (enough(said)) { cut = n; break } }; return said + "\"half a" } }
+        val job = Job(3, "p", "Bill", "I want an app that splits the dinner bill, with the tip")
+        val made = CoderBrain(coder, tmp.newFolder(), GitHubClient({ null }), { false }, ready = { true }).plan(job, World(projects = listOf(Project("p", "Bill", "")), jobs = listOf(job)))
+        assertEquals(1, coder.turns); assertTrue("${coder.cut}", coder.cut in 3..6); assertEquals("Bill Splitter", made.title); assertEquals(5, made.doc.notNow.size); assertTrue("adds the tip" in made.steps[1].instructions + made.steps[0].instructions)
+    }
+
+    @Test fun `what you asked for can't be left out of the plan`() = runBlocking {
+        fun plan(get: String, not: String, does: String) = "{\"title\":\"Bill Splitter\",\"youGet\":[\"$get\"],\"notNow\":[$not],\"watchFor\":\"x\",\"screen\":\"a box for the bill\",\"does\":\"$does\",\"example\":\"\"}"
+        val coder = Coder(plan("See what each person pays", "\"Tip calculation\", \"History of past splits\"", "divides the bill"), plan("See what each pays with the tip", "\"History of past splits\"", "adds the tip and divides the bill"))
+        val project = Project("p", "Bill", ""); val job = Job(3, "p", "Bill", "I want an app that splits the dinner bill, with the tip")
+        val made = CoderBrain(coder, tmp.newFolder(), GitHubClient({ null }), { false }, ready = { true }).plan(job, World(projects = listOf(project), jobs = listOf(job)))
+        assertEquals(2, coder.prompts.size); assertTrue("Tip calculation" in coder.prompts[1] && "History" !in coder.prompts[1].substringAfter("leaves out").substringBefore("request says")); assertEquals(listOf("History of past splits"), made.doc.notNow)
     }
 }
 

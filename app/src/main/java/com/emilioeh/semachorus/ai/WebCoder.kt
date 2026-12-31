@@ -20,6 +20,15 @@ internal class WebCoder(
     /** A new try has to be a different try, or the model writes the same thing again. */
     private var shake = 0
 
+    /** The version you kept, opened once. The plan, the change and the comparison all look at the same one. */
+    private var saw: Pair<Map<String, String>, PageReport>? = null
+    suspend fun look(root: File): PageReport? {
+        val now = snapshot(Workspace(root)); saw?.takeIf { it.first == now }?.let { return it.second }
+        return check?.check(root)?.also { saw = now to it }
+    }
+    /** What is on the page, with the real names. From the files alone it once made “.result-box p” bigger, and there was no p. */
+    suspend fun shown(root: File): String = runCatching { look(root) }.getOrNull()?.looks?.takeIf { it.isNotEmpty() }?.let { "What is really on the page when it's used, with the names to use in style.css:\n" + it.take(24).joinToString("\n") { l -> "- $l" } }.orEmpty()
+
     // ---- the plan ----
 
     fun steps(change: Boolean, screen: String, does: String, example: String): List<Step> {
@@ -35,7 +44,7 @@ internal class WebCoder(
     // ---- one step ----
 
     /** True when the step is done. Otherwise it said why not. */
-    suspend fun FlowCollector<Work>.edit(ws: Workspace, step: Step, job: Job, project: Project, change: Boolean) {
+    suspend fun FlowCollector<Work>.edit(ws: Workspace, step: Step, job: Job, project: Project, change: Boolean, shown: String = "") {
         val seed = job.id + 1_000 * shake++
         val owned = step.ownedPaths.toSet().ifEmpty { null }
         val begin = snapshot(ws)
@@ -44,6 +53,7 @@ internal class WebCoder(
             val ask = buildString {
                 appendLine(request(job, project))
                 appendLine("The files right now:\n${files(ws)}")
+                if (shown.isNotEmpty()) appendLine(shown)
                 appendLine("Your step: ${step.title}\n${step.instructions}")
                 appendLine(when {
                     change -> "Change only what the request needs. Everything else in the app has to stay and keep working. Use <edit> with a <find> and a <replace>: a few lines of old text copied exactly from the files above, and the new text. Leave out every file that stays the same. Add no list, section or button that wasn't asked for."
@@ -62,9 +72,10 @@ internal class WebCoder(
             for (a in parsed.actions + parsed.whole.filter { change || it.path in step.ownedPaths }) {
                 if (a is Action.Delete) { notes += "ERROR: ${a.path} stays. The app needs its files."; continue }
                 val file = (a as? Action.Write)?.path
-                val said = if (file != null && !rewrite && File(ws.workDir, file).let { it.isFile && it.readLines().size > 15 && !carriesOver(it.readText(), a.content) }) "ERROR: $file is already there and has to stay as it is, apart from your change. Use <edit> for it." else put(ws, a, owned, earlier)
+                val mixed = (a as? Action.Write)?.takeIf { change }?.let { w -> File(ws.workDir, w.path).takeIf { it.isFile }?.readText()?.takeIf { !carriesOver(it, w.content) }?.let { partOf(w.path, it, w.content) } }
+                val said = if (mixed != null) put(ws, Action.Write(file!!, mixed), owned, earlier).replace(Regex("^Wrote .*"), "Changed a part of $file") else if (file != null && !rewrite && File(ws.workDir, file).let { it.isFile && it.readLines().size > 15 && !carriesOver(it.readText(), a.content) }) "ERROR: $file is already there and has to stay as it is, apart from your change. Use <edit> for it." else put(ws, a, owned, earlier)
                 notes += said
-                if (a is Action.Write || a is Action.Edit || a is Action.Delete) { emit(Work.Line(said.take(110))); if (!said.startsWith("ERROR:") && !said.startsWith("Already")) { wrote = true; changed = true } }
+                if (a is Action.Write || a is Action.Edit || a is Action.Delete) { emit(Work.Line(if (said.startsWith("ERROR:")) "A piece for ${file ?: (a as? Action.Edit)?.path ?: "the app"} didn't fit, so I left it out" else said.take(110))); if (!said.startsWith("ERROR:") && !said.startsWith("Already")) { wrote = true; changed = true } }
             }
             notes += (if (parsed.whole.isNotEmpty()) emptyList() else parsed.problems).map { "$it Your reply may have been too long. Write one file at a time, and shorter." }
             if (changed) ownDay(ws)
@@ -134,37 +145,49 @@ internal class WebCoder(
         val page = check ?: return Outcome(null, null)
         // What the app was made for, and what you asked now.
         val words = (project.notes.map { it.text } + project.name + job.ask + job.answers).joinToString("\n")
-        val opener = PageCheck { root -> page.check(root).let { r -> r.copy(unmet = Life.unmet(words, r.moments, r.names) + listOfNotNull(Life.wrongOrder(listOf(job.ask) + job.answers + project.notes.map { it.text }.reversed(), r))) } }
+        val opener = PageCheck { root -> (if (root == keptRoot) look(root)!! else page.check(root)).let { r -> r.copy(unmet = Life.unmet(words, r.moments, r.names) + listOfNotNull(Life.wrongOrder(listOf(job.ask) + job.answers + project.notes.map { it.text }.reversed(), r))) } }
         val before = keptRoot?.let { opener.check(it) }
         val removing = Regex("\\b(remove|delete|drop|get rid|without|replace|hide|rename|call it|instead)\\b", RegexOption.IGNORE_CASE).containsMatchIn(job.ask)
         // What this change itself brought has to stay too, or the easiest fix for a button is no button.
         var first: PageReport? = null
         fun gone(r: PageReport): List<String> = ((if (before == null || removing) emptyList() else before.names.filter { it !in r.names }.map { "The button “$it” was there before this change, and now it's gone." } + Life.lost(before.moments, r.moments, job.ask)) +
             first?.let { f -> f.names.filter { it !in r.names }.map { "The button “$it” was there a moment ago, and now it's gone. Fix what went wrong and keep the button." } + Life.lost(f.moments, r.moments) }.orEmpty()).distinctBy { it.substringBefore(" was there") }
-        fun bad(r: PageReport) = weight(r) + 4 * gone(r).size
+        // "Make it bigger" gave a rule for a part that isn't there. Nothing broke, and nothing changed either.
+        fun same(r: PageReport) = before != null && before.looks.isNotEmpty() && !unseenAsk.containsMatchIn(job.ask) && still(r.looks) == still(before.looks) && still(r.moments) == still(before.moments) && r.names == before.names && r.order == before.order
+        fun pushed(r: PageReport) = if (before == null) emptyList() else Life.pushedOut(before.looks, r.looks)
+        fun bad(r: PageReport) = weight(r) + 4 * gone(r).size + (if (same(r)) 3 else 0) + 3 * pushed(r).size
         emit(Work.Line("Opening it and pressing every button"))
         val seed = job.id + 500 + 1_000 * shake++
         if (keptRoot == null) fit(ws)
         var best = opener.check(ws.webRoot()!!); if (best.wide > 8 && fit(ws)) best = opener.check(ws.webRoot()!!)
-        var files = snapshot(ws); var now = best; first = best
+        if (best.bare.isNotEmpty() && dress(ws)) best = opener.check(ws.webRoot()!!)
+        var files = snapshot(ws); var now = best; first = best; var unfit = ""
         for (round in 1..5) {
-            val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now)
+            val wrong = now.broken + now.quiet.map { "Pressing “$it” changed nothing on the page." } + gone(now) + (if (same(now)) listOf(SAME) else emptyList()) + pushed(now)
             if (wrong.isEmpty()) break
             emit(Work.Line("${plain(wrong.first()).take(120)} Fixing that, try $round of 5"))
             val ask = buildString {
                 appendLine(request(job, project)); appendLine("The files right now:\n${files(ws)}")
                 appendLine("The page was opened in a browser at ${PageReport.NARROW} px wide. Every empty box was filled in (12 in number boxes, “Test” in text boxes), and ${now.pressed} buttons were pressed. Then it was closed and opened again, and opened once more the next day. This went wrong:")
+                if (SAME in wrong || pushed(now).isNotEmpty()) appendLine("What is really on the page, with the names to use in style.css:\n" + now.looks.take(24).joinToString("\n") { "  $it" })
                 wrong.take(5).forEach { appendLine("- $it"); excerpt(ws, it)?.let { e -> appendLine(e) } }
+                if (unfit.isNotEmpty()) appendLine(unfit)
                 appendLine("Find the cause. Look at the ids, at what starts hidden, and at whether the result is written where it can be seen. Fix all of these.")
-                append(if (round <= 2) "Fix it with <edit>, or write a file whole with <write>. Then write <done/>." else "Small fixes didn't work. Write app.js whole again with <write>, simple and short, for the page that is there. Keep everything the app can do now: every button, list and check box. Then write <done/>.")
+                append(if (round <= 2) "Fix it with <edit>: in each a <find> with a few lines of old text copied exactly from the files above, and a <replace> with the new text. Leave out every file and every line that stays the same. Then write <done/>." else "Small fixes didn't work. Write app.js whole again with <write>, simple and short, for the page that is there. Keep everything the app can do now: every button, list and check box. Then write <done/>.")
             }
             val parsed = ActionParser.parse(say(SYSTEM, ask, if (round <= 2) 2500 else 4500, if (round <= 1) .15f else .5f, seed + round * 31, "") { complete(it, emptyList()) })
-            val did = parsed.actions.filter { it is Action.Write || it is Action.Edit || it is Action.Delete }.let { all -> val earlier = mutableListOf<Action.Edit>(); all.map { put(ws, it, null, earlier) } }
-            if (did.none { !it.startsWith("ERROR:") }) continue
+            // A right repair once came as an edit with the whole file in it. It was thrown away, and seven minutes with it.
+            val whole = parsed.whole.mapNotNull { w -> File(ws.workDir, w.path).takeIf { it.isFile }?.readText()?.let { old -> if (carriesOver(old, w.content)) w else partOf(w.path, old, w.content)?.let { w.copy(content = it) } } }
+            val did = (parsed.actions.filter { it is Action.Write || it is Action.Edit || it is Action.Delete } + whole).let { all -> val earlier = mutableListOf<Action.Edit>(); all.map { put(ws, it, null, earlier) } }
+            if (did.none { !it.startsWith("ERROR:") }) {
+                unfit = "Your last fix didn't fit, so nothing was changed:\n" + (did + parsed.problems).ifEmpty { listOf("There was no complete <edit> or <write> in it. An <edit> needs a <find> with old text and a <replace>.") }.take(4).joinToString("\n") { "- ${it.take(300)}" }
+                emit(Work.Line("That fix didn't fit the files, so I'm trying again")); continue
+            }
+            unfit = ""
             if (problems(ws).any { "no page" in it } || ws.webRoot() == null) { restore(ws, files); continue }
             if (keptRoot == null || best.wide > 8) fit(ws)
             ownDay(ws)
-            now = opener.check(ws.webRoot()!!)
+            now = opener.check(ws.webRoot()!!); if (now.bare.isNotEmpty() && dress(ws)) now = opener.check(ws.webRoot()!!)
             // Worse than before: go back, and try from there.
             if (bad(now) <= bad(best)) { best = now; files = snapshot(ws) } else { restore(ws, files); now = best }
         }
@@ -188,7 +211,60 @@ internal class WebCoder(
             return had.isNotEmpty() && had.count { it in has } >= had.size * .75
         }
 
+        /** Without the time of day: that is another one every time the page is opened. */
+        private fun still(t: List<String>) = t.map { it.replace(Regex("\\d{1,2}:\\d\\d(:\\d\\d)?( ?[AP]M)?", RegexOption.IGNORE_CASE), "0:00") }
+        /** What nobody can see in a picture of the page. */
+        private val unseenAsk = Regex("\\b(sounds?|beeps?|vibrat\\w*|buzz\\w*|notif\\w*|remembers?|saves?|keeps?|offline|faster|sort(ed)?|order|top)\\b", RegexOption.IGNORE_CASE)
+        const val SAME = "This change made no difference on the page: it looks and works exactly as before. The rule or code that was changed belongs to nothing that is shown."
         val SYSTEM = "You are a careful web developer. You write a small web app for a phone, for someone who can't code.\n${CoderBrain.WEB_APP}\n${ActionParser.EDIT_HELP}\nWrite no explanations outside the tags."
+
+        /** [new] is a part of a file, without a word about where it goes. The whole file with that part in it, or null when the place isn't certain. */
+        fun partOf(path: String, old: String, new: String) = (if (path.endsWith(".css")) mix(old, new) else null) ?: blend(old, new)
+
+        private val skips = Regex("(//|/\\*|<!--)\\s*(\\.{3}|…|(the )?(rest|existing|other|same|previous)\\b)", RegexOption.IGNORE_CASE)
+        /**
+         * "Add white tea" came back as the two buttons that were there and the new one, without a word about where. The old
+         * lines in it say where. Only when that is certain: every old line in between is still there, or it is one whole function.
+         */
+        fun blend(old: String, new: String): String? {
+            if (skips.containsMatchIn(new)) return null
+            val o = old.lines(); val n = new.lines().dropWhile { it.isBlank() }.dropLastWhile { it.isBlank() }
+            if (n.size < 2) return null
+            fun same(a: String, b: String) = a.isNotBlank() && a.trim() == b.trim()
+            fun place(l: String) = if (l.trim().length < 4) -1 else o.indices.filter { same(o[it], l) }.singleOrNull() ?: -1
+            var x = n.indexOfFirst { place(it) >= 0 }; if (x < 0) return null
+            var a = place(n[x]); while (x > 0 && a > 0 && same(o[a - 1], n[x - 1])) { a--; x-- }
+            // One whole function, from its first line to the bracket that closes it.
+            if (x == 0 && o[a].trimEnd().endsWith("{") && n.last().trim().startsWith("}")) {
+                val pad = o[a].takeWhile { it.isWhitespace() }
+                val end = (a + 1 until o.size).firstOrNull { o[it].trim() == n.last().trim() && o[it].takeWhile { c -> c.isWhitespace() } == pad }
+                if (end != null && n.drop(1).dropLast(1).none { l -> l.isNotBlank() && l.takeWhile { it.isWhitespace() }.length <= pad.length && n[0].startsWith(pad) }) return (o.take(a) + n + o.drop(end + 1)).joinToString("\n")
+            }
+            var y = n.indices.lastOrNull { place(n[it]) >= a } ?: return null; var b = place(n[y])
+            while (y < n.lastIndex && b < o.lastIndex && same(o[b + 1], n[y + 1])) { b++; y++ }
+            val left = n.toMutableList()
+            for (l in o.subList(a, b + 1)) if (l.isNotBlank()) { val at = left.indexOfFirst { same(it, l) }; if (at < 0) return null; left.subList(0, at + 1).clear() }
+            return (o.take(a) + n + o.drop(b + 1)).joinToString("\n").takeIf { it.trim() != old.trim() }
+        }
+
+        private val rule = Regex("([^{}]+)\\{([^{}]*)\\}")
+        /**
+         * A few rules for a style.css that has many: they go into it, and the rest stays. "A bigger amount" came back as one rule,
+         * twice, was turned down twice, and then replaced everything. Null when [new] isn't only a few rules.
+         */
+        fun mix(old: String, new: String): String? {
+            fun plain(t: String) = t.replace(Regex("/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL), "")
+            fun key(t: String) = t.trim().replace(Regex("\\s+"), " ")
+            val rules = rule.findAll(plain(new)).toList()
+            if (rules.isEmpty() || rule.replace(plain(new), "").isNotBlank() || rules.size > maxOf(3, rule.findAll(plain(old)).count() / 2)) return null
+            var all = old.trimEnd()
+            for (r in rules) {
+                val at = rule.findAll(all).filter { key(plain(it.groupValues[1])) == key(r.groupValues[1]) }.toList().singleOrNull()
+                val outer = at?.let { a -> all.take(a.range.first).let { t -> t.count { it == '{' } == t.count { it == '}' } } } == true
+                all = if (at != null && outer && r.groupValues[2].count { it == ':' } >= at.groupValues[2].count { it == ':' }) all.replaceRange(at.groups[2]!!.range, r.groupValues[2]) else "$all\n\n${r.value.trim()}"
+            }
+            return "$all\n"
+        }
 
         /** All files, whole. A small model invents names for what it can't see. */
         fun files(ws: Workspace, most: Int = 26_000): String {
@@ -226,6 +302,14 @@ internal class WebCoder(
             ws.write("index.html", html.substring(0, at.range.last + 1) + "\n" + line + html.substring(at.range.last + 1)); return true
         }
 
+        /** A button without a style gets a plain one. It stands first, so whatever style.css says about a button still wins. A gift list spent 24 minutes on this. */
+        fun dress(ws: Workspace): Boolean {
+            val css = File(ws.workDir, "style.css"); val page = File(ws.workDir, "index.html")
+            if (!css.isFile || !page.isFile || "style.css" !in page.readText() || PLAIN in css.readText()) return false
+            ws.write("style.css", PLAIN + css.readText()); return true
+        }
+        private const val PLAIN = "button { min-height: 44px; padding: 8px 16px; font: inherit; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 10px; }\n"
+
         fun problems(ws: Workspace) = ws.staticSyntaxCheck() + missing(ws)
 
         fun snapshot(ws: Workspace): Map<String, String> = ws.list(limit = 200).filter { it.substringAfterLast('.') in setOf("html", "js", "css", "json", "svg", "txt", "md") }.associateWith { File(ws.workDir, it).readText() }
@@ -256,9 +340,12 @@ internal class WebCoder(
         fun knowHow(words: String) = KNOW.filter { it.first.containsMatchIn(words) }.map { it.second }
         private val KNOW = listOf(
             Regex("\\b(timers?|count ?down|minutes?|hours?|how long|remind(er|s)?|clock|stopwatch)\\b", RegexOption.IGNORE_CASE) to
-                "Time: one minute has 60 seconds. When something starts, save when it ends in localStorage: endsAt = Date.now() + minutes * 60000. Use one setInterval for the whole page, every second, started when the page opens and not by a button, and show endsAt - Date.now() as minutes and seconds. When the app opens again, load endsAt and go on, because the phone closes apps in the background. When it is over, say so in big words and keep it there until the user taps it away.",
+                "Time: one minute has 60 seconds. When something starts, save when it ends in localStorage: endsAt = Date.now() + minutes * 60000. Use one setInterval for the whole page, every second, started when the page opens and not by a button, and show endsAt - Date.now() as minutes and seconds. When the app opens again, load endsAt and go on, because the phone closes apps in the background. When nothing is running, take the saved time away with localStorage.removeItem and show no time. A button that names what is timed, like “Green tea”, starts it right away, unless the user wants a start button. When it is over, say so in big words and keep it there until the user taps it away.",
             Regex("\\b(today|days?|daily|every ?day|yesterday|weekly|week|streaks?|habits?)\\b", RegexOption.IGNORE_CASE) to
                 "Days: save numbers under their day, like {\"2026-06-15\": 40}, with a name made from getFullYear(), getMonth() + 1 and getDate(). Work out which day it is each time the page draws itself, not once at the start. Today starts at 0 by itself, and the days before stay saved. What is saved for a day keeps one shape: either always a number, or always a list. Read it back in exactly that shape.",
+            // The first plan for a plant list had a check box and nothing that says how often: every plant was thirsty every day.
+            Regex("\\b(water(ed|ing|s)? .{0,30}(plants?|garden|flowers)|plants? .{0,40}water\\w*|chores?|clean(ed|ing) schedule|every (few|couple of|other|\\d+|two|three) (days?|weeks?|months?)|overdue|due again|last time i (did|changed|cleaned|watered|fed)|feed(ing)? .{0,20}(fish|cat|dog|starter))\\b", RegexOption.IGNORE_CASE) to
+                "Things that come back: every entry has a name, after how many days it is due again (a number box, filled in with 7) and the day it was last done. It is due on that day plus so many days. What is due today or late stands at the top and says “today” or “2 days late”, the rest says “in 3 days”. One button on every entry, like “Watered”, sets the last day to today. A new entry that was never done is due today.",
             Regex("\\b(lists?|check(ing|ed|s)? .{0,25}\\boff|notes?|ideas?|items?|collect\\w*|remember|entries)\\b", RegexOption.IGNORE_CASE) to
                 "Lists: keep the list in one variable for the whole page (let items = load();) and never load a second copy inside a function. Every add, check and delete changes that one variable, saves it in localStorage and draws the list again. Give every entry its own id and find it by that id, because two entries can have the same name. A check box shows what is saved, and changing it saves.",
             Regex("\\b(count(er|ing)?|sets|tally|how (many|much))\\b", RegexOption.IGNORE_CASE) to

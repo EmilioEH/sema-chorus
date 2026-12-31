@@ -14,22 +14,20 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.emilioeh.semachorus.*
 import com.emilioeh.semachorus.talk.*
-import kotlinx.coroutines.delay
 import kotlin.math.PI
 import kotlin.math.sin
 
 /*
- * What Sema is doing, where you can see it. Emilio's two notes on build 113, December 30, 2026: something has to move
- * while Sema works, in Sema's own words, and under the pearl stands the exact step. A tap shows all of it.
+ * What Sema is doing, where you can see it. Emilio's notes on builds 113 and 120, December 30, 2026: something has to move
+ * while Sema works, in Sema's own words, and in one place only. A tap shows all of it.
  */
 
 /** The job that is running, and its step. */
-private fun Ui.running(): Job? = if (busy != Busy.WORKING) null else world.jobs.firstOrNull { j -> !j.paused && (j.phase == Phase.PLANNING || j.steps.any { it.state == StepState.WORKING }) }
+fun Ui.running(): Job? = if (busy != Busy.WORKING) null else world.jobs.firstOrNull { j -> !j.paused && (j.phase == Phase.PLANNING || j.steps.any { it.state == StepState.WORKING }) }
 
-/** The exact step, for the line under the pearl. Null when nothing runs. */
+/** The exact step. The panel shows it, and a screen reader hears it at the pearl. Null when nothing runs. */
 fun doingNow(ui: Ui): String? {
     if (ui.world.trouble.hot) return null
     val job = ui.running()
@@ -40,15 +38,6 @@ fun doingNow(ui: Ui): String? {
         job.phase == Phase.PLANNING -> "Planning “${job.title}”"
         else -> job.steps.first { it.state == StepState.WORKING }.let { s -> s.log.lastOrNull() ?: s.title }
     }
-}
-
-/** Steps can be over in a blink. Each one that shows stays long enough to be read, and then the newest comes. */
-@Composable
-fun steady(text: String?): String? {
-    var shown by remember { mutableStateOf(text) }
-    val newest by rememberUpdatedState(text)
-    LaunchedEffect(Unit) { snapshotFlow { newest }.collect { shown = it; if (it != null) delay(650) } }
-    return if (text == null) null else shown ?: text
 }
 
 /** Three beads that hop one after the other: Sema is busy. They stand still when animations are off. */
@@ -77,45 +66,13 @@ fun Wait(line: String, back: Color) {
     ) { Beads(); Spacer(Modifier.width(11.dp)); Say(line, color = paint.muted, modifier = Modifier.weight(1f, fill = false)) }
 }
 
-/** The last answer that has something to show. */
-fun lastShown(all: List<Msg>) = all.lastOrNull { !it.mine && (it.did.isNotEmpty() || it.took != null) }
-
 private fun seconds(ms: Long) = if (ms < 50) "" else "%.1f s".format(java.util.Locale.US, ms / 1000f)
 
-/** Everything Sema did for one answer, or is doing right now when [msg] is null. */
 @Composable
-fun Behind(ui: Ui, all: List<Msg>, msg: Msg?, close: () -> Unit) {
-    val job = if (msg == null) ui.running() else null
-    val live = msg == null && ui.busy == Busy.TALKING
-    val about = msg ?: if (live || job != null) null else lastShown(all)
-    Dialog(close) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 16.dp).widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(22.dp)).background(paint.card).border(1.dp, paint.line, RoundedCornerShape(22.dp))) {
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, top = 22.dp)) {
-                Say(if (job != null) "What I'm working on" else if (live) "What I'm doing" else "How I got there", Type.title, modifier = Modifier.semantics { heading() })
-                when {
-                    job != null -> Working(job)
-                    live -> { asked(all, Int.MAX_VALUE)?.let { Asked(it) }; ui.doing.ifEmpty { listOf(Did(if (ui.waking) What.WAKE else What.READ)) }.let { d -> d.forEachIndexed { i, x -> Step(x, i == d.lastIndex) } } }
-                    about == null -> Say("Nothing yet. When I answer you, everything I do for it shows up here.", color = paint.muted, modifier = Modifier.padding(top = 8.dp))
-                    else -> {
-                        asked(all, about.id)?.let { Asked(it) }
-                        about.did.forEach { Step(it, false) }
-                        about.took?.let { Say(it, Type.small, paint.faint, Modifier.padding(top = 14.dp)) }
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-            }
-            Pill("Close", close, Modifier.fillMaxWidth().padding(horizontal = 22.dp).padding(bottom = 10.dp), Fill.OUTLINE, big = true)
-        }
-    }
-}
-
-private fun asked(all: List<Msg>, before: Int) = all.lastOrNull { it.mine && it.id < before }?.text
+fun Asked(text: String) = Say("“$text”", Type.small, paint.muted, Modifier.padding(top = 6.dp, bottom = 4.dp), lines = 3)
 
 @Composable
-private fun Asked(text: String) = Say("“$text”", Type.small, paint.muted, Modifier.padding(top = 6.dp, bottom = 4.dp), lines = 3)
-
-@Composable
-private fun Step(did: Did, now: Boolean) {
+fun Step(did: Did, now: Boolean) {
     val ctx = LocalContext.current
     Row(Modifier.fillMaxWidth().padding(top = 13.dp)) {
         Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) { Dot(if (now) Signal.WORKING else Signal.READY, 7.dp, Modifier.clearAndSetSemantics {}) }
@@ -139,7 +96,7 @@ private fun Step(did: Did, now: Boolean) {
 
 /** A job can take half an hour. This is all of it, down to the last file. */
 @Composable
-private fun Working(job: Job) {
+fun Working(job: Job) {
     Say(job.title, Type.small, paint.muted, Modifier.padding(top = 6.dp, bottom = 4.dp))
     if (job.phase == Phase.PLANNING) {
         Row(Modifier.padding(top = 13.dp)) { Box(Modifier.height(20.dp), contentAlignment = Alignment.Center) { Dot(Signal.WORKING, 7.dp, Modifier.clearAndSetSemantics {}) }; Say("Writing the plan", Type.row, modifier = Modifier.padding(start = 12.dp)) }
