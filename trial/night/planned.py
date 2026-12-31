@@ -812,6 +812,23 @@ def again_made(was, now, outside, made=()):
 COMMON = {"null", "true", "false", "unit", "modifier", "when", "else", "this", "with", "then", "that", "from", "only", "last", "first", "given"}
 
 
+def copied(was, now, shown, mine):
+    """The new place without a block that was copied from an example, when the points don't name what it calls."""
+    seen, old = {x.strip() for x in shown.split("\n")}, {x.strip() for x in was.split("\n")}
+    rows, i = now.split("\n"), 0
+    if coder_kt.open_ends(now) != coder_kt.open_ends(was):
+        return now
+    while i < len(rows):
+        m = re.match(r"\s*([A-Z]\w*)\s*[({]", rows[i])
+        if m and rows[i].strip() in seen - old and not re.search(rf"\b{m[1]}\b", mine) and not rows[i].rstrip().endswith((")", "}", ",")):
+            end = next((j for j in range(i + 1, len(rows)) if coder_kt.open_ends("\n".join(rows[i:j + 1])) == ("", "")), None)
+            block = [x.strip() for x in rows[i:end + 1] if len(x.strip()) > 3] if end else []
+            if len(block) > 3 and sum(x in seen for x in block) >= 0.7 * len(block) and not any(x in old for x in block):
+                return copied(was, "\n".join(rows[:i] + rows[end + 1:]), shown, mine)
+        i += 1
+    return now
+
+
 def unasked(was, now, mine):
     """The new place without a whole block that is new and has nothing to do with what was asked for: not one word of the points stands in it,
     and it makes nothing that has a name. A small model goes on writing with something like the examples it saw."""
@@ -900,7 +917,10 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
             part = {**step, "lines": f"{a}-{b}", "change": ""}  # what the whole step asks for can't be held against one place
             lo, _ = places(t.ws, start_text, part)[0]
             rows = t.ws.read(step["file"]).split("\n")
-            tell = lambda **k: ask(**{**k, "todo": mine + ONE.format(n=len(spans), others=(OTHERS.format(names=", ".join(theirs)) if theirs else "") + "".join(f" Know about them: {x.strip()}." for x in begins if theirs) + ("\nMade already, outside of this place, so just use it: " + ", ".join(f"`{x.strip().rstrip(',')}`" for x in made[-8:]) + "." if made else ""), names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
+            # Only what this place is about: a small model copies an example that belongs to another place right into this one.
+            also = [x for x in step.get("also", []) if (w := x.split("(")[0].split(".")[-1]) in mine or w not in step.get("change", "")]
+            local = helps(t, {**step, "goal": "", "also": also, "change": mine.split("\nGood to know:")[0]}, [(lo, places(t.ws, start_text, part)[0][1])]) if step.get("change", "").strip() else more
+            tell = lambda **k: ask(**{**k, "more": local, "todo": mine + ONE.format(n=len(spans), others=(OTHERS.format(names=", ".join(theirs)) if theirs else "") + "".join(f" Know about them: {x.strip()}." for x in begins if theirs) + ("\nMade already, outside of this place, so just use it: " + ", ".join(f"`{x.strip().rstrip(',')}`" for x in made[-8:]) + "." if made else ""), names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
             outside = "\n".join(rows[:lo - 1] + rows[places(t.ws, start_text, part)[0][1]:])
             there = [x.strip() for w in dict.fromkeys(re.findall(r"`(\w+)`|\b([a-z]\w*[A-Z]\w*)\b", mine)) for w in w if w for x in re.findall(rf"^[ \t]+(?:private )?va[lr] {w}\b.*", outside, re.M)[:1]]
             made = [x for x in there if x not in made] + made
@@ -938,7 +958,7 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                     t.put(step["file"], [(lo, lo + now.count("\n"), same)])
                     log.append({"tool": "Edit", "args": {"by": "code, turned around for nothing"}, "told": "As it was: " + " / ".join(x.strip() for x in same.split("\n") if x not in now.split("\n"))})
                     now = same
-                if not bad and (less := unasked(was, now, mine)) != now:
+                if not bad and (less := unasked(was, copied(was, now, local, mine), mine)) != now:
                     t.put(step["file"], [(lo, lo + now.count("\n"), less)])
                     log.append({"tool": "Edit", "args": {"by": "code, not asked for"}, "told": "Taken out: " + " / ".join(x.strip() for x in now.split("\n") if x not in less.split("\n"))})
                     now = less
@@ -1041,6 +1061,12 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
     return bad
 
 
+def helps(t, step, shown):
+    """What a step gets to see next to its place: the code of the names it needs, the names of icons, and how the app writes such things."""
+    more = "\n" + draft.look_up(t.repo, step["also"]) + "\n" if step.get("also") else ""
+    return more + icons(t.repo, step["goal"] + " " + step.get("change", "")) + used(t.repo, step, shown)
+
+
 def telling(brief):
     """The places with the lines that do it, from the map: [(file, first, last)]. Of a long one only the part around those lines."""
     out = []
@@ -1090,7 +1116,7 @@ def mend(t, llms, job, plan, first, said, log, near=()):
     step = {"goal": d["why"], "file": f, "lines": f"{lo}-{hi}", "change": d["change"]}
     more = used(t.repo, step, [(lo, hi)])
     ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]) + 1, plan=plan + f"\n{len(job['steps']) + 1}. Put right what is still wrong.", k=len(job["steps"]) + 1,
-                                    goal=d["why"], more=more, **{"todo": points(d["change"]), **here})
+                                    goal=d["why"], **{"more": more, "todo": points(d["change"]), **here})
     return one_step(t, llms, ask, log, step, t.ws.read(f), more, fixes=2)
 
 
@@ -1104,10 +1130,8 @@ def carry_out(job, t, llms, log, skip=False, enough=None):
     later = []
 
     def do(k, s, **how):
-        more = "\n" + draft.look_up(t.repo, s["also"]) + "\n" if s.get("also") else ""
-        more += icons(t.repo, s["goal"] + " " + s.get("change", ""))
-        more += used(t.repo, s, places(t.ws, first[s["file"]], s))
-        ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], more=more, **{"todo": points(s.get("change", "")), **here})
+        more = helps(t, s, places(t.ws, first[s["file"]], s))
+        ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], **{"more": more, "todo": points(s.get("change", "")), **here})
         return one_step(t, llms, ask, log, s, first[s["file"]], more, **how)
 
     for k, s in enumerate(job["steps"], 1):

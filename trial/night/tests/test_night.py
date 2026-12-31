@@ -956,6 +956,13 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual(code, planned.put_in(None, Me(), code, "Add the same 40.dp Box again."))
         self.assertEqual(1, len(said))
 
+    def test_a_copied_example_goes(self):
+        from night import planned
+        was = "LaunchedEffect(editor.drawing) {\n    close()\n}"
+        block = "Chrome(Modifier.padding(12.dp)) {\n    Row(\n        Modifier\n            .clickable(role = Role.Button) {\n                editor.finishEditing()\n            }\n            .padding(horizontal = 18.dp),\n    )\n}"
+        self.assertEqual(was, planned.copied(was, was + "\n" + block, "x.kt, lines 1-9:\n" + block, "1. In LaunchedEffect(editor.drawing), close it."))
+        self.assertIn("Chrome", planned.copied(was, was + "\n" + block, block, "1. Put a Chrome under it."))
+
     def test_the_same_line_twice_goes_once(self):
         from night import planned
         class T:
