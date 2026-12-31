@@ -569,6 +569,22 @@ class PlannerTest(unittest.TestCase):
         self.assertEqual([w[:7] for w in wrong], ["Step 2:", "Step 3:"])
 
 
+    def test_shows_the_code_of_a_name_and_where_it_is_set(self):
+        from night import planner
+        panel = "class Panel(\n    val rename: ((String) -> Unit)?,\n)\n\nfun row() {\n    a()\n    Panel(rename = { editor.setTitle(it) })\n}\n"
+        files = {"ui/Panel.kt": panel, "ui/Other.kt": "fun other(p: Panel) {\n    p.rename()\n}\n"}
+
+        class Repo:
+            class ws:
+                read = staticmethod(lambda f: files[f])
+            kotlin = staticmethod(lambda main: list(files))
+            decls = staticmethod(lambda f: [{"name": "rename", "kind": "val", "start": 2, "end": 2}] if f == "ui/Panel.kt" else [])
+        text = planner.shown(Repo, ["Panel.rename"], "ui/Other.kt, lines 1-3:\n    1\tfun other(p: Panel) {\n    2>\t    p.rename()\n    3\t}\n")
+        self.assertIn("ui/Panel.kt, lines 2-2:", text)
+        self.assertIn("setTitle", text)
+        self.assertNotIn("Other.kt", text)  # it is there already
+
+
 class PlannedTest(unittest.TestCase):
     """The way through a planned job, with a model and an app made of paper."""
 
