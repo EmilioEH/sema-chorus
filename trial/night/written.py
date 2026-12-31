@@ -244,3 +244,43 @@ def spots(text, sentence):
         else:
             out += [(d["start"], d["end"]) for d in fun(m[1])]
     return out
+
+
+def below(text, sentence):
+    """Where new lines go when a sentence begins with "Right after X", "Under X", "After the loop over X" or says "after the "Y" Box":
+    (the line that they stand in front of, how deep), or None. X has to stand there once."""
+    rows, bare = text.split("\n"), kt.blank(text)
+
+    def after(i, end):  # i: where it begins, end: its last character
+        a, b = bare.count("\n", 0, i), bare.count("\n", 0, end)
+        return (b + 2, re.match(r"\s*", rows[a])[0]) if b + 1 < len(rows) else None
+
+    def call_end(i):  # from the name of a call to the end of its brackets and of the block behind them
+        end = _brackets(text, bare.index("(", i))
+        if end is None:
+            return None
+        more = re.match(r"\s*\{", bare[end + 1:])
+        return _brackets(text, end + more.end()) if more else end
+
+    s = re.sub(r"`", "", sentence)
+    at = r"(?:right |directly |just )?(?:after|under|below|behind) "
+    if m := re.match(rf"{at}(\w+\(\"[^\"]*\"\))", s, re.I):
+        hits = [x.start() for x in re.finditer(re.escape(m[1]), text)]
+        return after(hits[0], call_end(hits[0])) if len(hits) == 1 else None
+    if m := re.match(rf"{at}the loop over (?:the )?(\w+)", s, re.I):
+        hits = list(re.finditer(rf"\bfor\s*\([^()\n]*\bin {re.escape(m[1])}\b[^\n]*\{{[ \t]*$|\b{re.escape(m[1])}\.forEach(?:Indexed)?\s*\{{", bare, re.M))
+        end = _brackets(text, bare.index("{", hits[0].start())) if len(hits) == 1 else None
+        return after(hits[0].start(), end) if end else None
+    if m := re.search(rf"(?:^|, ){at}the \"([^\"]+)\" ([A-Z]\w+)\b", s, re.I):
+        best = None
+        for x in re.finditer(rf"(?<![\w.]){m[2]}\s*[({{]", bare):
+            end = call_end(x.start()) if bare[x.end() - 1] == "(" else _brackets(text, x.end() - 1)
+            if end and f'"{m[1]}"' in text[x.start():end] and (best is None or end - x.start() < best[1] - best[0]):
+                best = (x.start(), end)
+        return after(*best) if best else None
+    if m := re.match(rf"{at}(?:the (?:line |constant |setting |value )?|var |val )?(\w+)\b", s, re.I) or re.search(r", (?:right|directly|just) (?:after|under|below|behind) (?:var |val )?([A-Z]\w+)(?=[,.]|$)", s):
+        hits = [i for i, r in enumerate(bare.split("\n")) if re.match(rf"\s*(?:\w+ )*va[lr] {re.escape(m[1])}\b", r)]
+        if len(hits) == 1:
+            end = kt._end_of(bare.split("\n"), hits[0])
+            return (end + 2, re.match(r"\s*", rows[hits[0]])[0]) if end + 1 < len(rows) else None
+    return None

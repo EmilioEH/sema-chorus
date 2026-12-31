@@ -279,7 +279,7 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         f"{many} ```kotlin blocks, one for each place in their order. A block is the whole place as it reads after this step, and nothing of the other places"
     if step.get("insert"):
         lo, hi = at[0]
-        where = INSERT.format(file=step["file"], above="\n".join(rows[max(0, lo - 13):lo - 1]), line=rows[lo - 1], below="\n".join(rows[lo:lo + 6]))
+        where = INSERT.format(file=step["file"], above="\n".join(rows[max(0, lo - 1 - step.get("show", 12)):lo - 1]), line=rows[lo - 1], below="\n".join(rows[lo:lo + 6]))
         answer = "only your new lines, in one ```kotlin block, and don't write any line again that is there"
     r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=4500, think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
     code = fenced(r["content"])
@@ -293,7 +293,7 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
     if not step.get("insert"):
         code = [coder_kt.same_ends(coder_kt.without_copies(c, o, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5]), o) for c, o, (lo, hi) in zip(code, old, at)]
     if step.get("insert"):
-        code = [textwrap.indent(textwrap.dedent(code[0]), re.match(r"\s*", old[0])[0])]  # as deep as the line it stands in front of
+        code = [textwrap.indent(textwrap.dedent(code[0]), step.get("dent", re.match(r"\s*", old[0])[0]))]  # as deep as the line it stands in front of
         new = bare(code[0], rows[max(0, at[0][0] - 13):at[0][0] - 1], rows[at[0][0] - 1:at[0][0] + 6], "")
         left = missing(step["change"], new)
         if strict and left:
@@ -717,6 +717,38 @@ def unasked(was, now, mine):
     return now
 
 
+def only_new(t, step, said, lo):
+    """When all that is to do at a place is new lines at one spot, that spot is known: the model writes only the new lines, and nothing that
+    stands there can get lost or come twice. said: the points. lo: the first line of the place. Returns the step for that, or None."""
+    work = [re.sub(r"^\d+\. ", "", x) for x in said.split("\nGood to know:")[0].split("\n") if x.strip() and not idle(x)]
+    changes = r"\b(instead|replace|change|rename|move|swap|take out|take away|remove|delete|no longer|wrap)\b|\bmake `?\w+`? (?:a|an|the|start|read)\b"
+    if not work or any(re.search(changes, re.sub(r"\bchange nothing else\b[^.]*", "", x, flags=re.I), re.I) for x in work):
+        return None
+    spot = written.below(t.ws.read(step["file"]), work[0])
+    return {**step, "insert": True, "lines": f"{spot[0]}-{spot[0]}", "dent": spot[1], "show": min(60, max(12, spot[0] - lo)), "change": " ".join(work)} if spot and spot[0] >= lo else None
+
+
+def put_new(t, me, ask, new, log, note="", theirs=()):
+    """Has the new lines written and puts them in. Returns what is wrong, or ''."""
+    base, here, wrong, bad = t.ws.read(new["file"]), t.ws.snapshot(), note, ""
+    had = set(re.findall(r'"([^"\n]{3,})"', base))
+    for go in range(3):
+        bad = one_answer(t, me, ask, new, base, log, wrong, strict=go < 2)
+        if not bad:
+            old = base.split("\n")
+            fresh = "\n".join(x for x in t.ws.read(new["file"]).split("\n") if x not in old)
+            twice = [w for w in remade(fresh, theirs)]
+            again = [w for w in re.findall(r'"([^"\n]{3,})"', fresh) if w in had and w.lower() not in (new["change"] + " " + new["goal"]).lower()]
+            if not twice and not again or go == 2 and not twice:
+                return ""
+            t.ws.restore(here)
+            bad = f"It makes {', '.join(twice)}. That is done at another place, leave it out here." if twice else \
+                f"It writes {', '.join(chr(34) + w + chr(34) for w in dict.fromkeys(again))} once more, but that stands there already. Write only what is new."
+        wrong = note + f"\n\nAn earlier answer could not be used. {bad[:1500]}"
+    t.ws.restore(here)
+    return bad
+
+
 def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
     """A step with several short places: each is typed anew on its own, so an answer is one piece of code. Returns True when nothing is missing and it builds."""
     before, spans, note = t.ws.snapshot(), _spans(step["lines"]), ""
@@ -743,6 +775,12 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
             there = [x.strip() for w in dict.fromkeys(re.findall(r"`(\w+)`|\b([a-z]\w*[A-Z]\w*)\b", mine)) for w in w if w for x in re.findall(rf"^[ \t]+(?:private )?va[lr] {w}\b.*", outside, re.M)[:1]]
             made = [x for x in there if x not in made] + made
             wrong = note
+            new = only_new(t, step, mine, lo)
+            if new:
+                was_all = rows
+                if not put_new(t, me, tell, new, log, note, theirs):
+                    made += [r for r in t.ws.read(step["file"]).split("\n") if r not in was_all and re.match(r"\s*(?:(?:\w+ )*(?:val|var|fun)\b|\w+: .*,$)", r)]
+                    continue
             here, was = t.ws.snapshot(), "\n".join(rows[lo - 1:places(t.ws, start_text, part)[0][1]])
             for go in range(3):
                 bad = one_answer(t, me, tell, part, start_text, log, wrong)
@@ -817,6 +855,16 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
         whole_ask, ready = ask, "\n\nDone already, so don't make it again, just use it: " + ", ".join(f"`{x.rstrip(',')}`" for x in step["made"][-8:]) + "."
         ask = lambda **k: whole_ask(**{**k, "todo": (k.get("todo") or points(step["change"])) + ("" if "Made already, outside" in (k.get("todo") or "") else ready)})
     here = places(t.ws, start_text, step)
+    new = only_new(t, step, points(step["change"]), here[0][0]) if len(here) == 1 and not step.get("insert") and step.get("change", "").strip() else None
+    if new:
+        for _ in range(2):
+            if not put_new(t, llms[-1](), lambda **k: ask(**{"todo": points(step["change"]), **k}), new, log, note):
+                bad = t.builds()
+                if not t.built[1] or mend_lines(t, llms[-1](), step, more, bad, log):
+                    return ""
+                note = "\n\nAn earlier answer did not build:\n" + bad[:1200]
+            t.ws.restore(begin)
+        note = ""
     if len(here) > 1 and not step.get("insert") and all(hi - lo < 50 for lo, hi in here) and by_places(t, llms[-1](), ask, step, start_text, log, more):
         return ""
     if worth_splitting(step, "\n".join(t.ws.read(step["file"]).split("\n")[here[0][0] - 1:here[0][1]]) if len(here) == 1 else None) and by_edits(t, llms[-1](), step, start_text, log, more):

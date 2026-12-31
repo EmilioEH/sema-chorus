@@ -874,6 +874,15 @@ class PlannedTest(unittest.TestCase):
         for hard in ("Where Style is called, pass onStop: when a.on is true a function that stops, otherwise null.", "Under c add var d, done exactly like c.", "Give Nobody a parameter `y: Int = 2`."):
             self.assertEqual(([], hard), new(hard))
 
+    def test_new_lines_have_one_spot(self):
+        from night import written
+        text = ('fun A() {\n    val c = b(\n        1,\n    )\n    for (s in sections) {\n        Box { }\n    }\n    Heading("Board")\n    Box(\n        Modifier.x { say = "Fit" },\n    ) {\n        Icon()\n    }\n}')
+        self.assertEqual((5, "    "), written.below(text, "Right after val c, if folded is true, draw the pill."))
+        self.assertEqual((8, "    "), written.below(text, "After the loop over sections, still inside the Column, add a Box."))
+        self.assertEqual((9, "    "), written.below(text, 'Right under Heading("Board") and above the "Grid" Choice, add another Choice.'))
+        self.assertEqual((14, "    "), written.below(text, 'In the Row, after the "Fit" Box, add one more.'))
+        self.assertIsNone(written.below(text, "The pill is a Row."))
+
     def test_a_sentence_says_its_place(self):
         from night import written
         spots = lambda s: written.spots(self.RAIL, s)
