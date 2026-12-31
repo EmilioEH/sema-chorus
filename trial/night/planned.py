@@ -628,7 +628,7 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
             part = {**step, "lines": f"{a}-{b}", "change": ""}  # what the whole step asks for can't be held against one place
             lo, _ = places(t.ws, start_text, part)[0]
             rows = t.ws.read(step["file"]).split("\n")
-            tell = lambda **k: ask(**{**k, "todo": mine + ONE.format(n=len(spans), others=(OTHERS.format(names=", ".join(theirs)) if theirs else "") + "".join(f" Know about them: {x.strip()}." for x in begins if theirs) + ("\nThis is in the file already, don't write it again:\n```\n" + "\n".join(made[-20:]) + "\n```" if made else ""), names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
+            tell = lambda **k: ask(**{**k, "todo": mine + ONE.format(n=len(spans), others=(OTHERS.format(names=", ".join(theirs)) if theirs else "") + "".join(f" Know about them: {x.strip()}." for x in begins if theirs) + ("\nMade already, outside of this place, so just use it: " + ", ".join(f"`{x.strip().rstrip(',')}`" for x in made[-8:]) + "." if made else ""), names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
             outside = "\n".join(rows[:lo - 1] + rows[places(t.ws, start_text, part)[0][1]:])
             there = [x.strip() for w in dict.fromkeys(re.findall(r"`(\w+)`|\b([a-z]\w*[A-Z]\w*)\b", mine)) for w in w if w for x in re.findall(rf"^[ \t]+(?:private )?va[lr] {w}\b.*", outside, re.M)[:1]]
             made = [x for x in there if x not in made] + made
@@ -636,7 +636,8 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
             here, was = t.ws.snapshot(), "\n".join(rows[lo - 1:places(t.ws, start_text, part)[0][1]])
             for go in range(3):
                 bad = one_answer(t, me, tell, part, start_text, log, wrong)
-                now = "\n".join(t.ws.read(step["file"]).split("\n")[slice(lo - 1, places(t.ws, start_text, part)[0][1])])
+                lo, end = places(t.ws, start_text, part)[0]
+                now = "\n".join(t.ws.read(step["file"]).split("\n")[lo - 1:end])
                 if not bad and go < 2 and (twice := [w for w in remade(now, theirs) if w not in remade(was, theirs)]):
                     t.ws.restore(here)
                     bad = f"It makes {', '.join(twice)}. That is done at another place, leave it out here."
@@ -658,7 +659,7 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                 wrong = note + f"\n\nAn earlier answer could not be used. {bad[:1500]}"
             if bad:
                 break
-            made += [r for r in now.split("\n") if r.strip() and r not in was.split("\n")]
+            made += [r for r in now.split("\n") if r not in was.split("\n") and re.match(r"\s*(?:(?:\w+ )*(?:val|var|fun)\b|\w+: .*,$)", r)]
         if not bad:
             bad = t.builds()
             if not t.built[1] or mend_lines(t, me, step, more, bad, log):
