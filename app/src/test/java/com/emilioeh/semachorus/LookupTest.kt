@@ -380,4 +380,14 @@ class LookupTest {
         val f = listOf("https://www.sciencedirect.com/x", "https://ceur-ws.org/y", "https://plain.example/z", "https://another.example/w").map { Found("t", it, "text") }
         assertEquals("https://plain.example/z", Lookup.order(f).first().address)
     }
+
+    @Test fun `no stray backslash before a price`() = assertEquals("Nurses get \$25 to \$175.", Prompts.clean("Nurses get \\\$25 to \\\$175."))
+    @Test fun `what holds in one country only says so`() {
+        val jp = Found("BCN", "https://bcnretail.com/a", "「BCNランキング」2026年11月の月次集計データによると、スマートフォンの実売台数ランキングは以下の通りとなった。1位 moto g06（Motorola Mobility）"); val us = Found("Phones", "https://a.example.com/b", "The iPhone 18 sold best in November, says a count of American stores.")
+        val said = "The best-selling Android phone was the moto g06."; val ask = "What is the best selling phone this month?"
+        assertEquals("$said That's for Japan, I found nothing for other places.", Lookup.onlyThere(ask, said, listOf(jp, jp)))
+        assertEquals(said, Lookup.onlyThere(ask, said, listOf(jp, us))); assertEquals(said, Lookup.onlyThere("why do cats purr", said, listOf(jp)))
+        assertEquals("In Japan it was the moto g06.", Lookup.onlyThere(ask, "In Japan it was the moto g06.", listOf(jp)))
+        assertEquals(us, Lookup.order(listOf(jp, jp, us)).first()); assertEquals("the UK", Lookup.land(Found("t", "https://shop.co.uk/x", "Kettles from nine pounds.")))
+    }
 }

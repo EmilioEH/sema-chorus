@@ -136,7 +136,18 @@ object Lookup {
     private val solid = Regex("(\\.(gov|edu|mil)(\\.[a-z]{2})?|\\.ac\\.[a-z]{2}|\\.nhs\\.uk|(^|\\.)(wikipedia\\.org|britannica\\.com|mayoclinic\\.org|clevelandclinic\\.org|healthychildren\\.org|kidshealth\\.org|who\\.int|nhs\\.uk|redcross\\.org|consumerreports\\.org|nngroup\\.com|developer\\.(android|mozilla|apple)\\.(com|org)|kotlinlang\\.org|reuters\\.com|apnews\\.com|bbc\\.(com|co\\.uk)|npr\\.org|pbs\\.org|nytimes\\.com|theguardian\\.com|nationalgeographic\\.com|smithsonianmag\\.com|nature\\.com|sciencedirect\\.com|rhs\\.org\\.uk|epicurious\\.com|seriouseats\\.com|rtings\\.com|theverge\\.com|wirecutter\\.com))$", RegexOption.IGNORE_CASE)
     fun isSolid(address: String) = solid.containsMatchIn(site(address))
     /** The search puts what fits best first, and doesn't mind who wrote it. A page by somebody who stands for it moves up a little. */
-    fun order(found: List<Found>) = found.withIndex().sortedBy { (i, f) -> if (papers.containsMatchIn(site(f.address))) i + 2.5 else if (isSolid(f.address)) i - 3.5 else i.toDouble() }.map { it.value }
+    fun order(found: List<Found>) = found.withIndex().sortedBy { (i, f) -> if (land(f)?.let { it in scripts } == true) i + 4.0 else if (papers.containsMatchIn(site(f.address))) i + 2.5 else if (isSolid(f.address)) i - 3.5 else i.toDouble() }.map { it.value }
+    private val scripts = listOf("Japan", "South Korea", "China")
+    private val lands = mapOf("jp" to "Japan", "kr" to "South Korea", "cn" to "China", "uk" to "the UK", "in" to "India", "au" to "Australia", "nz" to "New Zealand", "ca" to "Canada", "de" to "Germany", "fr" to "France", "es" to "Spain", "it" to "Italy", "nl" to "the Netherlands", "mx" to "Mexico", "br" to "Brazil", "ie" to "Ireland", "za" to "South Africa", "sg" to "Singapore", "ph" to "the Philippines", "pk" to "Pakistan")
+    /** The country a page is written for, by its letters or by the end of its address. */
+    fun land(f: Found): String? { val t = f.text.take(1500); val n = t.count { it.isLetter() }.coerceAtLeast(1); fun share(r: CharRange) = t.count { it in r } * 10 > n
+        return if (share('\u3040'..'\u30ff')) "Japan" else if (share('\uac00'..'\ud7a3')) "South Korea" else if (share('\u4e00'..'\u9fff')) "China" else lands[site(f.address).substringAfterLast('.')] }
+    private val byPlace = Regex("\\b(best[- ]?sell\\w*|sells?|sold|popular|prices?|costs?|how much|cheap\\w*|expensive|legal|illegal|laws?|allowed|tax(es)?|rent|wages?|salar(y|ies))\\b", RegexOption.IGNORE_CASE)
+    /** "The best-selling phone was the moto g06" was true in Japan, and nobody said Japan. When all the pages are from one other country, that gets said. */
+    fun onlyThere(question: String, text: String, read: List<Found>): String {
+        val l = read.map(::land).distinct().singleOrNull() ?: return text; val bare = l.removePrefix("the ")
+        return if (!byPlace.containsMatchIn(question) || listOf(text, question).any { it.contains(bare, ignoreCase = true) }) text else text.trimEnd() + " That's for $l, I found nothing for other places."
+    }
     /** Papers by researchers for researchers. They answer how "K-Nearest Neighbor" picks a shirt, when somebody asked how to plan an app. */
     private val papers = Regex("(^|\\.)(ieee\\.org|researchgate\\.net|ceur-ws\\.org|arxiv\\.org|springer\\.com|dl\\.acm\\.org|csdn\\.net|semanticscholar\\.org|mdpi\\.com|tandfonline\\.com|sciencedirect\\.com|academia\\.edu|scitepress\\.org)$|^(jurnal|journals?|ejournal|ejurnal|e-journal)\\.", RegexOption.IGNORE_CASE)
 
