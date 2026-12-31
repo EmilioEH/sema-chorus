@@ -198,8 +198,12 @@ def work(door, phone, options=None, build=None):
     phone.timer.start()
     phone.tell("building", "Getting your app")
     commit = job.get("commit") or newest(job["app"])
-    out, start, pictures = (build or real)(task_of(job, commit), job, phone, options or {})
+    task = task_of(job, commit)
+    out, start, pictures = (build or real)(task, job, phone, options or {})
     result = result_of(out, start, commit)
+    if task.get("outdated"):
+        result["checked"] = [c.replace("the app's own tests pass", "all other tests of the app pass") for c in result["checked"]]
+        result["open"].append("These tests of the app still look for what is gone now, so they have to change too: " + ", ".join(n.split(".", 3)[-1] for n in task["outdated"][:5]))
     door.write({"result/result.json": json.dumps(result), **{f"result/{k}": v for k, v in pictures.items()}, "status.json": json.dumps({"state": "done", "says": "Done", "at": now()})})
     return result
 
