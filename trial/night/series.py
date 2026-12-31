@@ -68,6 +68,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
         if chart:
             out["picked_ways"] = d = options.get("ways") or atlas.pick(chart, task["request"], llm(options.get("checker") or names[0]))
             brief, ways = atlas.brief(chart, d), atlas.scripts(chart, d)
+            out["ways"] = ways
     past = examples.Past(task["bare"], task["start_commit"]) if options.get("past") and task.get("bare") else None
     failed = []
     best = None

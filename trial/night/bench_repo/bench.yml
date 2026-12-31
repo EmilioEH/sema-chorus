@@ -1,0 +1,41 @@
+name: Bench
+
+# Goes to .github/workflows/bench.yml in the private repository sema-bench (docs/bridge.md).
+# Starts when the phone makes a branch with a job in it. This computer builds the app and tries it out, the phone does the thinking.
+on:
+  push:
+    branches: ["chorus/bench-*"]
+    paths: ["job.json"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.ref }}
+
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: door}
+      - uses: actions/checkout@v4
+        with: {repository: EmilioEH/sema-chorus, ref: claude/bench, path: tools, persist-credentials: false}
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: "17"}
+      - name: Android tools
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"; echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          SM="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"; yes | "$SM" --licenses >/dev/null 2>&1 || true
+          "$SM" "platform-tools" "platforms;android-36" "build-tools;35.0.0"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.m2/repository/org/robolectric
+          key: android-gradle-bench-${{ github.run_id }}
+          restore-keys: android-gradle-bench-
+      - name: Work with the phone
+        run: cd tools/trial && python3 -m night.bridge --door "$GITHUB_WORKSPACE/door"

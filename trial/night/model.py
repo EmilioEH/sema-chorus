@@ -18,7 +18,7 @@ def going_round(tail):
 
 class Model:
     def __init__(self, url, cfg, name, deadline, log, seed=1):
-        self.url, self.cfg, self.name, self.deadline, self.log, self.seed = url.rstrip("/"), cfg, name, deadline, log, seed
+        self.url, self.cfg, self.name, self.deadline, self.log, self.seed = url.rstrip("/") if isinstance(url, str) else url, cfg, name, deadline, log, seed
         self.calls = self.wrote = self.read = self.cached = 0
         self.busy = 0.0
 
@@ -43,7 +43,10 @@ class Model:
         if schema:
             body["response_format"] = {"type": "json_schema", "json_schema": {"name": "reply", "strict": True, "schema": schema}}
         t0 = time.time()
-        r = self._stream(body, left, blocks) if (schema or watch) and not tools else self._post(body, left)
+        if not isinstance(self.url, str):  # the model is somewhere else, for example on a phone (bridge.py)
+            r = self.url.ask(self.cfg["file"], body, left, role, blocks)
+        else:
+            r = self._stream(body, left, blocks) if (schema or watch) and not tools else self._post(body, left)
         ch, u, tm = r["choices"][0], r.get("usage") or {}, r.get("timings") or {}
         msg = ch["message"]
         out = {"content": msg.get("content") or "", "thoughts": msg.get("reasoning_content") or "",
