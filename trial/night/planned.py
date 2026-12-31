@@ -67,6 +67,41 @@ def code_of(ws, start_text, step, room=6):
     return "\n".join(f"{step['file']}, lines {lo}-{hi}:\n" + "\n".join(f"{n:5}\t{rows[n - 1]}" for n in range(lo, hi + 1)) for lo, hi in places(ws, start_text, step, room))
 
 
+def used(repo, step, shown, most=60):
+    """How this app writes the things that the step names (Row, Icon, clickable, ...): a few places of the same file, or else of another one."""
+    text = step["goal"] + " " + step.get("change", "")
+    words = [w for w in dict.fromkeys(re.findall(r"[A-Za-z]\w{2,}", text)) if re.search(r"[a-z][A-Z]|^[A-Z][a-z]+$", w) or re.search(rf"\b{w}\(", text)]
+    here = "\n".join("\n".join(repo.ws.read(step["file"]).split("\n")[lo - 1:hi]) for lo, hi in shown)
+    words = [w for w in words if w not in ("Boolean", "String", "Float", "Int", "Unit", "Long", "List") and not re.search(rf"\b(fun|class|object|val|var) {w}\b", here)]
+    picked, out = {step["file"]: []}, []
+    files = [step["file"]] + [f for f in repo.kotlin(True) if f != step["file"] and "/ui/" in f]
+    for w in words:
+        for f in files if w[0].isupper() else files[:1]:
+            # In another file only things that are called: names like "label" mean something else there.
+            use = re.compile(rf"\b{w}\b\s*[({{=.]|\.{w}\b" if f == step["file"] else rf"\b{w}\s*[({{]")
+            rows = repo.ws.read(f).split("\n")
+            hits = [n for n, r in enumerate(rows, 1) if use.search(r) and not re.match(r"\s*(import|package|//|\*|/\*|(private |internal )?(fun|class|object) )", r)]
+            if any(f == step["file"] and lo <= n <= hi for n in hits for lo, hi in shown):
+                break  # it is in front of the model already
+            if hits:
+                picked.setdefault(f, []).append(min(hits, key=lambda n: min([abs(n - m) for m in picked.get(f, [])] or [n])))
+                break
+    for f, at in list(picked.items())[:3]:
+        rows, spans = repo.ws.read(f).split("\n"), []
+        for n in sorted(at):
+            lo, hi = max(1, n - 3), min(len(rows), n + 3)
+            if spans and lo <= spans[-1][1] + 2:
+                spans[-1][1] = hi
+            else:
+                spans.append([lo, hi])
+        for lo, hi in spans:
+            if most <= 0:
+                break
+            out.append(f"{f}, lines {lo}-{min(hi, lo + most - 1)}:\n" + "\n".join(rows[lo - 1:min(hi, lo + most - 1)]))
+            most -= hi - lo + 1
+    return "\nThis is how the app already writes such things. Do it the same way, don't change it here:\n" + "\n".join(out) + "\n" if out else ""
+
+
 def one_step(t, llm_for, ask, log, fixes=4, within=None):
     """Lets the model write until it builds. Returns what is still wrong, or ''. ask() is the question with the code as it is now.
     Every answer is written from a clean page: with its own wrong answer in front of it, a small model writes the same thing again."""
@@ -117,6 +152,7 @@ def work(job, task, ws, start, llm_for, old, log, out, most=3, repairs=4):
         stuck = ""
         for k, s in enumerate(job["steps"], 1):
             more = "\n" + draft.look_up(t.repo, s["also"]) + "\n" if s.get("also") else ""
+            more += used(t.repo, s, places(ws, first[s["file"]], s))
             stuck = one_step(t, llm_for, lambda: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], change=s.get("change", ""),
                                                             where="The code there, as it is now:\n" + code_of(ws, first[s["file"]], s) + "\n", more=more),
                              log, within=lambda: {s["file"]: places(ws, first[s["file"]], s)})

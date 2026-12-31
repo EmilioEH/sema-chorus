@@ -558,7 +558,7 @@ class PlannedTest(unittest.TestCase):
 
         out = {}
         with mock.patch.object(planned.coder, "Try", Paper), mock.patch.object(planned.draft, "put_in", put_in), \
-                mock.patch.object(planned.jobs, "problems", lambda j: []), \
+                mock.patch.object(planned.jobs, "problems", lambda j: []), mock.patch.object(planned, "used", lambda *a: ""), \
                 mock.patch.object(planned.jobs, "run", side_effect=[(1, 2, "- a wrong"), (2, 2, "")]):
             self.assertTrue(planned.work(job, {}, Ws, {path: base}, Me, "/old", [], out))
         self.assertIn("   20\tline 20", asked[0])
