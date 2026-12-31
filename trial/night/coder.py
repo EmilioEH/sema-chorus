@@ -226,6 +226,11 @@ class Try:
         self.idle += 1
         if self.change() and (not self.built or self.built[0] != self.change()):
             return "\n\n(" + self.builds() + ")"
+        if self.change() and self.idle >= 2 and not self.pinned and self.built[1] == "" and self.phone.old and not (self.checked and self.checked[0] == self.change()):
+            # It compiles, nothing is loose, and it reads on: what the app does now says more than any reading.
+            told = self.do("Check", {})
+            self.idle, self.trouble = 0, True
+            return "\n\n(Your change compiles, so the app was checked and tried right away:)\n" + told
         enough = 14 if not self.stats["restarts"] else 6
         if self.change() and self.idle >= 5 and self.idle % 3 == 2:
             return "\n\n(You don't have to read your own change again. If a part is missing, make that edit now. If it's all there, use Check: it builds the app, tries it and tells you what is wrong.)"

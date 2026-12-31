@@ -232,6 +232,15 @@ class Trying(unittest.TestCase):
             self.assertIn("It compiles", t.nudge("Edit"))
         self.assertEqual(t.nudge("Edit"), "")
 
+    def test_reading_on_after_a_whole_edit_checks_the_app(self):
+        t = coder.Try({"request": "x"}, project(), None, [], old="old")
+        t.do("Edit", {"file_path": "MiniMap.kt", "old_string": "        Text(label)", "new_string": "        Text(label + 1)"})
+        self.assertEqual(t.nudge("Edit"), "")
+        with mock.patch.object(t, "t_check", return_value="What he would notice: nothing") as check:
+            self.assertIn("Saved", t.nudge("Read"))
+            self.assertIn("What he would notice", t.nudge("Read"))
+            self.assertEqual(check.call_count, 1)
+
     def test_calls_written_as_text(self):
         got = model.stray_calls('<tool_call>\n<function=Grep>\n<parameter=pattern>\nMini\n</parameter>\n</function>\n</tool_call>', ["Grep"])
         self.assertEqual(json.loads(got[0]["function"]["arguments"]), {"pattern": "Mini"})
