@@ -1,0 +1,8 @@
+   0.5 min  YOU   somewhere to keep gift ideas for people
+   0.5 min  SEMA  Want me to build that, or are we just talking?  [Build it, Just talking]
+   1.0 min  YOU   Build it
+   1.0 min  SEMA  Tell me about the last time you thought of a gift for someone. What was the thought about?  [Just build it]
+   2.2 min  YOU   I hear something in a chat and forget it
+   2.2 min  SEMA  So you lose ideas in chats. I'd open on a list of people, and when you tap one, it shows all the ideas you saved for them. Should it let you add ideas from a link, or just type them in?  [Add from link, Type them in, Just build it]
+   2.3 min  YOU   By person
+   2.3 min  SEMA  That's enough to go on. Should I write the plan for Gift Idea Keeper?  [Just build it, Not yet]
