@@ -55,15 +55,43 @@ fun Beads(modifier: Modifier = Modifier) {
     }
 }
 
-/** Sema's bubble while there are no words of the answer yet. */
+/** What the label under the pearl says. Null when nothing runs, and as soon as the answer's first words are there. */
+fun labelNow(ui: Ui, waiting: Boolean): String? {
+    if (ui.world.trouble.hot) return null
+    val job = ui.running()
+    return when {
+        ui.busy == Busy.TALKING -> if (ui.saying != null && ui.looking == null) null else Waits.label(ui.doing, ui.waking)
+        job != null -> (if (job.phase == Phase.PLANNING) "Planning " else "Building ") + (ui.world.project(job.projectId)?.takeIf { !it.unnamed }?.name ?: "your app")
+        waiting -> "Thinking"
+        else -> null
+    }
+}
+
+/** The one place that says what goes on. It fades in under the pearl, and fades out when the answer comes. */
 @Composable
-fun Wait(line: String, back: Color) {
+fun WorkLabel(says: String?, fill: Color, modifier: Modifier, open: () -> Unit) {
+    var last by remember { mutableStateOf(says ?: "") }
+    if (says != null) last = says
+    val seen by if (moves()) animateFloatAsState(if (says != null) 1f else 0f, tween(if (says != null) 220 else 320), label = "label") else rememberUpdatedState(if (says != null) 1f else 0f)
+    if (seen < .01f) return
+    Row(
+        modifier.graphicsLayer { alpha = seen; translationY = (seen - 1f) * 6.dp.toPx() }.clip(CircleShape).background(fill).border(1.dp, paint.line, CircleShape)
+            .clickable(enabled = says != null, role = Role.Button, onClickLabel = "See what Sema does", onClick = open)
+            .clearAndSetSemantics { contentDescription = "Sema is busy: $last"; liveRegion = LiveRegionMode.Polite; role = Role.Button; onClick("See what Sema does") { open(); true } }
+            .padding(start = 12.dp, end = 9.dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) { Say(last, Type.small, paint.text, Modifier.widthIn(max = 210.dp), lines = 1); Spacer(Modifier.width(5.dp)); Icon(Mark.DOWN, null, paint.muted, 10.dp) }
+}
+
+/** Sema's bubble while there are no words of the answer yet: only the dots. What goes on stands under the pearl. */
+@Composable
+fun Wait(back: Color) {
     val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier.padding(end = 30.dp, top = 5.dp, bottom = 5.dp).clip(shape).background(if (back == paint.card) paint.back else paint.card).border(1.dp, paint.line, shape).padding(horizontal = 14.dp, vertical = 11.dp)
-            .clearAndSetSemantics { contentDescription = "Sema is busy: $line"; liveRegion = LiveRegionMode.Polite },
+            .clearAndSetSemantics { testTag = "dots" },
         verticalAlignment = Alignment.CenterVertically,
-    ) { Beads(); Spacer(Modifier.width(11.dp)); Say(line, color = paint.muted, modifier = Modifier.weight(1f, fill = false)) }
+    ) { Beads(Modifier.padding(vertical = 5.dp)) }
 }
 
 private fun seconds(ms: Long) = if (ms < 50) "" else "%.1f s".format(java.util.Locale.US, ms / 1000f)

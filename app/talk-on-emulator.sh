@@ -45,10 +45,10 @@ ask "Thanks"
 echo "=== looking into something: notes from the pages, and an answer from the notes"
 tap "Ask Sema or start something"; write "look at a few sources: how do i start growing tomatoes on a balcony"; sees "tomatoes on a balcony" 60; tap "Send"
 # A search can be over in half a second, and then it reads already.
-for _ in $(seq 120); do look; { has "Looking up" || has "Sema is busy: Reading" || has "Split your question up"; } && break; sleep 1; done; has "Looking up" || has "Reading" || fail "should see: Looking up, or Reading"
+for _ in $(seq 120); do look; { has "Sema is busy: Searching" || has "Sema is busy: Reading"; } && break; sleep 1; done; has "Sema is busy: Searching" || has "Sema is busy: Reading" || fail "should see: Searching, or Reading"
  shot looking-into; tap "Sema's pearl"; sees "Split your question up"; shot looking-into-steps; tap "Close the panel"; quiet 1100; said; shot looked-into
 # A long answer starts at its first line. What stands under it comes when you scroll.
-for _ in 1 2 3 4 5; do look; has "pages. See how" && break; adb shell input swipe 600 1300 600 600 300; sleep 1; done; sees "notes from"; sees "pages. See how"; shot looked-into-end
+for _ in 1 2 3 4 5; do look; { has "notes from" && has "Copy"; } && break; adb shell input swipe 600 1300 600 600 300; sleep 1; done; sees "notes from"; sees "Copy"; not "See how it"; not "I searched for"; shot looked-into-end
 tap "Open"; sees "notes from"; shot notes
 not "laptop"; for _ in 1 2 3 4 5 6 7 8; do look; has "Sema wrote each note" && break; not "laptop"; adb shell input swipe 600 1500 600 500 300; sleep 1; done; sees "Sema wrote each note"; shot notes-end; back; tap "Projects"; sees "notes from"; tap "Sema"
 echo "=== Android closes the model to free memory"

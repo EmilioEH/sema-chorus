@@ -59,45 +59,25 @@ fun Did.says(now: Boolean): String {
     }
 }
 
-/**
- * What Sema says while you wait, in its own voice. The app picks the line from the step that really runs, so it's never
- * made up, and the same message always gets the same line. No jokes on a bad day.
- */
+/** What the label under the pearl says while you wait. The app picks it from the step that really runs, so it's never made up. */
 object Waits {
-    private val lines = mapOf(
-        What.WAKE to listOf("Just waking up. One sec.", "Hang on, still putting my brain in.", "Give me a moment, I was napping."),
-        What.READ to listOf("Hmm, let me think.", "OK, thinking.", "One sec.", "Give me a second with that."),
-        What.SORT to listOf("Making sure I get you right.", "Let me see what you're after."),
-        What.NOTES to listOf("That rings a bell. Checking my notes.", "Let me check my notes."),
-        What.SPLIT to listOf("That's a big one. Let me cut it into pieces.", "OK, this deserves a proper look."),
-        What.PAGE to listOf("Reading up on it. Taking notes."),
-        What.WORDS to listOf("I'd rather look that up.", "Let me look that up."),
-        What.SEARCH to listOf("Looking it up.", "Off to find out.", "Let's see what's out there."),
-        What.GITHUB to listOf("Peeking at your GitHub.", "Let me check GitHub."),
-        What.WEATHER to listOf("Checking the sky for you.", "Let me look outside. Well, online."),
-        What.CHECK to listOf("Reading that back before I say it.", "Double-checking myself."),
-        What.NEED to listOf("Do I really know that? Let me see.", "Making sure I'm not guessing."),
-        What.COMPARE to listOf("Checking that against the source.", "Making sure that's really what it says."),
-        What.QUOTE to listOf("Looking for the exact words.", "I'll find you the exact line."),
-        What.ASK to listOf("There's one thing I want to ask.", "Hmm, one question first."),
-    )
-    private val again = listOf("Nope, that wasn't right. Once more.", "Scratch that. Let me redo it.", "I can do better than that. Again.")
-    private val plain = mapOf(What.WAKE to "I'm here. One moment.", What.SEARCH to "Let me look that up.", What.WORDS to "Let me look that up.")
-
-    /** [did] is everything so far. Null [said] is a wait that you didn't start with a message. */
-    fun line(did: List<Did>, said: Msg?, waking: Boolean = false): String {
-        val step = if (waking) What.WAKE else did.lastOrNull()?.what ?: What.READ
-        if (said != null && (Drafts.soundsHard(said.text) || Moods.isHard(said.text))) return plain[step] ?: "I'm here. One moment."
-        val seed = said?.id ?: 0
-        // The bubble is the only place with moving words, so it says exactly what is going on.
-        val about = did.lastOrNull()?.about
-        if (!waking && about != null) when (step) { What.SEARCH -> return "Looking up “$about”."; What.PAGE -> return listOf("Reading $about.", "Taking notes from $about.", "Let's see what $about says.")[Math.floorMod(seed + did.count { it.what == What.PAGE }, 3)]; What.WEATHER -> return "Checking the sky over $about."; else -> {} }
-        if (step == What.WRITE && did.any { it.what == What.PAGE }) return if (did.count { it.what == What.WRITE } > 1) again[Math.floorMod(seed, again.size)] else "Putting my notes together."
-        if (step == What.WRITE && did.any { it.what == What.SEARCH }) return "Got something. Putting it into words."
-        if (step == What.COMPARE && did.any { it.what == What.PAGE }) return "Checking every line against my notes."
-        val redo = !waking && step in setOf(What.READ, What.WRITE) && did.any { it.thought != null }
-        val from = if (redo) again else lines[step] ?: lines.getValue(What.READ)
-        return from[Math.floorMod(seed, from.size)]
+    /**
+     * Two or three words for the small label under the pearl. Emilio on build 149, December 30, 2026: "I want just some text
+     * indicator of work under sema pearl." Steps that take a blink share one word, so the label doesn't flicker.
+     */
+    fun label(did: List<Did>, waking: Boolean = false): String {
+        val last = did.lastOrNull(); val read = did.any { it.what == What.PAGE || it.what == What.SEARCH || it.what == What.GITHUB || it.what == What.WEATHER }
+        return if (waking) "Waking up" else when (last?.what) {
+            What.WAKE -> "Waking up"
+            What.NOTES -> "Checking my notes"
+            What.SPLIT -> "Breaking it down"
+            What.WORDS, What.SEARCH -> "Searching the web"
+            What.PAGE -> last.about?.takeIf { it.length <= 24 }?.let { "Reading $it" } ?: "Reading pages"
+            What.GITHUB -> "Checking GitHub"
+            What.WEATHER -> "Checking the weather"
+            What.CHECK, What.COMPARE, What.QUOTE -> "Double-checking"
+            What.WRITE -> if (read) "Writing it up" else "Thinking"
+            else -> if (did.any { it.thought != null }) "Trying again" else "Thinking"
+        }
     }
 }
-

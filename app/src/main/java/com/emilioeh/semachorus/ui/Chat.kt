@@ -232,6 +232,7 @@ fun Conversation(ui: Ui, modifier: Modifier, back: Color, below: Dp = 0.dp, tigh
                 Box(Modifier.fillMaxWidth().height(20.dp).background(Brush.verticalGradient(listOf(back, back.copy(alpha = 0f)))))
             }
         }
+        if (all.isNotEmpty()) WorkLabel(labelNow(ui, all.any { it.waiting }), if (back == paint.card) paint.back else paint.card, Modifier.align(Alignment.TopCenter).padding(top = (if (tight || typing) 46.dp else 62.dp) + 2.dp)) { behind = -1 }
         if (ui.model.chats) ChatsPanel(ui, below) { ui.model.chats = false } else behind?.let { id -> HowPanel(ui, all, id, below) { behind = null } }
     }
 }
@@ -253,10 +254,9 @@ private fun Messages(ui: Ui, all: List<Msg>, project: String?, back: Color, abov
         // The answer grows in its own bubble. When it is done, the real message takes its place.
         val saying = ui.saying?.takeIf { answering && ui.looking == null }
         item(key = "waiting") { 
-            val line = Waits.line(ui.doing, all.lastOrNull { it.waiting } ?: last.takeIf { it.mine }, ui.waking && answering)
             // While the words come, the dots stand under them, and they stay until the last check is done.
-            if (saying != null) Saying(saying, line.takeIf { ui.doing.lastOrNull()?.what.let { it != null && it != What.WRITE && it != What.READ } }, back) else if (thinking) Wait(line, back) else if (all.any { it.waiting }) Waiting(ui, all)
-            else ui.running()?.takeIf { project == null || it.projectId == project }?.let { j -> Box(Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.Button, onClickLabel = "See what Sema does") { behind(-1) }) { Wait("Working on “${j.title}”. " + (doingNow(ui)?.takeIf { it != "Planning “${j.title}”" } ?: "Writing the plan") + ".", back) } }
+            if (saying != null) Saying(saying, back) else if (thinking) Wait(back) else if (all.any { it.waiting }) Waiting(ui, all)
+            else ui.running()?.takeIf { project == null || it.projectId == project }?.let { j -> Box(Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, role = Role.Button, onClickLabel = "See what Sema does") { behind(-1) }) { Wait(back) } }
         }
         itemsIndexed(all.asReversed(), key = { _, m -> m.id }) { i, msg ->
             val before = all.getOrNull(all.size - 2 - i)
@@ -264,7 +264,7 @@ private fun Messages(ui: Ui, all: List<Msg>, project: String?, back: Color, abov
                 if (before == null || dayWord(before.at, ui.now) != dayWord(msg.at, ui.now)) Heading(dayWord(msg.at, ui.now), Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 8.dp))
                 if (project == null && msg.projectId != null && msg.projectId != before?.projectId)
                     ui.world.project(msg.projectId)?.takeIf { !it.unnamed }?.let { Say(it.name, Type.small, paint.faint, Modifier.padding(start = Inset, top = 4.dp, bottom = 4.dp)) }
-                Line(ui, msg, back, behind)
+                Line(ui, msg, back)
             }
         }
     }
@@ -272,7 +272,7 @@ private fun Messages(ui: Ui, all: List<Msg>, project: String?, back: Color, abov
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Line(ui: Ui, msg: Msg, back: Color, behind: (Int) -> Unit) {
+private fun Line(ui: Ui, msg: Msg, back: Color) {
     val focus = LocalFocusManager.current
     val shape = RoundedCornerShape(18.dp)
     // The side says who wrote it. A screen reader can't see that, so it hears the name.
@@ -287,24 +287,23 @@ private fun Line(ui: Ui, msg: Msg, back: Color, behind: (Int) -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 5.dp).semantics { liveRegion = LiveRegionMode.Polite }) {
         Column(Modifier.padding(end = 30.dp).clip(shape).background(if (back == paint.card) paint.back else paint.card).border(1.dp, paint.line, shape).padding(horizontal = Inset, vertical = 9.dp)) {
             Say(msg.text, modifier = who)
-            if (msg.searched != null) Say("I searched for “${msg.searched}”.", Type.small, paint.muted, Modifier.padding(top = 6.dp))
         }
         if (msg.pages.isNotEmpty()) Pages(msg)
         val item = ui.world.item(msg.opens)
         if (item != null && item.id != ui.item) ItemCard(ui, item)
         if (msg.chips.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { msg.chips.forEach { c -> Pill(c, { focus.clearFocus(); ui.model.chip(msg, c) }, fill = Fill.OUTLINE) } }
         ui.world.studies.firstOrNull { it.id == msg.study }?.let { StudyCard(ui, it) }
-        if (msg.took != null || msg.from != null) UnderAnswer(ui, msg, behind)
+        if (msg.took != null || msg.from != null) UnderAnswer(ui, msg)
     }
 }
 
 /** What Sema is saying right now, with the dots under it until everything is done. A screen reader waits for the whole message. */
 @Composable
-private fun Saying(text: String, line: String?, back: Color) {
+private fun Saying(text: String, back: Color) {
     val shape = RoundedCornerShape(18.dp)
     Column(Modifier.padding(end = 30.dp, top = 5.dp, bottom = 5.dp).clip(shape).background(if (back == paint.card) paint.back else paint.card).border(1.dp, paint.line, shape).padding(horizontal = Inset, vertical = 9.dp)) {
         Say(text, modifier = Modifier.clearAndSetSemantics { contentDescription = "Sema is answering"; this.text = androidx.compose.ui.text.AnnotatedString(text); testTag = "saying" })
-        Row(Modifier.padding(top = 9.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) { Beads(); if (line != null) Say(line, Type.small, paint.muted, Modifier.padding(start = 10.dp)) }
+        Row(Modifier.padding(top = 9.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) { Beads() }
     }
 }
 

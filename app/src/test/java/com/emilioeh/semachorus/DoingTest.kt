@@ -52,22 +52,22 @@ class DoingTest {
     @Test fun `the words grow while they are written, and the answer takes their place`() {
         val brain = Slow(); val model = open(brain)
         model.director.say("Can squirrels swim?"); rule.waitForIdle()
-        sees("Sema is busy: " + Waits.line(emptyList(), model.world.value.chat.last())); not("Sema is answering"); picture("cover-70-waiting")
+        sees("Sema is busy: Thinking"); rule.onNodeWithTag("dots").assertExists(); not("Sema is answering"); picture("cover-70-waiting")
         model.doing.value = listOf(Did(What.READ, ms = 200), Did(What.WRITE)); model.saying.value = "They can, and"; rule.waitForIdle()
-        rule.onNodeWithTag("saying").assertTextEquals("They can, and"); picture("cover-71-words-grow")
+        rule.onNodeWithTag("saying").assertTextEquals("They can, and"); not("Sema is busy"); picture("cover-71-words-grow")
         model.saying.value = "They can, and they look very smug about it."; rule.waitForIdle()
         rule.onNodeWithTag("saying").assertTextEquals("They can, and they look very smug about it.")
-        // The words are there, and the check still runs: the dots stay, with what goes on, and nothing moves anywhere else.
-        model.doing.value = listOf(Did(What.READ, ms = 200), Did(What.WRITE, ms = 1500), Did(What.CHECK)); rule.waitForIdle(); sees(Waits.line(model.doing.value, model.world.value.chat.last())); picture("cover-72-checking"); not("Checking if it's true")
+        // The words are there, and the check still runs: the dots stay, and the label under the pearl is gone.
+        model.doing.value = listOf(Did(What.READ, ms = 200), Did(What.WRITE, ms = 1500), Did(What.CHECK)); rule.waitForIdle(); not("Sema is busy"); picture("cover-72-checking")
         brain.answer.complete(Reply("They can, and they look very smug about it.", took = "2.0 seconds: 1.8 writing, 0.2 checking. B wrote it.", did = listOf(Did(What.READ, ms = 200), Did(What.WRITE, ms = 1800)))); rule.waitForIdle()
-        rule.onNodeWithTag("saying").assertDoesNotExist(); sees("Sema: They can, and they look very smug about it."); sees("2.0 seconds. See how"); picture("cover-73-under-an-answer")
+        rule.onNodeWithTag("saying").assertDoesNotExist(); sees("Sema: They can, and they look very smug about it."); not("See how it"); not("2.0 seconds"); sees("Copy"); picture("cover-73-under-an-answer")
     }
 
     @Test fun `the words move in one place only, and a tap on the pearl shows every step`() {
         val model = open(Slow())
         model.director.say("what is the newest fold?"); model.doing.value = listOf(Did(What.READ, ms = 200), Did(What.SEARCH, "newest Galaxy Z Fold")); model.lookingUp.value = "newest Galaxy Z Fold"; rule.waitForIdle()
-        rule.onNodeWithContentDescription("Sema's pearl").assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Searching “newest Galaxy Z Fold”")); sees("Looking up “newest Galaxy Z Fold”.")
-        rule.onNodeWithContentDescription("Sema's pearl").performClick(); sees("What I'm doing"); sees("Read your message"); sees("0.2 s"); sees("just watched a squirrel"); picture("cover-74-panel-while-it-works")
+        rule.onNodeWithContentDescription("Sema's pearl").assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Searching “newest Galaxy Z Fold”")); sees("Sema is busy: Searching the web"); picture("cover-74a-label")
+        rule.onNodeWithContentDescription("Sema is busy: Searching the web").performClick(); sees("What I'm doing"); sees("Read your message"); sees("0.2 s"); sees("just watched a squirrel"); picture("cover-74-panel-while-it-works")
         // However long it gets, the handle stays above the bar. It once lay behind the tabs, and a tap on it opened the Inbox.
         model.doing.value = List(16) { Did(What.SEARCH, "newest fold $it", ms = 400) }; rule.waitForIdle(); picture("cover-74b-long-panel")
         fun edge(what: String) = rule.onNodeWithContentDescription(what).fetchSemanticsNode().boundsInRoot
@@ -76,7 +76,7 @@ class DoingTest {
     }
 
     @Test fun `an old answer keeps its steps, with what Sema almost said`() {
-        open(Slow()); rule.onNodeWithText("2.2 seconds. See how").performClick()
+        open(Slow()); not("2.2 seconds"); rule.onNodeWithContentDescription("Sema's pearl").performClick(); sees("2.2 seconds")
         for (t in listOf("How I got there", "just watched a squirrel", "Not sent: I had said that before", "What I almost said", "Squirrels, huh?", "97% sure")) sees(t)
         picture("cover-75-panel-of-an-answer")
     }
@@ -89,7 +89,7 @@ class DoingTest {
         val job = Job(5, "habit", "Bigger bars", ask = "bigger bars", phase = Phase.WORKING, steps = listOf(Step(6, "Bars", "Make the bars bigger", group = 1), Step(7, "Check", "Open it and press every button", group = 2)))
         val model = open(Slow(), world = SampleWorld.make(System.currentTimeMillis()).let { w -> w.copy(chat = w.chat + before.chat.map { it.copy(id = it.id + 900) }, nextId = 950, jobs = w.jobs.map { it.copy(phase = Phase.DONE) } + job) })
         rule.waitUntil(5000) { model.world.value.jobs.last().steps[0].log.isNotEmpty() }; rule.waitForIdle()
-        rule.onNodeWithContentDescription("Sema's pearl").assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Changed 2 files")).performClick()
+        rule.onNodeWithContentDescription("Sema's pearl").assert(SemanticsMatcher.expectValue(androidx.compose.ui.semantics.SemanticsProperties.StateDescription, "Changed 2 files")); sees("Sema is busy: Building Habit App"); rule.onNodeWithTag("dots").assertExists(); picture("cover-76a-label-of-a-job"); rule.onNodeWithContentDescription("Sema's pearl").performClick()
         for (t in listOf("What I'm working on", "Bigger bars", "Make the bars bigger", "Changed 2 files", "Comes next")) sees(t)
         picture("cover-76-panel-of-a-job")
     }
@@ -101,7 +101,7 @@ class DoingTest {
         studies = listOf(Study(5, "How do you build a big Android app?", listOf(Point("Write down who the app is for before any code.", page, "planning it"), Point("Google Play takes a one-time fee of \$25.", page.copy(address = "https://ship.example.com/b"), "releasing it")), listOf("What it costs"), now)))
 
     @Test fun `an answer says where it came from, and its notes open`() {
-        val model = open(Slow(), world = looked); sees("41.3 seconds · 2 pages. See how"); sees("2 notes from 2 pages"); picture("cover-77-researched")
+        val model = open(Slow(), world = looked); not("41.3 seconds"); not("I searched for"); sees("2 notes from 2 pages"); picture("cover-77-researched"); rule.onNodeWithContentDescription("Sema's pearl").performClick(); sees("41.3 seconds · 2 pages"); rule.onNodeWithContentDescription("Close the panel").performClick(); rule.waitForIdle()
         rule.onAllNodesWithText("Open").onFirst().performClick(); rule.waitForIdle(); sees("How do you build a big Android app?"); sees("Write down who the app is for before any code."); sees("ship.example.com"); sees("Nothing solid found on: what it costs."); picture("cover-78-notes")
         model.open(Place.Projects); rule.waitForIdle(); sees("2 notes from 2 pages")
     }

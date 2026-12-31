@@ -43,27 +43,25 @@ import kotlinx.coroutines.launch
 
 /*
  * What stands under an answer, and what slides down from the pearl. Emilio's five notes on build 120, December 30, 2026:
- * no words under the pearl, dots until the last word, a panel that slides, "standard llm chat stuff", and more than only the time.
+ * dots until the last word, a panel that slides, and "standard llm chat stuff". On build 149 he added: "I don't want see how under
+ * each message", so the time, the pages and where it came from stand in the panel.
  */
 
 fun open(ctx: Context, address: String) { runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address))) } }
 
-/** "5.4 seconds · 3 pages". The rest is one tap away. */
+/** "5.4 seconds · 3 pages", in the panel. */
 fun line(msg: Msg): String = listOfNotNull(msg.took?.let { t -> t.substringBefore(": ").substringBefore(". ") + (Regex("A wrote it(, B checked it)?").find(t)?.let { ". " + it.value } ?: "") }, msg.from).joinToString(" · ")
 
 val OFF = listOf("It's wrong", "Not what I asked", "Too long", "Too short", "Not my kind of tone")
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun UnderAnswer(ui: Ui, msg: Msg, how: (Int) -> Unit) {
+fun UnderAnswer(ui: Ui, msg: Msg) {
     val ctx = LocalContext.current; val d = ui.director
     var more by remember(msg.id) { mutableStateOf(false) }
     var copied by remember(msg.id) { mutableStateOf(false) }
     val current = ui.world.chat.any { it.id == msg.id } // or it's from a conversation you left, and shows with its project
     val still = ui.busy != Busy.TALKING && ui.world.chat.none { it.waiting }
-    Row(Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "See how Sema got there") { how(msg.id) }.heightIn(min = 36.dp).padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Say(line(msg) + if (msg.did.isEmpty()) "" else ". See how", Type.small, paint.faint)
-    }
     Row(Modifier.padding(start = 2.dp)) {
         Act(if (copied) Mark.CHECK else Mark.COPY, if (copied) "Copied" else "Copy") { (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Sema", msg.text)); copied = true }
         if (current) Act(Mark.AGAIN, "Try again", enabled = still) { d.again(msg.id) }
