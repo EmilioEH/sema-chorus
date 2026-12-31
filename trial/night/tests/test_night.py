@@ -568,7 +568,9 @@ class PlannedTest(unittest.TestCase):
         class Me:
             def chat(self, messages, **k):
                 asked.append(messages[-1]["content"])
-                return {"content": json.dumps({"sees": "x", "look": [], "places": [] if len(asked) == 1 else [{"place": 1, "code": f"line 20\nline 21\nnew {len(asked)}\nline 22"}], "edits": [{"n": len(asked)}]}), "thoughts": "hm"}
+                new = f"```kotlin\nline 20\nline 21\nnew {len(asked)}\nline 22\n```"
+                said = ["It is done.", new][len(asked) > 1] if k["role"] == "step" else json.dumps({"sees": "x", "look": [], "edits": [{"n": len(asked)}]})
+                return {"content": said, "thoughts": "", "finish": "stop"}
 
         def put_in(t, edits, log, within=None):
             files[path] = files[path].replace("line 21\n", f"line 21\nnew {edits[0]['n']}\n", 1)
@@ -579,9 +581,9 @@ class PlannedTest(unittest.TestCase):
                 mock.patch.object(planned.jobs, "problems", lambda j: []), mock.patch.object(planned, "used", lambda *a: ""), \
                 mock.patch.object(planned.jobs, "run", side_effect=[(1, 2, "- a wrong"), (2, 2, "")]):
             self.assertTrue(planned.work(job, {}, Ws, {path: base}, Me, "/old", [], out))
-        self.assertIn("--- place 1 starts here ---\nline 20\nline 21\nline 22\n--- place 1 ends", asked[0])
+        self.assertIn("```kotlin\nline 20\nline 21\nline 22\n```", asked[0])
         self.assertIn("new 2\nline 22\nline 23", files[path])
-        self.assertIn("enough thinking", asked[1])
+        self.assertIn("could not be used", asked[1])
         self.assertIn("- a wrong", asked[2])
         self.assertEqual([t[:2] for t in out["rounds"][0]["tests"]], [[1, 2], [2, 2]])
 

@@ -14,20 +14,27 @@ ASK = """{wish}
 Somebody planned the work in {n} steps:
 {plan}
 
-Now write step {k}: {goal}
-{change}
+You do step {k} now, only this one: {goal}
+{more}
+{where}
 
-{where}{more}
-Write this step now, as JSON:
-"sees": what is different when this step is done. One sentence.
-"look": only if you can't write it without seeing more code: up to three names of functions or classes. Else an empty list.
-"places": every place that changes: "place" is its number, "code" is the whole place as it reads after this step: all of its lines from the first to the last, in their order, the ones that stay too. No line numbers, no "...", nothing from outside the place."""
+What to do there, all of it:
+{change}{wrong}
 
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["sees", "look", "places"], "properties": {
-    "sees": {"type": "string", "minLength": 15, "maxLength": 300},
-    "look": {"type": "array", "maxItems": 3, "items": {"type": "string", "maxLength": 60}},
-    "places": {"type": "array", "maxItems": 4, "items": {"type": "object", "additionalProperties": False, "required": ["place", "code"], "properties": {
-        "place": {"type": "integer", "minimum": 1, "maximum": 4}, "code": {"type": "string", "maxLength": 9000}}}}}}
+Answer with {answer}: from its first line to its last line, every line that stays and every line that is new. Nothing from above or below it, no explanations."""
+
+PLACE = """{name} in {file} that you write anew. These lines stand right above it and stay:
+```kotlin
+{above}
+```
+And these right below it, they stay too:
+```kotlin
+{below}
+```
+{name2} itself, as it reads now:
+```kotlin
+{code}
+```"""
 
 
 REPAIR = """His wish: {wish}
@@ -71,34 +78,16 @@ def places(ws, start_text, step, room=0):
     return out
 
 
-def code_of(ws, start_text, step, around=4):
-    """The places of a step as they read now, each with a few lines around it that are only there to see where it stands."""
-    rows, out = ws.read(step["file"]).split("\n"), []
-    for i, (lo, hi) in enumerate(places(ws, start_text, step), 1):
-        out.append(f"PLACE {i}, {step['file']}, lines {lo}-{hi}. The lines above it, they stay as they are:\n" + "\n".join(rows[max(0, lo - 1 - around):lo - 1])
-                   + f"\n--- place {i} starts here ---\n" + "\n".join(rows[lo - 1:hi]) + f"\n--- place {i} ends here ---\n" + "\n".join(rows[hi:hi + around]) + "\n(and so on, those stay too)")
-    return "\n\n".join(out)
+def fenced(text):
+    """The blocks of code in an answer."""
+    got = [c.strip("\n") for c in re.findall(r"```[a-zA-Z]*[ \t]*\n(.*?)(?:\n[ \t]*```|\Z)", text or "", re.S)]
+    return [c for c in got if c.strip()] or ([text.strip("\n")] if (text or "").count("\n") > 2 and "```" not in text else [])
 
 
-def rewrite(t, step, start_text, new, log):
-    """Puts the new text of the places in. Returns what was refused."""
-    at, edits, refused = places(t.ws, start_text, step), [], []
-    had = {l.strip() for l in t.ws.read(step["file"]).split("\n")}
-    for d in new:
-        n, code = d.get("place", 0), (d.get("code") or "").strip("\n")
-        code = "\n".join(l for l in code.split("\n") if not re.match(r"\s*--- place \d+ (starts|ends) here ---", l))
-        if not 1 <= n <= len(at) or any(e[0] == at[n - 1][0] for e in edits):
-            refused.append(f"There is no place {n}." if not 1 <= n <= len(at) else f"Place {n} came twice.")
-        elif any(re.match(r"(//\s*)?(\.\.\.|…)|//.*\b(rest of|existing code|unchanged|as before|remaining)\b", l.strip(), re.I) for l in code.split("\n") if l.strip() not in had):
-            refused.append(f"Place {n} leaves lines out and only says so in a comment. Write every line of it.")
-        else:
-            edits.append((*at[n - 1], code))
-    if edits and not refused:
-        ok, told = t.put(step["file"], edits)
-        if not ok:
-            refused.append(told)
-        log.append({"tool": "Edit", "args": {"file_path": step["file"], "edits": edits}, "told": told[:3000]})
-    return refused
+def lazy(code, had):
+    """Does it leave lines out and only say so?"""
+    had = {l.strip() for l in had.split("\n")}
+    return any(re.match(r"(//\s*)?(\.\.\.|…)|//.*\b(rest of|existing code|unchanged|as before|remaining)\b", l.strip(), re.I) for l in code.split("\n") if l.strip() not in had)
 
 
 def used(repo, step, shown, most=60):
@@ -136,27 +125,91 @@ def used(repo, step, shown, most=60):
     return "\nThis is how the app already writes such things. Do it the same way, don't change it here:\n" + "\n".join(out) + "\n" if out else ""
 
 
-def one_step(t, llm_for, ask, log, fixes=4, step=None, start_text=""):
-    """Lets the model write until it builds. Returns what is still wrong, or ''. ask() is the question with the code as it is now.
-    With a step it writes the places of that step anew, without one it writes edits.
-    Every answer is written from a clean page: with its own wrong answer in front of it, a small model writes the same thing again."""
-    seen, wrong, looked, said, me = "", "", 0, "It never wrote any code.", llm_for()
-    key = "places" if step else "edits"
+def points(change):
+    """The change as a numbered list, one sentence each: a small model skips less then."""
+    said = [s.strip() for s in re.split(r"(?<=[\w)\"}][.!?])\s+", change.strip()) if s.strip()]
+    return "\n".join(f"{i}. {s}" for i, s in enumerate(said, 1))
+
+
+def missing(change, code):
+    """What the step names and the new code doesn't have: words in quotes, calls like onFold(true), names like ToolIcons.Map or PREF_X."""
+    out = []
+    for s in points(change).split("\n"):
+        if re.search(r"\b(don't|do not|never|without|instead of|not|stays?|already)\b", s, re.I):
+            continue  # it says what not to do, or names something that is there
+        names = re.findall(r'"([^"]{3,60})"', s) + re.findall(r"\b[A-Za-z]\w*\((?:true|false|\d+|[A-Z_]{4,}[^()]*)\)", s) + re.findall(r"\b[A-Z]\w+\.[A-Z]\w+\b", s) + re.findall(r"\b[A-Z]+(?:_[A-Z]+)+\b", s) \
+            + re.findall(r"\b\d+(?:\.\d+)?f?\.dp\b", s)
+        out += [n for n in dict.fromkeys(names) if re.sub(r"\s+", "", n) not in re.sub(r"\s+", "", code) and n not in out]
+    return out
+
+
+def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, last=False):
+    """The model writes the places of a step anew. Returns what was wrong with the answer, or ''."""
+    at, rows = places(t.ws, start_text, step), t.ws.read(step["file"]).split("\n")
+    many, old = len(at), ["\n".join(rows[lo - 1:hi]) for lo, hi in at]
+    where = "\n\n".join(PLACE.format(name=f"Place {i} of {many}" if many > 1 else "This is the place", name2=f"Place {i}" if many > 1 else "The place", file=step["file"], above="\n".join(rows[max(0, lo - 6):lo - 1]),
+                                       below="\n".join(rows[hi:hi + 5]), code=c) for i, ((lo, hi), c) in enumerate(zip(at, old), 1))
+    answer = "the whole place as it reads after this step, in one ```kotlin block" if many == 1 else \
+        f"{many} ```kotlin blocks, one for each place in their order. A block is the whole place as it reads after this step, and nothing of the other places"
+    r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=4500, think=think, role="step", temperature=0.6, effort="low", watch=True)
+    code = fenced(r["content"])
+    if r["finish"] == "loop" or not code:
+        return "It said the same words over and over." if code else "There was no code in it."
+    if len(code) != many:
+        return f"There were {len(code)} blocks of code in it, there should be {many}."
+    if any(lazy(c, t.ws.read(step["file"])) for c in code):
+        return "It leaves lines out and only says so in a comment. Write every line."
+    gone = missing(step.get("change", ""), "\n".join(code)) if not last else []
+    if gone:
+        return "The step names these, and they are not in it: " + ", ".join(gone[:8])
+    edits = [(lo, hi, c) for (lo, hi), c, o in zip(at, code, old) if c != o]
+    if not edits:
+        return "Nothing is different in it."
+    ok, told = t.put(step["file"], edits)
+    log.append({"tool": "Edit", "args": {"file_path": step["file"], "edits": edits}, "told": told[:3000]})
+    return "" if ok else told
+
+
+def one_step(t, llm_for, ask, log, step, start_text, fixes=4, think=0):
+    """Lets the model write a step until it builds. Returns what is still wrong, or ''. Every answer is written from a clean page:
+    with its own wrong answer in front of it, a small model writes the same thing again."""
+    me, said, before = llm_for(), "", t.ws.snapshot()
+    for go in range(fixes + 1):
+        if go in (2, 4):
+            t.ws.restore(before)  # mending didn't help, so this step starts over
+            said = ""
+        wrong = f"\n\nIt was tried already, and the app does not build:\n{said[:3000]}" if said else ""
+        for again in range(3):
+            bad = one_answer(t, me, ask, step, start_text, log, wrong, think, last=again == 2)
+            if not bad:
+                break
+            wrong = f"\n\nAn earlier answer could not be used. {bad[:1500]}"
+        if bad:
+            continue
+        said = t.builds()
+        if not t.built[1]:
+            return ""
+    return said or bad
+
+
+def mend(t, llm_for, ask, log, fixes=3):
+    """The whole change is in, and a test fails: edits wherever they are needed, until it builds."""
+    me, wrong, said, seen, looked = llm_for(), "", "It never wrote an edit.", "", 0
     for _ in range(fixes + 3):
-        r = me.chat([{"role": "system", "content": SYSTEM if step else draft.SYSTEM}, {"role": "user", "content": ask() + seen + wrong}],
-                    schema=SCHEMA if step else draft.SCHEMA, max_tokens=4500, think=900, role="step" if step else "repair", temperature=0.7, effort="low")
+        r = me.chat([{"role": "system", "content": draft.SYSTEM}, {"role": "user", "content": ask() + seen + wrong}],
+                    schema=draft.SCHEMA, max_tokens=3500, think=900, role="mend", temperature=0.7, effort="low")
         d = M.load(r["content"])
         if not isinstance(d, dict):
             wrong, said = "\n\n" + draft.AGAIN, "It wrote nothing that can be read."
-        elif d.get("look") and not d.get(key) and looked < 2:
+        elif d.get("look") and not d.get("edits") and looked < 2:
             looked += 1
-            seen += "\n\nYou asked to see this:\n" + draft.look_up(t.repo, d["look"]) + "\nNow write it."
+            seen += "\n\nYou asked to see this:\n" + draft.look_up(t.repo, d["look"]) + "\nNow write the edits."
             continue
-        elif not d.get(key):
-            wrong = f"\n\nYou already thought about it:\n{r['thoughts'][-2000:]}\n\nThat is enough thinking. Write it now." if r["thoughts"] else ""
+        elif not d.get("edits"):
+            wrong = f"\n\nYou already thought about it:\n{r['thoughts'][-2000:]}\n\nThat is enough thinking. Write the edits now." if r["thoughts"] else ""
         else:
             before = t.change()
-            refused = rewrite(t, step, start_text, d[key], log) if step else draft.put_in(t, d[key], log)
+            refused = draft.put_in(t, d["edits"], log)
             if t.change() != before:
                 said = t.builds()
                 if not t.built[1]:
@@ -188,9 +241,8 @@ def work(job, task, ws, start, llm_for, old, log, out, most=3, repairs=4):
         for k, s in enumerate(job["steps"], 1):
             more = "\n" + draft.look_up(t.repo, s["also"]) + "\n" if s.get("also") else ""
             more += used(t.repo, s, places(ws, first[s["file"]], s))
-            stuck = one_step(t, llm_for, lambda: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], change=s.get("change", ""),
-                                                            where="The code there, as it is now:\n" + code_of(ws, first[s["file"]], s) + "\n", more=more),
-                             log, step=s, start_text=first[s["file"]])
+            ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], change=points(s.get("change", "")), more=more, **here)
+            stuck = one_step(t, llm_for, ask, log, s, first[s["file"]])
             rec["steps"].append(stuck or "done")
             if stuck:
                 break
@@ -212,7 +264,7 @@ def work(job, task, ws, start, llm_for, old, log, out, most=3, repairs=4):
                 best = (fine, ws.snapshot())
             if r == repairs:
                 break
-            if one_step(t, llm_for, lambda: REPAIR.format(wish=job["wish"], plan=plan, said=said[:5000], code=t.changed_code()[:9000]), log, fixes=3):
+            if mend(t, llm_for, lambda: REPAIR.format(wish=job["wish"], plan=plan, said=said[:5000], code=t.changed_code()[:9000]), log, fixes=3):
                 ws.restore(best[1])  # a repair that doesn't build is thrown away
         rec["diff"] = ws.diff()[:9000]
     if best[1]:

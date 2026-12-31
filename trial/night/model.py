@@ -22,7 +22,7 @@ class Model:
         self.calls = self.wrote = self.read = self.cached = 0
         self.busy = 0.0
 
-    def chat(self, messages, tools=None, max_tokens=6000, think=3000, schema=None, temperature=None, role="coder", choice="auto", effort=None):
+    def chat(self, messages, tools=None, max_tokens=6000, think=3000, schema=None, temperature=None, role="coder", choice="auto", effort=None, watch=False):
         """Returns the reply as {content, thoughts, tool_calls, finish, used}. used = tokens in memory after it."""
         left = self.deadline - time.time()
         if left < 60:
@@ -43,7 +43,7 @@ class Model:
         if schema:
             body["response_format"] = {"type": "json_schema", "json_schema": {"name": "reply", "strict": True, "schema": schema}}
         t0 = time.time()
-        r = self._stream(body, left) if schema and not tools else self._post(body, left)
+        r = self._stream(body, left) if (schema or watch) and not tools else self._post(body, left)
         ch, u, tm = r["choices"][0], r.get("usage") or {}, r.get("timings") or {}
         msg = ch["message"]
         out = {"content": msg.get("content") or "", "thoughts": msg.get("reasoning_content") or "",
