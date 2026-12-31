@@ -1,95 +1,142 @@
 diff --git a/app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt b/app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt
-index 92384c2..7a86e60 100644
+index 92384c2..212608a 100644
 --- a/app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt
 +++ b/app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt
-@@ -280,6 +280,15 @@ class BoardEditor(
+@@ -280,6 +280,20 @@ class BoardEditor(
              return if (members == ids) g else null
          }
  
-+    /** Every whole group among the picked items. Each gets one box around it, not one on every item. */
-+    val pickedGroups: List<List<Item>>
++    /**
++     * What gets an outline of its own while picked: each whole group as one, and every other
++     * picked item by itself.
++     */
++    val outlined: List<List<Item>>
 +        get() {
-+            val ids = selectedIds
-+            if (ids.size < 2) return emptyList()
-+            return items.filter { it.group.isNotEmpty() }.groupBy { it.group }.values
-+                .filter { members -> members.size >= 2 && members.all { it.id in ids } }
++            val all = picked
++            val sizes = all.groupingBy { it.group }.eachCount()
++            val whole = sizes.keys.filterTo(HashSet()) { g ->
++                g.isNotEmpty() && sizes.getValue(g) > 1 && items.count { it.group == g } == sizes[g]
++            }
++            return all.groupBy { if (it.group in whole) true to it.group else false to it.id }.values.toList()
 +        }
 +
      /** True when two or more items are picked and they aren't already one group. */
      val canGroup: Boolean get() = selectedIds.size >= 2 && pickedGroup == null
  
 diff --git a/app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt b/app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt
-index e34ed08..217140a 100644
+index e34ed08..9112c30 100644
 --- a/app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt
 +++ b/app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt
-@@ -116,7 +116,11 @@ fun BoardCanvas(editor: BoardEditor, painter: ItemPainter, modifier: Modifier =
+@@ -26,9 +26,13 @@ import androidx.compose.ui.platform.LocalDensity
+ import androidx.compose.ui.semantics.contentDescription
+ import androidx.compose.ui.semantics.semantics
+ import androidx.compose.ui.text.rememberTextMeasurer
++import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.unit.dp
+ import com.emilioeh.cudo.edit.BoardEditor
+ import com.emilioeh.cudo.model.Camera
++import com.emilioeh.cudo.model.Item
++import com.emilioeh.cudo.model.ItemKind
++import com.emilioeh.cudo.model.itemsBounds
+ import kotlin.math.floor
+ 
+ /** Board grid spacing in board units (dp at 100% zoom). */
+@@ -114,27 +118,7 @@ fun BoardCanvas(editor: BoardEditor, painter: ItemPainter, modifier: Modifier =
+             val corners = crop.second.corners().map { (x, y) -> editor.screenX(x) to editor.screenY(y) }
+             drawCropFrame(corners, editor.cropHandles().map { it.first })
          } else {
-             val picked = editor.picked
-             val handles = editor.handles()
-+            val groups = editor.pickedGroups
-+            // A group gets one box around all of it; only items outside a group get their own outline.
-+            val inGroups = groups.flatten().mapTo(HashSet()) { it.id }
-             for (item in picked) {
-+                if (item.id in inGroups) continue
-                 val shape = if (item.isLine) item.lineSamples() else item.corners()
-                 val corners = shape.map { (x, y) -> editor.screenX(x) to editor.screenY(y) }
-                 drawSelection(
-@@ -126,15 +130,23 @@ fun BoardCanvas(editor: BoardEditor, painter: ItemPainter, modifier: Modifier =
-                     fitCorner = picked.size == 1 && item.kind == com.emilioeh.cudo.model.ItemKind.Frame,
-                 )
-             }
+-            val picked = editor.picked
+-            val handles = editor.handles()
+-            for (item in picked) {
+-                val shape = if (item.isLine) item.lineSamples() else item.corners()
+-                val corners = shape.map { (x, y) -> editor.screenX(x) to editor.screenY(y) }
+-                drawSelection(
+-                    item,
+-                    corners,
+-                    if (picked.size == 1) handles else null,
+-                    fitCorner = picked.size == 1 && item.kind == com.emilioeh.cudo.model.ItemKind.Frame,
+-                )
+-            }
 -            if (picked.size > 1) {
 -                com.emilioeh.cudo.model.itemsBounds(picked)?.let { b ->
-+            val onlyGroup = editor.pickedGroup != null
-+            for (members in groups) {
-+                com.emilioeh.cudo.model.itemsBounds(members)?.let { b ->
-                     drawGroupBox(
-                         editor.screenX(b[0]), editor.screenY(b[1]), editor.screenX(b[2]), editor.screenY(b[3]),
+-                    drawGroupBox(
+-                        editor.screenX(b[0]), editor.screenY(b[1]), editor.screenX(b[2]), editor.screenY(b[3]),
 -                        grouped = editor.pickedGroup != null,
 -                        corners = handles?.corners,
-+                        locked = members.all { it.locked },
-+                        // Picked along with other items, it sits just inside the dashed box around them all.
-+                        pad = if (onlyGroup) BoardEditor.GROUP_PAD_DP.dp else 0.dp,
-+                        corners = if (onlyGroup) handles?.corners else null,
-                     )
-                 }
-             }
-+            if (picked.size > 1 && !onlyGroup) {
-+                com.emilioeh.cudo.model.itemsBounds(picked)?.let { b ->
-+                    drawPickBox(editor.screenX(b[0]), editor.screenY(b[1]), editor.screenX(b[2]), editor.screenY(b[3]))
-+                }
-+            }
+-                    )
+-                }
+-            }
++            drawPicked(editor)
          }
          editor.attachHover?.let { id ->
              editor.items.firstOrNull { it.id == id }?.let { t ->
+@@ -206,3 +190,42 @@ private fun DrawScope.drawDots(cam: Camera, color: Color, density: Float) {
+     }
+     drawPoints(points, PointMode.Points, color, strokeWidth = 2.4.dp.toPx(), cap = StrokeCap.Round)
+ }
++
++/**
++ * The outlines around what's picked. A group gets one box around all of it, not one on every
++ * item in it. A pick of several things gets a dashed box around them all as well.
++ */
++internal fun DrawScope.drawPicked(editor: BoardEditor) {
++    val picked = editor.picked
++    val handles = editor.handles()
++    fun box(items: List<Item>, grouped: Boolean, corners: List<Pair<Float, Float>>? = null, pad: Dp = BoardEditor.GROUP_PAD_DP.dp) {
++        val b = itemsBounds(items) ?: return
++        drawGroupBox(
++            editor.screenX(b[0]), editor.screenY(b[1]), editor.screenX(b[2]), editor.screenY(b[3]),
++            grouped = grouped,
++            locked = grouped && items.all { it.locked },
++            corners = corners,
++            pad = pad,
++        )
++    }
++    if (editor.pickedGroup != null) {
++        box(picked, grouped = true, corners = handles?.corners)
++        return
++    }
++    for (part in editor.outlined) {
++        if (part.size > 1) {
++            // Tight around the group, inside the dashed box around the whole pick.
++            box(part, grouped = true, pad = 0.dp)
++            continue
++        }
++        val item = part.single()
++        val shape = if (item.isLine) item.lineSamples() else item.corners()
++        drawSelection(
++            item,
++            shape.map { (x, y) -> editor.screenX(x) to editor.screenY(y) },
++            if (picked.size == 1) handles else null,
++            fitCorner = picked.size == 1 && item.kind == ItemKind.Frame,
++        )
++    }
++    if (picked.size > 1) box(picked, grouped = false)
++}
 diff --git a/app/src/main/java/com/emilioeh/cudo/ui/ItemDrawing.kt b/app/src/main/java/com/emilioeh/cudo/ui/ItemDrawing.kt
-index 8e7e3f4..2a7f11c 100644
+index 8e7e3f4..01884f2 100644
 --- a/app/src/main/java/com/emilioeh/cudo/ui/ItemDrawing.kt
 +++ b/app/src/main/java/com/emilioeh/cudo/ui/ItemDrawing.kt
-@@ -28,8 +28,10 @@ import androidx.compose.ui.unit.Constraints
- import androidx.compose.ui.unit.Density
- import androidx.compose.ui.unit.IntOffset
- import androidx.compose.ui.unit.IntSize
-+import androidx.compose.ui.unit.Dp
- import androidx.compose.ui.unit.dp
- import androidx.compose.ui.unit.sp
+@@ -1,5 +1,7 @@
+ package com.emilioeh.cudo.ui
+ 
 +import com.emilioeh.cudo.edit.BoardEditor
- import com.emilioeh.cudo.edit.Handles
- import com.emilioeh.cudo.edit.TextHeight
- import com.emilioeh.cudo.model.Camera
-@@ -454,6 +456,11 @@ class ItemPainter(private val measurer: TextMeasurer) : TextHeight {
++import androidx.compose.ui.unit.Dp
+ import androidx.compose.ui.geometry.CornerRadius
+ import androidx.compose.ui.geometry.Offset
+ import androidx.compose.ui.geometry.Size
+@@ -454,6 +456,10 @@ class ItemPainter(private val measurer: TextMeasurer) : TextHeight {
  }
  
  private val SelectionColor = Color(0xFF5B4BFF)
 +private val LockedColor = Color(0xFF8A879A)
 +
-+/** The dashes around something locked. */
 +private fun DrawScope.lockedStroke() =
 +    Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())))
  
  /** The crop outline with its corner and edge handles, drawn in screen pixels. */
  fun DrawScope.drawCropFrame(corners: List<Pair<Float, Float>>, handles: List<Pair<Float, Float>>) {
-@@ -480,11 +487,7 @@ fun DrawScope.drawSelection(item: Item, corners: List<Pair<Float, Float>>, handl
+@@ -480,11 +486,7 @@ fun DrawScope.drawSelection(item: Item, corners: List<Pair<Float, Float>>, handl
          if (!item.isLine) close()
      }
      if (item.locked) {
@@ -102,36 +149,25 @@ index 8e7e3f4..2a7f11c 100644
          return
      }
      drawPath(outline, SelectionColor, style = Stroke(1.5.dp.toPx()))
-@@ -513,26 +516,35 @@ fun DrawScope.drawSelection(item: Item, corners: List<Pair<Float, Float>>, handl
-     }
+@@ -514,23 +516,25 @@ fun DrawScope.drawSelection(item: Item, corners: List<Pair<Float, Float>>, handl
  }
  
-+/** The dashed outline around several picked items that aren't one group. */
-+fun DrawScope.drawPickBox(l: Float, t: Float, r: Float, b: Float) {
-+    val pad = BoardEditor.GROUP_PAD_DP.dp.toPx()
-+    drawRect(
-+        SelectionColor,
-+        topLeft = Offset(l - pad, t - pad),
-+        size = Size(r - l + 2 * pad, b - t + 2 * pad),
-+        style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx()))),
-+    )
-+}
-+
  /**
 - * The outline around several picked items: dashed for a loose pick, solid for a group, with
 - * [corners] to size the group by.
-+ * The one box around a picked group, [pad] outside its items, with [corners] to size it by.
-+ * A [locked] group's box is gray and dashed, like a locked item's outline.
++ * The outline around several picked items: dashed for a loose pick, solid for a group, gray
++ * dashes for a [locked] group like any locked item, with [corners] to size the group by.
   */
  fun DrawScope.drawGroupBox(
      l: Float, t: Float, r: Float, b: Float,
--    grouped: Boolean = false,
-+    locked: Boolean,
-+    pad: Dp,
+     grouped: Boolean = false,
      corners: List<Pair<Float, Float>>? = null,
++    locked: Boolean = false,
++    pad: Dp = BoardEditor.GROUP_PAD_DP.dp,
  ) {
 -    val pad = 6.dp.toPx()
--    drawRect(
++    val out = pad.toPx()
+     drawRect(
 -        SelectionColor,
 -        topLeft = Offset(l - pad, t - pad),
 -        size = Size(r - l + 2 * pad, b - t + 2 * pad),
@@ -139,127 +175,102 @@ index 8e7e3f4..2a7f11c 100644
 -            Stroke(2.dp.toPx())
 -        } else {
 -            Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())))
--        },
--    )
-+    val p = pad.toPx()
-+    val topLeft = Offset(l - p, t - p)
-+    val size = Size(r - l + 2 * p, b - t + 2 * p)
-+    if (locked) {
-+        drawRect(LockedColor, topLeft, size, style = lockedStroke())
-+        return
-+    }
-+    drawRect(SelectionColor, topLeft, size, style = Stroke(2.dp.toPx()))
++        if (locked) LockedColor else SelectionColor,
++        topLeft = Offset(l - out, t - out),
++        size = Size(r - l + 2 * out, b - t + 2 * out),
++        style = when {
++            locked -> lockedStroke()
++            grouped -> Stroke(2.dp.toPx())
++            else -> Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(7.dp.toPx(), 5.dp.toPx())))
+         },
+     )
      val r0 = 7.dp.toPx()
-     for ((x, y) in corners.orEmpty()) {
-         drawCircle(Color.White, r0, Offset(x, y))
 diff --git a/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt b/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt
-index a07a010..56a7a3c 100644
+index a07a010..fdbcbb4 100644
 --- a/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt
 +++ b/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt
-@@ -399,6 +399,36 @@ class BoardEditorTest {
+@@ -399,6 +399,22 @@ class BoardEditorTest {
          assertEquals(setOf("a", "b"), e.selectedIds)
      }
  
-+    @Test fun onlyWholePickedGroupsGetTheOneBox() {
-+        val e = editor(listOf(
-+            Item("a", ItemKind.Box, 0f, 0f, 100f, 100f, filled = true, group = "g"),
-+            Item("t", ItemKind.Text, 200f, 0f, 100f, 30f, fontSize = 24f, text = "Hi", group = "g"),
-+            Item("c", ItemKind.Box, 0f, 300f, 100f, 100f, filled = true),
-+            Item("d", ItemKind.Box, 0f, 600f, 100f, 100f, filled = true, group = "h"),
-+            Item("e", ItemKind.Box, 200f, 600f, 100f, 100f, filled = true, group = "h"),
-+            // The last one left of a group is just an item.
-+            Item("f", ItemKind.Box, 0f, 900f, 100f, 100f, filled = true, group = "gone"),
-+        ))
-+        fun groups() = e.pickedGroups.map { g -> g.map { it.id } }
-+        assertEquals(emptyList<List<String>>(), groups())
++    @Test fun aPickedGroupHasOneOutline() {
++        fun box(id: String, x: Float, group: String = "") = Item(id, ItemKind.Box, x, 0f, 100f, 100f, filled = true, group = group)
++        val e = editor(listOf(box("a", 0f, "g"), box("c", 400f), box("b", 200f, "g"), box("d", 600f, "h")))
++        fun outlined() = e.outlined.map { part -> part.map { it.id } }
++        assertTrue(outlined().isEmpty())
 +        e.tap(e.sx(0f), e.sy(0f))
-+        assertEquals(listOf(listOf("a", "t")), groups())
-+        e.pickAll(listOf("a", "c", "f"))
-+        assertEquals(listOf(listOf("a", "t")), groups())
-+        e.pickAll(listOf("a", "d"))
-+        assertEquals(listOf(listOf("a", "t"), listOf("d", "e")), groups())
-+        e.pickAll(listOf("c", "f"))
-+        assertEquals(emptyList<List<String>>(), groups())
-+        // Typing in one text of a group picks just that text.
-+        e.startEditing("t")
-+        assertEquals(emptyList<List<String>>(), groups())
-+        e.finishEditing()
++        assertEquals(listOf(listOf("a", "b")), outlined())
++        // Loose items, and the last one left of a group, keep their own.
++        e.pickAll(listOf("a", "c", "d"))
++        assertEquals(listOf(listOf("a", "b"), listOf("c"), listOf("d")), outlined())
++        // Ungrouped, still picked: one each again.
 +        e.select("a")
 +        e.ungroup()
-+        assertEquals(setOf("a", "t"), e.selectedIds)
-+        assertEquals(emptyList<List<String>>(), groups())
++        assertEquals(listOf(listOf("a"), listOf("b")), outlined())
 +    }
 +
      @Test fun aGroupsCornerSizesTheWholeGroup() {
          val e = editor(listOf(
              Item("a", ItemKind.Box, 0f, 0f, 100f, 100f, filled = true, group = "g"),
 diff --git a/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt b/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
-index c206c46..631cc88 100644
+index c206c46..9c1bcd6 100644
 --- a/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
 +++ b/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
-@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.ImageBitmap
- import androidx.compose.ui.graphics.asImageBitmap
- import com.github.takahirom.roborazzi.captureRoboImage
- import com.github.takahirom.roborazzi.captureScreenRoboImage
+@@ -13,6 +13,14 @@ import androidx.compose.ui.test.performScrollTo
+ import androidx.compose.ui.test.isPopup
+ import androidx.compose.ui.test.onNodeWithText
+ import androidx.compose.ui.test.onRoot
++import androidx.compose.ui.geometry.Size
++import androidx.compose.ui.graphics.Canvas
++import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
++import androidx.compose.ui.unit.Density
++import androidx.compose.ui.unit.LayoutDirection
++import com.emilioeh.cudo.edit.BoardEditor
++import com.emilioeh.cudo.ui.drawPicked
 +import org.junit.Assert.assertEquals
- import org.junit.Rule
- import org.junit.Test
- import org.junit.runner.RunWith
-@@ -588,4 +589,57 @@ class ScreenshotTest {
+ import com.emilioeh.cudo.model.Board
+ import com.emilioeh.cudo.model.Camera
+ import com.emilioeh.cudo.model.Item
+@@ -588,4 +596,42 @@ class ScreenshotTest {
          compose.onNodeWithText("Group of 2").assertExists()
          shot("63-group-made-cover")
      }
 +
-+    // Two pale boxes with a gap between them, so an outline on either one's inner side stands alone.
-+    private val pair = listOf(
-+        Item("left", ItemKind.Box, -70f, 0f, 100f, 100f, fillArgb = 0xFFFFFFFF, strokeArgb = 0xFFFFFFFF, group = "g"),
-+        Item("right", ItemKind.Box, 70f, 0f, 100f, 100f, fillArgb = 0xFFFFFFFF, strokeArgb = 0xFFFFFFFF, group = "g"),
-+    )
-+    private val loose = Item("loose", ItemKind.Box, 0f, 160f, 100f, 100f, fillArgb = 0xFFFFFFFF, strokeArgb = 0xFFFFFFFF)
-+
-+    private val purple = 0xFF5B4BFF.toInt()
-+    private val lockedGray = 0xFF8A879A.toInt()
-+
-+    /**
-+     * How many upright lines of [color] cross the picture at board height [y], left to right.
-+     * Looks at a few heights close together, so a dashed line isn't missed at a gap.
-+     */
-+    private fun linesAcross(name: String, y: Float, color: Int = purple): Int {
-+        val bmp = android.graphics.BitmapFactory.decodeFile("$OUT/$name.png")
-+        val board = compose.onNodeWithContentDescription("Board").fetchSemanticsNode().boundsInRoot
-+        // The board's camera looks at 30, 20 at normal size, and the screens have 3 pixels to a dp.
-+        val row = (board.center.y + (y - 20f) * 3f).toInt()
-+        val hits = (0 until bmp.width).filter { x -> (-15..15 step 3).any { bmp.getPixel(x, row + it) == color } }
-+        return hits.withIndex().count { (i, x) -> i == 0 || x - hits[i - 1] > 3 }
++    /** The colors drawn around what's picked, near the board points of [spots]: null where there's nothing. */
++    private fun outlineAt(items: List<Item>, picked: List<String>, spots: List<Pair<Float, Float>>): List<Int?> {
++        val e = BoardEditor(items, mutableStateOf(Camera()), { 30f }).apply {
++            viewport(1000f, 2000f, 2f)
++            pickAll(picked)
++        }
++        val image = ImageBitmap(1000, 2000)
++        CanvasDrawScope().draw(Density(2f), LayoutDirection.Ltr, Canvas(image), Size(1000f, 2000f)) { drawPicked(e) }
++        val pixels = image.asAndroidBitmap()
++        return spots.map { (x, y) ->
++            val px = e.screenX(x).toInt()
++            val py = e.screenY(y).toInt()
++            // 15 pixels each way: more than the box's 12 pixel gap and any gap between dashes.
++            (-15..15).flatMap { dx -> (-15..15).map { dy -> pixels.getPixel(px + dx, py + dy) } }
++                .firstOrNull { android.graphics.Color.alpha(it) == 255 }
++        }
 +    }
 +
-+    /** A picked group has one box around it, and none on the items in it. */
-+    @Config(qualifiers = COVER) @Test fun groupHasOneBoxCover() {
-+        board(items = pair, selected = "left")
-+        shot("64-group-one-box-cover")
-+        assertEquals("Only the left and right side of the one box", 2, linesAcross("64-group-one-box-cover", 0f))
-+    }
-+
-+    /** Items picked together without being a group still each have their own outline. */
-+    @Config(qualifiers = COVER) @Test fun loosePickKeepsOutlinesCover() {
-+        board(items = pair.map { it.copy(group = "") }, picked = listOf("left", "right"))
-+        shot("65-loose-pick-cover")
-+        assertEquals("Two sides for each item and for the dashed box", 6, linesAcross("65-loose-pick-cover", 0f))
-+    }
-+
-+    /** A group picked along with something else is still one box. */
-+    @Config(qualifiers = COVER) @Test fun groupAndLooseItemCover() {
-+        board(items = pair + loose, picked = listOf("left", "loose"))
-+        shot("66-group-and-loose-cover")
-+        assertEquals("The group's box and the dashed box", 4, linesAcross("66-group-and-loose-cover", 0f))
-+        assertEquals("The loose item's outline and the dashed box", 4, linesAcross("66-group-and-loose-cover", 160f))
-+    }
-+
-+    /** A locked group has one box too, in the gray dashes a locked item gets. */
-+    @Config(qualifiers = COVER) @Test fun lockedGroupCover() {
-+        board(items = pair.map { it.copy(locked = true) }, selected = "left")
-+        shot("67-locked-group-cover")
-+        assertEquals(2, linesAcross("67-locked-group-cover", 0f, lockedGray))
-+        assertEquals(0, linesAcross("67-locked-group-cover", 0f, purple))
++    /** A picked group shows one box around it and nothing on the items inside. */
++    @Test fun aGroupShowsOneBox() {
++        val purple = 0xFF5B4BFF.toInt()
++        val gray = 0xFF8A879A.toInt()
++        val a = Item("a", ItemKind.Box, -80f, 0f, 60f, 100f, filled = true, group = "g")
++        val b = Item("b", ItemKind.Box, 80f, 0f, 60f, 100f, filled = true, group = "g")
++        val c = Item("c", ItemKind.Box, 0f, 200f, 60f, 100f, filled = true)
++        // The inside edges of a and b, then the top of the box between them, then c's left edge.
++        val spots = listOf(-50f to 0f, 50f to 0f, 0f to -50f, -30f to 200f)
++        assertEquals(listOf(null, null, purple, null), outlineAt(listOf(a, b, c), listOf("a"), spots))
++        // Loose items still show one each.
++        val loose = listOf(a.copy(group = ""), b.copy(group = ""), c)
++        assertEquals(listOf(purple, purple, purple, null), outlineAt(loose, listOf("a", "b"), spots))
++        // A group picked with something else keeps its one box.
++        assertEquals(listOf(null, null, purple, purple), outlineAt(listOf(a, b, c), listOf("a", "c"), spots))
++        // A locked group's one box looks locked.
++        val locked = listOf(a.copy(locked = true), b.copy(locked = true), c)
++        assertEquals(listOf(null, null, gray, null), outlineAt(locked, listOf("a"), spots))
 +    }
  }

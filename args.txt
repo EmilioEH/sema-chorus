@@ -1,3 +1,2 @@
 testDebugUnitTest
---tests
-*HiddenTest
+assembleDebug
