@@ -1,0 +1,8 @@
+   0.8 min  YOU   something that tells me how long the laundry still needs
+   0.8 min  SEMA  Want me to build that, or are we just talking?  [Build it, Just talking]
+   1.2 min  YOU   Build it
+   1.2 min  SEMA  Tell me about the last time you checked the laundry. What was the state of the clothes?  [Just build it]
+   1.7 min  YOU   The washer takes 55 minutes and the dryer 70
+   1.7 min  SEMA  So you need to know when the cycle will finish. I'd show a list of loads with a countdown timer for each one. Should it track one load at a time, or all loads at once?  [One load at a time, All loads at once, Just build it]
+   1.7 min  YOU   I forget it in the machine
+   1.7 min  SEMA  That's enough to go on. Should I write the plan for Laundry Timer?  [Just build it, Not yet]
