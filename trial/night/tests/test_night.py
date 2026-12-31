@@ -824,6 +824,7 @@ class PlannedTest(unittest.TestCase):
         from night import repo
         rows = ["    solid { moveTo(1f, 2f); close() }", "    solid { box(6f, 6f) }"]
         self.assertIn("solid { moveTo(1f, 2f); close() }", repo.Project._same_block(None, rows, 2, "Unresolved reference 'box'."))
+        self.assertIn("solid { moveTo", repo.Project._same_block(None, [rows[0], "    solid {", "        box(6f)", "    }"], 3, "Unresolved reference 'box'."))
         self.assertEqual("", repo.Project._same_block(None, ["Row { box() }"], 1, "Unresolved reference 'box'."))
 
     def test_lines_that_were_only_shown_go_from_the_top(self):

@@ -441,6 +441,11 @@ class Project:
         m = re.search(r"Unresolved reference '(\w+)'", msg)
         row = lines[n - 1] if m and n <= len(lines) else ""
         opener = re.findall(r"\b([a-z]\w*)(?:\([^()]*\))? \{(?=[^{}]*\b" + m[1] + r"\()", row) if row else []
+        if row and not opener and "{" not in row.split(m[1])[0]:  # it begins further up
+            for up in range(n - 2, max(-1, n - 14), -1):
+                if len(lines[up]) - len(lines[up].lstrip()) < len(row) - len(row.lstrip()) and lines[up].strip():
+                    opener = re.findall(r"^\s*([a-z]\w*)(?:\([^()]*\))? \{\s*$", lines[up])
+                    break
         if not opener or opener[-1] in ("remember", "apply", "let", "run", "also", "with", "forEach", "map", "if", "else", "onClick"):
             return ""
         for i, r in enumerate(lines):
