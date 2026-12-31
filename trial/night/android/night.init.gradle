@@ -3,6 +3,7 @@ allprojects {
         if (project.hasProperty("nightIn")) {
             systemProperty "night.in", project.property("nightIn").toString()
             if (project.hasProperty("nightAi")) systemProperty "night.ai", "true"
+            if (project.hasProperty("nightSharp")) systemProperty "night.sharp", project.property("nightSharp").toString()
             systemProperty "night.out", project.property("nightOut").toString()
         }
         if (project.hasProperty("semaSkipScreenshots")) {

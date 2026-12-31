@@ -243,7 +243,7 @@ def shots(old, new, ways, most=2):
     pictures = {}
     try:
         for name, work_ in (("before", old), ("after", new)):
-            got, _ = app.play(work_, ways)
+            got, _ = app.play(work_, ways, sharp=2)
             for i, seen in enumerate(got):
                 last = [s for s in seen if s.get("picture")][-1:]
                 if last:

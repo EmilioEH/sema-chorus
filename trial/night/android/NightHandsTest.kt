@@ -381,11 +381,14 @@ class NightHandsTest {
     }
 
     /** The screen as it is drawn, one dot per dp, packed small. For what has no words, like lines around a picked thing. */
-    private fun picture(w: Int, h: Int): String = runCatching {
+    private fun picture(wide: Int, high: Int): String = runCatching {
+        val sharp = System.getProperty("night.sharp")?.toIntOrNull() ?: 1  // more dots per dp, for pictures that he looks at
+        val w = wide * sharp
+        val h = high * sharp
         val bitmap = android.graphics.Bitmap.createBitmap(w, h, android.graphics.Bitmap.Config.ARGB_8888)
         scenario!!.onActivity { a ->
             val canvas = android.graphics.Canvas(bitmap)
-            canvas.scale(1f / density, 1f / density)
+            canvas.scale(sharp / density, sharp / density)
             a.window.decorView.draw(canvas)
         }
         val px = IntArray(w * h).also { bitmap.getPixels(it, 0, w, 0, 0, w, h) }

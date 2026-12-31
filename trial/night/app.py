@@ -22,7 +22,7 @@ def needs_ai(request):
     return bool(re.search(r"\b(helper|ai|gemma|assistant|suggest\w*|summar\w*|name ideas)\b", request, re.I))
 
 
-def play(work, scripts, timeout=600, trace=False):
+def play(work, scripts, timeout=600, trace=False, sharp=1):
     """Runs each list of steps in a freshly opened app. Returns (results, build error or None)."""
     work = pathlib.Path(work)
     dest = work / "app/src/testDebug/java/com/emilioeh/cudo/NightHandsTest.kt"
@@ -35,7 +35,7 @@ def play(work, scripts, timeout=600, trace=False):
     (tmp / "in.json").write_text(json.dumps(scripts), encoding="utf-8")
     try:
         code, out, err = checks._run([str(work / "gradlew"), "-p", str(work), ":app:testDebugUnitTest", "--tests", "com.emilioeh.cudo.NightHandsTest",
-                                      "-I", str(HERE / "night.init.gradle"), *(["-I", str(HERE / "trace.init.gradle")] if trace else []), f"-PnightIn={tmp / 'in.json'}", f"-PnightOut={tmp / 'out.json'}", *(["-PnightAi=true"] if AI else []),
+                                      "-I", str(HERE / "night.init.gradle"), *(["-I", str(HERE / "trace.init.gradle")] if trace else []), f"-PnightIn={tmp / 'in.json'}", f"-PnightOut={tmp / 'out.json'}", *(["-PnightAi=true"] if AI else []), *([f"-PnightSharp={sharp}"] if sharp > 1 else []),
                                       "--console=plain", *checks.SMALL_GRADLE], timeout, env=checks._android_env())
         if (tmp / "out.json").is_file():
             return json.loads((tmp / "out.json").read_text(encoding="utf-8")), None
