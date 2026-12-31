@@ -295,7 +295,7 @@ internal class WebCoder(
         private val worldDay = Regex("new Date\\(\\)\\.toISOString\\(\\)\\.(split\\(\\s*['\"`]T['\"`]\\s*\\)\\[0\\]|(slice|substring|substr)\\(\\s*0\\s*,\\s*10\\s*\\))")
         /** "Today", the way small models write it, is the day in London: in the evening it's already tomorrow. The app puts the phone's own day there. */
         fun ownDay(code: String) = worldDay.replace(code, "new Date().toLocaleDateString('sv')")
-        fun ownDay(ws: Workspace) = ws.list(limit = 40).filter { it.endsWith(".js") || it.endsWith(".html") }.forEach { name -> val was = File(ws.workDir, name).readText(); val now = ownDay(was).let { if (name.endsWith(".js") && name != "kit.js") placed(it) else it }; if (now != was) ws.write(name, now) }.also { Kit.into(ws) }
+        fun ownDay(ws: Workspace) = ws.list(limit = 40).filter { it.endsWith(".js") || it.endsWith(".html") }.forEach { name -> val was = File(ws.workDir, name).readText(); val now = ownDay(was).let { if (name.endsWith(".js") && name != "kit.js") lifted(placed(it)) else it }; if (now != was) ws.write(name, now) }.also { Kit.into(ws) }
 
         /** The usual reason a page is a bit too wide: the space inside a box is added to its width. One line ends that, so the app writes it. */
         fun fit(ws: Workspace): Boolean {
@@ -351,6 +351,14 @@ internal class WebCoder(
             val deep = lines[i].takeWhile { it == ' ' || it == '\t' }
             val before = lines.take(i).asReversed().takeWhile { it.isBlank() || it.startsWith(deep) || MADE.containsMatchIn(it) }.mapNotNull { MADE.find(it)?.groupValues?.get(1) }
             return before.firstNotNullOfOrNull { b -> (i until lines.size).firstOrNull { PUT.find(lines[it])?.groupValues?.get(4) == b } }
+        }
+        private val listens = Regex("^(\\w+)\\s*(\\?\\.|\\.)\\s*(addEventListener\\(|on\\w+\\s*=)")
+        /** The button is looked up inside render(), and used outside of it, where nobody knows it. The line that finds it goes to the top as well. Two gift lists in a row needed that. */
+        fun lifted(js: String): String {
+            val lines = js.lines(); var deep = 0; val top = mutableSetOf<String>(); val used = linkedSetOf<String>()
+            for (l in lines) { if (deep == 0) { Regex("^(?:const|let|var)\\s+(\\w+)").find(l)?.let { top += it.groupValues[1] }; listens.find(l)?.let { used += it.groupValues[1] } }; deep += l.count { it == '{' } - l.count { it == '}' } }
+            val need = (used - top - setOf("document", "window", "self", "globalThis")).mapNotNull { n -> lines.firstOrNull { Regex("^\\s+(const|let|var)\\s+$n\\s*=\\s*document\\.(getElementById|querySelector)\\([^)]*\\);?\\s*${"$"}").matches(it) }?.trim() }
+            return if (need.isEmpty()) js else need.joinToString("\n") + "\n" + js
         }
         fun lost(ws: Workspace): List<String> = ws.list(limit = 40).filter { it.endsWith(".js") && it != "kit.js" }.flatMap { f -> forgotten(File(ws.workDir, f).readText().lines()).map { (_, n) -> "$f makes “$n” but never puts it on the page, so nobody sees it. Add it where the things next to it are added, for example with appendChild($n)" } }
         private val reads = Regex("dataset\\.(\\w+)"); private val boxes = Regex("<(input|textarea|select)\\b[^>]*>", RegexOption.IGNORE_CASE); private val idOf = Regex("\\bid=[\"']([\\w-]+)[\"']")

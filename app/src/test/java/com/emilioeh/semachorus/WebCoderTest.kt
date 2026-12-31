@@ -120,6 +120,11 @@ class WebCoderTest {
         fine.forEach { assertEquals(it, WebCoder.placed(it)) }
     }
 
+    @Test fun `a button that is found inside and used outside is found at the top too`() {
+        val js = "let items = [];\nfunction render() {\n  const addBtn = document.getElementById(\"add\");\n  addBtn.disabled = false;\n}\naddBtn.addEventListener(\"click\", () => render());"
+        val now = WebCoder.lifted(js); assertTrue(now, now.startsWith("const addBtn = document.getElementById(\"add\");\nlet items")); assertEquals(now, WebCoder.lifted(now))
+        val fine = "const go = document.getElementById(\"go\");\ngo.addEventListener(\"click\", run);\ndocument.addEventListener(\"x\", run);"; assertEquals(fine, WebCoder.lifted(fine))
+    }
     @Test fun `what is read has to be set, and every box has to do something`() {
         val ws = Workspace(java.nio.file.Files.createTempDirectory("gifts").toFile()); ws.initWebStarter("Gifts")
         ws.write("index.html", "<input type=\"text\" id=\"add-person-input\"><button id=\"add\">Add</button><div id=\"list\"></div><script src=\"kit.js\"></script><script src=\"app.js\"></script>")
