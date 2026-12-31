@@ -37,6 +37,13 @@ object Truth {
     /** Your words say which job they are about. */
     fun names(said: Msg, world: World) = world.item(said.aboutItem) == null && (Prompts.words(said.text) - general).isNotEmpty() && !jobs(said, world).isNullOrEmpty()
 
+    /** "What is the X method of cooking rice" got a shrug, because one of the apps is about cooking. A question about the world means an app only with "the" or "my" in front of it, or with two of its words. */
+    fun means(said: Msg, world: World): Boolean {
+        if (!names(said, world)) return false
+        val shared = Prompts.words(said.text) intersect (jobs(said, world).orEmpty().flatMap { j -> Prompts.words(j.title + " " + j.ask + " " + world.projects.firstOrNull { it.id == j.projectId }?.name.orEmpty()) }.toSet() - general)
+        return shared.size >= 2 || shared.any { Regex("\\b(the|this|that|my|our) $it", RegexOption.IGNORE_CASE).containsMatchIn(said.text) }
+    }
+
     /** The jobs your words are about. Null when your words name something that matches none of them. */
     fun jobs(said: Msg, world: World): List<Job>? {
         val mine = Prompts.words(said.text)

@@ -150,7 +150,7 @@ object Lookup {
     }
     private val cleaning = Regex("\\bbleach\\b", RegexOption.IGNORE_CASE); private val chore = Regex("\\b(mix|clean\\w*|stains?|wash\\w*|spray|scrub|disinfect\\w*|mold|shirt|laundry|cups?|rinse)\\b", RegexOption.IGNORE_CASE); private val warned = Regex("\\b(never|don't|do not|not) (mix|combine|use|put)\\b[^.]*\\b(bleach|ammonia|vinegar)", RegexOption.IGNORE_CASE)
     /** Two good tips from two pages can make one bad one. Bleach with vinegar or ammonia gives off a toxic gas, so that is always said, and not left to the model. */
-    fun safely(text: String): String = if (!cleaning.containsMatchIn(text) || !chore.containsMatchIn(text) || warned.containsMatchIn(text)) text else text.trimEnd() + (if ("\n" in text) "\n\n" else " ") + "Never mix bleach with vinegar, ammonia or other cleaners. That makes a toxic gas."
+    fun safely(text: String): String = if (!cleaning.containsMatchIn(text) || !chore.containsMatchIn(text) || warned.containsMatchIn(text)) text else text.trimEnd() + (if ("\n" in text) "\n\n" else " ") + "Never mix bleach with peroxide, vinegar, ammonia or other cleaners. That makes a toxic gas."
     /** Papers by researchers for researchers. They answer how "K-Nearest Neighbor" picks a shirt, when somebody asked how to plan an app. */
     private val papers = Regex("(^|\\.)(ieee\\.org|researchgate\\.net|ceur-ws\\.org|arxiv\\.org|springer\\.com|dl\\.acm\\.org|csdn\\.net|semanticscholar\\.org|mdpi\\.com|tandfonline\\.com|sciencedirect\\.com|academia\\.edu|scitepress\\.org)$|^(jurnal|journals?|ejournal|ejurnal|e-journal)\\.", RegexOption.IGNORE_CASE)
 

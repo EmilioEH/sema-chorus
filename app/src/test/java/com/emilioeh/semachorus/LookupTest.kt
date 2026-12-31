@@ -394,7 +394,7 @@ class LookupTest {
 
     @Test fun `bleach always comes with its warning`() {
         val tip = "Mix a quarter cup of bleach with water, and rinse the stain."
-        assertEquals("$tip Never mix bleach with vinegar, ammonia or other cleaners. That makes a toxic gas.", Lookup.safely(tip))
+        assertEquals("$tip Never mix bleach with peroxide, vinegar, ammonia or other cleaners. That makes a toxic gas.", Lookup.safely(tip))
         for (t in listOf("Rinse it with cold water.", "Wash it with bleach, but never mix bleach with vinegar.", "She has bleach blonde hair.")) assertEquals(t, Lookup.safely(t))
     }
     @Test fun `it calls nobody names`() {
@@ -407,6 +407,12 @@ class LookupTest {
         assertEquals("Pretty sure. It came from f1.example and britannica.com, and I checked it against what they say. So it's as right as they are.", Lookup.sureOf("How sure are you?", m)!!.text)
         assertNull(Lookup.sureOf("ok cool", m)); assertNull(Lookup.sureOf("you sure?", m.copy(pages = emptyList())))
     }
+    @Test fun `a question about cooking rice is not about the recipe app`() {
+        val w = SampleWorld.make(0L); val about = w.jobs.first().title; fun means(t: String) = Truth.means(Msg(w.nextId, true, t, 0L), w)
+        val word = Prompts.words(w.jobs.joinToString(" ") { it.title }).first { it.length > 5 }
+        assertTrue(!means("what is the best $word in the world")); assertTrue(means("why is the $word so slow")); assertTrue(about, means("what is $about for"))
+    }
+
     @Test fun `an answer says a thing once, and how things work is a fact`() {
         assertEquals("It takes 13 hours and 43 minutes. Some flights take a little longer, up to 14 hours.", Lookup.once("It takes 13 hours and 43 minutes. Some flights take a little longer, up to 14 hours. Some flights take a little longer, lasting around 13 hours."))
         assertEquals("Yes. It does. It does.", Lookup.once("Yes. It does. It does."))
