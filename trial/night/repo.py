@@ -195,6 +195,9 @@ class Project:
         lines = text.split("\n")
         have = [l.strip() for l in lines]
         hits = [i for i in range(len(have) - len(want) + 1) if have[i:i + len(want)] == want]
+        if not hits:  # or when it dropped a space somewhere in a line, like "{ go(it)}"
+            want, have = [re.sub(r"\s", "", l) for l in want], [re.sub(r"\s", "", l) for l in have]
+            hits = [i for i in range(len(have) - len(want) + 1) if have[i:i + len(want)] == want]
         if len(hits) != 1:
             return None
         i = hits[0]

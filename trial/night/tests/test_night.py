@@ -115,6 +115,11 @@ class Commas(unittest.TestCase):
         self.assertIn("+        Text(label + 2)\n", t.change())
 
 
+    def test_a_missing_space_does_not_stop_an_edit(self):
+        t = coder.Try({"request": "x"}, project(), None, [])
+        self.assertIn("Saved", t.do("Edit", {"file_path": "MiniMap.kt", "old_string": "        Text( label)", "new_string": "        Text(label + 2)"}))
+
+
 class Telling(unittest.TestCase):
     def test_only_changes_are_told(self):
         n = {"kind": "button", "text": "", "desc": "Hide map", "value": "", "x": 1, "y": 2, "w": 48, "h": 48}
