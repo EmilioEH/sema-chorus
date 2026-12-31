@@ -457,12 +457,14 @@ SHARE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["p
 
 
 def by_name(said, code, got):
-    """Adds what the names give away: what goes away has to go in every place that has it, and a name that no place of its point has belongs where it stands."""
+    """Adds what the names give away: what goes away has to go in every place that has it."""
     for n, line in enumerate(said, 1):
+        if not re.search(AWAY, line, re.I):
+            continue
         names = re.findall(r'"([^"]{3,60})"', line) + [w for w in re.findall(r"\b[A-Za-z]\w{3,}\b", line) if re.search(r"[a-z][A-Z]|[A-Z]_[A-Z]", w)]
         for w in dict.fromkeys(names):
             has = [i for i, c in enumerate(code, 1) if re.search(r"(?<!\w)" + re.escape(w) + r"(?!\w)", c)]
-            if 0 < len(has) < len(code) and (re.search(AWAY, line, re.I) or not any(n in got.get(i, []) for i in has)):
+            if 0 < len(has) < len(code):
                 for i in has:
                     got[i] = sorted({*got.get(i, []), n})
     return got
