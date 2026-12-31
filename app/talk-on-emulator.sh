@@ -46,9 +46,10 @@ ask "whats the weather today and what should i wear"; sees "leave your phone"; t
 ask "Thanks"
 echo "=== looking into something: notes from the pages, and an answer from the notes"
 tap "Ask Sema or start something"; writes "look at a few sources: how do i start growing tomatoes on a balcony"; sees "tomatoes on a balcony" 60; tap "Send"
-# A search can be over in half a second, and then it reads already.
-for _ in $(seq 120); do look; { has "Sema is busy: Searching" || has "Sema is busy: Reading"; } && break; sleep 1; done; has "Sema is busy: Searching" || has "Sema is busy: Reading" || fail "should see: Searching, or Reading"
- shot looking-into; tap "Sema's pearl"; sees "Split your question up"; shot looking-into-steps; tap "Close the panel"; quiet 1100; said; shot looked-into
+# The search goes for all sides at once and is over in half a second, so mostly it writes already. The steps have to show the search.
+busy() { has "Sema is busy: Searching" || has "Sema is busy: Reading" || has "Sema is busy: Writing it up" || has "Sema is busy: Checking"; }
+for _ in $(seq 120); do look; busy && break; sleep 1; done; busy || fail "should see: Searching, Reading, or Writing it up"
+ shot looking-into; tap "Sema's pearl"; sees "Split your question up"; sees "Searched"; shot looking-into-steps; tap "Close the panel"; quiet 1100; said; shot looked-into
 # A long answer starts at its first line. What stands under it comes when you scroll.
 for _ in 1 2 3 4 5; do look; { has "notes from" && has "Copy"; } && break; adb shell input swipe 600 1300 600 600 300; sleep 1; done; sees "notes from"; sees "Copy"; not "See how it"; not "I searched for"; shot looked-into-end
 # The button can end up behind the settings button at the top. Then the page goes down a little.
