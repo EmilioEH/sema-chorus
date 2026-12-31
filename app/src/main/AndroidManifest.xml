@@ -46,5 +46,13 @@
             android:name=".work.WorkService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <!-- Lends one saved chat to the app you share it with. Nothing else is in that folder. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.shared"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/shared" />
+        </provider>
     </application>
 </manifest>

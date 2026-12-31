@@ -73,7 +73,7 @@ object Transcript {
         val projects = chat.mapNotNull { it.projectId }.toSet(); val jobs = world.jobs.filter { it.projectId in projects }; if (jobs.isEmpty()) return
         appendLine(); appendLine("## What I worked on")
         jobs.forEach { j ->
-            appendLine(); appendLine("### ${flat(j.title)}" + (world.project(j.projectId)?.let { " (${it.name})" } ?: "")); appendLine(); appendLine("- You asked: ${flat(j.ask)}")
+            appendLine(); appendLine("### ${flat(j.title)}" + (world.project(j.projectId)?.takeIf { it.name != flat(j.title) }?.let { " (${it.name})" } ?: "")); appendLine(); appendLine("- You asked: ${flat(j.ask)}")
             j.asked.zip(j.answers).forEach { (q, a) -> appendLine("- I asked: ${flat(q)}"); appendLine("- You said: ${flat(a)}") }
             appendLine("- Now: ${j.phase.name.lowercase().replace('_', ' ')}" + (if (j.paused) ", paused" else "") + (j.waitsFor?.let { ", waits for ${if (it == Missing.CODER) "the coding model" else "GitHub"}" } ?: ""))
             if (j.steps.isNotEmpty()) appendLine()

@@ -79,7 +79,7 @@ tap "Download chat"; sees "In your Downloads: Sema chat"; shot chat-saved; tap "
 [ "$(adb shell 'ls /sdcard/Download | grep -c "^Sema chat.*[.]md$"' | tr -d '\r')" = 1 ] || { echo "Not one file in Downloads:"; adb shell ls -l /sdcard/Download; exit 1; }
 adb shell 'cat /sdcard/Download/Sema*.md' | tr -d '\r' > "$shots/chat.md"; cat "$shots/chat.md"
 grep -q "^# A chat with Sema" "$shots/chat.md" && grep -q "Build me a pantry tracker" "$shots/chat.md" && grep -q "^### Sema, " "$shots/chat.md"
-tap "Share"; sleep 3; shot chat-share; adb shell dumpsys activity activities | grep -qi "chooser\|resolver" || { echo "Nothing to share with came up"; exit 1; }; back; sees "Nothing yet"
+tap "Share"; sleep 3; shot chat-share; sees "Sema chat, "; adb shell dumpsys activity activities | grep -qi "chooser\|resolver" || { echo "Nothing to share with came up"; exit 1; }; back; sees "Nothing yet"
 tap "Close the panel"; not "Nothing yet"
 adb shell dumpsys gfxinfo $app framestats > frames.txt || true
 python3 - <<'P' || true

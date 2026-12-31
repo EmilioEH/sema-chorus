@@ -7,6 +7,8 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.content.FileProvider
+import java.io.File
 
 /** A chat as a file in the phone's Downloads. It goes nowhere else, unless you share it. */
 object ChatFile {
@@ -31,9 +33,13 @@ object ChatFile {
     /** You may have deleted it in the meantime. */
     fun there(context: Context, saved: Saved) = runCatching { context.contentResolver.openInputStream(saved.uri)?.use { it.read() >= 0 } }.getOrNull() == true
 
+    /** With the file from Downloads itself, the list of apps called it "1000000018". A copy with its own name says what it is. */
     fun share(context: Context, saved: Saved) = runCatching {
-        val send = Intent(Intent.ACTION_SEND).setType(KIND).putExtra(Intent.EXTRA_STREAM, saved.uri).putExtra(Intent.EXTRA_SUBJECT, saved.name.removeSuffix(".md")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        send.clipData = ClipData.newUri(context.contentResolver, saved.name, saved.uri)
+        val folder = File(context.cacheDir, "shared").apply { deleteRecursively(); mkdirs() }; val copy = File(folder, saved.name.replace('/', '-'))
+        context.contentResolver.openInputStream(saved.uri)!!.use { from -> copy.outputStream().use { from.copyTo(it) } }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.shared", copy)
+        val send = Intent(Intent.ACTION_SEND).setType(KIND).putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, saved.name.removeSuffix(".md")).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newUri(context.contentResolver, saved.name, uri)
         context.startActivity(Intent.createChooser(send, saved.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
     }.isSuccess
 }
