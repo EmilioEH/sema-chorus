@@ -782,6 +782,11 @@ class PlannedTest(unittest.TestCase):
         code = ["var arcLeft = 1", "onFlip = { arcLeft = !arcLeft }", "fun TopPill(onFlip: X)", "other()"]
         self.assertEqual({1: [1], 2: [2], 3: [2], 4: []}, planned.by_name(said, code, {1: [1], 4: []}))
 
+    def test_a_made_up_state_gets_its_real_name(self):
+        from night import planned
+        self.assertEqual(["var a by mutableStateOf(true)"], planned.fenced("```kotlin\nvar a by mutableBooleanStateOf(true)\n```"))
+        self.assertEqual(["K_MENU_LEFT", "menuLeftState"], planned.NAME.findall("K_MENU_LEFT and `menuLeftState`, AI, Row"))
+
     def test_a_part_of_a_short_function_becomes_the_whole_one(self):
         text = "fun a() {\n    b()\n}\n\n/** x */\nfun c() {\n    Row {\n        d()\n    }\n    e()\n}\n"
         self.assertEqual((5, 11), kt.whole(text, 5, 9))
