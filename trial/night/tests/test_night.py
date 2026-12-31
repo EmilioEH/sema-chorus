@@ -857,6 +857,57 @@ class PlannedTest(unittest.TestCase):
             self.assertEqual(["x.T.one"], checks.outdated(task, d, ["x.T.one", "x.T.two"]))
             self.assertEqual([], checks.outdated({**task, "takes_away": ""}, d, ["x.T.one"]))
 
+    RAIL = ("/** A */\nfun Rail(\n    a: B,\n    on: Boolean = true,\n) {\n    val c = 1\n    val titles = a.map { it.title }\n    Style(\n        a = a,\n    )\n}\n\n"
+            'private const val P_A = "a"\n\nfun Small(x: Int, content: @Composable () -> Unit) { }')
+
+    def test_code_writes_what_the_plan_says_word_for_word(self):
+        from night import written
+        def new(said):
+            text, left = written.do(self.RAIL, 6, said)
+            return [x for x in text.split("\n") if x not in self.RAIL.split("\n")], left
+        self.assertEqual((['private const val P_B = "b"'], ""), new('Under P_A add private const val P_B = "b".'))
+        self.assertEqual((["    onStop: (() -> Unit)? = null,", "        onStop = onStop,"], ""), new("Give Rail a new last parameter `onStop: (() -> Unit)? = null` and pass it to Style as `onStop = onStop`."))
+        self.assertEqual((["    folded: Boolean = false,", "    onFold: (Boolean) -> Unit = {},"], ""), new("Add two parameters at the end of Rail: folded: Boolean = false and onFold: (Boolean) -> Unit = {}."))
+        self.assertEqual((["    val c = settings.c"], ""), new("Make c a plain `val c = settings.c` instead of its own remembered state, so the board moves."))
+        self.assertEqual((["fun Small(x: Int, y: Int = 2, content: @Composable () -> Unit) { }"], ""), new("Give Small a parameter `y: Int = 2`."))
+        self.assertEqual((['internal const val R = "r"'], ""), new('Add a top-level `internal const val R = "r"`.'))
+        for hard in ("Where Style is called, pass onStop: when a.on is true a function that stops, otherwise null.", "Under c add var d, done exactly like c.", "Give Nobody a parameter `y: Int = 2`."):
+            self.assertEqual(([], hard), new(hard))
+
+    def test_the_whole_piece_typed_again_is_fine_when_nothing_is_lost(self):
+        rows = "a()\n// Two buttons.\nRow {\n    Box(1) {\n        x()\n    }\n}\nb()".split("\n")
+        code = "// Three buttons.\nRow {\n    Box(1) {\n        x()\n    }\n    Box(2) {\n        y()\n    }\n}"
+        self.assertEqual((2, 7, code), kt.typed_again(rows, 7, 5, code))
+        self.assertIsNone(kt.typed_again(rows, 7, 5, code.replace("        x()\n", "")))
+        self.assertIsNone(kt.typed_again(rows, 7, 5, "    Box(2) {\n        y()\n    }"))
+
+    def test_new_lines_lose_only_what_stands_around_them(self):
+        from night import planned
+        above, below = ["Box(", "    Modifier", ") {", "    x()", "}"], ["}", "end()"]
+        new = "Line()\nBox(\n    Modifier\n) {\n    y()\n}"
+        self.assertEqual(new, planned.edges(new, above, below))
+        self.assertEqual("var c = 3", planned.edges("var a = 1\nvar c = 3\nval d = 4 // it folds\nvar e = 5", ["var a = 1"], ["val d = 4", "var e = 5"]))
+        self.assertEqual("new()", planned.edges("// The menu, which side it is on and if the map is folded.\nnew()", ["// The menu, which side it is on and if the map shows.", "a()"], []))
+        self.assertEqual("new()", planned.edges("    x()\n}\nnew()\n}\nend()", above, below).strip())
+
+    def test_new_lines_have_one_spot(self):
+        from night import written
+        text = ('fun A() {\n    val c = b(\n        1,\n    )\n    for (s in sections) {\n        Box { }\n    }\n    Heading("Board")\n    Box(\n        Modifier.x { say = "Fit" },\n    ) {\n        Icon()\n    }\n}')
+        self.assertEqual((5, "    "), written.below(text, "Right after val c, if folded is true, draw the pill."))
+        self.assertEqual((8, "    "), written.below(text, "After the loop over sections, still inside the Column, add a Box."))
+        self.assertEqual((9, "    "), written.below(text, 'Right under Heading("Board") and above the "Grid" Choice, add another Choice.'))
+        self.assertEqual((14, "    "), written.below(text, 'In the Row, after the "Fit" Box, add one more.'))
+        self.assertIsNone(written.below(text, "The pill is a Row."))
+
+    def test_a_sentence_says_its_place(self):
+        from night import written
+        spots = lambda s: written.spots(self.RAIL, s)
+        self.assertEqual([(7, 7)], spots("Where `titles` is made from the sections, add R at its end."))
+        self.assertEqual([(8, 10)], spots("Where Style is called, pass onStop: when a.on is true a function."))
+        self.assertEqual([(6, 6)], spots("Under c add var d, done exactly like c."))
+        self.assertEqual([(1, 11)], spots("In Rail, take out the first Box."))
+        self.assertEqual([], spots("Its name is Menu side."))
+
     def test_a_value_that_stays_is_made_as_before(self):
         from night import planned
         was = "    var a by remember { state(1) }\n    var fold by remember { state(p) }\n    val h = 30.dp"
@@ -865,6 +916,54 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual(good, planned.as_it_was(was, new, "Make a a plain `val a = settings.a`."))
         self.assertEqual(good, planned.as_it_was(was, new.replace("state(p)", "state(q)"), "Make a a plain value. Everything that reads a stays, and so do prefs and fold."))
         self.assertEqual(new, planned.as_it_was(was, new, "Make fold a plain state object."))
+
+    def test_a_box_without_content_aligns_nothing(self):
+        line = "Box(\n    Modifier.width(1.dp),\n    contentAlignment = Alignment.Center,\n)"
+        self.assertEqual("Box(\n    Modifier.width(1.dp),\n)", kt.empty_boxes("", line))
+        self.assertEqual(line + " {\n}", kt.empty_boxes("", line + " {\n}"))
+        self.assertEqual(line, kt.empty_boxes(line, line))
+
+    def test_an_argument_that_nobody_takes_goes(self):
+        from night import planned
+        class T:
+            ws = types.SimpleNamespace(read=lambda f: "Box(\n    Modifier,\n    align = Center,\n)")
+            def put(self, f, edits):
+                self.edits = edits
+                return True, "Saved"
+        t, said = T(), "e: x/A.kt:3:5 No parameter with name 'align' found."
+        self.assertTrue(planned.no_such_argument(t, {"file": "x/A.kt", "change": "Add a Box."}, said, []))
+        self.assertEqual([(3, 3, "")], t.edits)
+        self.assertFalse(planned.no_such_argument(t, {"file": "x/A.kt", "change": "Add a Box with align."}, said, []))
+
+    def test_only_the_asked_value_is_turned_around(self):
+        from night import planned
+        was = "if (a) {\n    close()\n    open = true\n} else if (b) {\n    open = false\n}"
+        now = "if (a) {\n    close()\n    open = false\n} else if (b) {\n    open = true\n}"
+        self.assertEqual(now.replace("open = true", "open = false"), planned.traded(was, now, "1. When a, set open to false instead of true; the rest stays."))
+        self.assertEqual(now, planned.traded(was, now, "1. Turn open around."))
+
+    def test_what_is_left_out_is_a_small_question(self):
+        from night import planned
+        said = []
+        class Me:
+            def chat(self, m, **k):
+                said.append(m[-1]["content"])
+                return {"content": "```kotlin\nRow(Modifier.height(40.dp)) {\n}\n```", "finish": "stop"}
+        code = "Row(Modifier.fillMaxHeight()) {\n}"
+        self.assertEqual("Row(Modifier.height(40.dp)) {\n}", planned.put_in(None, Me(), code, "One Row, 40.dp high."))
+        self.assertIn("Not in it yet: 40.dp", said[0])
+        self.assertEqual(1, len(said))
+
+    def test_the_same_line_twice_goes_once(self):
+        from night import planned
+        class T:
+            ws = types.SimpleNamespace(read=lambda f: "val a = 1 // new\nvar b = 2\nval a = 1\nval c = 1\nval c = 2")
+            def put(self, f, edits):
+                self.edits = edits
+                return True, "Saved"
+        t = T()
+        self.assertTrue(planned.made_twice(t, {"file": "x/A.kt"}, "\n".join(f"e: x/A.kt:{n}:5 Conflicting declarations:" for n in (1, 3, 4, 5)), []))
+        self.assertEqual([(3, 3, "")], t.edits)
 
     def test_state_that_is_set_later_is_var(self):
         from night import planned

@@ -277,7 +277,7 @@ class Project:
         told = []
         if path.endswith(".kt"):
             after, gone = kt.tidy_imports(after)
-            after = kt.hoist_consts(before or "", after)
+            after = kt.empty_boxes(before or "", kt.hoist_consts(before or "", after))
             wrong = kt.bracket_problem(after)
             if wrong and before and kt.bracket_problem(before) is None:
                 closed = self._close_else(before, after)
