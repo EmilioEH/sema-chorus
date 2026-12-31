@@ -1,0 +1,8 @@
+   0.9 min  YOU   a timer for my tea
+   0.9 min  SEMA  Want me to build that, or are we just talking?  [Build it, Just talking]
+   1.4 min  YOU   Build it
+   1.4 min  SEMA  Tell me about the last time you made tea. How long did you let it steep?  [Just build it]
+   2.3 min  YOU   I make green tea and black tea, and I always let it sit too long
+   2.3 min  SEMA  So you want to stop over-steeping. I'd open on a simple timer screen, where you pick the tea type and set the time. Should it start counting down right away, or wait for you to press a start button?  [Start right away, Wait for start button, Just build it]
+   2.3 min  YOU   3 minutes for green, 5 for black
+   2.3 min  SEMA  That's enough to go on. Should I write the plan for Tea Timer?  [Just build it, Not yet]
