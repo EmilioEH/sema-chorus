@@ -244,12 +244,13 @@ class NightHandsTest {
 
     private fun find(target: String, input: Boolean): SemanticsNode {
         val all = nodes()
+        val word = Regex("(?<!\\w)" + Regex.escape(target) + "(?!\\w)", RegexOption.IGNORE_CASE)  // "Fold map" is not in "Unfold map"
         fun has(n: SemanticsNode, test: (String) -> Boolean) = n.words().toList().any { it.isNotBlank() && test(it) }
         val able = all.filter { it.config.contains(if (input) SemanticsActions.SetText else SemanticsActions.OnClick) }
         return able.firstOrNull { has(it) { w -> w.equals(target, true) } }
-            ?: able.firstOrNull { has(it) { w -> w.contains(target, true) } }
+            ?: able.firstOrNull { has(it) { w -> word.containsMatchIn(w) } }
             ?: all.firstOrNull { has(it) { w -> w.equals(target, true) } }
-            ?: all.firstOrNull { has(it) { w -> w.contains(target, true) } }
+            ?: all.firstOrNull { has(it) { w -> word.containsMatchIn(w) } }
             ?: (if (input) able.singleOrNull() else null)
             ?: error("nothing on the screen is called \"$target\"")
     }

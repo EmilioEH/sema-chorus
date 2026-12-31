@@ -130,7 +130,7 @@ def _try_out(t, old, ways, log):
 def write(task, ws, start, llm_for, checker_for, brief, ways, old, log, out, most=5, fixes=2, facts=None):
     """Returns the best Version, with .yes when the checker said yes to it. out: a dict that keeps the count of things.
     Each version that does something is judged at once: what is wrong goes back while the change is fresh."""
-    versions, judged = [], {}
+    versions, judged, lessons = [], {}, []
     out["versions"] = []
 
     def judge(told):
@@ -159,7 +159,8 @@ def write(task, ws, start, llm_for, checker_for, brief, ways, old, log, out, mos
         ws.restore(start)
         t = coder.Try(task, ws, me, log, brief=brief, old=old)
         messages = [{"role": "system", "content": SYSTEM},
-                    {"role": "user", "content": ASK.format(request=task["request"], facts=t.facts(), where="".join(brief))}]
+                    {"role": "user", "content": ASK.format(request=task["request"], facts=t.facts(), where="".join(brief)) + (
+                        "\n\nEarlier versions were thrown away. Someone used them and said:\n" + "\n".join("- " + p for p in lessons[-5:]) + "\nThink of that before you write." if lessons else "")}]
         looked, cut = 0, False
         while v.rounds <= fixes:
             r = me.chat(messages, schema=SCHEMA, max_tokens=3500, think=1500, role="draft", temperature=0.7, effort="low")
@@ -190,6 +191,7 @@ def write(task, ws, start, llm_for, checker_for, brief, ways, old, log, out, mos
             if v.yes:
                 break
             if v.ok:
+                lessons += [p for p in v.problems if p not in lessons]
                 me = llm_for()  # the checker had its place
             messages.append({"role": "user", "content": f"Code put your edits in and tried them. This is still wrong:\n{said[:6000]}{t.changed_code()[:6000] if t.change() else ''}\n\nThe edits that were made are saved. Write only the edits that put it right, in the same form."})
         versions.append(v)

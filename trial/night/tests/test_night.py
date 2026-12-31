@@ -4,6 +4,7 @@ import pathlib
 import tempfile
 import time
 import unittest
+import unittest.mock
 from unittest import mock
 
 from sema_trial import checks
@@ -475,6 +476,36 @@ fun always() {
         told = "".join(atlas.brief(a, {"ways": [], "part": "MiniMap"}))
         self.assertIn("draw(x)", told)
         self.assertEqual(atlas.brief(a, None), ("", ""))
+
+
+class JobTestsTest(unittest.TestCase):
+    """Three ways in which the tests of a planned job once would have said no to a right change."""
+
+    def shot(self, *names, **more):
+        return {"ok": True, "width": 416, "height": 657, "saved": {}, "picture": "", "note": "", "screen": [
+            {"kind": "button", "text": "", "desc": n, "value": "", "x": 10 + 50 * i, "y": 600, "w": 40, "h": 40} for i, n in enumerate(names)]} | more
+
+    def test_a_label_inside_another_word(self):
+        from night import jobs
+        end = self.shot("Unfold map, tap to open it")
+        self.assertIsNone(jobs.check({"gone": "Fold map"}, [end], [end]))
+        self.assertIsNone(jobs.check({"see": "Unfold map"}, [end], [end]))
+
+    def test_reopen_opens_the_same_board(self):
+        from night import jobs
+        self.assertEqual([s["do"] for s in jobs._ways({"do": [{"do": "reopen"}]})], ["reopen", "tap"])
+        self.assertEqual(len(jobs._ways({"do": [{"do": "reopen"}, {"do": "tap", "target": "Sample Board"}]})), 2)
+
+    def test_like_before_lets_a_new_button_be(self):
+        from night import jobs
+        new, old = [self.shot("New", "Fit board"), self.shot("New", "Fit board")], [self.shot("Fit board"), self.shot("Fit board")]
+        with unittest.mock.patch.object(jobs.tour, "_drawn", lambda a, b: ([], [])):
+            self.assertIsNone(jobs.check({"like_before": True}, new, old))
+            new[1]["screen"].pop()
+            self.assertIn("'Fit board' is not on", jobs.check({"like_before": True}, new, old))
+            new[1] = self.shot("New", "Fit board", saved={"a/cudo_prefs.xml": '<map><boolean name="new_one" value="true" /><boolean name="old" value="true" /></map>'})
+            old[1] = self.shot("Fit board", saved={"a/cudo_prefs.xml": '<map><boolean name="old" value="true" /></map>'})
+            self.assertIsNone(jobs.check({"like_before": True}, new, old))
 
 
 class PlannedTest(unittest.TestCase):

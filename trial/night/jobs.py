@@ -40,7 +40,18 @@ def _find(shot, label):
     want = label.lower().strip()
     names = lambda n: [str(n.get(k) or "").lower().strip() for k in ("desc", "text", "value")]
     whole = [n for n in shot.get("screen", []) if want in names(n)]
-    return whole or [n for n in shot.get("screen", []) if any(want in x for x in names(n))]
+    words = re.compile(r"(?<!\w)" + re.escape(want) + r"(?!\w)")  # "Fold map" isn't in "Unfold map"
+    return whole or [n for n in shot.get("screen", []) if any(words.search(x) for x in names(n))]
+
+
+def _ways(test):
+    """The steps of a test. Closing the app also opens the same board again, because the app itself starts with the list of boards."""
+    out, do = [], test.get("do") or []
+    for i, s in enumerate(do):
+        out.append(s)
+        if s.get("do") == "reopen" and (i + 1 == len(do) or do[i + 1].get("target") != "Sample Board"):
+            out.append(tour.OPEN[1])
+    return out
 
 
 def _value(shot, name):
@@ -64,6 +75,28 @@ def _number(v):
 def _boxes(shots):
     """The boxes that are drawn at the end and weren't when it started."""
     return [l.removeprefix("a box is drawn around ") for l in app.drawn_changes(shots[0], shots[-1]) if l.startswith("a box is drawn around ")]
+
+
+def _unlike(new, old):
+    """What the same steps do differently than in the old app: what they save, what they draw, and which of the old buttons and words
+    come or go. Something new on the screen, or an old button that moved or shrank to make room for it, is not a difference."""
+    if new[0].get("crash") or old[0].get("crash"):
+        return [] if old[0].get("crash") else [new[0]["note"]]
+    out = []
+    saved = lambda k: [l for l in app._plain(app.saved_changes(k[0], k[-1])) if not re.fullmatch(r"[^\[\]]+ \(new\)", l)]
+    x, y = saved(new), saved(old)
+    if x != y:
+        out.append(f"it saves {'; '.join(l for l in x if l not in y) or 'less'} and before it saved {'; '.join(l for l in y if l not in x) or 'less'}")
+    now, before = tour._drawn(old[-1], new[-1])
+    if set(app._plain(now)) - set(app._plain(tour._drawn(old[0], new[0])[0])):
+        out.append("the drawing is different: " + "; ".join(now) + (". Before: " + "; ".join(before) if before else ""))
+    words = lambda s: {n.get("desc") or n.get("text") for n in s.get("screen", [])} - {None, ""}
+    known = words(old[0]) | words(old[-1])
+    for word in sorted(known):
+        here, there = word in words(new[-1]), word in words(old[-1])
+        if here != there:
+            out.append(f"{word!r} is {'on' if here else 'not on'} the screen, and before it was{'' if there else ' not'}")
+    return out[:4]
 
 
 def check(e, new, old):
@@ -114,19 +147,19 @@ def check(e, new, old):
             return None
         return f"there is {'no' if not there else 'a'} box around {name}. Boxes are around: {'; '.join(drawn) or 'nothing'}"
     if "like_before" in e:
-        rows = tour.differences([{}] * (len(new) - 1), new, old)
-        return None if not rows else "this should go like in the old app, but now: " + "; ".join(rows[0][1])[:300] + ". Before: " + "; ".join(rows[0][2])[:300]
+        bad = _unlike(new, old)
+        return None if not bad else "this should go like in the old app, but " + "; ".join(bad)[:500]
     return "this line of the test can't be read"
 
 
 def run(job, new, old):
     """Uses both apps the way the tests say. Returns (how many hold, how many there are, what is wrong as text)."""
     tests = job["tests"]
-    got, wrong = app.play(new, [t.get("do") or [] for t in tests], timeout=900)
+    got, wrong = app.play(new, [_ways(t) for t in tests], timeout=900)
     if wrong and not got:
         return 0, len(tests), "It does not build: " + wrong[:1500]
     need = [i for i, t in enumerate(tests) if any("like_before" in e for e in t["then"])]
-    was = dict(zip(need, app.play(old, [tests[i].get("do") or [] for i in need], timeout=900)[0])) if need else {}
+    was = dict(zip(need, app.play(old, [_ways(tests[i]) for i in need], timeout=900)[0])) if need else {}
     out, fine = [], 0
     for i, (t, shots) in enumerate(zip(tests, got)):
         way = " > ".join(app.step_words(s) for s in t.get("do") or []) or "open the board"

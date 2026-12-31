@@ -27,7 +27,7 @@ class Live(list):
 
     def append(self, x):
         super().append(x)
-        if self.path and time.time() - self.at > 60:
+        if self.path and time.time() - self.at > 20:
             self.at = time.time()
             pathlib.Path(self.path).write_text(json.dumps(list(self)), encoding="utf-8")
 
