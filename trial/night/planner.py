@@ -167,7 +167,19 @@ Write only step {i} anew, in "steps". If it is about two places, make two steps 
 STEPS = {"type": "object", "additionalProperties": False, "required": ["steps"], "properties": {"steps": {**SCHEMA["properties"]["steps"], "minItems": 1, "maxItems": 3}}}
 
 
+def in_front(s):
+    """A long piece that has to be wrapped in "if folded ... else ..." is too much to write anew. The new look can stand in front of it instead."""
+    new = re.search(r"\b[Ii]f (?:`?)(\w+)(?:`?)(?: is| ==)? true,? ((?:show|draw|render|put|display)[^.;]*(?:\.\w[^.;]*)*)", s["change"])
+    old = re.search(r"\b(?:false|else|otherwise|not \w+)\b[^.;]*\b(?:original|existing|old|as (?:it is|before|now))\b", s["change"], re.I)
+    if s["last"] - s["first"] < 45 or not new or not old:
+        return s
+    also = [x.strip() for x in re.split(r"(?<=[\w)\"][.;]) ", s["change"]) if not re.search(r"\b(wrap|condition|original|existing|old)\b", x, re.I) and new[2] not in x]
+    return {**s, "last": s["first"], "goal": f"When {new[1]} is true there is a new look, in front of the old code.", "change": f"The line that is there stays as it is, and what comes after it too. In front of it put the look for {new[1]}: if ({new[1]}) {{ ... return }}. "
+                                               f"In there {new[2].strip()}. " + " ".join(also) + " Its last line is return."}
+
+
 def as_job(task, d):
+    d["steps"] = [in_front(s) for s in d["steps"]]
     return {"wish": task["request"], "sees": d["sees"], "steps": [{"goal": s["goal"], "file": s["file"], "lines": f"{s['first']}-{s['last']}", "change": s["change"]} for s in ordered(d["steps"])]}
 
 

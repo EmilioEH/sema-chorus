@@ -604,6 +604,16 @@ class PlannerTest(unittest.TestCase):
         job = planner.make(T, {"request": "wish"}, ("", ""), Paper)
         self.assertEqual([s["lines"] for s in job["steps"]], ["10-11", "900-901", "50-51"])
 
+    def test_a_new_look_stands_in_front_of_a_long_old_one(self):
+        from night import planner
+        long = {"goal": "g", "file": "f", "first": 60, "last": 137, "change": "Wrap the existing Column (lines 61-136) inside a new Column. Add a condition: if folded is true, show a Row (the pill) with a Map icon and the onToggleFold click. "
+                                                                            "If folded is false, show the original Column with the map. Use the pill size 40.dp height for the Row. Keep the original shape."}
+        got = planner.in_front(long)
+        self.assertEqual((got["first"], got["last"]), (60, 60))
+        self.assertIn("if (folded) { ... return }. In there show a Row (the pill) with a Map icon and the onToggleFold click. Use the pill size 40.dp height for the Row.", got["change"])
+        self.assertNotIn("Wrap", got["change"])
+        self.assertEqual(planner.in_front({**long, "last": 80})["last"], 80)
+
     def test_what_is_made_comes_before_what_uses_it(self):
         from night import planner
         steps = [{"change": "Add var mapFolded, it starts with prefs.getBoolean(PREF_MAP, false)."}, {"change": "Hand folded = mapFolded to MiniMap, and onFold = { mapFolded = !mapFolded }."},
