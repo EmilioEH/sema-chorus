@@ -1,0 +1,8 @@
+   0.3 min  YOU   I want to count my pushups every day
+   0.3 min  SEMA  Want me to build that, or are we just talking?  [Build it, Just talking]
+   0.5 min  YOU   Build it
+   0.5 min  SEMA  Tell me about the last time you counted your pushups. How did you keep track?  [Just build it]
+   0.7 min  YOU   I do them in sets, and lose count over the day
+   0.7 min  SEMA  So you need a place to log those sets as you go. I'd open on a simple counter screen where you can add sets as you finish them. Should it just count the total, or track sets too?  [Total count, Track sets, Just build it]
+   0.7 min  YOU   Seeing today's total big
+   0.7 min  SEMA  That's enough to go on. Should I write the plan for Pushup Counter?  [Just build it, Not yet]
