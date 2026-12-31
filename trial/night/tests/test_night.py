@@ -3,6 +3,7 @@ import json
 import pathlib
 import tempfile
 import time
+import types
 import unittest
 import unittest.mock
 from unittest import mock
@@ -838,6 +839,28 @@ class PlannedTest(unittest.TestCase):
         ok = 'const val S = 1\nclass Q {\n    companion object {\n        const val T = 2\n    }\n}'
         self.assertEqual(ok, kt.hoist_consts("", ok))
         self.assertEqual('const val S = 1\nfun a() {\n}', kt.hoist_consts("", 'const val S = 1\nfun a() {\n    const val S = 1\n}'))
+
+    def test_a_value_that_stays_is_made_as_before(self):
+        from night import planned
+        was = "    var a by remember { state(1) }\n    var fold by remember { state(p) }\n    val h = 30.dp"
+        new = "    val a = settings.a\n    val fold = remember { state(p) }\n    val h = 40.dp"
+        good = "    val a = settings.a\n    var fold by remember { state(p) }\n    val h = 40.dp"
+        self.assertEqual(good, planned.as_it_was(was, new, "Make a a plain `val a = settings.a`."))
+        self.assertEqual(good, planned.as_it_was(was, new.replace("state(p)", "state(q)"), "Make a a plain value. Everything that reads a stays, and so do prefs and fold."))
+        self.assertEqual(new, planned.as_it_was(was, new, "Make fold a plain state object."))
+
+    def test_state_that_is_set_later_is_var(self):
+        from night import planned
+        class T:
+            text = "fun a() {\n    val open by remember { mutableStateOf(false) }\n    b { open = it }\n}"
+            ws = types.SimpleNamespace(read=lambda f: T.text)
+            def put(self, f, edits):
+                self.edits = edits
+                return True, "Saved"
+        t = T()
+        self.assertTrue(planned.set_later(t, {"file": "x/A.kt"}, "e: x/A.kt:3:9 'val' cannot be reassigned.", []))
+        self.assertEqual([(2, 2, "    var open by remember { mutableStateOf(false) }")], t.edits)
+        self.assertFalse(planned.set_later(t, {"file": "x/A.kt"}, "e: x/A.kt:3:9 Unresolved reference 'open'.", []))
 
     def test_a_condition_that_is_gone_is_told(self):
         from night import planned

@@ -322,8 +322,30 @@ They should do this: {goal}
 An example only shows how it is written. Sizes, places and names come from the step. Write these lines anew so that they build and still do the same, in one ```kotlin block, from the first to the last. Change only what is wrong. If a function doesn't exist, use one that does. No explanations."""
 
 
+def set_later(t, step, said, log):
+    """'val' cannot be reassigned, and the file itself makes that state with val: then it is var, no model has to think about it."""
+    text = now = t.ws.read(step["file"])
+    rows = text.split("\n")
+    for n in re.findall(re.escape(step["file"].rsplit("/", 1)[-1]) + r":(\d+):\d+[: ]+'val' cannot be reassigned", said):
+        for w in re.findall(r"\b(\w+) (?:[-+]?=)(?!=)", rows[int(n) - 1])[:2]:
+            made = re.findall(rf"^[ \t]*(?:private )?val {w}\b.* by (?:remember|mutable\w*StateOf).*$", now, re.M)
+            if len(made) == 1:
+                now = now.replace(made[0], made[0].replace("val ", "var ", 1))
+    if now == text:
+        return False
+    news = now.split("\n")
+    edits = [(i, i, b) for i, (a, b) in enumerate(zip(rows, news), 1) if a != b]
+    ok, told = t.put(step["file"], edits)
+    log.append({"tool": "Edit", "args": {"by": "code, set later", "edits": edits}, "told": told[:600]})
+    return ok
+
+
 def mend_lines(t, me, step, more, said, log, most=24):
     """The compiler names the lines. So the model gets only those, with a line around them, and writes them anew. Returns True when it builds."""
+    if set_later(t, step, said, log):
+        said = t.builds()
+        if not t.built[1]:
+            return True
     for _ in range(2):
         at = sorted({int(n) for f, n in re.findall(r"(\S+\.kt):(\d+):\d+", said) if f.endswith(step["file"].rsplit("/", 1)[-1])})
         if not at or at[-1] - at[0] > most:
@@ -581,6 +603,26 @@ def lost(was, now, text):
     return out
 
 
+STAYS = r"\b(?:stays?|keeps?|as (?:it is|they are|it was)|leave|alone|don't change|do not change|untouched)\b"
+MAKES = re.compile(r"(\s*)((?:private |internal )?)va([lr]) (\w+)((?:: [^=]+?)?) (by|=) (.*)")
+
+
+def as_it_was(was, now, change):
+    """The new place, with a value made the way it was made before, where the step says that it stays, or where only val and var or by and = are
+    different: a small model writes such a line from its head, and then nothing else in the file fits."""
+    old = {m[4]: m for m in map(MAKES.fullmatch, was.split("\n")) if m}
+    said = [(bool(re.search(STAYS, x, re.I)), set(re.findall(r"\w+", x))) for x in re.split(r"(?<=[.;])\s+", change)]
+    stay = set().union(*(w for keep, w in said if keep)) - set().union(*(w for keep, w in said if not keep))
+    out = []
+    for line in now.split("\n"):
+        m = MAKES.fullmatch(line)
+        o = old.get(m[4]) if m else None
+        if o and line.strip() != o[0].strip() and coder_kt.open_ends(line) == coder_kt.open_ends(o[0]) and (m[4] in stay or m[7] == o[7] and m[4] not in change):
+            line = m[1] + o[0].strip()
+        out.append(line)
+    return "\n".join(out)
+
+
 def dropped(was, now, mine):
     """Conditions that stood in the place, are gone, and the points say nothing about it: the model wrote that line from its own head."""
     if re.search(AWAY, mine, re.I):
@@ -684,6 +726,10 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                     t.put(step["file"], [(lo, lo + now.count("\n"), again)])
                     log.append({"tool": "Edit", "args": {"by": "code, made twice"}, "told": "Taken out: " + " / ".join(x.strip() for x in now.split("\n") if x not in again.split("\n"))})
                     now = again
+                if not bad and (same := as_it_was(was, now, step["change"])) != now:
+                    t.put(step["file"], [(lo, lo + now.count("\n"), same)])
+                    log.append({"tool": "Edit", "args": {"by": "code, stays as it was"}, "told": "As it was: " + " / ".join(x.strip() for x in same.split("\n") if x not in now.split("\n"))})
+                    now = same
                 if not bad and (less := unasked(was, now, mine)) != now:
                     t.put(step["file"], [(lo, lo + now.count("\n"), less)])
                     log.append({"tool": "Edit", "args": {"by": "code, not asked for"}, "told": "Taken out: " + " / ".join(x.strip() for x in now.split("\n") if x not in less.split("\n"))})
