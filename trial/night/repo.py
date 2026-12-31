@@ -304,6 +304,8 @@ class Project:
         m = re.search(r"Unresolved reference '(\w+)'", msg)
         if m:
             name = m.group(1)
+            if name in ("weight", "align", "matchParentSize") and re.search(r"\." + name + r"\(", line):
+                return f".{name}(...) only works on something that stands directly in the {{ ... }} of a {'Box' if name == 'matchParentSize' else 'Row or Column'}. It needs no import. Here, take it out"
             owner = re.search(r"(\w+)\s*\.\s*" + name + r"\b", line)
             if owner:
                 members = self.members(owner.group(1))
