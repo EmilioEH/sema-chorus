@@ -12,12 +12,12 @@ ASK = """Emilio wrote about his Android app:
 
 You plan this change. A small helper writes the code, one step at a time. It sees only the lines of its step and what you say about it. It writes good code when it is told exactly what to do, and it can't decide anything or find anything.
 
-First decide, for yourself: What does he see and do today, and what then? Which lines do that today? What is the smallest change that gives him what he wrote, everywhere he meets it, and leaves the rest as it is? Is there a way back, and is it remembered, if he wants that?
+First decide, for yourself: What does he see and do today, and what then? Which lines do that today? What is the smallest change that gives him what he wrote, everywhere he meets it, and leaves the rest as it is? Undo, saving and the like work already for all there is. Only when something new can be switched on or off: how does he get back, and is it remembered, if he wants that?
 
 Then write the plan as JSON:
 "today": the way through the code today, from his touch to what he sees: which function calls which, and the line that decides it, with its number. Two or three short sentences, only what stands above.
 "sees": what he sees and can do when it is done. One or two sentences.
-"steps": 1 to 4 steps, as few as it takes, in an order in which the app builds after each one. Every step changes code. Leave out what only checks or keeps something, code does that afterwards. Names that a later step uses are made in an earlier one.
+"steps": 1 to 4 steps, as few as it takes, often one is enough, in an order in which the app builds after each one. Every step changes code. Leave out what only checks or keeps something, code does that afterwards. Names that a later step uses are made in an earlier one.
   "goal": what is different after this step. One sentence.
   "file": as it is written above.
   "first", "last": the lines that the helper writes anew, both included, by the numbers above. A whole piece of code that stands by itself, like a whole if, loop or call, 3 to 60 lines. Two places far apart are two steps, even in the same file.
