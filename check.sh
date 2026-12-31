@@ -32,7 +32,7 @@ older() { for _ in 1 2 3 4 5 6; do look; has "$1" && { echo "ok, further up: $1"
 older "Creating packing lists"
 tap "Projects"; tap "Recipe Box"; tap "Notes"; sees "Metric only"; shot note-kept; pages
 echo "=== the pearl opens"
-tap "Sema"; tap "Sema's pearl"; sees "Nothing yet"; shot pearl; tap "Close"
+tap "Sema"; tap "Sema's pearl"; sees "Nothing yet"; shot pearl; tap "Close the panel"; not "Nothing yet"
 echo "=== the switch"
 tap "Settings"; scroll "B does all the talking"; sees "Free memory now"; shot b-alone
 tap "A writes, B checks"; sees "Still missing: Qwen3.5 9B, 5.4 GB"; sees "Download Qwen3.5 9B"; shot a-missing; tap "B alone"; sees "B does all the talking"
