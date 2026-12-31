@@ -80,7 +80,7 @@ internal class WebCoder(
                 if (a is Action.Write || a is Action.Edit || a is Action.Delete) { emit(Work.Line(if (said.startsWith("ERROR:")) "A piece for ${file ?: (a as? Action.Edit)?.path ?: "the app"} didn't fit, so I left it out" else said.take(110))); if (!said.startsWith("ERROR:") && !said.startsWith("Already")) { wrote = true; changed = true } }
             }
             notes += (if (parsed.whole.isNotEmpty()) emptyList() else parsed.problems).map { "$it Your reply may have been too long. Write one file at a time, and shorter." }
-            if (changed) ownDay(ws)
+            if (changed) { ownDay(ws); named(ws) }
             val wrong = problems(ws) + (if (turn <= 4) (unwired(ws) + popups(ws)) - unwiredBefore.toSet() else emptyList())
             if (changed) fault1 = wrong.firstOrNull().orEmpty()
             if (wrong.isNotEmpty() && changed) { notes += "This is wrong now:\n" + wrong.joinToString("\n") { "- $it" }; emit(Work.Line("Not right yet: ${wrong.first().take(90)}")) }
@@ -293,7 +293,20 @@ internal class WebCoder(
             val root = ws.webRoot() ?: return listOf("There is no page: index.html is missing.")
             val all = root.walkTopDown().filter { it.isFile && it.extension in setOf("html", "js") }.associate { it.name to it.readText() }
             val made = all.values.flatMap { t -> Regex("\\bid\\s*[=:]\\s*\\\\?['\"`]([\\w-]+)").findAll(t).map { it.groupValues[1] } + Regex("setAttribute\\(\\s*['\"]id['\"]\\s*,\\s*['\"]([\\w-]+)").findAll(t).map { it.groupValues[1] } }.toSet()
-            return all.flatMap { (name, t) -> used.findAll(t).map { it.groupValues[1].ifEmpty { it.groupValues[2] } }.filter { it !in made }.distinct().map { "$name uses the id “$it”, and no element has it." } }
+            return all.flatMap { (name, t) -> asked(t).filter { it !in made }.map { "$name uses the id “$it”, and no element has it." } }
+        }
+        private val short = Regex("(?:const|let|var)\\s+(\\w+)\\s*=\\s*\\(?\\s*(\\w+)\\s*\\)?\\s*=>\\s*document\\.getElementById\\(\\s*\\2\\s*\\)|function\\s+(\\w+)\\s*\\(\\s*(\\w+)\\s*\\)\\s*\\{\\s*return\\s+document\\.getElementById\\(\\s*\\4\\s*\\)")
+        /** The ids that this code looks for, also through a short name for that, like at("total"). The examples it learns from have one. */
+        private fun asked(code: String): List<String> = (used.findAll(code).map { it.groupValues[1].ifEmpty { it.groupValues[2] } } +
+            short.findAll(code).map { it.groupValues[1].ifEmpty { it.groupValues[3] } }.toList().flatMap { n -> Regex("(?<![\\w.])$n\\(\\s*['\"]([\\w-]+)['\"]\\s*\\)").findAll(code).map { it.groupValues[1] } }).distinct().toList()
+        /** The page had <span class="total">, and app.js looked for the id "total". So a pushup counter showed nothing, and the model never saw why. When only one thing on the page has that name, it gets the id. */
+        fun named(ws: Workspace) {
+            val page = File(ws.workDir, "index.html").takeIf { it.isFile }?.readText() ?: return; var now = page
+            for (id in missing(ws).mapNotNull { Regex("the id “([\\w-]+)”").find(it)?.groupValues?.get(1) }.distinct()) {
+                val tag = Regex("<[a-z][\\w-]*(?=[^>]*\\bclass=[\"'](?:[^\"']*\\s)?${Regex.escape(id)}(?:\\s[^\"']*)?[\"'])(?![^>]*\\bid=)", RegexOption.IGNORE_CASE).findAll(now).toList().singleOrNull() ?: continue
+                now = now.replaceRange(tag.range, tag.value + " id=\"$id\"")
+            }
+            if (now != page) ws.write("index.html", now)
         }
         /** Everything asked for is there: each of the [files] was written to its end, or it said that it is done. */
         fun complete(text: String, files: List<String>) = "<done/>" in text || files.isNotEmpty() && files.all { f -> text.indexOf("<write path=\"$f\"").let { it >= 0 && text.indexOf("</write>", it) >= 0 } }

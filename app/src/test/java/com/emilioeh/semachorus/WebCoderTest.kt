@@ -462,4 +462,15 @@ class LifeTest {
         for (t in listOf("new Date().toISOString().split('T')[0]", "new Date().toISOString().slice(0, 10)", "new Date().toISOString().substring(0,10)", "new Date().toISOString().split(\"T\")[0]")) assertEquals("const today = new Date().toLocaleDateString('sv');", WebCoder.ownDay("const today = $t;"))
         for (t in listOf("item.at = new Date().toISOString();", "new Date(item.date).toISOString().slice(0, 10)", "Date.now()")) assertEquals(t, WebCoder.ownDay(t))
     }
+
+    @Test fun `a name that is only a class becomes the id that the code looks for`() {
+        val ws = Workspace(java.nio.file.Files.createTempDirectory("ids").toFile())
+        ws.write("index.html", "<body><span class=\"total\">0</span><p class=\"row\"></p><p class=\"row big\"></p><script src=\"app.js\"></script></body>")
+        ws.write("app.js", "const at = id => document.getElementById(id);\nat(\"total\").textContent = 3; at(\"row\").hidden = true; other.at(\"nope\");")
+        assertEquals(listOf("app.js uses the id “total”, and no element has it.", "app.js uses the id “row”, and no element has it."), WebCoder.missing(ws))
+        WebCoder.named(ws)
+        assertTrue("<span id=\"total\" class=\"total\">" in File(ws.workDir, "index.html").readText())
+        // Two things are a “row”, so nobody knows which one was meant.
+        assertEquals(listOf("app.js uses the id “row”, and no element has it."), WebCoder.missing(ws))
+    }
 }
