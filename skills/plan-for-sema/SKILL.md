@@ -44,7 +44,8 @@ Sema is a pair of small AI models that run on a phone. They cost nothing to use,
 
 **Steps**
 - 1 to 5 steps, in an order in which the app still builds after each one. What others use comes first.
-- One step is about one thing in one file. `lines` may name up to four places in that file, for example where a setting gets its key, is read and is used: `"120-148, 610-624, 987-989"`. At most 80 lines all together.
+- One step is about one thing in one file. `lines` may name up to four places in that file, for example where a setting gets its key, is read and is used: `"120-148, 610-624, 987-989"`. At most 80 lines all together. Name only lines that change. What Sema just has to see goes in `also`.
+- Best is one place for each step. Steps with three places, and steps that take a lot of old code out, failed most often so far (December 31: "zoom percent" and "menu side", both not finished).
 - Name things exactly: the function, the setting's key, the icon, the color. If the app has done the same kind of thing before, point there with `also` and say "do it like X".
 - Say what must stay. Say it when a size must not be fixed or must not fill the screen.
 - Imports are added by themselves. Never mention them.

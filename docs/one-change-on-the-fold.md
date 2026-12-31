@@ -51,7 +51,9 @@ The bench belongs in **this** repository, not in Cudo. Cudo is only read. The fi
 
 ## How long it would take
 
-Token counts are from the runs of December 31 in which Sema planned for itself (text box, group box). GitHub's times are from the same day. The Fold's speeds are measured for Qwen (2,000 read and 12 written a second). **Spark has never run on his Fold.** The guess is the speed of the other 4B model there, Qwen3.5 4B: 22 written a second.
+Token counts are from the runs of December 31 in which Sema planned for itself (text box, group box). GitHub's times are from the same day. The Fold's speeds are measured for Qwen (2,000 read and 12 written a second). Spark ran on his Fold for the first time that same day: about 2,000 read and 23 to 26 written a second on the AI chip, loaded in 3.3 seconds, 1 GB of memory free at the fullest with many other apps open. That test stopped for heat before its real question, after speed tests in a row without breaks.
+
+**With a plan from outside, only Qwen was needed so far.** The five right map pills were all written by Qwen 9B (a mistake in our code had both writers be the checker's model). Worked out from those runs, one change of that size is 4 to 13 minutes of thinking on the Fold and a guessed 8 to 12 minutes on GitHub, so about 15 to 25 minutes before any breaks for heat.
 
 | | Thinking on the phone | Building and trying on GitHub |
 |---|---|---|
@@ -72,27 +74,21 @@ On test computers, thinking and building together, a finished change took 14 to 
 
 ## What nobody knows yet
 
-1. **Does Spark give right answers on the AI chip?** Qwen3.5 had a fault there until shared memory was turned off. Spark is built differently and newer.
-2. **How fast it is there, and how much memory it takes.** The file is the kind the chip needs (Q4_0).
+1. **Do both models give right answers on the AI chip to questions of this size?** Qwen3.5 had a fault there until shared memory was turned off.
+2. **If Spark is needed at all** when the plan comes from outside.
 3. **Heat.** Ten minutes of steady work brought Qwen to "very hot". Here the phone rests while GitHub builds, about a third of the time.
 4. **How long loading takes.** Two to four loads for each round.
 5. **If Android lets the app work for half an hour** with the screen off.
 6. **How good the way of working is on changes it has never seen.** The score on the three locked changes comes first.
 
-## The smallest test that settles 1 to 4
+## The test on his Fold
 
-One new entry in **Sema Test** (`speedtest/`), about 10 minutes on his phone, no new kind of app:
-
-1. The usual speed test for Spark: reading, writing, memory, on the AI chip and on the processor.
-2. **The real thing:** llama-server with Spark gets a real question about the text box change, three times. It notes the seconds and the heat, and code checks if the edits can be used. This also shows if the answer form and the limit on thinking work on the chip.
-3. Load Qwen, ask the question of step 2, load Spark again. That times the turns.
-
-He would download 2.4 GB for it, and 5.4 GB for Qwen if Sema Test doesn't have it any more. If Spark fails on the AI chip, the same test shows how it does on the processor. For Qwen3.5 4B that was 18 instead of 22 written a second, so writing would hold up, but reading a question of 5,000 tokens would take most of a minute instead of two seconds.
+`speedtest/` with `-Pspark=1` builds its own small app. Qwen gets the six questions of one whole change (the four steps of the map pill, finding a reason, mending), as the bench asks them, with at least 30 seconds of rest between them, as when GitHub builds. When the phone gets very hot, it rests until it has cooled down. At Android's "critical" level, or 43 °C at the battery, the test stops. Code checks every answer: as many pieces as asked for, the same brackets as the old place, the names that the step gives. If Spark's file is there from the first test, it gets the same questions afterwards. The first version began with speed tests in a row and the processor at full load, and was too hot before the question that mattered.
 
 ## In what order
 
 1. Score the way of working on the three locked changes (night shift).
-2. The Spark test in Sema Test. It can go to him at any time, it doesn't wait for 1.
+2. The test on his Fold. It can go to him at any time, it doesn't wait for 1.
 3. The bridge, tried first with a computer that plays the phone.
 4. The bridge in the app, on his Fold, with **one real wish that he picks**. The result is a build to install. Only if he keeps it does a branch with it go to Cudo.
 5. The rest in the app: start it from the chat at night, wake up to it.

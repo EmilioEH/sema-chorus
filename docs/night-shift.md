@@ -35,7 +35,7 @@ The checker never sees the code or the hidden tests, and the coder never sees th
 - Spark often knows the fix and then reads once more. After a few looks the only thing it can answer with is an edit. When code can name the lines, one look is enough, code reminds it of the lines it forgot, and checks again by itself.
 - It also goes in circles: too wide, too narrow, too wide. Code refuses an edit that brings back what the last check complained about.
 - For wishes about Cudo's own helper a stand-in answers at once with made-up names. Then the tour can see when the helper is asked and where its answer goes.
-- Free GitHub computers read about 100 times slower than the Fold's AI chip did with Qwen. 100 minutes there are roughly 10 on the phone (an estimate: Spark was never run on the Fold).
+- Free GitHub computers read about 100 times slower than the Fold's AI chip did with Qwen. 100 minutes there are roughly 10 on the phone (an estimate). Spark on the Fold: about 2,000 read and 23 to 26 written a second.
 - On the phone the model file has to be Q4_0. The same file is also the fastest on a computer.
 
 - **The map changed everything.** Without it Spark spent most of its hours looking for the place, and often picked a wrong one. With it the 28 lines that size a text box are the first thing it reads, out of 30,000. Six tries without the map (GitHub, Dec 30): one finished, five were still at it after three and a half hours. With the map and whole versions: two versions of the text box, both 4 of 4, written in the first 10 minutes (one run on a faster computer, a tuning job).
@@ -45,7 +45,7 @@ The checker never sees the code or the hidden tests, and the coder never sees th
 - Models like to repeat the lines that come after the ones they replace. Code sees that and leaves them out.
 - The checker needs normal things said out loud. It called a right text box wrong because words wrap in a narrow box, until the tour said that this is how text works.
 
-- **How a small model has to answer decides more than which model it is** (December 31, the map pill, planned by a fresh Claude, Spark 4B writing). As edits in JSON with line numbers: 0 of 5, stuck in step 1 of 4 for 38 minutes. As "write this one place of the file anew", in one plain block of code and without thinking first: all four steps built on the first answer, 6 minutes.
+- **How a small model has to answer matters a lot** (December 31, the map pill, planned by a fresh Claude). As edits in JSON with line numbers, Spark 4B writing: 0 of 5, stuck in step 1 of 4 for 38 minutes. As "write this one place of the file anew", in one plain block of code and without thinking first: all four steps built on the first answer, 6 minutes. **But the model had changed too:** since 4:47 AM a mistake in `series.py` gave every step of a planned job to Qwen 9B, whatever the job said. So this is Qwen's result, and how much of it is the form and how much the model is still open.
 - Every answer from a clean page. With its own wrong answer in front of it, a small model writes the same thing again. When only a few lines don't build, it gets just those lines.
 - Code compares the step with the new code: names in quotes, calls, icons and sizes that the step names have to be in it, and what the step says not to use may not be in it. What is missing becomes a small step on top of the code so far.
 - Code shows how the app already writes the things a step names (Row, Icon, the setting). That stops invented functions.
@@ -66,7 +66,7 @@ The checker never sees the code or the hidden tests, and the coder never sees th
 
 Self-planned (Qwen plans, Spark writes, tuning jobs, one run each unless it says more): group box 3 of 3 (from a plan made one run earlier), text box 4 of 4 in 20 minutes on its first plan. Map pill: folds and is remembered, but 2 of 5. Blank name, four files: not right yet.
 
-Planned map pill (a tuning job, and the skill was written after seeing it fail, so not a fair score): first full try 0 of 5; after the change above five clean starts, all 5 of 5: 14 minutes on one computer, 19, 26, 36 and 65 minutes on GitHub's slower ones.
+Planned map pill (a tuning job, and the skill was written after seeing it fail, so not a fair score): first full try 0 of 5; after the change above, with Qwen 9B writing (not Spark, see above), five clean starts, all 5 of 5: 14 minutes on one computer, 19, 26, 36 and 65 minutes on GitHub's slower ones.
 
 The checker on versions we know (tuning jobs, Dec 30, so not a fair score): text box 8 of 8 and the real map pill 4 of 4 with the last wording, group box 9 of 9 and broken map pills 7 of 7 one wording earlier, blank name 0 of 3 (no helper on the test phone).
 
