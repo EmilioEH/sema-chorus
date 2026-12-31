@@ -84,7 +84,7 @@ def write(task, ws, start, llm_for, checker_for, brief, ways, old, log, out, mos
         t = coder.Try(task, ws, me, log, brief=brief, old=old)
         messages = [{"role": "system", "content": SYSTEM},
                     {"role": "user", "content": ASK.format(request=task["request"], facts=t.facts(), where="".join(brief))}]
-        looked = 0
+        looked, cut = 0, False
         while v.rounds <= fixes:
             r = me.chat(messages, schema=SCHEMA, max_tokens=3500, think=1500, role="draft", temperature=0.7, effort="low")
             d = M.load(r["content"])
@@ -96,6 +96,11 @@ def write(task, ws, start, llm_for, checker_for, brief, ways, old, log, out, mos
                 messages.append({"role": "user", "content": look_up(t.repo, d["look"]) + "\n\nNow write the edits."})
                 continue
             v.sees = d.get("sees") or v.sees
+            if not d.get("edits") and r["thoughts"] and not cut:
+                # The time to think ran out before the edits: go on from the notes instead of starting over.
+                cut = True
+                messages.append({"role": "user", "content": f"There is no edit in it. This is how far you had thought:\n{r['thoughts'][-2500:]}\n\nThat is enough thinking. Write the edits now."})
+                continue
             refused = []
             for i, e in enumerate(d.get("edits") or [], 1):
                 args = {"file_path": e.get("file", ""), "old_string": e.get("old_string", ""), "new_string": e.get("new_string", "")}

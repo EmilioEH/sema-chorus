@@ -224,6 +224,18 @@ def scripts(a, d, most=8):
     return [s for s in out if not any(k != s and k[:len(s)] == s for k in out)][:most + 2]
 
 
+def _around(rows, n, first):
+    """The lines that open what line n stands in: the loop, the if."""
+    depth, out = len(rows[n - 1]) - len(rows[n - 1].lstrip()), []
+    for k in range(n - 1, first, -1):
+        row = rows[k - 1]
+        if row.strip() and len(row) - len(row.lstrip()) < depth:
+            depth = len(row) - len(row.lstrip())
+            if row.rstrip().endswith(("{", "->", "(")):
+                out.append(k)
+    return out
+
+
 def brief(a, d, lines=200):
     """What the coder starts with: (what happens at that touch today and where, the code that runs there)."""
     if not d or not (d["ways"] or d["part"]):
@@ -277,6 +289,7 @@ def brief(a, d, lines=200):
         show = set(range(lo, hi + 1))
         if hi - lo > 40:  # of a long one only what ran, and the lines around it
             show = {n for h in [*hit, x["line"]] for n in range(max(lo, h - 2), min(hi, h + 2) + 1)} | {hi}
+            show |= {n for h in hit if (f, h) in marks for n in _around(rows, h, lo)}
             seen = sorted(show)
             show |= {n for p, q in zip(seen, seen[1:]) if q - p <= 13 for n in range(p, q)}  # a small gap only raises questions
         if len(show) > left:

@@ -365,6 +365,30 @@ class Series(unittest.TestCase):
         self.assertTrue(any("sees a pill" in text for role, text in asked if role == "coder"))
 
 
+class DraftTest(unittest.TestCase):
+    def test_goes_on_from_its_own_notes(self):
+        from .. import draft
+        ws = project()
+        said = [{"thoughts": "The label must grow by one", "content": json.dumps({"sees": "He sees another number.", "look": [], "edits": []})},
+                {"thoughts": "", "content": json.dumps({"sees": "He sees another number.", "look": [], "edits": [{"file": "MiniMap.kt", "old_string": "Text(label)", "new_string": "Text(label + 1)"}]})}]
+        asked = []
+
+        class Writer(Fake):
+            def __init__(self):
+                pass
+
+            def chat(self, messages, **kw):
+                asked.append(messages[-1]["content"])
+                return {"finish": "stop", "used": 10, "tool_calls": [], **said.pop(0)}
+
+        with mock.patch.object(draft, "_try_out", return_value=(True, "fine", "fine")), mock.patch.object(draft.tester, "judge_each", return_value={"works": True, "problems": []}):
+            out = {}
+            v = draft.write({"request": "r", "kind": "android", "id": "t"}, ws, ws.snapshot(), Writer, Writer, ("", ""), [], None, [], out, most=1)
+        self.assertTrue(v.yes)
+        self.assertEqual(v.rounds, 1)
+        self.assertIn("The label must grow by one", asked[1])
+
+
 class EchoTest(unittest.TestCase):
     FILE = "fun a(x: Int): Int {\n    var n = x\n    if (x > 1) {\n        n = 2\n    } else if (x < 0) {\n        val k = 3\n        n = k * 2\n    }\n    return n\n}\n"
 
