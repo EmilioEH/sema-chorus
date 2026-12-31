@@ -839,6 +839,14 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual(ok, kt.hoist_consts("", ok))
         self.assertEqual('const val S = 1\nfun a() {\n}', kt.hoist_consts("", 'const val S = 1\nfun a() {\n    const val S = 1\n}'))
 
+    def test_a_condition_that_is_gone_is_told(self):
+        from night import planned
+        was = "if (a.on) {\n    open = true\n} else if (picked.isEmpty() && wide == null) {\n    open = false\n}"
+        now = "if (a.on) {\n    open = false\n} else {\n    open = true\n}"
+        self.assertEqual(["} else if (picked.isEmpty() && wide == null) {"], planned.dropped(was, now, "1. When it starts, set open to false."))
+        self.assertEqual([], planned.dropped(was, now, "1. Forget about wide, set open to false."))
+        self.assertEqual([], planned.dropped(was, was.replace("true", "false", 1), "1. Set open to false."))
+
     def test_a_block_that_nobody_asked_for_goes(self):
         from night import planned
         was = "fun Rail() {\n    StyleRail(\n        look = l,\n    )\n}"

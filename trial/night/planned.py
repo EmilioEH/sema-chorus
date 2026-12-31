@@ -581,6 +581,20 @@ def lost(was, now, text):
     return out
 
 
+def dropped(was, now, mine):
+    """Conditions that stood in the place, are gone, and the points say nothing about it: the model wrote that line from its own head."""
+    if re.search(AWAY, mine, re.I):
+        return []
+    flat, out = re.sub(r"\s+", "", now), []
+    for line in was.split("\n"):
+        m = re.search(r"\b(?:if|when|while) \((.*)\)", line.split("//")[0])
+        if m and re.sub(r"\s+", "", m[1]) not in flat:
+            names = {w for w in re.findall(r"\w*[a-z]\w*", m[1]) if not re.search(rf"\b{w}\b", now)}
+            if names and not any(re.search(rf"\b{w}\b", mine) for w in names):
+                out.append(line.strip())
+    return out
+
+
 def put_back(was, now, gone):
     """The new place with the lost lines where they were: right behind the last old line that is still there."""
     old, new = was.split("\n"), now.split("\n")
@@ -682,6 +696,9 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                 elif not bad and go < 2 and (gone := missing("\n".join(re.sub(r"^\d+\. ", "", x) for x in mine.split("\nGood to know:")[0].split("\n")), now + "\n" + "\n".join(re.findall(r"^.*const val .*$", t.ws.read(step["file"]), re.M)))):
                     t.ws.restore(here)
                     bad = "Not in it: " + ", ".join(n for _, ns in gone for n in ns) + "."
+                elif not bad and go < 1 and (gone := dropped(was, now, mine)):
+                    t.ws.restore(here)
+                    bad = "These lines are gone, and nobody asked for that. Keep them as they were: " + " / ".join(gone)
                 if not bad or bad == SAME and go:
                     bad = ""
                     break
