@@ -55,7 +55,7 @@ class ServerTest {
         thinker.answer("tiny.gguf", body("Say hi.", 5))
         val pid = File(context.cacheDir, "server/pid").readText().trim(); val port = File("/proc/$pid/cmdline").exists()
         assertTrue("the server runs in a process of its own", port && pid.toInt() != android.os.Process.myPid())
-        val err = File(context.cacheDir, "server/err").readText(); val at = Regex("127\\.0\\.0\\.1:(\\d+)").find(err)!!.groupValues[1]
+        val err = File(context.cacheDir, "server/err").readText(); val at = Regex("listening on http://(?:127\\.0\\.0\\.1|localhost):(\\d+)").find(err)!!.groupValues[1]
         val c = URI("http://127.0.0.1:$at/v1/chat/completions").toURL().openConnection() as java.net.HttpURLConnection
         c.requestMethod = "POST"; c.doOutput = true; c.setRequestProperty("Content-Type", "application/json"); c.outputStream.use { it.write(body("hi", 5).toByteArray()) }
         assertEquals(401, c.responseCode); assertFalse("the key isn't in the log", Regex("[0-9a-f]{48}").containsMatchIn(err))
