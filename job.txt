@@ -1,0 +1,6 @@
+   0.5 min  YOU   make me an app that helps me remember what i put in the freezer, like what it is and when i put it in
+   1.0 min  SEMA  Tell me about the last time you found something in the freezer. What was it?  [Just build it]
+   2.3 min  YOU   I find a bag in there and have no idea how old it is
+   2.3 min  SEMA  It sounds like you need to know what's in there and when. I'd open on a list of everything in the freezer, showing the item and the date it went in. Should it let you add items by voice or by typing?  [Voice input, Typing, Just build it]
+   2.3 min  YOU   The oldest things
+   2.3 min  SEMA  That's enough to go on. Should I write the plan for Freezer Tracker?  [Just build it, Not yet]
