@@ -47,7 +47,7 @@ internal class WebCoder(
     suspend fun FlowCollector<Work>.edit(ws: Workspace, step: Step, job: Job, project: Project, change: Boolean, shown: String = "") {
         val seed = job.id + 1_000 * shake++
         val owned = step.ownedPaths.toSet().ifEmpty { null }
-        val begin = snapshot(ws); val unwiredBefore = unwired(ws)
+        val begin = snapshot(ws); val unwiredBefore = unwired(ws) + popups(ws)
         var told = ""; var lastReply = ""; var lastProblem = ""; var same = 0; var rewrite = !change; var changed = false; var askedAgain = false; var fault1 = ""
         for (turn in 1..8) {
             val ask = buildString {
@@ -57,7 +57,7 @@ internal class WebCoder(
                 appendLine("Your step: ${step.title}\n${step.instructions}")
                 appendLine(when {
                     change -> "Change only what the request needs. Everything else in the app has to stay and keep working. Use <edit> with a <find> and a <replace>: a few lines of old text copied exactly from the files above, and the new text. Leave out every file that stays the same. Add no list, section or button that wasn't asked for."
-                    "app.js" in step.ownedPaths -> "Use <write>, and not <edit>. Write index.html and app.js, both whole, in one reply. First index.html, then app.js. Every id that app.js uses has to be in index.html. Show results on the page and not with alert(). What starts hidden, app.js has to show again. Keep it short: only what the request needs. style.css comes in the next step."
+                    "app.js" in step.ownedPaths -> "Use <write>, and not <edit>. Write index.html and app.js, both whole, in one reply. First index.html, then app.js. Every id that app.js uses has to be in index.html. Show results on the page and not with alert(). Read what the user types from boxes on the page and never with prompt() or confirm(). What starts hidden, app.js has to show again. Keep it short: only what the request needs. style.css comes in the next step."
                     else -> "Use <write path=\"${step.ownedPaths.first()}\"> to write ${step.ownedPaths.joinToString()} whole, once, and no other file. Use the ids and classes from the files above, and don't change those files. Large text and buttons, clear results, dark text on a light page or the other way round."
                 })
                 if (told.isNotEmpty()) appendLine("\nYour last try, and what came of it:\n$told")
@@ -79,7 +79,7 @@ internal class WebCoder(
             }
             notes += (if (parsed.whole.isNotEmpty()) emptyList() else parsed.problems).map { "$it Your reply may have been too long. Write one file at a time, and shorter." }
             if (changed) ownDay(ws)
-            val wrong = problems(ws) + (if (turn <= 4) unwired(ws) - unwiredBefore.toSet() else emptyList())
+            val wrong = problems(ws) + (if (turn <= 4) (unwired(ws) + popups(ws)) - unwiredBefore.toSet() else emptyList())
             if (changed) fault1 = wrong.firstOrNull().orEmpty()
             if (wrong.isNotEmpty() && changed) { notes += "This is wrong now:\n" + wrong.joinToString("\n") { "- $it" }; emit(Work.Line("Not right yet: ${wrong.first().take(90)}")) }
             val todo = if (change || !changed) emptyList() else snapshot(ws).let { now -> step.ownedPaths.filter { now[it] == begin[it] } }
@@ -372,6 +372,9 @@ internal class WebCoder(
             return unset + unused
         }
 
+        /** A pop-up that asks for a name looks like a warning from the phone, and the page check can't type into it. */
+        fun popups(ws: Workspace): List<String> = ws.list(limit = 40).filter { it.endsWith(".js") && it != "kit.js" }.filter { Regex("(?<![\\w.])(window\\.)?(prompt|confirm)\\(").containsMatchIn(File(ws.workDir, it).readText()) }.map { "$it asks with a pop-up, prompt() or confirm(). Put a text box with a button on the page instead, and read its value" }
+
         fun problems(ws: Workspace) = ws.staticSyntaxCheck() + missing(ws) + Kit.unknown(ws) + lost(ws)
 
         fun snapshot(ws: Workspace): Map<String, String> = ws.list(limit = 200).filter { it.substringAfterLast('.') in setOf("html", "js", "css", "json", "svg", "txt", "md") }.associateWith { File(ws.workDir, it).readText() }
@@ -410,6 +413,9 @@ internal class WebCoder(
                 "Things that come back: every entry has a name, after how many days it is due again (a number box, filled in with 7) and the day it was last done, made with kit.today(). It is due on kit.addDays(item.last, item.every), and kit.due(that day) writes “today”, “2 days late” or “in 3 days”. items.sort((a, b) => kit.daysBetween(b.due, a.due)) puts what is due first at the top. One button on every entry, like “Watered”, sets item.last = kit.today(). A new entry that was never done is due today.",
             Regex("\\b(lists?|check(ing|ed|s)? .{0,25}\\boff|notes?|ideas?|items?|collect\\w*|remember|entries)\\b", RegexOption.IGNORE_CASE) to
                 "Lists: keep the list in one variable for the whole page (let items = kit.load(\"items\", []);) and never load a second copy inside a function. Every add, check and delete changes that one variable, saves it with kit.save and draws the list again. Give every entry its own id with kit.newId() and find it by that id, because two entries can have the same name. A check box shows what is saved, and changing it saves.",
+            // A gift list had one box for all, "Save All", and no place to type an idea for Mom.
+            Regex("\\b(for|by|per|each|every|which|whose) (people|persons?|friends?|family|kids?|child|members?|rooms?|shops?|stores?|trips?|clients?|guests?)\\b", RegexOption.IGNORE_CASE) to
+                "Lists inside a list: every person (or room, or shop) has a name, an id and its own list, like {id: kit.newId(), name: \"Mom\", ideas: []}. The page first shows the names, with a box and an Add button for a new one. Tapping a name opens it: the name on top, a Back button, a box and an Add button for a new entry, and the entries of that one only. Keep the id of the open one in a variable (let openId = null;) and draw the page from it.",
             Regex("\\b(bill|tip|price|cost|money|pay|budget|dollars?|split)\\b|\\$", RegexOption.IGNORE_CASE) to
                 "Money: kit.money(12.5) writes 12.50, and you put the sign in front.",
             Regex("\\b(count(er|ing)?|sets|tally|how (many|much))\\b", RegexOption.IGNORE_CASE) to

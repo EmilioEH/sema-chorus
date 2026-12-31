@@ -125,6 +125,11 @@ class WebCoderTest {
         val now = WebCoder.lifted(js); assertTrue(now, now.startsWith("const addBtn = document.getElementById(\"add\");\nlet items")); assertEquals(now, WebCoder.lifted(now))
         val fine = "const go = document.getElementById(\"go\");\ngo.addEventListener(\"click\", run);\ndocument.addEventListener(\"x\", run);"; assertEquals(fine, WebCoder.lifted(fine))
     }
+    @Test fun `people with their own ideas are a list inside a list, and nothing pops up`() {
+        assertTrue(WebCoder.knowHow("somewhere to keep gift ideas for people").any { "Lists inside a list" in it }); assertTrue(WebCoder.knowHow("split a bill").none { "Lists inside a list" in it })
+        val ws = Workspace(java.nio.file.Files.createTempDirectory("gifts").toFile()); ws.initWebStarter("Gifts"); ws.write("app.js", "add.onclick = () => save(prompt('Name?'));")
+        assertEquals(1, WebCoder.popups(ws).size); ws.write("app.js", "add.onclick = () => save(box.value);\nitem.prompt(1);"); assertEquals(emptyList<String>(), WebCoder.popups(ws))
+    }
     @Test fun `what is read has to be set, and every box has to do something`() {
         val ws = Workspace(java.nio.file.Files.createTempDirectory("gifts").toFile()); ws.initWebStarter("Gifts")
         ws.write("index.html", "<input type=\"text\" id=\"add-person-input\"><button id=\"add\">Add</button><div id=\"list\"></div><script src=\"kit.js\"></script><script src=\"app.js\"></script>")
