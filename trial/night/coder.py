@@ -522,22 +522,28 @@ class Try:
             told, n = self.tour()
             told = re.sub(r'\+ \[(\w+)\] ("[^"]*")', r'then there is a \1 \2 that was not there before', told)
             report += "\n\nWhat he would notice:\n" + told
-            big = self.stretched() if re.search(r"[Ss]omething new.* lies over", told) else []
-            if big:
-                self.again, self.pinned, self.named = 0, True, [b.split(": ", 1)[1] for b in big]
-                self.no_fill = 3
-                report += "\nThe likely reason, in your own new lines:\n" + "\n".join(big) + "\nfillMax... stretches a part as far as it can, here over the whole screen. Take it out, or give the part a width and height of its own. Make that edit first."
-            tight = self.stretched(FIXED) if not big and "don't fit in their place" in told else []
-            if tight:
-                self.again, self.pinned, self.named = 0, True, [b.split(": ", 1)[1] for b in tight]
-                self.no_fill = 3
-                report += "\nThe likely reason, in your own new lines:\n" + "\n".join(tight) + "\nA fixed width or height leaves too little room for the words, their icon and the padding. Delete those .width and .height pieces and put nothing in their place: without them a part is as big as what is in it. (Not fillMax..., that stretches it over the whole screen.) Make that edit first."
-            grows = [l for l in self.stretched(r"\*=|\*\s*(?:\w+\.)?(?:w|h|width|height|size)\b|\b(?:w|h|width|height|size)\s*\*|/\s*(?:\w+\.)?(?:w|h|width|height|size)\b") if not re.match(r"[*/]", l.split(": ", 1)[1])] if not big and not tight and ", far too much" in told else []
-            if grows:
-                self.pinned = True
-                report += "\nThe likely reason, in your own new lines:\n" + "\n".join(grows) + "\nThis works out the new size from the size it already has, so it grows again at every small move of the finger. Take the size straight from where the finger is, for each side on its own, with limits that are sizes too. Make that edit first."
-            if not n:
-                report += "\nSo nothing on the screen leads to what you made. If it needs a button or a tap to start, that is missing: it has to be there on the screen as he sees it when he opens the app."
+            report += self.hints(told, n)
+        return report
+
+    def hints(self, told, n):
+        """What code can say about the reason when the app does something odd: the very lines, and what to do with them."""
+        report = ""
+        big = self.stretched() if re.search(r"[Ss]omething new.* lies over", told) else []
+        if big:
+            self.again, self.pinned, self.named = 0, True, [b.split(": ", 1)[1] for b in big]
+            self.no_fill = 3
+            report += "\nThe likely reason, in your own new lines:\n" + "\n".join(big) + "\nfillMax... stretches a part as far as it can, here over the whole screen. Take it out, or give the part a width and height of its own. Make that edit first."
+        tight = self.stretched(FIXED) if not big and "don't fit in their place" in told else []
+        if tight:
+            self.again, self.pinned, self.named = 0, True, [b.split(": ", 1)[1] for b in tight]
+            self.no_fill = 3
+            report += "\nThe likely reason, in your own new lines:\n" + "\n".join(tight) + "\nA fixed width or height leaves too little room for the words, their icon and the padding. Delete those .width and .height pieces and put nothing in their place: without them a part is as big as what is in it. (Not fillMax..., that stretches it over the whole screen.) Make that edit first."
+        grows = [l for l in self.stretched(r"\*=|\*\s*(?:\w+\.)?(?:w|h|width|height|size)\b|\b(?:w|h|width|height|size)\s*\*|/\s*(?:\w+\.)?(?:w|h|width|height|size)\b") if not re.match(r"[*/]", l.split(": ", 1)[1])] if not big and not tight and ", far too much" in told else []
+        if grows:
+            self.pinned = True
+            report += "\nThe likely reason, in your own new lines:\n" + "\n".join(grows) + "\nThis works out the new size from the size it already has, so it grows again at every small move of the finger. Take the size straight from where the finger is, for each side on its own, with limits that are sizes too. Often the lines right above already work that size out: then use it as it is. Make that edit first."
+        if not n:
+            report += "\nSo nothing on the screen leads to what you made. If it needs a button or a tap to start, that is missing: it has to be there on the screen as he sees it when he opens the app."
         return report
 
     def tour(self):

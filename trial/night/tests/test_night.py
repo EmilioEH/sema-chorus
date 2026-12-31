@@ -365,6 +365,23 @@ class Series(unittest.TestCase):
         self.assertTrue(any("sees a pill" in text for role, text in asked if role == "coder"))
 
 
+class EchoTest(unittest.TestCase):
+    FILE = "fun a(x: Int): Int {\n    var n = x\n    if (x > 1) {\n        n = 2\n    } else if (x < 0) {\n        val k = 3\n        n = k * 2\n    }\n    return n\n}\n"
+
+    def cut(self, old, new):
+        at = self.FILE.index(old)
+        return self.FILE[:at] + Project._no_echo(self.FILE, at, at + len(old), new) + self.FILE[at + len(old):]
+
+    def test_lines_that_follow_anyway(self):
+        old = "    if (x > 1) {\n        n = 2\n    } else if (x < 0) {"
+        got = self.cut(old, "    if (x > 1) {\n        n = 5\n    } else if (x < 0) {\n        val k = 3\n        n = k * 2\n    }")
+        self.assertEqual(got, self.FILE.replace("n = 2", "n = 5"))
+
+    def test_a_real_change_stays(self):
+        self.assertEqual(self.cut("        n = 2", "        n = 2\n        n += 1"), self.FILE.replace("n = 2\n", "n = 2\n        n += 1\n"))
+        self.assertEqual(self.cut("    var n = x", "    var n = x\n    if (x == 0) {\n        return 0\n    }"), self.FILE.replace("var n = x\n", "var n = x\n    if (x == 0) {\n        return 0\n    }\n"))
+
+
 class AtlasTest(unittest.TestCase):
     CODE = """package a.b
 

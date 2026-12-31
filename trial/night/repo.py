@@ -113,11 +113,14 @@ class Project:
                 return False, "That old_string is not in the file, so nothing was changed." + self._nearest(path, text, old)
             a, b, shift = hit
             new = self._shift(new, shift)
+            new = self._no_echo(text, a, b, new)
             after = text[:a] + new + ("\n" if text[a:b].endswith("\n") and not new.endswith("\n") else "") + text[b:]
         elif n > 1 and not every:
             at = [text[:m.start()].count("\n") + 1 for m in re.finditer(re.escape(old), text)]
             return False, f"old_string is in the file {n} times (lines {', '.join(map(str, at[:8]))}). Add more lines around it, so it fits only one place."
         else:
+            if not every:
+                new = self._no_echo(text, text.index(old), text.index(old) + len(old), new)
             after = text.replace(old, new) if every else text.replace(old, new, 1)
         return self._save(path, text, after)
 
@@ -127,6 +130,31 @@ class Project:
         if exists and before.count("\n") > 150 and content.count("\n") < before.count("\n") * 0.8:
             return False, f"{path} already has {before.count(chr(10)) + 1} lines, and this would throw most of them away. Use Edit."
         return self._save(path, before, content if content.endswith("\n") else content + "\n")
+
+    @staticmethod
+    def _no_echo(text, a, b, new):
+        """new_string often goes on with lines that already follow the old ones, or starts with lines from before them.
+        Then they would stand there twice, so they are taken out: two lines or more always, one only when the brackets need it."""
+        whole = lambda n: kt.bracket_problem(text[:a] + n + text[b:]) is None
+        solid = lambda ls: sum(len(l) > 3 for l in ls)
+        rows = new.split("\n")
+        while rows and not rows[-1].strip():
+            rows.pop()
+        strip = lambda ls: [l.strip() for l in ls]
+        after = strip(text[b:].lstrip("\n").split("\n")[:60]) if text[b:b + 1] == "\n" or text[b - 1:b] == "\n" else []
+        before = strip(text[:a].rstrip(" ").removesuffix("\n").split("\n")[-60:]) if a == 0 or text[:a].rstrip(" ").endswith("\n") else []
+        fine = whole(new)
+        for k in range(min(len(rows) - 1, len(after)), 0, -1):
+            if strip(rows[-k:]) == after[:k] and (solid(after[:k]) >= 2 or not fine) and (fine or whole("\n".join(rows[:-k])) or k > 1):
+                cut = "\n".join(rows[:-k])
+                if whole(cut) or not fine:
+                    return cut + ("\n" if text[b - 1:b] == "\n" else "")
+        for k in range(min(len(rows) - 1, len(before)), 0, -1):
+            if strip(rows[:k]) == before[-k:] and (solid(before[-k:]) >= 2 or not fine):
+                cut = "\n".join(rows[k:])
+                if whole(cut):
+                    return cut + ("\n" if text[b - 1:b] == "\n" else "")
+        return new
 
     @staticmethod
     def _close_else(before, after):

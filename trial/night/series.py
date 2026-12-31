@@ -6,7 +6,7 @@ import json
 import pathlib
 import time
 
-from . import app, atlas, coder, examples, model as M, tester
+from . import app, atlas, coder, draft, examples, model as M, tester
 from .run import Live
 
 SPEC_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["now", "after", "same"], "properties": {
@@ -60,13 +60,13 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
         found = examples.similar(task["bare"], task["start_commit"], task["request"] + " " + spec)
         if found:
             notes = "Past changes to this app that may help. They show how this app does things:\n" + "\n\n".join(found) + "\n"
-    brief = ("", "")
+    brief, ways = ("", ""), []
     if options.get("atlas") and options.get("old"):
         # Code uses the app as it is and draws a map of it, a model points at the place he means, and the coder starts there.
         chart = atlas.draw(ws.work, options["old"], log)
         if chart:
             out["picked_ways"] = d = atlas.pick(chart, task["request"], llm(options.get("checker") or names[0]))
-            brief = atlas.brief(chart, d)
+            brief, ways = atlas.brief(chart, d), atlas.scripts(chart, d)
     past = examples.Past(task["bare"], task["start_commit"]) if options.get("past") and task.get("bare") else None
     failed = []
     best = None
@@ -95,6 +95,21 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
                 if options.get("go_on"):
                     t.extra = "\n\nYou already worked on this.\nYour note:\n" + note + "\n\nYour change so far:\n" + t.change() + "\n\nThe last check said: " + t.t_check() + t.changed_code()
                     t.stats["restarts"] += 1
+                    rec["end"] = t.run()
+            elif options.get("drafts") and brief[0]:
+                v = draft.write(task, ws, start, lambda: llm(maker, minutes=60), lambda: llm(checker), brief, ways, options["old"], log, rec, most=options["drafts"])
+                ws.restore(v.files if v else start)
+                rec["draft"] = {"n": v.n, "yes": v.yes, "ok": v.ok} if v else None
+                me = llm(maker, minutes=options.get("try_minutes", 120))
+                t = coder.Try(task, ws, me, log, spec=spec, notes=said, limit=options.get("limit", 26_000), past=past, old=options.get("old"), brief=brief)
+                passed, report = t.check() if v else (False, "")
+                if v and v.yes and passed:
+                    t.summary, rec["end"] = v.sees, "a version that works"
+                else:
+                    if v:
+                        t.extra = ("\n\nYou already worked on this.\n\nYour change so far:\n" + t.change()[:9000] + "\n\nThe last check said: " + report[:2500]
+                                   + ("\nWhat he would notice:\n" + v.told[:4000] if v.told else "") + ("\nWhat is wrong with that:\n" + "\n".join("- " + p for p in getattr(v, "problems", [])) if not v.yes else "") + t.changed_code())
+                        t.stats["restarts"] += 1
                     rec["end"] = t.run()
             else:
                 rec["end"] = t.run()

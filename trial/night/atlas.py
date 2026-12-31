@@ -192,6 +192,19 @@ def pick(a, request, llm):
     return d
 
 
+def scripts(a, d, most=8):
+    """The few ways that show his change: the touch he talks about, the same touch done otherwise, and what follows on it."""
+    out = []
+    for i in (d or {}).get("ways", []):
+        steps = a.ways[i][0]
+        last = steps[-1]
+        like = [s for s, _, _ in a.ways if s[:-1] == steps[:-1] and s[-1]["do"] == last["do"] and s[-1].get("target") == last.get("target")] if last["do"] in ("drag", "type") else []
+        after = [s for s, _, _ in a.ways if s[:-1] in [steps] + like] if last["do"] == "type" else []
+        out += [s for s in after + like + [steps] if s not in out]
+    # A way that is only the beginning of another one is seen on that one.
+    return [s for s in out if not any(k != s and k[:len(s)] == s for k in out)][:most]
+
+
 def brief(a, d, lines=180):
     """What the coder starts with: (what happens at that touch today and where, the code that runs there)."""
     if not d or not (d["ways"] or d["part"]):
