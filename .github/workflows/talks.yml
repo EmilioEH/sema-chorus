@@ -13,7 +13,7 @@ on:
       - app/src/test/resources/interviews.json
       - .github/workflows/talks.yml
   workflow_dispatch:
-    inputs: { only: { description: "only these talks, their ids with commas", required: false } }
+    inputs: { only: { description: "only these talks, their ids with commas", required: false }, runs: { description: "how often each one", required: false } }
 
 permissions:
   contents: read
@@ -25,7 +25,7 @@ jobs:
     concurrency: { group: "talks-${{ matrix.part }}-${{ github.ref }}", cancel-in-progress: true }
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    env: { PART: "${{ matrix.part }}", ONLY: "${{ inputs.only }}" }
+    env: { PART: "${{ matrix.part }}", ONLY: "${{ inputs.only }}", RUNS: "${{ inputs.runs || 1 }}" }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
