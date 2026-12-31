@@ -1,0 +1,386 @@
+[
+ {
+  "id": "apps-for-itself/new",
+  "objective": "Find out information about Android apps.",
+  "queries": [
+   "what are android apps",
+   "how android apps work",
+   "types of android apps"
+  ]
+ },
+ {
+  "id": "apps-for-itself/kw",
+  "objective": "what are android apps",
+  "queries": [
+   "what are android apps"
+  ]
+ },
+ {
+  "id": "mountain/new",
+  "objective": "Outline the major technical steps and components required to build a full-featured Android application that recommends clothing based on current weather conditions.",
+  "queries": [
+   "build complex android app weather clothing",
+   "android app weather data integration steps",
+   "full stack development clothing recommendation app"
+  ]
+ },
+ {
+  "id": "mountain/kw",
+  "objective": "build complex android app weather clothing",
+  "queries": [
+   "build complex android app weather clothing"
+  ]
+ },
+ {
+  "id": "bell-sounds/new",
+  "objective": "Find out the theory behind FM synthesis, specifically how it is used to create bell sounds.",
+  "queries": [
+   "FM synthesis bell sounds theory",
+   "how FM synthesis makes bells",
+   "FM synthesis basic theory"
+  ]
+ },
+ {
+  "id": "bell-sounds/kw",
+  "objective": "FM synthesis bell sounds theory",
+  "queries": [
+   "FM synthesis bell sounds theory"
+  ]
+ },
+ {
+  "id": "cake-flour/new",
+  "objective": "Find out what gluten-free flour to use when baking a chocolate cake for a five-year-old.",
+  "queries": [
+   "gluten free flour for chocolate cake",
+   "best all purpose gluten free flour",
+   "gluten free baking for kids"
+  ]
+ },
+ {
+  "id": "cake-flour/kw",
+  "objective": "gluten free flour for chocolate cake",
+  "queries": [
+   "gluten free flour for chocolate cake"
+  ]
+ },
+ {
+  "id": "synth-for-four/new",
+  "objective": "Find a good, easy-to-use synthesizer for a four-year-old that does not require reading music.",
+  "queries": [
+   "easy synth for four year old",
+   "simple electronic keyboard for kids",
+   "best beginner synth for toddlers"
+  ]
+ },
+ {
+  "id": "synth-for-four/kw",
+  "objective": "easy synth for four year old",
+  "queries": [
+   "easy synth for four year old"
+  ]
+ },
+ {
+  "id": "bridge/new",
+  "objective": "Find out the date the Golden Gate Bridge was opened.",
+  "queries": [
+   "Golden Gate Bridge opening date",
+   "when was golden gate bridge built",
+   "Golden Gate Bridge history"
+  ]
+ },
+ {
+  "id": "bridge/kw",
+  "objective": "Golden Gate Bridge opening date",
+  "queries": [
+   "Golden Gate Bridge opening date"
+  ]
+ },
+ {
+  "id": "fold-weight/new",
+  "objective": "Find out the current price of the newest Pixel Fold and compare its weight to the Galaxy Z Fold 8.",
+  "queries": [
+   "newest Pixel Fold price",
+   "Pixel Fold vs Galaxy Z Fold 8 weight",
+   "Pixel Fold specs and weight"
+  ]
+ },
+ {
+  "id": "fold-weight/kw",
+  "objective": "newest Pixel Fold price",
+  "queries": [
+   "newest Pixel Fold price"
+  ]
+ },
+ {
+  "id": "kotlin-flutter/new",
+  "objective": "Determine whether Kotlin or Flutter is the better language to learn if the goal is to develop an app solely for one's own phone.",
+  "queries": [
+   "Kotlin vs Flutter for phone",
+   "learn Kotlin for android",
+   "learn Flutter for mobile app"
+  ]
+ },
+ {
+  "id": "kotlin-flutter/kw",
+  "objective": "Kotlin vs Flutter for phone",
+  "queries": [
+   "Kotlin vs Flutter for phone"
+  ]
+ },
+ {
+  "id": "first-users/new",
+  "objective": "Discover practical methods for acquiring the initial 100 users for a new application.",
+  "queries": [
+   "how to get first 100 users app",
+   "getting early users for new app",
+   "best ways to market new app"
+  ]
+ },
+ {
+  "id": "first-users/kw",
+  "objective": "how to get first 100 users app",
+  "queries": [
+   "how to get first 100 users app"
+  ]
+ },
+ {
+  "id": "tidewell/new",
+  "objective": "Find out the developer or creator of the Tidewell Notes app.",
+  "queries": [
+   "Tidewell Notes app developer",
+   "company that makes Tidewell Notes",
+   "Tidewell Notes app creator"
+  ]
+ },
+ {
+  "id": "tidewell/kw",
+  "objective": "Tidewell Notes app developer",
+  "queries": [
+   "Tidewell Notes app developer"
+  ]
+ },
+ {
+  "id": "streakwell/new",
+  "objective": "Find out the number of people who used the Streakwell habit app last month.",
+  "queries": [
+   "Streakwell habit app user numbers",
+   "Streakwell app monthly usage statistics",
+   "how many people use Streakwell app"
+  ]
+ },
+ {
+  "id": "streakwell/kw",
+  "objective": "Streakwell habit app user numbers",
+  "queries": [
+   "Streakwell habit app user numbers"
+  ]
+ },
+ {
+  "id": "android-foldables/new",
+  "objective": "Discover the specific updates and changes in the newest Android version that affect foldable phones.",
+  "queries": [
+   "new android features foldable",
+   "latest android updates for folding phones",
+   "android changes for foldable screens"
+  ]
+ },
+ {
+  "id": "android-foldables/kw",
+  "objective": "new android features foldable",
+  "queries": [
+   "new android features foldable"
+  ]
+ },
+ {
+  "id": "flat-bread/new",
+  "objective": "Find out why leaving sourdough in the fridge overnight causes it to come out flat, and what they can do differently.",
+  "queries": [
+   "sourdough flat in fridge",
+   "why sourdough doesn't rise in fridge",
+   "how to fix flat sourdough bread"
+  ]
+ },
+ {
+  "id": "flat-bread/kw",
+  "objective": "sourdough flat in fridge",
+  "queries": [
+   "sourdough flat in fridge"
+  ]
+ },
+ {
+  "id": "two-painkillers/new",
+  "objective": "Determine if it is safe to take ibuprofen and Tylenol together.",
+  "queries": [
+   "take ibuprofen and Tylenol together",
+   "mixing ibuprofen and acetaminophen safe",
+   "ibuprofen and Tylenol side effects"
+  ]
+ },
+ {
+  "id": "two-painkillers/kw",
+  "objective": "take ibuprofen and Tylenol together",
+  "queries": [
+   "take ibuprofen and Tylenol together"
+  ]
+ },
+ {
+  "id": "night-reading/new",
+  "objective": "Determine if a Boox e-reader is better than a Kindle Paperwhite for reading at night without causing sleeplessness.",
+  "queries": [
+   "Boox vs Kindle Paperwhite night reading",
+   "e-reader features for sleeping well",
+   "Boox vs Kindle Paperwhite comparison"
+  ]
+ },
+ {
+  "id": "night-reading/kw",
+  "objective": "Boox vs Kindle Paperwhite night reading",
+  "queries": [
+   "Boox vs Kindle Paperwhite night reading"
+  ]
+ },
+ {
+  "id": "how-many-people/new",
+  "objective": "Determine the recommended number of people needed for usability testing where participants are asked to think out loud while using an app.",
+  "queries": [
+   "how many people for think out loud testing",
+   "usability testing sample size recommendations",
+   "how many users for app testing"
+  ]
+ },
+ {
+  "id": "how-many-people/kw",
+  "objective": "how many people for think out loud testing",
+  "queries": [
+   "how many people for think out loud testing"
+  ]
+ },
+ {
+  "id": "phone-ai/new",
+  "objective": "Find out what AI models are available that can run offline on a phone like a Galaxy Fold.",
+  "queries": [
+   "offline ai model for phone",
+   "run ai on galaxy fold offline",
+   "small ai models for mobile devices"
+  ]
+ },
+ {
+  "id": "phone-ai/kw",
+  "objective": "offline ai model for phone",
+  "queries": [
+   "offline ai model for phone"
+  ]
+ },
+ {
+  "id": "crayon/new",
+  "objective": "Find out how to safely remove crayon marks from a painted wall.",
+  "queries": [
+   "remove crayon from painted wall",
+   "how to get crayon off wall paint",
+   "safe way to clean crayon off wall"
+  ]
+ },
+ {
+  "id": "crayon/kw",
+  "objective": "remove crayon from painted wall",
+  "queries": [
+   "remove crayon from painted wall"
+  ]
+ },
+ {
+  "id": "tomatoes/new",
+  "objective": "Find out the optimal time to plant tomatoes in central Texas.",
+  "queries": [
+   "when to plant tomatoes central Texas",
+   "tomato planting dates central Texas",
+   "best time to plant tomatoes"
+  ]
+ },
+ {
+  "id": "tomatoes/kw",
+  "objective": "when to plant tomatoes central Texas",
+  "queries": [
+   "when to plant tomatoes central Texas"
+  ]
+ },
+ {
+  "id": "looks-amateur/new",
+  "objective": "Find out the design elements that make an app look professional, specifically focusing on fonts and colors.",
+  "queries": [
+   "professional app design tips",
+   "good fonts for mobile apps",
+   "professional app color schemes"
+  ]
+ },
+ {
+  "id": "looks-amateur/kw",
+  "objective": "professional app design tips",
+  "queries": [
+   "professional app design tips"
+  ]
+ },
+ {
+  "id": "coke/new",
+  "objective": "Find out the amount of sugar in a can of Coke.",
+  "queries": [
+   "sugar in can of coke",
+   "coke sugar content",
+   "calories in coke can"
+  ]
+ },
+ {
+  "id": "coke/kw",
+  "objective": "sugar in can of coke",
+  "queries": [
+   "sugar in can of coke"
+  ]
+ },
+ {
+  "id": "quiet-toddler/new",
+  "objective": "Find out common strategies other parents use to manage a chaotic two-year-old during a restaurant meal without resorting to giving them a phone.",
+  "queries": [
+   "managing two year old chaos restaurant",
+   "what to do with difficult toddler at dinner",
+   "toddler distractions without phone"
+  ]
+ },
+ {
+  "id": "quiet-toddler/kw",
+  "objective": "managing two year old chaos restaurant",
+  "queries": [
+   "managing two year old chaos restaurant"
+  ]
+ },
+ {
+  "id": "cheap-interviews/new",
+  "objective": "Determine the usual cost for conducting six one-hour video interviews about an app.",
+  "queries": [
+   "cost of app user interviews",
+   "how much to pay for user testing",
+   "price of video interviews for app"
+  ]
+ },
+ {
+  "id": "cheap-interviews/kw",
+  "objective": "cost of app user interviews",
+  "queries": [
+   "cost of app user interviews"
+  ]
+ },
+ {
+  "id": "wake-word/new",
+  "objective": "Understand the technology that allows phones to constantly listen for a wake word like \"Hey Google\" without using up the battery.",
+  "queries": [
+   "how phones listen for hey google",
+   "phone always listening battery drain",
+   "how voice assistants work on phones"
+  ]
+ },
+ {
+  "id": "wake-word/kw",
+  "objective": "how phones listen for hey google",
+  "queries": [
+   "how phones listen for hey google"
+  ]
+ }
+]
