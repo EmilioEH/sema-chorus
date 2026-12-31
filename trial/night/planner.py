@@ -28,19 +28,35 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["sees", 
         "change": {"type": "string", "minLength": 20, "maxLength": 1200}}}}}}
 
 
-LOOK = """Emilio wrote about his Android app:
-{request}
-{facts}
-{where}
+def wanted(repo, brief, most=5):
+    """The names on the lines that do it whose own code isn't in front of the plan yet, the rarest first."""
+    here = "\n".join(re.findall(r"^\s*\d+>?\t(.*)$", brief, re.M))
+    hot = "\n".join(re.findall(r"^\s*\d+>\t(.*)$", brief, re.M)) or here
+    made = {}
+    for f in repo.kotlin(True):
+        for d in repo.decls(f):
+            if d["kind"] in ("fun", "val", "var"):
+                made.setdefault(d["name"], []).append((f, d))
+    text = "\n".join(repo.ws.read(f) for f in repo.kotlin(True))
 
-Soon you plan this change. First make sure that you have seen enough. Follow the way in the code, from what he does to what he sees then. Which functions, classes or values on that way are used above without their own code being shown, or you can't tell who calls them or who sets them?
+    def rare(code, most):
+        words = [w for w in dict.fromkeys(re.findall(r"(?<!@)\b[A-Za-z]\w{3,}", re.sub(r'"[^"]*"|//.*', "", code))) if w in made and len(made[w]) <= 4 and not re.search(rf"\b(fun|class|object|interface) (\w+\.)?{w}\b", here)]
+        often = {w: len(re.findall(rf"\b{w}\b", text)) for w in words}
+        return sorted([w for w in words if often[w] <= 60], key=lambda w: often[w])[:most]
 
-Fill in "names": the ones that the change can depend on, at most 5, the most important first, written as in the code. None, if everything is there."""
+    out = rare(hot, most)
+    helpers = re.search(r"^- the app's own AI is asked by: (.*)$", brief, re.M)
+    if helpers:  # what decides when it is asked, and what about, belongs to it
+        names = [n.split(" (")[0].split(".")[-1] for n in helpers[1].split("; ")][1:]
+        for n in reversed(names):  # the outermost one that isn't a whole screen
+            f, d = next(((f, d) for f, d in made.get(n, []) if f.rsplit("/", 1)[-1] in helpers[1] and d["end"] - d["start"] < 60), (None, None))
+            if f:
+                out += [n] + [w for w in rare("\n".join(repo.ws.read(f).split("\n")[d["start"] - 1:d["end"]]), 9) if w not in names][:3]
+                break
+    return list(dict.fromkeys(out))
 
-LOOK_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["names"], "properties": {"names": {"type": "array", "maxItems": 5, "items": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.]{1,60}$"}}}}
 
-
-def shown(repo, names, brief, most=9000):
+def shown(repo, names, brief, most=6000):
     """The code of these names and the places that use them, without what the plan has in front of it already."""
     seen = {(f, int(n)) for f, body in re.findall(r"([\w./-]+\.kt), lines? [\d-]+[^\n]*\n((?:\s*\d+>?\t.*\n?)+)", brief) for n in re.findall(r"^\s*(\d+)>?\t", body, re.M)}
     out, had = [], set()
@@ -60,7 +76,7 @@ def shown(repo, names, brief, most=9000):
                 if re.search(rf"\b{name}\b", r) and not re.match(r"\s*(import|package|//|\*|/\*)", r) and not re.search(rf"\b(fun|val|var|class|object|interface) (\w+\.)?{name}\b", r) and (f, n) not in seen and (f, n) not in had]
         near = {f for f, _ in seen}  # first where it is set, then the files that this is about
         uses.sort(key=lambda u: (not re.search(rf"\b{name} = ", repo.ws.read(u[0]).split("\n")[u[1] - 1]), u[0] not in near))
-        for f, n in uses[:4]:
+        for f, n in uses[:3]:
             put(f, n - 2, n + 2, f"{name} is used in ")
     text = "\n".join(out)
     return text[:text.rfind("\n", 0, most)] if len(text) > most else text
@@ -91,9 +107,7 @@ def make(t, task, brief, llm, lessons=(), think=3000, memory=None):
     """Returns a job like jobs.py wants it, only without tests, or None. memory: keeps what was looked up for the next plan."""
     where, memory = "".join(brief), {} if memory is None else memory
     if "more" not in memory:
-        r = llm.chat([{"role": "user", "content": LOOK.format(request=task["request"], facts=t.facts(), where=where)}], schema=LOOK_SCHEMA, max_tokens=150, think=600, role="look", temperature=0.4, effort="low")
-        names = (M.load(r["content"]) or {}).get("names") or []
-        memory["more"] = shown(t.repo, names, where)
+        memory["more"] = shown(t.repo, wanted(t.repo, where), where)
     if memory["more"]:
         where += "\n\nMore code that this has to do with:\n" + memory["more"]
     ask = ASK.format(request=task["request"], facts=t.facts(), where=where)
