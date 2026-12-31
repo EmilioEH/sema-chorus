@@ -77,7 +77,8 @@ What the model reads, in this order, so that the start stays the same and is onl
 
 - Until the first word, a bubble with moving beads, and one small label under the pearl that says what goes on, like "Searching the web" (`WorkLabel`). The app picks it from the step that really runs (`Waits`). It fades out when the words come. Then the words of the answer grow in the same place.
 - Under the pearl stands the exact step: "Searching “newest Galaxy Z Fold”".
-- A tap on the pearl, or on the seconds under an answer, opens every step with its time, its pages, and what the model wrote and Sema didn't send, with the reason. Nothing in there is made up afterwards. `Did` is saved with the message, for the last sixty or so.
+- A tap on the pearl opens every step with its time, its pages, and what the model wrote and Sema didn't send, with the reason. Nothing in there is made up afterwards. `Did` is saved with the message, for the last sixty or so.
+- **Download chat** stands at the top of that panel (`talk/Transcript.kt`, `work/ChatFile.kt`). It saves the open chat as one Markdown file in the phone's Downloads: every message with its time, how each answer came about, its pages, the drafts that weren't sent, the build, the phone and the models. Keys are left out. It goes nowhere else unless you press Share.
 
 **The weather** (`talk/Weather.kt`) comes from [Open-Meteo](https://open-meteo.com), without an account or key. Only the town's name leaves the phone, and then its place on the map. Sema asks for the town once and keeps it with what it knows about you. The model only gets the days you asked for. An answer with a number that isn't in the forecast is thrown away, and so is a temperature in any other answer that nobody looked up.
 

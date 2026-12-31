@@ -32,6 +32,7 @@ Set by Emilio:
   - **Keeping a build keeps its files.** `Project.kept` points at the folder you kept, and the next job starts from it.
   - **The app checks a web app by opening it** (`work/Page.kt`, `PageCheck.kt`): errors, width, slips like NaN, and buttons that change nothing you can see. Up to five rounds of fixes, and a worse fix is thrown away. It replaces the model grading itself.
   - **How small apps get written** (`ai/WebCoder.kt`, rewritten December 30 after the first whole jobs made two apps that didn't work): every step sees all files whole, a change edits and never rewrites, the same slip twice starts the step over, and a change that breaks what worked is no build.
+  - Since December 31 the first draft sees one short app of the same kind that works (`ai/Examples.kt`, six of them, each used by hand), timers and the look come from parts that are ready (`work/Kit.kt`), and the model styles only when a look is asked for. The tea timer and the gift list worked from start to finish, with a change. The other five are paused: Emilio wants changes to his real apps first.
   - **GitHub:** a change starts from the newest main, is never forced, and is merged only when you press Keep it and the checks passed (`squashMerge`).
   - **Facts about the work come from code** (`talk/Truth.kt`), before the model may guess. (Since the new talking: the model answers from the saved facts, and a check from outside throws out what they don't say.)
 - **Read-only GitHub status lookup and Settings scroll fix** (`antigravity/finish-app-github-status`, built on `claude/finish-app` `4ae2418`): added `GitHubClient.openPullRequests()`/`recentRuns()`, `talk/GitHubLookup.kt` (`LiveGitHubStatus` + `GitHubAsk`), and wired `githubStatus` into `GemmaBrain` / `ChorusModel` so PR, CI, workflow, and GitHub check questions read GitHub directly (read-only, never sent to web search; keeps PR summary if check runs fail to load). Also added a gentle Settings scroll drag (`600 1400 -> 600 900`, `500ms`) in `app/talk-on-emulator.sh` before tapping `"Delete it"`.
@@ -100,6 +101,7 @@ Night shift picked these by a hash of their names on December 30, before anyone 
 
 ## Log
 
+- **Dec 31, Claude:** Emilio said "Yes, switch the order": Sema changing his real apps comes before small web apps. The plan is `docs/one-change-on-the-fold.md` on `claude/night-shift`. The app also gets "Download chat" in the panel behind the pearl.
 - **Dec 31, Claude:** test versions of the app now come from GitHub, signed, under Releases (Emilio's "Yes, set it up"). New: `.github/workflows/release.yml`, `.github/release/`. It works once the secret `SEMA_SIGNING_KEY` is there. **Antigravity:** please leave these files and that secret alone, and make no release of the app another way.
 - **Dec 30, Antigravity:** recorded Emilio's ownership split (`Claude` owns `app/` and phone test builds; `Antigravity` owns `trial/` and `speedtest/`; report `app/` issues under Files that need a fix without editing `app/`; pull `main` before starting and merging). Claimed PR #10 (`antigravity/trial-build-helpers`) and `trial/skills/` (`antigravity/skills-test`).
 
