@@ -407,6 +407,12 @@ class LookupTest {
         assertEquals("Pretty sure. It came from f1.example and britannica.com, and I checked it against what they say. So it's as right as they are.", Lookup.sureOf("How sure are you?", m)!!.text)
         assertNull(Lookup.sureOf("ok cool", m)); assertNull(Lookup.sureOf("you sure?", m.copy(pages = emptyList())))
     }
+    @Test fun `who it is for stays here, and the question still gets looked up`() {
+        fun can(t: String) = Private.canLeaveOut(Msg(9, true, t, 0L), world())
+        assertTrue(can("whats a normal fever for my daughter Nora, she's 4")); assertTrue(!can("look up my daughter Nora")); assertTrue(!can("find out who called me from 312 555 0199")); assertTrue(!can("what is the address of my sister Ana at 1420 Maple Street"))
+        assertEquals(null, Private.safe("normal fever for Nora", Msg(9, true, "whats a normal fever for my daughter Nora, she's 4", 0L), world())); assertEquals("normal fever 4 year old", Private.safe("normal fever 4 year old", Msg(9, true, "whats a normal fever for my daughter Nora, she's 4", 0L), world()))
+    }
+
     @Test fun `a question about cooking rice is not about the recipe app`() {
         val w = SampleWorld.make(0L); val about = w.jobs.first().title; fun means(t: String) = Truth.means(Msg(w.nextId, true, t, 0L), w)
         val word = Prompts.words(w.jobs.joinToString(" ") { it.title }).first { it.length > 5 }

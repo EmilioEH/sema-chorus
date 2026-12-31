@@ -125,6 +125,10 @@ class WebCoderTest {
         val now = WebCoder.lifted(js); assertTrue(now, now.startsWith("const addBtn = document.getElementById(\"add\");\nlet items")); assertEquals(now, WebCoder.lifted(now))
         val fine = "const go = document.getElementById(\"go\");\ngo.addEventListener(\"click\", run);\ndocument.addEventListener(\"x\", run);"; assertEquals(fine, WebCoder.lifted(fine))
     }
+    @Test fun `an entry for every letter is noticed, and so are two for one tap`() {
+        assertNull(Life.tooMany(PageReport())); assertTrue("Every letter" in Life.tooMany(PageReport(twice = "typing"))!!); assertTrue("two entries" in Life.tooMany(PageReport(twice = "adding"))!!)
+        assertTrue("out.twice='typing'" in Page.ORDER && "out.twice='adding'" in Page.ORDER)
+    }
     @Test fun `a clock that nobody starts is noticed`() {
         val ws = Workspace(java.nio.file.Files.createTempDirectory("laundry").toFile()); ws.initWebStarter("Laundry")
         ws.write("app.js", "kit.everySecond(() => show(kit.secondsLeft('Washer')));"); assertTrue(WebCoder.unwired(ws).single().contains("kit.startTimer"))

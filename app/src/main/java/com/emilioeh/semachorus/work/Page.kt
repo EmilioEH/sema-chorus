@@ -34,6 +34,8 @@ data class PageReport(
     val looks: List<String> = emptyList(),
     /** Whether the page asked for a date with each. */
     val dated: Boolean = false,
+    /** Entering one thing once gave several entries: "typing" when every letter made one, "adding" when the button made two. */
+    val twice: String = "",
     /** What the user asked for and the page doesn't do, as far as the app can tell. */
     val unmet: List<String> = emptyList(),
 ) {
@@ -112,6 +114,13 @@ object Life {
         if (r.order.size != 3 || r.order == want) return null
         val with = if (r.dated) " Mango got the date June 15, then Apple September 20, then Zebra February 10." else " Mango was entered first, then Apple, then Zebra."
         return "The list is in the wrong order. The user wants ${order.say}.$with The page lists ${r.order.joinToString(", ")}, and it has to be ${want.joinToString(", ")}. Fix: change how app.js sorts the list, and nothing else."
+    }
+
+    /** Three things were typed and added once each, and the page shows more of them than that. */
+    fun tooMany(r: PageReport): String? = when (r.twice) {
+        "typing" -> "Every letter that is typed makes a new entry: typing “Mango” gives “M”, “Ma”, “Man” and so on. Fix: take out the oninput or input listener that adds to the list. Only a tap on the Add button adds an entry."
+        "adding" -> "One tap on the Add button makes two entries. Fix: the entry is pushed in two places, or two listeners do the same. Keep only one."
+        else -> null
     }
 
     private val ticks = Regex("\\b(check(ing|ed)?|cross(ing|ed)?|tick(ing|ed)?) (\\w+ ){0,5}off\\b|\\b(check ?mark|check ?box)(es|s)?\\b|\\bmark (\\w+ ){1,5}(as )?(done|bought|finished|paid|read)\\b", RegexOption.IGNORE_CASE)
@@ -279,17 +288,22 @@ object Page {
     used.push(b);used.push(label(b));try{b.click()}finally{setTimeout(next,120)}};next()})()"""
 
     /** Enters three things, one after the other, and reads in which order the page lists them. */
-    const val ORDER = """(function(){var out={done:false,order:[],dated:false};window.__order=out;
+    const val ORDER = """(function(){var out={done:false,order:[],dated:false,twice:''};window.__order=out;
   var seen=function(e){var r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>1&&r.height>1&&s.visibility!='hidden'};
   var all=function(q){return Array.prototype.slice.call(document.querySelectorAll(q)).filter(seen)};
   ['alert','confirm','prompt'].forEach(function(n){window[n]=function(){return n=='prompt'?'':true}});
   var label=function(e){return (e.innerText||e.value||e.getAttribute('aria-label')||e.title||'').trim()};
   var things=[['Mango','2026-06-15','12'],['Apple','2026-09-20','30'],['Zebra','2026-02-10','5']],i=0;
-  var next=function(){if(i>=3){var t=document.body.innerText,at=things.map(function(x){return [x[0],t.indexOf(x[0])]});
+  // Every letter typed into a gift list made a new person: M, Mo, Mom. So this types like a person, and counts.
+  var alone=function(w){var l=[],t=document.createTreeWalker(document.body,4),x;while(x=t.nextNode())if(x.nodeValue.trim()==w&&!/^(OPTION|SCRIPT|STYLE)$/.test(x.parentNode.tagName)&&seen(x.parentNode))l.push(x.parentNode);return l};
+  var twins=function(w){var l=alone(w);return l.some(function(a,k){return l.some(function(b,m){return m>k&&a.tagName==b.tagName&&a.className==b.className})})};
+  var next=function(){if(i>=3){var t=document.body.innerText;
+      if(things.every(function(x){return alone(x[0].slice(0,4)).length}))out.twice='typing';else if(things.every(function(x){return twins(x[0])}))out.twice='adding';
+      var at=things.map(function(x){return [x[0],t.indexOf(x[0])]});
       if(at.every(function(x){return x[1]>=0}))out.order=at.sort(function(a,b){return a[1]-b[1]}).map(function(x){return x[0]});out.done=true;return}
     var x=things[i++],named=false;all('input,textarea').forEach(function(e){if(/^(checkbox|radio|button|submit|range|color|file|hidden|search)$/.test(e.type)||/search|filter/i.test((e.placeholder||'')+e.id))return;
       if(e.type=='date')out.dated=true;var plain=!/^(date|number|time|month|email|tel|datetime-local|week)$/.test(e.type);
-      e.value={date:x[1],number:x[2],time:'08:30',month:x[1].slice(0,7),email:'a@b.co',tel:'5550100'}[e.type]||(plain&&!named?x[0]:'note');if(plain)named=true;
+      e.value={date:x[1],number:x[2],time:'08:30',month:x[1].slice(0,7),email:'a@b.co',tel:'5550100'}[e.type]||(plain&&!named?x[0]:'note');if(plain&&!named){var full=e.value;for(var k=1;k<full.length;k++){if(!e.isConnected)break;e.value=full.slice(0,k);e.dispatchEvent(new Event('input',{bubbles:true}))}e.value=full}if(plain)named=true;
       ['input','change'].forEach(function(n){e.dispatchEvent(new Event(n,{bubbles:true}))})});
     var b=named&&all('button,[role=button],input[type=submit],input[type=button]').filter(function(e){return !e.disabled&&/\b(add|save|put|log|new|enter|keep)\b|^\+/i.test(label(e))})[0];
     if(!b){out.done=true;return}try{b.click()}finally{setTimeout(next,150)}};next()})()"""

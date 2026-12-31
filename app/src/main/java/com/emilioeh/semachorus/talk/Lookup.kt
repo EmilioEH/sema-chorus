@@ -71,7 +71,8 @@ object Private {
         .flatMap { t -> called.findAll(t).flatMap { m -> m.groupValues.drop(1).filter { it.isNotEmpty() } } }.toSet() + world.projects.mapNotNull { it.repo?.substringBefore('/') }
 
     /** "How long do I boil an egg? My sister Ana is visiting." The search words can do without the private part. */
-    fun canLeaveOut(said: Msg, world: World) = said.text.split(Regex("(?<=[.!?])\\s+|, ")).any { it.length > 12 && safe(it.take(120), said, world) != null }
+    private val whose = Regex(",? \\b(?:for|of|with|about|in) (?:my|our) (?:\\w+ )?(?:wife|husband|son|daughter|kid|kids|child|baby|mom|mum|dad|mother|father|brother|sister|friend|partner)\\b(?:,? [A-Z][a-z]+)?", RegexOption.MULTILINE)
+    fun canLeaveOut(said: Msg, world: World) = whose.replace(said.text, "").let { t -> t != said.text && t.length > 12 && safe(t.take(120), said, world) != null } || said.text.split(Regex("(?<=[.!?])\\s+|, ")).any { it.length > 12 && safe(it.take(120), said, world) != null }
 
     /** The words that may leave the phone, or null when something in them is private. */
     fun safe(words: String, said: Msg, world: World): String? {

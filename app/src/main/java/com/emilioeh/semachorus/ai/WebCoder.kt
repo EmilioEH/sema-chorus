@@ -58,7 +58,7 @@ internal class WebCoder(
                 appendLine(when {
                     change -> "Change only what the request needs. Everything else in the app has to stay and keep working. Use <edit> with a <find> and a <replace>: a few lines of old text copied exactly from the files above, and the new text. Leave out every file that stays the same. Add no list, section or button that wasn't asked for."
                     "app.js" in step.ownedPaths -> "Use <write>, and not <edit>. Write index.html and app.js, both whole, in one reply. First index.html, then app.js. Every id that app.js uses has to be in index.html. Show results on the page and not with alert(). Read what the user types from boxes on the page and never with prompt() or confirm(). What starts hidden, app.js has to show again. Keep it short: only what the request needs. Give elements a class and set no colors or sizes in app.js, because style.css comes in the next step. Fill the list's own element, and never empty the whole page."
-                    else -> "Use <write path=\"${step.ownedPaths.first()}\"> to write ${step.ownedPaths.joinToString()} whole, once, and no other file. Use the ids and classes from the files above, and don't change those files. Large text and buttons, clear results, dark text on a light page or the other way round."
+                    else -> "Use <write path=\"${step.ownedPaths.first()}\"> to write ${step.ownedPaths.joinToString()} whole, once, and no other file. Use the ids and classes from the files above, and don't change those files. Large text and buttons, clear results, dark text on a light page or the other way round. In a list, one entry is one line: a check box stands left of its text, and a Delete button is small and quiet, at the right end of that line. Only the main button gets a strong color."
                 })
                 if (told.isNotEmpty()) appendLine("\nYour last try, and what came of it:\n$told")
                 append("Do it now, then write <done/>.")
@@ -146,7 +146,7 @@ internal class WebCoder(
         val page = check ?: return Outcome(null, null)
         // What the app was made for, and what you asked now.
         val words = (project.notes.map { it.text } + project.name + job.ask + job.answers).joinToString("\n")
-        val opener = PageCheck { root -> (if (root == keptRoot) look(root)!! else page.check(root)).let { r -> r.copy(unmet = Life.unmet(words, r.moments, r.names) + listOfNotNull(Life.wrongOrder(listOf(job.ask) + job.answers + project.notes.map { it.text }.reversed(), r))) } }
+        val opener = PageCheck { root -> (if (root == keptRoot) look(root)!! else page.check(root)).let { r -> r.copy(unmet = Life.unmet(words, r.moments, r.names) + listOfNotNull(Life.tooMany(r), Life.wrongOrder(listOf(job.ask) + job.answers + project.notes.map { it.text }.reversed(), r))) } }
         val before = keptRoot?.let { opener.check(it) }
         val removing = Regex("\\b(remove|delete|drop|get rid|without|replace|hide|rename|call it|instead)\\b", RegexOption.IGNORE_CASE).containsMatchIn(job.ask)
         // What this change itself brought has to stay too, or the easiest fix for a button is no button.
