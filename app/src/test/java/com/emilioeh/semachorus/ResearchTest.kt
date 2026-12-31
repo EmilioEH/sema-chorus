@@ -35,9 +35,9 @@ class ResearchTest {
     }
 
     private val pages = mapOf("plan" to Found("Planning", "https://plan.example.com/a", "First you write down who the app is for and what it has to do. Teams draw every screen on paper before they write code."), "ship" to Found("Shipping", "https://ship.example.com/b", "Google Play takes a one-time fee of $25. Google keeps 15% of what an app earns. Every app needs a privacy policy before it can go live."))
-    private inner class Mind(val lines: String, val notes: (String) -> String = { if ("plan.example" in it) "- Write down who the app is for before any code.\n- Draw every screen on paper before writing code.\n- It takes 14 weeks to plan an app well." else "- Google Play takes a one-time fee of \$25.\n- Google keeps 15% of what an app earns, from the first sale on." }) : Talker {
+    private inner class Mind(val lines: String, val notes: (String) -> String = { if ("plan.example" in it) "- Write down who the app is for before any code.\n- Draw every screen on paper before writing code.\n- It takes 14 weeks to plan an app well." else "- Google Play takes a one-time fee of \$25.\n- Google keeps 15% of what an app earns, from the first sale on." }, val expert: String? = null) : Talker {
         val prompts = mutableListOf<String>()
-        override suspend fun choose(prompt: String, letters: String): List<Float> { prompts += prompt; return if ("Does the page say that?" in prompt || "something new?" in prompt || "Does that tell them at least a part" in prompt) listOf(.9f, .1f) else if ("Is that line right" in prompt) (if ("made up" in prompt.substringAfter("A line of the answer: ")) listOf(.1f, .9f) else listOf(.9f, .1f)) else letters.indices.map { if (it == 0) .1f else .9f / (letters.length - 1) } }
+        override suspend fun choose(prompt: String, letters: String): List<Float> { prompts += prompt; if ("Do they get that right away" in prompt) return if (expert != null && expert in prompt) listOf(.1f, .9f) else listOf(.9f, .1f); return if ("Does the page say that?" in prompt || "something new?" in prompt || "Does that tell them at least a part" in prompt) listOf(.9f, .1f) else if ("Is that line right" in prompt) (if ("made up" in prompt.substringAfter("A line of the answer: ")) listOf(.1f, .9f) else listOf(.9f, .1f)) else letters.indices.map { if (it == 0) .1f else .9f / (letters.length - 1) } }
         override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { prompts += prompt; return when { "Write exactly four lines" in prompt -> "QUESTION: How do you build a big Android app?\n1. planning it | plan big android app\n2. releasing it | ship android app google play"; "Write exactly two lines" in prompt -> "QUESTION: Why do you plan an app first?\nSEARCH: plan app first why"; "What the pages say" in prompt -> "All of the pages together say a lot."; "Write down what this page says" in prompt -> notes(prompt); "Your notes from the web" in prompt -> lines; else -> "Hm." } }
     }
     private fun go(mind: Mind, w: World, steps: MutableList<Did> = mutableListOf()) = runBlocking { GemmaBrain(mind, SampleBrain(), { true }, { start }, look = { words -> listOf(pages.getValue(if ("plan" in words) "plan" else "ship")) }, doing = { steps.clear(); steps += it }).reply(w.chat.last(), w) }
@@ -49,6 +49,13 @@ class ResearchTest {
         assertEquals("2 pages", r.from); assertEquals(listOf("https://plan.example.com/a", "https://ship.example.com/b"), r.pages.map { it.address })
         val s = r.study!!; assertEquals("How do you build a big Android app?", s.question); assertEquals("14 isn't on the page", 4, s.points.size); assertTrue(s.points.none { "14" in it.text })
         assertEquals(listOf(What.SPLIT, What.SEARCH, What.PAGE, What.SEARCH, What.PAGE, What.WRITE, What.COMPARE), steps.map { it.what }); assertEquals("Reading plan.example.com", steps[2].says(true))
+    }
+
+    @Test fun `a note for experts stays out, unless nothing else came back`() {
+        val w = chat("how do we build a big android app", "That's a mountain.", "Look at a few sources."); val lines = "You plan it first.\n1. Plan: write down who it's for.\n2. Release: pay Google Play once."
+        val s = go(Mind(lines, { if ("plan.example" in it) "- Write down who the app is for before any code.\n- Draw every screen on paper before writing code.\n- Say in one sentence what it has to do for them." else "- Google Play takes a one-time fee of \$25.\n- Google keeps 15% of what an app earns, from the first sale on." }, "Google keeps"), w).study!!
+        assertEquals(4, s.points.size); assertTrue(s.points.none { "Google keeps" in it.text })
+        assertEquals(4, go(Mind(lines, expert = "e"), w).study!!.points.size)
     }
 
     @Test fun `when the answer doesn't hold, the notes are the answer`() {
