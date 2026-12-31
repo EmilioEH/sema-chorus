@@ -127,7 +127,7 @@ class SparkActivity : Activity() {
         load?.let { d ->
             val done = d.bytes >= d.model.bytes
             say("Downloading ${d.model.title}", if (done) "Checking that it arrived whole." else
-                downloadText(ModelState.Downloading(d.net, d.bytes), d.model.bytes, d.pace.secondsLeft(SystemClock.elapsedRealtime(), d.bytes, d.model.bytes)) + "\n\nLeave this screen open until it's finished.")
+                downloadText(ModelState.Downloading(d.bytes, d.net), d.model.bytes, d.pace.secondsLeft(SystemClock.elapsedRealtime(), d.bytes, d.model.bytes)) + "\n\nLeave this screen open until it's finished.")
             bar.visibility = View.VISIBLE; bar.isIndeterminate = done; bar.progress = (d.bytes * 1000 / d.model.bytes).toInt()
             main.postDelayed({ refresh() }, "tick", 1000)
             if (actions.tag == d) return

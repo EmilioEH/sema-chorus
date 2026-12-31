@@ -65,6 +65,32 @@ class Atlas:
     def part_menu(self):
         return [f"{n}: {d['doc'][:130] or 'no note'}" for n, (_, d) in self.parts.items()]
 
+    def text(self, title, most=4):
+        """The whole map as a page: for each touch what happens and where, files by their short names. For a reader that costs money to read."""
+        def spans(ns):
+            out = []
+            for n in ns:
+                if out and n - out[-1][1] <= 2:
+                    out[-1][1] = n
+                else:
+                    out.append([n, n])
+            return ",".join(str(a) if a == b else f"{a}-{b}" for a, b in out[:4])
+        used, rows = {}, []
+        for i, what in self.menu():
+            spots, seen = [], set()
+            for w, f, d, ns in self.places(i, most):
+                if (f, d["name"]) not in seen and w > 0.1:
+                    seen.add((f, d["name"]))
+                    used[f.rsplit("/", 1)[-1]] = f
+                    spots.append(f"{f.rsplit('/', 1)[-1].removesuffix('.kt')}.{d['name']} {spans(ns)}")
+            rows.append(f"- {what}\n  runs: " + ("; ".join(spots) or "nothing of its own"))
+        parts = []
+        for name, (f, d) in self.parts.items():
+            used[f.rsplit("/", 1)[-1]] = f
+            parts.append(f"- {name}, {f.rsplit('/', 1)[-1].removesuffix('.kt')} {d['start']}-{d['end']}" + (f": {d['doc'][:90]}" if d["doc"] else ""))
+        return (f"# {title}\n\nCode made this by using the app and noting which lines run. The numbers are lines. After each touch come the functions that run there and hardly anywhere else, the most telling one first.\n\n"
+                "Files:\n" + "\n".join(f"- {k}: {v}" for k, v in sorted(used.items())) + "\n\nParts of the screen:\n" + "\n".join(parts) + "\n\nWhat each touch does and runs:\n" + "\n".join(rows) + "\n")
+
     def ai(self, most=4):
         """Who asks the app's own AI: [(file, declaration, lines)], the closest to the question first."""
         out = {}
