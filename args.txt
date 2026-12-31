@@ -1,5 +1,2 @@
-:app:testDebugUnitTest
---tests
-*ScreenshotTest.grouped*
---tests
-*ScreenshotTest.group*
+testDebugUnitTest
+assembleDebug
