@@ -32,13 +32,13 @@ import java.net.HttpURLConnection
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
-/** One button at a time: download Spark, start the test, share the result. Built with -Pspark. */
+/** One button at a time: download Qwen, start the test, share the result. Built with -Pspark. */
 class SparkActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
     private val engine by lazy { Engine(applicationContext) }
     private val server by lazy { TalkerHolder(applicationContext) }
-    private val spark = if (BuildConfig.EMULATOR) PRACTICE else SPARK
-    private val qwen = MODELS.first { it.id == "9b-q4_0" }
+    private val spark = SPARK
+    private val qwen = if (BuildConfig.EMULATOR) PRACTICE else MODELS.first { it.id == "9b-q4_0" }
 
     private lateinit var headline: TextView
     private lateinit var status: TextView
@@ -145,18 +145,19 @@ class SparkActivity : Activity() {
                 val lines = result.getJSONArray("lines")
                 for (i in 0 until lines.length()) { output.addView(label(lines.getJSONArray(i).getString(0), 14f, dim = true, top = 14)); output.addView(label(lines.getJSONArray(i).getString(1), 18f)) }
                 link("Run it again") { saved.delete(); note = ""; refresh() }
-                if (fileOf(qwen).exists()) return
-                val part = partOf(qwen).exists()
-                link(if (part) "Go on with the second model" else "Add the second model, Qwen (${gb(qwen.bytes)}), and time how long the two take to change places") { download(qwen) }
+                if (!fileOf(qwen).exists()) link(if (partOf(qwen).exists()) "Go on downloading Qwen" else "Download Qwen, ${gb(qwen.bytes)}") { download(qwen) }
             }
-            fileOf(spark).exists() -> {
-                say("Ready to test", before + "Spark answers the same question about Cudo that it got in my tests. That takes about 10 minutes.\n\nClose your other apps first, Sema Chorus too. Then leave this screen open. If the phone gets too hot, the test stops by itself.")
+            fileOf(qwen).exists() -> {
+                say("Ready to test", before + "Qwen gets every question of one whole change to Cudo, the map pill" + (if (fileOf(spark).exists()) ", and then Spark gets the same ones" else "") +
+                    ". There are breaks in between so the phone can cool, so it can take half an hour.\n\nClose your other apps first, Sema Chorus too, and don't charge the phone meanwhile. Then leave this screen open. If the phone gets too hot, the test stops by itself.")
                 button("Start the test") { start() }
             }
             else -> {
-                val part = partOf(spark).exists()
-                say("Get the model", before + "Spark is the model that writes code. It's ${gb(spark.bytes)}." + if (metered()) "\n\nYou're on mobile data right now. Wi-Fi is better for this." else "")
-                button(if (part) "Go on downloading" else "Download ${gb(spark.bytes)}") { download(spark) }
+                val part = partOf(qwen).exists()
+                say("Get Qwen", before + "Qwen is the model that built the map pill in my tests. It's ${gb(qwen.bytes)}. If you have it in Sema Chorus already, this app still needs its own copy, because Android keeps the files of apps apart." +
+                    if (metered()) "\n\nYou're on mobile data right now. Wi-Fi is better for this." else "")
+                button(if (part) "Go on downloading" else "Download ${gb(qwen.bytes)}") { download(qwen) }
+                if (fileOf(spark).exists()) link("Test only Spark for now, it's here already") { start() }
             }
         }
     }
@@ -168,28 +169,37 @@ class SparkActivity : Activity() {
     private fun battery(): Double? = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1)?.takeIf { it > 0 }?.let { it / 10.0 }
     private fun warmth() = getSystemService(PowerManager::class.java).currentThermalStatus
 
+    /** How close the phone is to very hot in ten seconds, 1.0 is there. Null when it doesn't say. */
+    private fun room(): Float? = runCatching { getSystemService(PowerManager::class.java).getThermalHeadroom(10) }.getOrNull()?.takeIf { !it.isNaN() }
+
+    @Volatile private var veryHot = false // since the last break
+    @Volatile private var holds = "" // the model that is loaded
+
     /** Every second while something runs. Ends the test when the phone gets too hot. */
     private fun watch() {
-        r = r.copy(lowestFreeMb = minOf(if (r.lowestFreeMb == 0) Int.MAX_VALUE else r.lowestFreeMb, freeMb()), warmest = maxOf(r.warmest, warmth()), batteryEnd = battery())
-        if (!hot && tooHot(warmth(), battery())) { hot = true; halt() }
+        val w = warmth()
+        if (w >= VERY_HOT_PHONE) veryHot = true
+        if (holds.isNotEmpty()) r = r.copy(lowestFreeMb = r.lowestFreeMb + (holds to minOf(r.lowestFreeMb[holds] ?: Int.MAX_VALUE, freeMb())))
+        r = r.copy(warmest = maxOf(r.warmest, w), batteryEnd = battery())
+        if (!hot && tooHot(w, battery())) { hot = true; halt() }
     }
 
     private fun halt() { val c = line; thread { runCatching { c?.disconnect() }; server.cancel(); engine.cancel() } }
     private val over get() = stop || hot
 
-    private fun part(n: Int, title: String): Boolean {
-        val since = SystemClock.elapsedRealtime()
-        while (!over && warmth() >= VERY_HOT_PHONE && !BuildConfig.EMULATOR) { // too warm to go on right away
-            if (SystemClock.elapsedRealtime() - since > 300_000) { hot = true; break }
-            ui { say("Taking a break", "The phone is warm. The test goes on by itself when it has cooled down.") }
-            Thread.sleep(2000); watch()
+    /** The time in which GitHub builds the app, and longer when the phone has to cool down. Returns the seconds on top, or null when the test is over. */
+    private fun rest(least: Long): Int? {
+        val since = SystemClock.elapsedRealtime(); fun gone() = SystemClock.elapsedRealtime() - since
+        while (!over && !BuildConfig.EMULATOR && (gone() < least || !mayGoOn(warmth(), veryHot))) {
+            if (gone() > 900_000) { r = r.copy(ended = "The phone didn't cool down within 15 minutes."); stop = true; break }
+            ui { if (!over) say("Taking a break", if (gone() < least) "In a real change, GitHub builds the app now and the phone rests. The test goes on by itself." else "The phone is warm. The test goes on by itself when it has cooled down.") }
+            Thread.sleep(1000); watch()
         }
-        r = r.copy(waited = r.waited + ((SystemClock.elapsedRealtime() - since) / 1000).toInt())
-        if (over) return false
-        keep()
-        ui { if (!over) { bar.progress = n * 1000 / PARTS; say("Testing, part $n of $PARTS", "$title.\n\nLeave this screen open.") } }
-        return true
+        veryHot = false
+        return if (over) null else ((gone() - least) / 1000).toInt().coerceAtLeast(0)
     }
+
+    private fun tell(n: Int, of: Int, title: String) { keep(); ui { if (!over) { bar.progress = n * 1000 / of; say("Testing, part ${n + 1} of $of", "$title.\n\nLeave this screen open.") } } }
 
     private fun keep() {
         val phone = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, app ${BuildConfig.VERSION_NAME}" + if (left) ", left the app during the test" else ""
@@ -214,16 +224,8 @@ class SparkActivity : Activity() {
         return got.get()!!
     }
 
-    private fun change(chip: Chip, seed: Int, question: JSONObject) {
-        val began = SystemClock.elapsedRealtime()
-        val reply = answer(withSeed(question.getJSONObject("write"), seed), 900)
-        if (over) return
-        val why = reply.exceptionOrNull()?.let { "it broke off: ${it.message}" } ?: whyUnusable(reply.getOrThrow().said, question.getJSONObject("files"))
-        r = r.copy(changes = r.changes + Change(chip, seed, (SystemClock.elapsedRealtime() - began) / 1000.0, reply.getOrNull(), why, battery(), warmth()))
-    }
-
     private fun start() {
-        testing = true; stop = false; hot = false; left = false; note = ""
+        testing = true; stop = false; hot = false; left = false; veryHot = false; holds = ""; note = ""
         engine.reset(); server.reset(); saved.delete(); going.writeText("")
         r = SparkResults(totalMb = (memory().totalMem / 1_048_576).toInt(), freeAtStartMb = freeMb(), batteryStart = battery())
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -233,48 +235,37 @@ class SparkActivity : Activity() {
             runCatching(::run).onFailure { problem("The app", it.toString()) }
             runCatching { server.stop() }
             if (hot) r = r.copy(ended = "The phone got too hot, so the test stopped by itself. Let it cool down.")
-            else if (stop) r = r.copy(ended = "You stopped it.")
+            else if (stop && r.ended.isEmpty()) r = r.copy(ended = "You stopped it.")
             keep(); going.delete(); testing = false
             ui { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); refresh() }
         }
     }
 
     private fun run() {
-        val question = JSONObject(assets.open("question.json").bufferedReader().readText())
-        if (!part(1, "Looking for the chips")) return
+        val questions = JSONObject(assets.open("question.json").bufferedReader().readText()).getJSONArray("questions").let { q -> (0 until q.length()).map { q.getJSONObject(it) } }
+        // Spark never has to find reasons, that is always Qwen's part.
+        val work = listOf(Triple(qwen, "Qwen", "qwen"), Triple(spark, "Spark", "spark")).filter { fileOf(it.first).exists() }.map { it to questions.filter { q -> it.third == "qwen" || !q.optBoolean("json") } }
+        val all = work.sumOf { it.second.size } + 1; var n = 0
+        r = r.copy(asked = work.associate { (m, q) -> m.second to q.size })
+        tell(0, all, "Looking for the AI chip")
         val look = engine.run(LOOK, ::watch)
         val names = parseDevices(look.out)
-        r = r.copy(found = names.keys)
-        if (Chip.AI !in names) problem("AI chip", chipLog(look))
-        sparkBench(fileOf(spark).path, names).forEachIndexed { i, step ->
-            if (!part(2 + i, step.title)) return
-            val e = engine.run(step, ::watch)
-            if (over) return
-            r = r.copy(readings = r.readings + parseBench(e.out, step))
-            if (!e.ok) problem(step.title, whyFailed(e))
-        }
-        if (Chip.AI in names) {
-            if (!part(6, "Waking Spark on the AI chip")) return
-            if (ready(spark, Chip.AI, names, "Spark wakes up")) for (seed in 1..3) {
-                if (!part(6 + seed, "Spark writes a real change to Cudo, $seed of 3")) return
-                change(Chip.AI, seed, question)
+        if (Chip.AI !in names) { problem("AI chip", chipLog(look)); return }
+        for ((m, mine) in work) {
+            rest(0) ?: return
+            tell(n, all, "Waking ${m.second}"); holds = m.second
+            if (!ready(m.first, Chip.AI, names, "${m.second} wakes up")) { if (over) return; n += mine.size; continue }
+            for ((i, q) in mine.withIndex()) {
+                val rested = rest(if (i == 0) 0 else 30_000) ?: return
+                tell(++n, all, "${m.second} works on the map pill, question ${i + 1} of ${mine.size}")
+                val before = warmth(); val room = room(); val began = SystemClock.elapsedRealtime()
+                val reply = answer(bodyFor(q, m.third), 900)
+                if (over) return
+                val why = reply.exceptionOrNull()?.let { "it broke off: ${it.message}" } ?: whyUnusable(reply.getOrThrow().said, q)
+                r = r.copy(answers = r.answers + Worked(m.second, q.getString("name"), (SystemClock.elapsedRealtime() - began) / 1000.0, reply.getOrNull(), why, rested, before, warmth(), battery(), room))
+                keep()
             }
         }
-        if (over) return
-        if (r.changes.none { it.problem == null }) { // the processor can do it too, only slower
-            if (!part(10, "The same on the processor")) return
-            if (ready(spark, Chip.PROCESSOR, names, "Spark wakes up on the processor")) change(Chip.PROCESSOR, 1, question)
-        }
-        if (over || !fileOf(qwen).exists() || Chip.AI !in names) return
-        if (!part(11, "Qwen takes over")) return
-        if (ready(qwen, Chip.AI, names, "Qwen takes over")) {
-            val began = SystemClock.elapsedRealtime()
-            val p = answer(withSeed(question.getJSONObject("point"), 1), 600)
-            p.onSuccess { r = r.copy(pointed = "${if (pointedRight(it.said, question.getJSONArray("right_ways"))) "right" else "wrong"}, ${(SystemClock.elapsedRealtime() - began) / 1000} s, read ${it.read} at ${it.readSpeed.toInt()}, wrote ${it.wrote} at ${"%.1f".format(java.util.Locale.US, it.writeSpeed)}: ${it.said.take(200)}") }
-                .onFailure { if (!over) problem("Qwen points", it.message ?: "$it") }
-        }
-        if (!part(12, "Spark takes over again")) return
-        ready(spark, Chip.AI, names, "Spark takes over again")
     }
 
     // ---------- small helpers ----------
@@ -293,6 +284,4 @@ class SparkActivity : Activity() {
         output.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }) }
     private fun label(text: String, size: Float, bold: Boolean = false, dim: Boolean = false, top: Int = 6) = TextView(this).apply {
         this.text = text; textSize = size; if (bold) typeface = Typeface.DEFAULT_BOLD; if (dim) alpha = 0.7f; setPadding(0, dp(top), 0, dp(4)) }
-
-    private companion object { const val PARTS = 12 }
 }

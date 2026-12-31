@@ -10,27 +10,29 @@ import org.junit.Test
 import java.io.File
 
 class SparkTest {
-    private val question = JSONObject(File("../spark/question.json").readText())
-    private val files = question.getJSONObject("files")
-    private fun said(file: String, old: String, new: String) = JSONObject().put("sees", "x").put("look", JSONArray())
-        .put("edits", JSONArray().put(JSONObject().put("file", file).put("old_string", old).put("new_string", new))).toString()
+    private val questions = JSONObject(File("../spark/question.json").readText()).getJSONArray("questions").let { q -> (0 until q.length()).map { q.getJSONObject(it) } }
 
     @Test fun tellsWhichAnswersCanBeUsed() {
-        val item = "app/src/main/java/com/emilioeh/cudo/model/Item.kt"
-        assertNull(whyUnusable(said(item, "            font = fontSize * scale", "            font = fontSize"), files))
-        assertNull(whyUnusable(said("model/Item.kt", "nw = w * scale\nnh = h * scale", "nw = w"), files))
-        assertEquals("edit 1 changes lines that aren't there", whyUnusable(said(item, "font = 12 * bananas", "x"), files))
-        assertEquals("edit 1 is for a file it wasn't shown", whyUnusable(said("Other.kt", "a", "b"), files))
-        assertEquals("the answer has no edits", whyUnusable("""{"sees":"x","look":[],"edits":[]}""", files))
-        assertEquals("the answer isn't in the right form", whyUnusable("""{"sees":"x""", files))
+        val q = JSONObject().put("old", JSONArray().put("Row {\n    A(\"}\") // {\n")).put("must", JSONArray().put("onFold(true)"))
+        fun code(s: String) = "Here:\n```kotlin\n$s\n```"
+        assertNull(whyUnusable(code("Row {\n    B { onFold( true ) }"), q))
+        assertNull(whyUnusable("```kotlin\nRow {\n    onFold(true)", q)) // the last fence is missing
+        assertEquals("the brackets don't fit", whyUnusable(code("Row {\n    onFold(true)\n}"), q))
+        assertEquals("it left out onFold(true)", whyUnusable(code("Row {"), q))
+        assertEquals("0 pieces of code instead of 1", whyUnusable("I can't.", q))
+        val reason = JSONObject().put("json", true)
+        assertNull(whyUnusable("""{"why":"too wide","place":1,"change":"Take out the width."}""", reason))
+        assertEquals("the answer isn't in the right form", whyUnusable("""{"why":"too""", reason))
     }
 
-    @Test fun asksWithOtherDiceAndNothingElseChanged() {
-        val body = JSONObject(withSeed(question.getJSONObject("write"), 3))
-        assertEquals(3, body.getInt("seed"))
-        assertFalse(body.getBoolean("cache_prompt"))
-        assertEquals(question.getJSONObject("write").getJSONArray("messages").toString(), body.getJSONArray("messages").toString())
-        assertEquals(1500, body.getInt("thinking_budget_tokens"))
+    @Test fun asksAllQuestionsOfTheChange() {
+        assertEquals(listOf("step 1", "step 2", "step 3", "step 4", "find the reason", "mend it"), questions.map { it.getString("name") })
+        for (q in questions) for (m in listOf("qwen", "spark")) {
+            val body = JSONObject(bodyFor(q, m))
+            assertFalse(body.getBoolean("cache_prompt")); assertFalse(body.getBoolean("stream"))
+            assertTrue(body.getJSONArray("messages").length() > 0)
+            if (!q.optBoolean("json")) { assertTrue(q.getJSONArray("old").length() > 0); assertFalse(body.has("thinking_budget_tokens")) }
+        }
     }
 
     @Test fun readsTheReplyAndItsTimes() {
@@ -58,25 +60,24 @@ class SparkTest {
     }
 
     @Test fun saysItInPlainWords() {
-        val reply = Reply("{}", 10, 4942, 2000.0, 1800, 20.0)
-        val r = SparkResults(found = setOf(Chip.AI), readings = listOf(Reading(Chip.AI, Step.Kind.WRITE, LONG_PROMPT, 21.0)),
-            changes = listOf(Change(Chip.AI, 1, 90.0, reply, null, 33.0, 1), Change(Chip.AI, 2, 100.0, reply, "the answer has no edits", 34.0, 2)),
-            turns = listOf(Turn("Spark wakes up", 12.3)), lowestFreeMb = 3072, batteryStart = 30.0, batteryEnd = 34.0, warmest = 2)
+        fun a(model: String, name: String, seconds: Double, wrote: Int, problem: String? = null, rest: Int = 0) = Worked(model, name, seconds, Reply("x", 0, 1500, 1900.0, wrote, 12.0), problem, rest, 1, 2, 33.0, 0.8f)
+        val r = SparkResults(answers = listOf(a("Qwen", "step 1", 50.0, 600), a("Qwen", "step 2", 70.0, 600, "the brackets don't fit", 95)), asked = mapOf("Qwen" to 6),
+            turns = listOf(Turn("Qwen wakes up", 9.3)), lowestFreeMb = mapOf("Qwen" to 3072), batteryStart = 30.0, batteryEnd = 34.0, warmest = 2)
         val lines = sparkLines(r).toMap()
-        assertEquals("1 of 2 answers can be used. One took 90 seconds.", lines["Writing a real change to Cudo"])
+        assertEquals("1 of 2 answers can be used. It got through 2 of 6 questions. Thinking took 2 min 0 s, and the phone needed 1 min 35 s more to cool down.", lines["One whole change with Qwen"])
+        assertEquals("It writes 12 words or signs a second.", lines["Qwen's speed"])
         assertEquals("At its warmest, the phone was warm. The battery went from 30 to 34 °C.", lines["Heat"])
-        assertTrue("LOAD Spark wakes up: 12.3 s" in sparkShare(r, "phone", "b1"))
-        assertEquals("It never got that far.", sparkLines(SparkResults(ended = "You stopped it.")).toMap()["Writing a real change to Cudo"])
+        val share = sparkShare(r, "phone", "b1")
+        assertTrue("LOAD Qwen wakes up: 9.3 s" in share); assertTrue("PROBLEM: the brackets don't fit" in share); assertTrue("ANSWER Qwen step 2" in share); assertFalse("ANSWER Qwen step 1" in share)
+        assertEquals("It never got that far.", sparkLines(SparkResults(ended = "You stopped it.")).toMap()["One whole change to Cudo"])
     }
 
     @Test fun stopsWhenItIsTooHot() {
         assertTrue(tooHot(TOO_HOT_PHONE, 30.0)); assertTrue(tooHot(0, 43.5)); assertFalse(tooHot(VERY_HOT_PHONE, 42.0)); assertFalse(tooHot(0, null))
     }
 
-    @Test fun knowsTheRightPlace() {
-        val right = question.getJSONArray("right_ways")
-        assertTrue(pointedRight("""{"ways":[${right.getInt(0)}]}""", right))
-        assertFalse(pointedRight("""{"ways":[]}""", right)); assertFalse(pointedRight("nonsense", right))
+    @Test fun coolsDownProperly() {
+        assertTrue(mayGoOn(2, false)); assertFalse(mayGoOn(3, false)); assertFalse(mayGoOn(2, true)); assertTrue(mayGoOn(1, true))
     }
 
     @Test fun theServerGetsTheSettingsOfTheTests() {
@@ -84,7 +85,5 @@ class SparkTest {
         assertEquals("0", s.env["GGML_HEXAGON_HOSTBUF"])
         assertTrue(s.args.windowed(2).any { it == listOf("--reasoning-format", "deepseek") })
         assertFalse("-ngl" in serverStep("/m", "x", Chip.PROCESSOR, "none").args)
-        assertEquals(4, sparkBench("/m", mapOf(Chip.AI to "HTP0", Chip.PROCESSOR to "none")).size)
-        assertEquals(2, sparkBench("/m", mapOf(Chip.PROCESSOR to "none")).size)
     }
 }

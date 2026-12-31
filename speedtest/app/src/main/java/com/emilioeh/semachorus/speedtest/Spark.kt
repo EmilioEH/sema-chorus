@@ -1,14 +1,13 @@
 package com.emilioeh.semachorus.speedtest
 
-import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URI
 import java.util.Locale
 
 /*
- * The Spark test: how fast the phone answers the very question that changes Cudo in the tests on a computer.
- * The question, with the code it is about, is in spark/question.json. Pure code, so it can be tested without a phone.
+ * The test of one whole change: the phone gets every question that a model gets while it builds the map pill for Cudo.
+ * The questions, with the code they are about, are in spark/question.json. Pure code, so it can be tested without a phone.
  */
 
 val SPARK = Model("spark-4b-q4_0", "Spark X2.6 4B", "Writes the code · 2.4 GB.",
@@ -31,20 +30,6 @@ fun serverStep(model: String, title: String, chip: Chip, device: String): Step =
     240, Step.Kind.ANSWER, if (chip == Chip.AI) AI_SETTINGS else emptyMap(),
 )
 
-/** The speed tool, only for the numbers this test needs. */
-fun sparkBench(model: String, chips: Map<Chip, String>): List<Step> = buildList {
-    chips[Chip.AI]?.let { ai ->
-        val on = listOf("-m", model, "-dev", ai, "-t", "6", "-ngl", "99", "-o", "jsonl", "-r", "1", "-fa", "1", "-lm", "none")
-        add(Step("read-AI", "How fast the AI chip reads", Chip.AI, Tool.BENCH, on + listOf("-p", "512,$LONG_PROMPT,8192", "-n", "0"), 240, Step.Kind.READ, AI_SETTINGS))
-        add(Step("write-AI", "How fast the AI chip writes", Chip.AI, Tool.BENCH, on + listOf("-p", "0", "-n", "64", "-d", "0,$LONG_PROMPT"), 240, Step.Kind.WRITE, AI_SETTINGS))
-    }
-    chips[Chip.PROCESSOR]?.let { cpu ->
-        val on = listOf("-m", model, "-dev", cpu, "-t", "6", "-o", "jsonl", "-r", "1", "-fa", "1", "--no-warmup")
-        add(Step("read-PROCESSOR", "How fast the processor reads", Chip.PROCESSOR, Tool.BENCH, on + listOf("-p", "512", "-n", "0"), 120, Step.Kind.READ))
-        add(Step("write-PROCESSOR", "How fast the processor writes", Chip.PROCESSOR, Tool.BENCH, on + listOf("-p", "0", "-n", "64", "-d", "0"), 120, Step.Kind.WRITE))
-    }
-}
-
 /** What a model answered, with the engine's own times. */
 data class Reply(val said: String, val thoughts: Int, val read: Int, val readSpeed: Double, val wrote: Int, val writeSpeed: Double)
 
@@ -57,8 +42,8 @@ fun readReply(body: String): Reply {
         t.optInt("predicted_n"), t.optDouble("predicted_per_second", 0.0))
 }
 
-/** The question as it goes to the engine: the same as on a computer, only with other dice, and read from the start every time. */
-fun withSeed(question: JSONObject, seed: Int): String = JSONObject(question.toString()).put("seed", seed).put("cache_prompt", false).toString()
+/** The question as it goes to the engine: the same as on a computer, read from the start every time. */
+fun bodyFor(q: JSONObject, model: String): String = JSONObject(q.getJSONObject("bodies").getJSONObject(model).toString()).put("cache_prompt", false).put("stream", false).toString()
 
 fun ask(body: String, limitSeconds: Int, onOpen: (HttpURLConnection) -> Unit = {}, port: Int = PORT): String {
     val c = URI("http://127.0.0.1:$port/v1/chat/completions").toURL().openConnection() as HttpURLConnection
@@ -75,52 +60,65 @@ fun ask(body: String, limitSeconds: Int, onOpen: (HttpURLConnection) -> Unit = {
     } finally { c.disconnect() }
 }
 
-/** Whether code could put the edits in: each one names a file it was shown, and lines that are really in it. Null when all is well. */
-fun whyUnusable(said: String, files: JSONObject): String? {
-    val d = runCatching { JSONObject(said) }.getOrNull() ?: return "the answer isn't in the right form"
-    val edits = d.optJSONArray("edits") ?: return "the answer has no edits"
-    if (edits.length() == 0) return "the answer has no edits"
-    fun flat(s: String) = s.lines().joinToString("\n") { it.trim() }.trim()
-    for (i in 0 until edits.length()) {
-        val e = edits.getJSONObject(i)
-        val name = e.optString("file")
-        val file = files.keys().asSequence().firstOrNull { it == name || it.endsWith("/" + name.substringAfterLast('/')) } ?: return "edit ${i + 1} is for a file it wasn't shown"
-        if (flat(e.optString("old_string")) !in flat(files.getString(file))) return "edit ${i + 1} changes lines that aren't there"
-        if (e.optString("old_string") == e.optString("new_string")) return "edit ${i + 1} changes nothing"
+private fun flat(s: String) = s.filterNot { it.isWhitespace() }
+
+/** The blocks of code in an answer. A last one that was never closed counts too. */
+fun fenced(said: String): List<String> {
+    val out = mutableListOf<String>(); var block: StringBuilder? = null
+    for (row in said.lines()) {
+        if (row.trim().startsWith("```")) { block = block?.let { out += it.toString().trimEnd(); null } ?: StringBuilder() } else block?.appendLine(row)
     }
-    return null
+    block?.let { out += it.toString().trimEnd() }
+    return out.filter { it.isNotBlank() }
 }
 
-data class Change(val chip: Chip, val seed: Int, val seconds: Double, val reply: Reply?, val problem: String?, val battery: Double?, val phone: Int)
+/** How many more of each bracket open than close, without what stands in quotes and comments. */
+fun brackets(code: String): List<Int> {
+    val bare = code.lines().joinToString("\n") { it.replace(Regex("\"(\\\\.|[^\"\\\\])*\""), "").replace(Regex("//.*"), "") }
+    return listOf("()", "{}", "[]").map { p -> bare.count { it == p[0] } - bare.count { it == p[1] } }
+}
+
+/** Whether code could go on with this answer: as many places as asked for, each with the brackets of the old one, and the names that the step gives. Null when all is well. */
+fun whyUnusable(said: String, q: JSONObject): String? {
+    if (q.optBoolean("json")) {
+        val d = runCatching { JSONObject(said) }.getOrNull() ?: return "the answer isn't in the right form"
+        return if (d.optString("why").isBlank() || d.optString("change").isBlank()) "the answer says no reason" else null
+    }
+    val old = q.getJSONArray("old"); val code = fenced(said)
+    if (code.size != old.length()) return "${code.size} pieces of code instead of ${old.length()}"
+    for (i in code.indices) if (brackets(code[i]) != brackets(old.getString(i))) return "the brackets don't fit"
+    val all = flat(code.joinToString("\n")); val must = q.getJSONArray("must")
+    return (0 until must.length()).map { must.getString(it) }.firstOrNull { flat(it) !in all }?.let { "it left out $it" }
+}
+
+/** One question of the change. [rest]: the seconds before it in which the phone only cooled down, on top of the time that GitHub builds anyway. Phone: Android's heat levels from 0 to 6. */
+data class Worked(val model: String, val name: String, val seconds: Double, val reply: Reply?, val problem: String?, val rest: Int, val before: Int, val after: Int, val battery: Double?, val room: Float?)
 data class Turn(val what: String, val seconds: Double)
 
 data class SparkResults(
-    val found: Set<Chip> = emptySet(), val readings: List<Reading> = emptyList(), val changes: List<Change> = emptyList(), val turns: List<Turn> = emptyList(),
-    val pointed: String? = null, val problems: Map<String, String> = emptyMap(), val totalMb: Int = 0, val freeAtStartMb: Int = 0, val lowestFreeMb: Int = 0,
-    val batteryStart: Double? = null, val batteryEnd: Double? = null, val warmest: Int = 0, val waited: Int = 0, val ended: String = "",
-) {
-    fun speed(chip: Chip, kind: Step.Kind, size: Int) = readings.firstOrNull { it.chip == chip && it.kind == kind && it.size == size }?.speed
-}
+    val answers: List<Worked> = emptyList(), val turns: List<Turn> = emptyList(), val asked: Map<String, Int> = emptyMap(), val problems: Map<String, String> = emptyMap(),
+    val totalMb: Int = 0, val freeAtStartMb: Int = 0, val lowestFreeMb: Map<String, Int> = emptyMap(),
+    val batteryStart: Double? = null, val batteryEnd: Double? = null, val warmest: Int = 0, val ended: String = "",
+)
 
 private fun f(n: Double, digits: Int = 0) = "%.${digits}f".format(Locale.US, n)
+private fun time(seconds: Double): String { val s = seconds.toInt(); return if (s < 90) "$s seconds" else "${s / 60} min ${s % 60} s" }
 private val HOW_WARM = listOf("cool", "a little warm", "warm", "very warm but fine", "too hot", "too hot", "too hot")
 
 fun sparkLines(r: SparkResults): List<Pair<String, String>> = buildList {
     if (r.ended.isNotEmpty()) add("Stopped early" to r.ended)
-    val good = r.changes.filter { it.problem == null }
-    if (r.changes.isNotEmpty()) {
-        val fine = "${good.size} of ${r.changes.size} answers can be used."
-        add("Writing a real change to Cudo" to if (good.isEmpty()) fine else "$fine One took ${f(good.map { it.seconds }.average())} seconds.")
-    } else add("Writing a real change to Cudo" to "It never got that far.")
-    val ai = r.speed(Chip.AI, Step.Kind.WRITE, LONG_PROMPT) ?: r.speed(Chip.AI, Step.Kind.WRITE, 0)
-    val cpu = r.speed(Chip.PROCESSOR, Step.Kind.WRITE, 0)
-    add("Speed" to listOfNotNull(
-        ai?.let { "The AI chip writes ${f(it)} words or signs a second." } ?: "The AI chip didn't do it.",
-        cpu?.let { "The processor writes ${f(it)}." }).joinToString(" "))
+    if (r.answers.isEmpty()) add("One whole change to Cudo" to "It never got that far.")
+    for ((model, mine) in r.answers.groupBy { it.model }) {
+        val good = mine.count { it.problem == null }; val rest = mine.sumOf { it.rest }; val all = r.asked[model] ?: mine.size
+        add("One whole change with $model" to "$good of ${mine.size} answers can be used." + (if (mine.size < all) " It got through ${mine.size} of $all questions." else "") +
+            " Thinking took ${time(mine.sumOf { it.seconds })}" + (if (rest > 0) ", and the phone needed ${time(rest.toDouble())} more to cool down." else ", and the phone needed no extra time to cool down."))
+        val speeds = mine.mapNotNull { it.reply }.filter { it.wrote > 20 }
+        if (speeds.isNotEmpty()) add("$model's speed" to "It writes ${f(speeds.sumOf { it.wrote } / speeds.sumOf { it.wrote / maxOf(it.writeSpeed, 0.1) })} words or signs a second.")
+    }
     if (r.turns.isNotEmpty()) add("Getting ready" to r.turns.joinToString("\n") { "${it.what}: ${f(it.seconds)} seconds" })
-    if (r.lowestFreeMb > 0) add("Memory" to "At its fullest, ${f(r.lowestFreeMb / 1024.0, 1)} GB was still free.")
+    if (r.lowestFreeMb.isNotEmpty()) add("Memory" to r.lowestFreeMb.entries.joinToString("\n") { "With ${it.key}, ${f(it.value / 1024.0, 1)} GB was still free at its fullest." })
     val rise = if (r.batteryStart != null && r.batteryEnd != null) " The battery went from ${f(r.batteryStart)} to ${f(r.batteryEnd)} °C." else ""
-    add("Heat" to "At its warmest, the phone was ${HOW_WARM.getOrElse(r.warmest) { "too hot" }}.$rise" + if (r.waited > 0) " It took breaks of ${r.waited} seconds together to cool down." else "")
+    add("Heat" to "At its warmest, the phone was ${HOW_WARM.getOrElse(r.warmest) { "too hot" }}.$rise")
 }
 
 fun sparkShare(r: SparkResults, phone: String, build: String): String = buildString {
@@ -130,20 +128,13 @@ fun sparkShare(r: SparkResults, phone: String, build: String): String = buildStr
     for ((title, text) in sparkLines(r)) appendLine("$title: ${text.replace("\n", "; ")}")
     appendLine()
     appendLine("Numbers")
-    for (x in r.readings) appendLine("${x.chip} ${x.kind} ${x.size}: ${f(x.speed, 1)}")
-    appendLine("RAM total ${r.totalMb} MB, free at start ${r.freeAtStartMb}, lowest free ${r.lowestFreeMb}")
-    for (c in r.changes) appendLine("CHANGE ${c.chip} seed ${c.seed}: ${f(c.seconds, 1)} s" +
-        (c.reply?.let { ", read ${it.read} at ${f(it.readSpeed, 1)}, wrote ${it.wrote} at ${f(it.writeSpeed, 1)}, thought ${it.thoughts} letters" } ?: "") +
-        ", battery ${c.battery ?: "?"}, phone ${c.phone}" + (c.problem?.let { ", PROBLEM: $it" } ?: ", usable"))
+    appendLine("RAM total ${r.totalMb} MB, free at start ${r.freeAtStartMb}, lowest ${r.lowestFreeMb.entries.joinToString { "${it.key} ${it.value}" }}")
     for (t in r.turns) appendLine("LOAD ${t.what}: ${f(t.seconds, 1)} s")
-    r.pointed?.let { appendLine("POINTED: $it") }
+    for (a in r.answers) appendLine("${a.model} ${a.name}: ${f(a.seconds, 1)} s" + (a.reply?.let { ", read ${it.read} at ${f(it.readSpeed)}, wrote ${it.wrote} at ${f(it.writeSpeed, 1)}" } ?: "") +
+        ", rest ${a.rest}, phone ${a.before} to ${a.after}, battery ${a.battery ?: "?"}, room ${a.room?.let { f(it.toDouble(), 2) } ?: "?"}" + (a.problem?.let { ", PROBLEM: $it" } ?: ", usable"))
     for ((step, why) in r.problems) appendLine("PROBLEM $step: $why")
-    for (c in r.changes) c.reply?.let { appendLine(); appendLine("ANSWER ${c.chip} seed ${c.seed}"); appendLine(it.said.take(6000)) }
+    for (a in r.answers) if (a.problem != null) a.reply?.let { appendLine(); appendLine("ANSWER ${a.model} ${a.name}"); appendLine(it.said.take(3000)) }
 }
 
-/** The numbers of the ways that are right for the question of where the text box is handled. */
-fun pointedRight(said: String, right: JSONArray): Boolean {
-    val ways = runCatching { JSONObject(said).getJSONArray("ways") }.getOrNull() ?: return false
-    val good = (0 until right.length()).map { right.getInt(it) }.toSet()
-    return (0 until ways.length()).any { ways.optInt(it, -1) in good }
-}
+/** Whether the phone may go on after a break: not while it is very hot, and when it was that since the last answer, only once it is hardly warm any more. */
+fun mayGoOn(phone: Int, wasVeryHot: Boolean) = phone < if (wasVeryHot) 2 else VERY_HOT_PHONE
