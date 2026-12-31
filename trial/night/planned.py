@@ -548,6 +548,8 @@ def share_out(t, me, step, start_text):
             on = [[i for i, (lo, hi) in enumerate(at, 1) if a <= hi and lo <= b] for a, b in written.spots(text, re.sub(r"^\d+\. ", "", line))]
             if any(on):
                 sure[n] = {i for x in on for i in x}, all(len(x) == 1 for x in on)
+            elif re.search(r"\bcomment\b", line, re.I) and n - 1 in sure:  # a word about a comment goes with what it follows
+                sure[n] = sure[n - 1]
     if all(n in sure and sure[n][1] for n in range(1, len(said) + 1) if not idle(said[n - 1])):
         got = {}
     else:
