@@ -51,7 +51,7 @@ These are the places that were changed, as they read now:
 Find the reason in the code first: which lines make the app do that? Then say what to change, for a small helper that sees only one place and does exactly what you say. Answer as JSON:
 "why": the reason, in one or two sentences, with the names from the code.
 "place": the number of the one place that has to change.
-"change": what to do there, 1 to 4 short sentences, with the exact names and values. Don't write the finished code."""
+"change": what to do there, 1 to 4 short sentences, with the exact names and values. It has to fit what was planned. Don't write the finished code."""
 
 REPAIR_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["why", "place", "change"], "properties": {
     "why": {"type": "string", "minLength": 10, "maxLength": 600}, "place": {"type": "integer"}, "change": {"type": "string", "minLength": 10, "maxLength": 900}}}
@@ -258,7 +258,7 @@ def mend(t, llms, job, plan, first, said, log):
     at = [x for i, x in enumerate(at) if x not in at[:i]]
     rows = {f: t.ws.read(f).split("\n") for f, _, _ in at}
     code = "\n\n".join(f"PLACE {i}, {f}:\n```kotlin\n" + "\n".join(rows[f][lo - 1:hi]) + "\n```" for i, (f, lo, hi) in enumerate(at, 1))
-    d = M.load(llms[-1]().chat([{"role": "user", "content": REPAIR.format(wish=job["wish"], plan=plan, said=said[:5000], code=code)}], schema=REPAIR_SCHEMA, max_tokens=900, think=2000,
+    d = M.load(llms[-1]().chat([{"role": "user", "content": REPAIR.format(wish=job["wish"], plan="\n".join(f"{i}. {s['goal']} {s.get('change', '')}" for i, s in enumerate(job["steps"], 1)), said=said[:5000], code=code)}], schema=REPAIR_SCHEMA, max_tokens=900, think=2000,
                                role="reason", temperature=0.6, effort="low")["content"])
     if not isinstance(d, dict) or not 1 <= d.get("place", 0) <= len(at):
         return "Nobody found the reason."
