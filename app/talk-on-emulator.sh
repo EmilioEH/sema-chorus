@@ -43,7 +43,10 @@ echo "=== today's weather, from the real service"
 ask "whats the weather today and what should i wear"; sees "leave your phone"; tap "Look it up"; sees "Which town are you in" 60; ask "Austin"; sees "°"; sees "open-meteo.com"; tap "Sema's pearl"; sees "Got the forecast for Austin"; shot weather-steps; tap "Close the panel"
 ask "Thanks"
 echo "=== looking into something: notes from the pages, and an answer from the notes"
-tap "Ask Sema or start something"; write "look at a few sources: how do i start growing tomatoes on a balcony"; tap "Send"; sees "Looking up" 120; shot looking-into; tap "Sema's pearl"; sees "Split your question up"; shot looking-into-steps; tap "Close the panel"; quiet 1100; said; shot looked-into
+tap "Ask Sema or start something"; write "look at a few sources: how do i start growing tomatoes on a balcony"; sees "tomatoes on a balcony" 60; tap "Send"
+# A search can be over in half a second, and then it reads already.
+for _ in $(seq 120); do look; { has "Looking up" || has "Sema is busy: Reading" || has "Split your question up"; } && break; sleep 1; done; has "Looking up" || has "Reading" || fail "should see: Looking up, or Reading"
+ shot looking-into; tap "Sema's pearl"; sees "Split your question up"; shot looking-into-steps; tap "Close the panel"; quiet 1100; said; shot looked-into
 # A long answer starts at its first line. What stands under it comes when you scroll.
 for _ in 1 2 3 4 5; do look; has "pages. See how" && break; adb shell input swipe 600 1300 600 600 300; sleep 1; done; sees "notes from"; sees "pages. See how"; shot looked-into-end
 tap "Open"; sees "notes from"; shot notes

@@ -38,6 +38,13 @@ object Moods {
 
 /** What the app itself takes care of, because a small model forgets it now and then. */
 object Manners {
+    // "It's Canberra, dummy." It was meant as a joke, and nobody wants to hear it from an app.
+    private val names = Regex(",? +(you )?(big |little |absolute )?(dumm(y|ies)|dumb(ass|o)?|stupid|idiot|moron|dork|dingus|doofus|goofball|loser|silly( goose)?|smart ?ass|genius|einstein|sherlock)(?=\\s*([.!?…]|$))", RegexOption.IGNORE_CASE)
+    private val calling = Regex(",\\s*(you )?(big |little |absolute )?(dumm|dumb|stup|idio|moro|dork|ding|doof|goof|lose|sill|smart|geni|eins|sher)\\w*", RegexOption.IGNORE_CASE)
+    /** Takes out what it calls you at the end of a sentence: ", dummy." "That's genius!" and "That sounds silly." stay. */
+    fun kind(text: String): String = names.replace(text) { m -> if (m.value.startsWith(",") || m.groupValues[1].isNotEmpty() && !Regex("\\b(are|re|call|called)$").containsMatchIn(text.substring(0, m.range.first).replace('\u2019', '\'').takeLast(12))) "" else m.value }
+    /** The same while it's still being written: a comma and the start of such a name wait. */
+    fun kindSoFar(text: String): String = calling.find(kind(text))?.takeIf { it.range.last == kind(text).lastIndex }?.let { kind(text).substring(0, it.range.first) } ?: kind(text)
     private val end = Regex("(?<=[.!?…])\\s+")
     private val emoji = Regex("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}\\x{FE0F}\\x{200D}]")
     private val praise = Regex("^(oh |wow,? |ooh,? |well, )?((that's|that is|what|this is|it's|sounds like|that sounds like) )?(a |an |such a )?(really |very |pretty )?(great|good|excellent|fantastic|wonderful|amazing|awesome|brilliant|interesting|smart|cool|nice|solid|perfect|lovely|fun|clever|neat)( (idea|question|concept|thinking|start|choice|plan|point|one|goal))?( for (a |an )?[\\w ]{1,20})?[.!]$|^(absolutely|certainly|of course|sure thing|love it|love that|i love (it|that|this)( idea)?)[.!]$", RegexOption.IGNORE_CASE)

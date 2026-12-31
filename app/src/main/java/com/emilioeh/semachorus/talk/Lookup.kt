@@ -221,6 +221,10 @@ object Lookup {
     const val MEMORY = "from memory, not checked"; const val MY_NOTES = "the notes I made"; const val YOUR_NOTES = "your notes"
     fun from(pages: Int) = if (pages == 1) "1 page" else "$pages pages"
     private val sure = Regex("\\b(how sure|(are|r) (you|u) (sure|certain|positive)|you sure|is that (true|right|correct|real|legit)|where (did|do) (you|u) (get|read|find|see) (that|this|it)|says who|what('s| is) your source|how do (you|u) know)\\b", RegexOption.IGNORE_CASE)
+    /** The app knows where an answer came from. The model once said "my data gets a little blurry", with four pages behind it. */
+    fun sureOf(text: String, last: Msg?): com.emilioeh.semachorus.ai.Reply? { if (last == null || last.pages.isEmpty() || last.from == null || !sure.containsMatchIn(text.replace('\u2019', '\''))) return null
+        val s = last.pages.map { site(it.address) }.distinct().take(4); val all = if (s.size < 2) s.joinToString("") else s.dropLast(1).joinToString(", ") + " and " + s.last()
+        return com.emilioeh.semachorus.ai.Reply("Pretty sure. It came from $all, and I checked it against what ${if (s.size == 1) "that page says. So it's as right as that page" else "they say. So it's as right as they are"}.", pages = last.pages, from = last.from) }
     /** "How sure are you?" The truth is what the last answer stood on, and the app knows that. */
     fun stands(text: String, last: Msg?): String? = if (last?.from == null || !sure.containsMatchIn(text.replace('’', '\''))) null else when {
         last.pages.isNotEmpty() -> "The truth about your last answer: it came from ${last.pages.map { site(it.address) }.distinct().take(4).joinToString(", ")}, you checked it against what they say, and it's as right as they are. Say that in your own words, and don't add anything to the answer."
