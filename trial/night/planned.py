@@ -307,13 +307,15 @@ def put_in(t, me, code, change, there=(), rounds=2):
     open_ = lambda c: [(s, ns) for s, names in missing(change, c) if (ns := [n for n in names if n not in there])]
     for _ in range(rounds):
         left = open_(code)
-        if not left or sum(len(ns) for _, ns in left) > 3 or len(code.split("\n")) > 60:
+        # "The same divider again" can only be written by who sees the rest.
+        if not left or any(re.search(r"\b(same|again|like|another|one more)\b", x, re.I) for x, _ in left) or sum(len(ns) for _, ns in left) > 3 or len(code.split("\n")) > 60:
             break
         r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": PUT_IN.format(code=code, todo="\n".join(f"- {x} Not in it yet: {', '.join(ns)}" for x, ns in left))}],
-                    max_tokens=3000, role="put in", temperature=0.6, effort="low", watch=True)
+                    max_tokens=3000, think=0, role="put in", temperature=0.6, effort="low", watch=True)
         got = fenced(r["content"])
         if len(got) == 1 and len(open_(got[0])) < len(left) and coder_kt.open_ends(got[0]) == coder_kt.open_ends(code) and \
-                len(set(re.findall(r"\w+", code)) - set(re.findall(r"\w+", got[0]))) < 6:
+                len(set(re.findall(r"\w+", code)) - set(re.findall(r"\w+", got[0]))) < 6 and \
+                len(got[0].split("\n")) < len(code.split("\n")) + 4 and not set(re.findall(r'"[^"\n]+"', got[0])) - set(re.findall(r'"[^"\n]+"', code + change)):
             code = got[0]
     return code
 
