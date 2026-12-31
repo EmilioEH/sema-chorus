@@ -524,6 +524,9 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                 if not bad and go < 2 and (twice := [w for w in remade(now, theirs) if w not in remade(was, theirs)]):
                     t.ws.restore(here)
                     bad = f"It makes {', '.join(twice)}. That is done at another place, leave it out here."
+                elif not bad and go < 2 and (gone := missing("\n".join(re.sub(r"^\d+\. ", "", x) for x in mine.split("\nGood to know:")[0].split("\n")), now)):
+                    t.ws.restore(here)
+                    bad = "Not in it: " + ", ".join(n for _, ns in gone for n in ns) + "."
                 if not bad or bad == SAME and go:
                     bad = ""
                     break
@@ -532,12 +535,6 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                 break
             made += [r for r in now.split("\n") if r.strip() and r not in was.split("\n")]
         if not bad:
-            code = "\n".join("\n".join(t.ws.read(step["file"]).split("\n")[lo - 1:hi]) for lo, hi in places(t.ws, start_text, step))
-            left = [f"{s} Not in it yet: {', '.join(names)}." for s, names in missing(step.get("change", ""), code)]
-            left += [f"Take out {w} again, the step says not to use it." for w in forbidden(step.get("change", ""), code, start_text)]
-            edits = left and split(t, me, {**step, "change": "\n".join(left)}, start_text, log, "\nMost of the step is done already. These points are what is still wrong.", more)
-            if edits:
-                small_edits(t, step, edits, log)
             bad = t.builds()
             if not t.built[1] or mend_lines(t, me, step, more, bad, log):
                 return True
