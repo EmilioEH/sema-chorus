@@ -156,9 +156,10 @@ def forbidden(change, code, old):
     """What the step says not to use, and the new lines have it."""
     had = {l.strip() for l in old.split("\n")}
     new = "\n".join(l for l in code.split("\n") if l.strip() not in had and not l.strip().startswith(("//", "*", "/*")))
-    out = []
-    for part in re.findall(r"\b(?:don't|do not|never|without) (?:use |using |touch )?([^.:;]+)", change, re.I):
-        out += [w for w in re.findall(r"\b[a-z]+[A-Z]\w*\b|\b[A-Z]\w*[a-z]\w*[A-Z]\w*\b", part) if re.search(rf"\b{w}", new) and w not in out]
+    out, wanted = [], " ".join(s for s in re.split(r"(?<=[\w)\"}][.!?])\s+", change) if not re.search(r"\b(don't|do not|never|without)\b", s, re.I))
+    # "Do not set nameBy to NameBy.YOU" is about a case, only "don't use X" is about the word.
+    for part in re.findall(r"\b(?:(?:don't|do not|never) (?:use|call|add)|without(?: using| calling)?) ([^.:;]+)", change, re.I):
+        out += [w for w in re.findall(r"\b[a-z]+[A-Z]\w*\b|\b[A-Z]\w*[a-z]\w*[A-Z]\w*\b", part) if re.search(rf"\b{w}", new) and w not in out and not re.search(rf"\b{w}\b", wanted)]
     return out
 
 
