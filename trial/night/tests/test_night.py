@@ -963,6 +963,19 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual(was, planned.copied(was, was + "\n" + block, "x.kt, lines 1-9:\n" + block, "1. In LaunchedEffect(editor.drawing), close it."))
         self.assertIn("Chrome", planned.copied(was, was + "\n" + block, block, "1. Put a Chrome under it."))
 
+    def test_a_value_goes_with_its_get_and_set(self):
+        from night import planned
+        now = "    companion {\n    }\n\n    var left: Boolean by some(K)\n        get() = a\n\n        set(v) {\n            a = v\n        }\n    val other = 1"
+        self.assertEqual("    companion {\n    }\n\n    val other = 1", planned.without_made(now, [], ["left"]))
+
+    def test_a_constant_with_its_value_is_written_by_code(self):
+        from night import written
+        text = 'object A {\n    private const val K_JPG = "jpg"\n    private const val K_SNAP = "snap"\n}'
+        now, left = written.do(text, 1, 'Its key is a new constant K_LEFT with the value "arc_left", and it starts as false.')
+        self.assertIn('    private const val K_SNAP = "snap"\n    private const val K_LEFT = "arc_left"\n}', now)
+        self.assertEqual("Its key is K_LEFT, which is made already, and it starts as false.", left)
+        self.assertEqual("", written.do(text, 1, 'Add a new constant K_LEFT with the value "arc_left".')[1])
+
     def test_the_same_line_twice_goes_once(self):
         from night import planned
         class T:
