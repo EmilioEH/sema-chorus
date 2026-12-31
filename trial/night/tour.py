@@ -538,7 +538,7 @@ def _jump(steps, lines):
     far = max([abs(s.get("dx") or 0) for s in steps if s.get("do") == "drag"] + [abs(s.get("dy") or 0) for s in steps if s.get("do") == "drag"], default=0)
     if not far:
         return lines
-    say = lambda m: m.group(0) + (f", far too much: the finger moved only {far}" if abs(float(m.group(2)) - float(m.group(1))) > 5 * far + 40 else "")
+    say = lambda m: m.group(0) + (f", far too much: the finger moved only {far}. A drag comes as many small moves, and the code runs again at each one with the thing as big as it is by then. So a size worked out from the finger is right, and a size multiplied with the last one grows each time" if abs(float(m.group(2)) - float(m.group(1))) > 5 * far + 40 else "")
     return [re.sub(r"\((-?[\d.]+) -> (-?[\d.]+)\)", say, l) if " gets " in l else l for l in lines]
 
 
@@ -586,8 +586,8 @@ def words(t, limit=6500):
             name = re.match(r'\w+ \(target="(.*?)"\): ', first)
             what = "\n   OLD app: " + (f'there is no "{name.group(1)}"' if name else CANT) + "\n   NEW app: " + first + "".join("\n     - after that, " + k for k in tails)
         else:
-            now = _jump(steps, now)
             a, b, both = _pair(now, before)
+            a = _jump(steps, a)
             a, b, moved = _short(a, b, known)
             idle = [bool(k) and all(l.startswith("No buttons or words changed") or re.search(r" stays \S+$", l) for l in k) for k in (a, b)]
             if idle == [True, False] and b:

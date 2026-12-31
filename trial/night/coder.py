@@ -187,8 +187,9 @@ class Try:
 
     def brooding(self):
         """It has a plan or a change to repair, and has only been looking for a while."""
-        enough = 4 if not self.change() else 1 if self.pinned else 3
-        return (self.change() or self.stats["restarts"]) and self.idle >= enough and (self.idle - enough) % 3 == 0
+        there = bool(self.brief[1]) and not self.stats["restarts"]  # it started at the right place, with the code in front of it
+        enough = (2 if there else 4) if not self.change() else 1 if self.pinned else 3
+        return (self.change() or self.stats["restarts"] or there) and self.idle >= enough and (self.idle - enough) % 3 == 0
 
     def act(self, messages, ts):
         """A small model would rather read once more than decide. So now and then the only thing it can answer with is an edit."""
