@@ -550,22 +550,14 @@ class GemmaBrain(
             val open = mutableListOf<String>(); val end = lines.lastOrNull()?.takeIf { it.startsWith("I'd ") || it.startsWith("I’d ") }; if (end != null) lines = lines.dropLast(1)
             val gaps = parts.filter { p -> lines.isEmpty() || (talker.choose(Research.settles(lines.joinToString("\n"), p.what), "AB")[0].also { note("[settles %.2f".format(it) + ": ${p.what}]") } < Research.SETTLES) }
             seen += used.map { it.address }
-            val more = gaps.take(if (deep) 3 else 2).toMutableList(); var after: Part? = null
-            while (true) {
-                // Everything on the list is settled. What would you run into next? A small question ends here.
-                if (more.isEmpty() && after == null && lines.size >= 2 && (deep || parts.size > 2)) {
-                    steps.begin(What.NEED); val asks = talker.say(Research.next(lines.joinToString("\n"), goal, said.text), 50, .2f, said.seed); note("[next: ${Research.planned(asks)}]")
-                    after = Research.readNext(asks)?.let { p -> Private.safe(p.words, said, world)?.takeIf { Gist.hasSubject(it) && !Lookup.needsPlace(it) && tried.none { t -> t.equals(it, ignoreCase = true) } }?.let { p.copy(words = it) } }
-                    steps.end(after?.let { "Still open: “${it.what}”" } ?: "Nothing you'd miss"); if (after != null) more += after
-                }
-                val p = more.removeFirstOrNull() ?: break
+            for (p in gaps.take(if (deep) 3 else 2)) {
                 val found = try { get(p.words, Private.aim("$goal Right now: ${p.what}", said, world) ?: aim, emptyList()) } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work"); continue }
-                if (found.isEmpty()) { if (p !== after) open += p.what; continue }
+                if (found.isEmpty()) { open += p.what; continue }
                 steps.begin(What.PAGE, Lookup.site(found[0].address)); val sheet = Research.sheet(found)
                 val wrote = Prompts.clean(talker.say(Research.gap(sheet, goal, p.what, today), 110, .2f, said.seed))
                 val new = if (Research.saysNothing(wrote)) emptyList() else checked(wrote, sheet, found).take(1).map { if (Research.isPoint(it)) it else "• $it" }.filter { l -> lines.none { Research.same(it, l) } && (!plainly || !Research.isTrade(l, "$goal ${said.text}")) }
                 steps.end(if (new.isEmpty()) "Nothing in it that helps" else "Found what was missing", thought = wrote.takeIf { new.isEmpty() }, pages = found.map(::page))
-                if (new.isEmpty()) { if (p !== after) open += p.what } else { lines = lines + new.map { l -> if (lines.any { it.firstOrNull()?.isDigit() == true && Research.isPoint(it) }) "9. " + l.substringAfter(' ') else l }; used += found; seen += found.map { it.address } }
+                if (new.isEmpty()) open += p.what else { lines = lines + new.map { l -> if (lines.any { it.firstOrNull()?.isDigit() == true && Research.isPoint(it) }) "9. " + l.substringAfter(' ') else l }; used += found; seen += found.map { it.address } }
             }
             if (lines.isEmpty()) return if (known != null) Reply("I searched again, and found nothing that goes further than what I told you. Want one part of it in more detail? Tell me which.", searched = tried.joinToString("”, “"), from = Lookup.from(used.size.coerceAtLeast(1)))
                 else byHeart(said, world, goal)?.copy(searched = tried.joinToString("”, “")) ?: Reply(Lookup.nothing(used.take(3).map(::page)), searched = tried.joinToString("”, “"), pages = used.take(3).map(::page))

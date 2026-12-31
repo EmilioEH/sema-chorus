@@ -158,7 +158,9 @@ object Lookup {
     private val knowing = Regex("\\b(how|why|what|which|when|where|who|is it|are they|does|should i|explain|tell me about)\\b", RegexOption.IGNORE_CASE)
     /** It wants to know something, so a long answer to it is full of facts. */
     fun asksToKnow(text: String) = knowing.containsMatchIn(text) && Gist.hasSubject(text)
-    fun isHowTo(text: String) = howTo.containsMatchIn(text.trim()) && !people.containsMatchIn(text)
+    /** "How do people actually get their first 100 users for an app" is about the world, whatever is being made here. */
+    private val others = Regex("^((so|ok|hey|and|but|google|look up)[, ]+)*how (do|did|does|can) (most |other |some )?(people|others|parents|companies|beginners|everybody|everyone|somebody|someone)( else)? (actually |usually |really |normally |even |ever )?[a-z]+", RegexOption.IGNORE_CASE)
+    fun isHowTo(text: String) = (howTo.containsMatchIn(text.trim()) || others.containsMatchIn(text.trim())) && !people.containsMatchIn(text)
     private val coding = Regex("\\b(jetpack|compose|gradle|android (studio|sdk|api|manifest|permission\\w*)|predictive back|composable|viewmodel|workmanager|foreground service|firebase|play console|material (3|components))\\b", RegexOption.IGNORE_CASE)
     /** The docs are written for people who write code. "How to design an android app" got their pages, and an answer full of trade words. */
     fun isCoding(words: String) = coding.containsMatchIn(words)

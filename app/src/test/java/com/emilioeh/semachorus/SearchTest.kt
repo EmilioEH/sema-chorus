@@ -34,10 +34,10 @@ class SearchTest {
         override suspend fun find(words: String) = find(words, null)
         override suspend fun find(words: String, aim: String?, more: List<String>): List<Found> { asked += Triple(words, aim, more); return pages(words) } }
     private val plan = Found("Planning", "https://plan.example.com/a", "First you write down who the app is for and what it has to do. Teams draw every screen on paper before they write anything for a big app."); private val ship = Found("Shipping", "https://ship.example.com/b", "Google Play takes a one-time fee of \$25 for every new app maker. A big app needs a privacy page before it can go live.")
-    private inner class Mind(val lines: String, val settled: (String) -> Boolean = { true }, val gap: String = "NOTHING", val next: String = "NOTHING") : Talker { val prompts = mutableListOf<String>()
+    private inner class Mind(val lines: String, val settled: (String) -> Boolean = { true }, val gap: String = "NOTHING") : Talker { val prompts = mutableListOf<String>()
         override suspend fun choose(prompt: String, letters: String): List<Float> { prompts += prompt; fun yes(b: Boolean) = if (b) listOf(.9f, .1f) else listOf(.1f, .9f)
             return if ("Is that line right" in prompt) yes("made up" !in prompt.substringAfter("A line of the answer: ")) else if ("Does the answer say something about that?" in prompt) yes(settled(prompt.substringAfter("Somebody also wondered: ").lines()[0])) else letters.indices.map { if (it == 0) .1f else .9f / (letters.length - 1) } }
-        override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { prompts += prompt; return when { "plan a web search" in prompt -> "GOAL: Find out how somebody gets from an idea to a big app.\n1. What do you settle before a big app gets built? | plan big app\n2. What does it cost to release an app? | ship app cost"; "One thing is still missing" in prompt -> gap; "What is the one thing that they would run into" in prompt -> next; "A good answer settles these" in prompt -> lines; else -> "Hm." } } }
+        override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { prompts += prompt; return when { "plan a web search" in prompt -> "GOAL: Find out how somebody gets from an idea to a big app.\n1. What do you settle before a big app gets built? | plan big app\n2. What does it cost to release an app? | ship app cost"; "One thing is still missing" in prompt -> gap; "A good answer settles these" in prompt -> lines; else -> "Hm." } } }
     private fun go(mind: Mind, web: Web, w: World = mountain, steps: MutableList<Did> = mutableListOf()) = runBlocking { GemmaBrain(mind, SampleBrain(), { true }, { start }, look = web, doing = { steps.clear(); steps += it }).reply(w.chat.last(), w) }
 
     @Test fun `one search goes out with what it is for, and only lines that the pages back up stay`() {
@@ -46,7 +46,7 @@ class SearchTest {
         assertEquals("You plan it first, then you build it.\n\n• Plan: write down who it's for.\n• Release: pay Google Play \$25 once.\n\nI'd start with the paper.", r.text)
         assertEquals(listOf(Triple("plan big app", "Find out how somebody gets from an idea to a big app", listOf("ship app cost"))), web.asked)
         assertEquals("2 pages", r.from); val s = r.study!!; assertEquals("Find out how somebody gets from an idea to a big app.", s.question); assertTrue(s.points.none { "90" in it.text }); assertEquals("https://ship.example.com/b", s.points.last().page.address)
-        assertEquals(listOf(What.SPLIT, What.SEARCH, What.WRITE, What.COMPARE, What.NEED), steps.map { it.what }); assertTrue("you see what was sent", "Find out how somebody" in steps[1].end!!)
+        assertEquals(listOf(What.SPLIT, What.SEARCH, What.WRITE, What.COMPARE), steps.map { it.what }); assertTrue("you see what was sent", "Find out how somebody" in steps[1].end!!)
     }
 
     @Test fun `what is still missing gets a search of its own, and is said when nobody knows`() {
@@ -58,12 +58,15 @@ class SearchTest {
         assertTrue(go(Mind("You plan it first.\n- Plan: write down who it's for.\n- Draw: every screen on paper first.", { "cost" !in it }, "- Cost: The provided text doesn't say what it costs."), web).text.endsWith("What I couldn't find: What does it cost to release an app?"))
     }
 
-    @Test fun `when all is settled, it looks for what you'd run into next`() {
-        val web = Web { if ("fee" in it) listOf(ship) else listOf(plan) }
-        val r = go(Mind("You plan it first.\n- Plan: write down who it's for.\n- Draw: every screen on paper first.", gap = "- Fee: Google Play takes \$25 once for a new app maker.", next = "What does it cost to bring it out? | app store fee cost"), web)
-        assertTrue(r.text, r.text.endsWith("• Fee: Google Play takes \$25 once for a new app maker.")); assertEquals(listOf("plan big app", "app store fee cost"), web.asked.map { it.first })
-        val none = go(Mind("You plan it first.\n- Plan: write down who it's for.\n- Draw: every screen on paper first.", next = "What does it cost? | app store fee cost"), web); assertFalse("nobody asked for it, so nobody hears that it wasn't found", "couldn't find" in none.text)
-        assertNull(Research.readNext("NOTHING")); assertEquals("gluten free baking powder", Research.readNext("What makes it rise? | gluten free baking powder")!!.words)
+    @Test fun `what others do is a question about the world, also when it's about apps`() {
+        for (t in listOf("how do people actually get their first 100 users for an app", "how do other parents do bedtime", "so how do companies name their apps")) assertTrue(t, Lookup.isHowTo(t))
+        for (t in listOf("how do i open the app", "how do you make the buttons bigger", "how do people get over a breakup")) assertFalse(t, Lookup.isHowTo(t))
+    }
+
+    @Test fun `no page numbers and dates behind a line`() {
+        assertEquals(listOf("• Blend: add 1 teaspoon of xanthan gum.", "• Early: go before the rush.", "• Spring: mid March (after the last frost)."),
+            Research.lines("- Blend: add 1 teaspoon of xanthan gum (from page 4).\n- Early: go before the rush (Table for Three, 2026-10-05; Lovely Indeed, 2020-06-03).\n- Spring: mid March (after the last frost)."))
+        assertTrue(Research.isTrade("Plan the whole backend, database (like MongoDB or PostgreSQL), and frontend.", "a big app that picks clothes")); assertFalse(Research.isTrade("Write down what the app has to do before anybody builds it.", ""))
     }
 
     @Test fun `more info goes on with the same notes, on new pages`() {
