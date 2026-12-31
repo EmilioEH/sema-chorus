@@ -243,6 +243,8 @@ def spots(text, sentence):
             out += [(text.count("\n", 0, got[0].start()) + 1, line_of(end))] if end else []
         else:
             out += [(d["start"], d["end"]) for d in fun(m[1])]
+    if not out and (spot := below(text, sentence)):  # "After the loop over sections, ..."
+        out.append((spot[0] - 1,) * 2)
     return out
 
 

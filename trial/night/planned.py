@@ -553,14 +553,16 @@ def share_out(t, me, step, start_text):
     """Which points of a step belong to which of its places: [the points as text, '' for a place that stays], or None."""
     rows, at, said = t.ws.read(step["file"]).split("\n"), places(t.ws, start_text, step), points(step.get("change", "")).split("\n")
     # Where the words of a point say its place ("Under X", "Where Y is called", "Give Z a parameter"), code knows it better than any model.
-    text, sure = t.ws.read(step["file"]), {}
+    text, sure, cut_ = t.ws.read(step["file"]), {}, ["\n".join(rows[lo - 1:hi]) for lo, hi in at]
     for n, line in enumerate(said, 1):
         if not idle(line):
             on = [[i for i, (lo, hi) in enumerate(at, 1) if a <= hi and lo <= b] for a, b in written.spots(text, re.sub(r"^\d+\. ", "", line))]
             if any(on):
                 sure[n] = {i for x in on for i in x}, all(len(x) == 1 for x in on)
-            elif re.search(r"\bcomment\b", line, re.I) and n - 1 in sure:  # a word about a comment goes with what it follows
-                sure[n] = sure[n - 1]
+            elif n - 1 in sure:  # it goes on about the same place, unless what it names stands only at another one
+                names = [w for w in dict.fromkeys(NAME.findall(line)) if any(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", c) for c in cut_)]
+                if re.match(r"\d+\. (?:\w+ ){0,2}(?:it|its|them|they|their)\b", line, re.I) or all(any(re.search(rf"(?<!\w){re.escape(w)}(?!\w)", cut_[i - 1]) for i in sure[n - 1][0]) for w in names):
+                    sure[n] = sure[n - 1]
     if all(n in sure and sure[n][1] for n in range(1, len(said) + 1) if not idle(said[n - 1])):
         got = {}
     else:
