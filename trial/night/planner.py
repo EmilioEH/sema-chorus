@@ -115,8 +115,8 @@ def shown(repo, names, brief, most=6000, uses=3):
 OPEN = re.compile(r"[^.;]*\b(?:or (?:use|add|create|make|inline|similar|something|whatever)|if (?:needed|necessary|possible)|as needed|something like|some kind of|or so|or equivalent)\b[^.;]*", re.I)
 
 
-def wrong_with(d, t):
-    """What code can say about a plan before anybody works on it."""
+def wrong_with(d, t, soft=True):
+    """What code can say about a plan before anybody works on it. soft: also what is only likely to go wrong."""
     out = []
     idle = [s for s in d.get("steps") or [] if re.search(r"\bno (?:code )?changes? (?:is |are )?(?:needed|required|necessary)|\bnothing (?:has )?to change", s.get("change", ""), re.I)]
     if len(idle) < len(d.get("steps") or []):
@@ -131,7 +131,11 @@ def wrong_with(d, t):
         n = t.ws.read(p).count("\n") + 1
         if not 1 <= s["first"] <= s["last"] <= n:
             out.append(f"Step {i}: {p} has {n} lines, there are no lines {s['first']} to {s['last']}.")
-        elif far := [n for a, b in re.findall(r"\blines? (\d+)(?:\s*(?:-|to|and)\s*(\d+))?", s.get("change", "")) for n in (int(a), int(b or a)) if not s["first"] - 15 <= n <= s["last"] + 15]:
+        elif s["last"] - s["first"] > 120:
+            out.append(f"Step {i}: {s['last'] - s['first'] + 1} lines are too many for one step.")
+        elif not soft:
+            continue
+        elif far := [n for a, b in re.findall(r"\blines? (\d+)(?:\s*(?:-|to|and)\s*(\d+))?", ". ".join(x for x in re.split(r"(?<=[.;]) ", s.get("change", "")) if not re.search(r"\b(keep|stays?|remains?|unchanged|untouched|as it is|like|same as|see)\b", x, re.I))) for n in (int(a), int(b or a)) if not s["first"] - 15 <= n <= s["last"] + 15]:
             out.append(f"Step {i}: it speaks about line {far[0]}, but the helper sees only lines {s['first']} to {s['last']} there. One step is one place. Make a step of its own for the other place, or say in words what has to be known about it.")
         elif vague := OPEN.search(s.get("change", "")):
             out.append(f"Step {i} leaves something open: \"{vague[0].strip()}\". The helper can't decide. Say the one way, with the names and values.")
@@ -154,7 +158,7 @@ def make(t, task, brief, llm, lessons=(), think=3000, memory=None):
     ask = ASK.format(example=json.dumps(EXAMPLE, ensure_ascii=False, indent=1), request=task["request"], facts=t.facts(), where=where)
     if lessons:
         ask += "\n\nEarlier plans were carried out. Someone used the app then and said:\n" + "\n".join("- " + p for p in lessons[-5:]) + "\nThink of that in your plan."
-    note = ""
+    note, sent_back = "", False
     for _ in range(5):
         r = llm.chat([{"role": "user", "content": ask + note}], schema=SCHEMA, max_tokens=2500, think=think, role="plan", temperature=0.6, effort="low")
         d = M.load(r["content"])
@@ -163,9 +167,9 @@ def make(t, task, brief, llm, lessons=(), think=3000, memory=None):
         elif not d.get("steps"):
             note = f"\n\nYou already thought about it:\n{r['thoughts'][-3000:]}\n\nThat is enough thinking. Write the steps now."
         else:
-            bad = wrong_with(d, t)
+            bad = wrong_with(d, t, soft=not sent_back)
             if not bad:
                 return {"wish": task["request"], "sees": d["sees"], "steps": [{"goal": s["goal"], "file": s["file"], "lines": f"{s['first']}-{s['last']}", "change": s["change"]} for s in d["steps"]]}
             note = "\n\nThis was your plan:\n" + r["content"] + "\n\nOnly this is wrong with it, put it right and keep the rest:\n" + "\n".join(bad)
-            think = min(think, 800)
+            think, sent_back = min(think, 800), True
     return None
