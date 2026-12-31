@@ -169,46 +169,44 @@ def write(task, ws, start, llm_for, checker_for, brief, ways, old, log, out, mos
         v, me = Version(n + 1), llm_for()
         ws.restore(start)
         t = coder.Try(task, ws, me, log, brief=brief, old=old)
-        messages = [{"role": "system", "content": SYSTEM},
-                    {"role": "user", "content": ASK.format(request=task["request"], facts=t.facts(), where="".join(brief)) + (
-                        "\n\nEarlier versions were thrown away. Someone used them and said:\n" + "\n".join("- " + p for p in lessons[-5:]) + "\nThink of that before you write." if lessons else "")}]
-        looked, cut, lost = 0, False, False
+        ask = ASK.format(request=task["request"], facts=t.facts(), where="".join(brief)) + (
+            "\n\nEarlier versions were thrown away. Someone used them and said:\n" + "\n".join("- " + p for p in lessons[-5:]) + "\nThink of that before you write." if lessons else "")
+        # Every answer is written from a clean page. With its own wrong answer in front of it, a small model writes the same thing again.
+        seen, wrong, looked, cut, lost = "", "", 0, False, False
         while v.rounds <= fixes:
-            r = me.chat(messages, schema=SCHEMA, max_tokens=3500, think=1500, role="draft", temperature=0.7, effort="low")
+            r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask + seen + wrong}], schema=SCHEMA, max_tokens=3500, think=1500, role="draft", temperature=0.7, effort="low")
             d = M.load(r["content"])
             if not isinstance(d, dict):
                 if lost:
                     break
-                lost = True
-                messages[-1] = {**messages[-1], "content": messages[-1]["content"] + "\n\n" + AGAIN}
+                lost, wrong = True, wrong + "\n\n" + AGAIN
                 continue
-            messages.append({"role": "assistant", "content": r["content"]})
             if d.get("look") and not d.get("edits") and looked < 2:
                 looked += 1
-                messages.append({"role": "user", "content": look_up(t.repo, d["look"]) + "\n\nNow write the edits."})
+                seen += "\n\nYou asked to see this:\n" + look_up(t.repo, d["look"]) + "\nNow write the edits."
                 continue
             v.sees = d.get("sees") or v.sees
             if not d.get("edits") and r["thoughts"] and not cut:
                 # The time to think ran out before the edits: go on from the notes instead of starting over.
-                cut = True
-                messages.append({"role": "user", "content": f"There is no edit in it. This is how far you had thought:\n{r['thoughts'][-2500:]}\n\nThat is enough thinking. Write the edits now."})
+                cut, wrong = True, wrong + f"\n\nYou already thought about it, this far:\n{r['thoughts'][-2500:]}\n\nThat is enough thinking. Write the edits now."
                 continue
             refused = put_in(t, d.get("edits") or [], log)
             v.rounds += 1
             if not t.change():
-                said = "\n".join(refused) or "There was no edit in it, so nothing changed."
-            else:
-                v.ok, said, v.told = (False, "", "") if refused else _try_out(t, old, ways, log)
-                if v.ok:
-                    said = look_closer(t, v)
-                v.files, v.diff = ws.snapshot(), ws.diff()
-                said = "\n".join(refused) or said
+                wrong = "\n\nAn earlier answer could not be used:\n" + ("\n".join(refused) or "There was no edit in it, so nothing changed.")[:3000]
+                continue
+            v.ok, said, v.told = (False, "", "") if refused else _try_out(t, old, ways, log)
+            if v.ok:
+                said = look_closer(t, v)
+            v.files, v.diff = ws.snapshot(), ws.diff()
             if v.yes:
                 break
             if v.ok:
                 lessons += [p for p in v.problems if p not in lessons]
                 me = llm_for()  # the checker had its place
-            messages.append({"role": "user", "content": f"Code put your edits in and tried them. This is still wrong:\n{said[:6000]}{t.changed_code()[:6000] if t.change() else ''}\n\nThe edits that were made are saved. Write only the edits that put it right, in the same form."})
+            now = t.changed_code()[:7000]
+            wrong = (f"\n\nA first version is in the app already: {v.sees}{now}\n\nFor these places only the text and the line numbers here at the end count, not the ones above.\n\n"
+                     f"Code tried that version. This is still wrong:\n{(chr(10).join(refused) or said)[:6000]}\n\nWrite only the edits that put it right.")
         versions.append(v)
         out["versions"].append({"n": v.n, "yes": v.yes, "ok": v.ok, "rounds": v.rounds, "sees": v.sees, "told": v.told[:3000], "problems": v.problems, "diff": v.diff[:6000]})
         if v.yes:
