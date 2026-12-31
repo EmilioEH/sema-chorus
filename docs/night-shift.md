@@ -27,7 +27,10 @@ The checker never sees the code or the hidden tests, and the coder never sees th
 - When the answers about his sentences and the answers about the differences don't fit together, the ones that said no are asked again, up to seven times.
 - A model that has written its plan still likes to reread. Code compiles after its edits (20 seconds) and says which function lacks the new parameter, and that Check comes next.
 - Spark's effort setting sits at the top of its prompt. Changing it halfway makes it reread everything, so it stays the same within one conversation.
-- The test phone has no AI model, so changes to what Cudo's own helper writes can't be judged there.
+- Passing the hidden tests isn't the same as right. One map pill passed 5 of 5 and filled the whole screen. So the tour also measures: does something new lie over his board, and do the new words fit in their place ("he only reads "Ma"")?
+- Spark often knows the fix and then reads once more. After a few looks the only thing it can answer with is an edit. When code can name the lines, one look is enough, code reminds it of the lines it forgot, and checks again by itself.
+- It also goes in circles: too wide, too narrow, too wide. Code refuses an edit that brings back what the last check complained about.
+- For wishes about Cudo's own helper a stand-in answers at once with made-up names. Then the tour can see when the helper is asked and where its answer goes.
 - Free GitHub computers read about 100 times slower than the Fold's AI chip did with Qwen. 100 minutes there are roughly 10 on the phone (an estimate: Spark was never run on the Fold).
 - On the phone the model file has to be Q4_0. The same file is also the fastest on a computer.
 
