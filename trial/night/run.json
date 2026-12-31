@@ -1,6 +1,6 @@
 {
-  "name": "self-6",
-  "parallel": 3,
+  "name": "self-7",
+  "parallel": 4,
   "options": {
     "series": true,
     "rounds": 3,
@@ -22,7 +22,7 @@
         "cudo-text-box"
       ],
       "minutes": 320,
-      "first_seed": 31,
+      "first_seed": 41,
       "jobs": 1
     },
     {
@@ -33,7 +33,7 @@
         "cudo-blank-name"
       ],
       "minutes": 320,
-      "first_seed": 31,
+      "first_seed": 41,
       "jobs": 1
     },
     {
@@ -44,7 +44,18 @@
         "cudo-map-pill"
       ],
       "minutes": 320,
-      "first_seed": 31,
+      "first_seed": 41,
+      "jobs": 1
+    },
+    {
+      "models": [
+        "spark"
+      ],
+      "tasks": [
+        "cudo-group-box"
+      ],
+      "minutes": 320,
+      "first_seed": 41,
       "jobs": 1
     }
   ]

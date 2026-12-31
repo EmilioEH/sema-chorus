@@ -4,6 +4,7 @@ The planner said where and what. So a model writes one step at a time, with only
 every step. After the last one it uses the app the way the tests say. What fails goes back in plain words. When that doesn't help,
 everything starts over with other dice."""
 import re
+import textwrap
 
 from . import coder, draft, jobs, model as M, kt as coder_kt
 
@@ -279,6 +280,7 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         return "It leaves lines out and only says so in a comment. Write every line."
     code = [bare(c, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], o) or c for c, o, (lo, hi) in zip(code, old, at)]
     if step.get("insert"):
+        code = [textwrap.indent(textwrap.dedent(code[0]), re.match(r"\s*", old[0])[0])]  # as deep as the line it stands in front of
         new = bare(code[0], rows[max(0, at[0][0] - 13):at[0][0] - 1], rows[at[0][0] - 1:at[0][0] + 6], "")
         left = missing(step["change"], new)
         if strict and left:
