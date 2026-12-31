@@ -360,9 +360,12 @@ SPLIT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["e
                                                                                                                "new": {"type": "string", "maxLength": 3500}}}}}}
 
 
-def worth_splitting(step):
-    """Small steps at one place go well as they are. Several places at once, or something to take out, are too much to type anew."""
+def worth_splitting(step, piece=None):
+    """Small steps at one place go well as they are. Several places at once, or something to take out, are too much to type anew.
+    A short [piece] that is whole in itself is typed anew all the same: thinking about line numbers took four times as long there."""
     spans = _spans(step["lines"])
+    if len(spans) == 1 and piece and piece.count("\n") < 45 and coder_kt.open_ends(piece) == ("", ""):
+        return False
     return not step.get("insert") and (len(spans) > 1 or bool(re.search(AWAY, step.get("change", ""), re.I)) and spans[0][1] - spans[0][0] > 5)
 
 
@@ -445,7 +448,8 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
     """Lets the models write a step until it builds. Returns what is still wrong, or ''. Every answer is written from a clean page and the code
     as it was: with its own wrong answer in front of it, a small model writes the same thing again. llms: who writes, one after the other."""
     before, note, bad = t.ws.snapshot(), "", ""
-    if worth_splitting(step) and by_edits(t, llms[-1](), step, start_text, log, more):
+    here = places(t.ws, start_text, step)
+    if worth_splitting(step, "\n".join(t.ws.read(step["file"]).split("\n")[here[0][0] - 1:here[0][1]]) if len(here) == 1 else None) and by_edits(t, llms[-1](), step, start_text, log, more):
         return ""
     for go in range(fixes + 1):
         me = llms[min(go // 3, len(llms) - 1)]()
