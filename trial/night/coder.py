@@ -46,7 +46,7 @@ NOTE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["pl
         "edit": {"type": "string", "minLength": 15, "maxLength": 350}, "done": {"type": "boolean"}}}}}}
 
 
-ACT = """You have looked enough. Don't use a tool now. Answer with your next edit: the one that brings the change forward most, small enough to be sure of.
+ACT = """You have looked enough. Don't use a tool now. Write down your next edit, and code makes it for you: the one that brings the change forward most, small enough to be sure of.
 goal = what this edit changes for him, one sentence. file_path = the file. old_string = the exact lines to replace, as they are in the file, without line numbers. new_string = the new lines, whole.
 Only if every part of the change is already in the code, leave the last three empty: then the app gets checked."""
 FIXED = r"\.(requiredW|requiredH|requiredS|w|h|s)(idth|eight|ize)\("
@@ -376,6 +376,8 @@ class Try:
         return p, None if p else f"There is no file {file_path}. Use Grep to find the right one."
 
     def t_grep(self, pattern, path="", **_):
+        if re.fullmatch(r"\^?\s*import\b[^|]*", str(pattern)):
+            return "You don't need the imports: code adds the ones your edits need, and an error about a name is never about a missing import."
         try:
             rx = re.compile(pattern, re.I)
         except re.error:
@@ -428,7 +430,7 @@ class Try:
         out, n, told = [], max(1, a), 0
         while n <= min(end, len(lines)) and told < most:
             if first <= n <= last:
-                out.append(f"{n:>5}\t(imports up to line {last}, Edit adds what you need)")
+                out.append(f"{n:>5}\t(only imports up to line {last}. You never need to see or change them, code adds what your edits use)")
                 n = last
             else:
                 out.append(f"{n:>5}\t{lines[n - 1]}")
