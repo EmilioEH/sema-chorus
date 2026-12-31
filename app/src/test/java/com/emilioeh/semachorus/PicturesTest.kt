@@ -188,6 +188,17 @@ class PicturesTest {
     @Test fun f07() = shoot("cover-57-looked-up", cover, talked(Msg(21, false, "The first one you could buy came out in late 2018. Samsung's first Galaxy Fold followed in September 2019.", System.currentTimeMillis(), searched = "first foldable phone release date", pages = listOf(WebPage("First foldable", "https://www.example.com/first"), WebPage("Fold history", "https://phones.example.org/history")))), at(Place.Sema))
     @Test fun f05() = shoot("open-18-real-build", open, own(Phase.REVIEW, build(fine)), at(Place.Inbox, Place.Review(5)))
 
+    // A change to an app of yours, made with the bench: pictures of before and after, the build to install, and where it goes.
+    private fun drawn(name: String, wide: Float): String = java.io.File(java.io.File("build/drawn").apply { mkdirs() }, name).also { f ->
+        val b = android.graphics.Bitmap.createBitmap(420, 640, android.graphics.Bitmap.Config.ARGB_8888); val c = android.graphics.Canvas(b); val p = android.graphics.Paint()
+        c.drawColor(0xFFF4F0E8.toInt()); p.color = 0xFF3F6B50.toInt(); c.drawRect(40f, 180f, 40f + wide, 260f, p); f.outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) } }.absolutePath
+    private fun benched(change: Item.() -> Item = { this }) = own(Phase.REVIEW, build(listOf(Finding("The text box keeps the width you drag it to", good = true), Finding("All 212 of the app's own tests pass", good = true), Finding("Not tried with a pen"))) {
+        copy(title = "Text box width is ready", sub = "Built and tried on GitHub", webPreviewPath = null, tried = false, pictures = listOf(drawn("before.png", 120f), drawn("after.png", 330f)), install = "https://github.com/x/y/releases/1").change() },
+        { copy(title = "Text box width", newProject = false, steps = listOf(Step(1, "Change", "Write the change, build Drawing and try it out", group = 1, state = StepState.DONE, instructions = com.emilioeh.semachorus.ai.BenchBrain.BENCH))) }, { copy(name = "Drawing", repo = "x/y") })
+    @Test fun g01() = shoot("cover-58-bench-build", cover, benched(), at(Place.Inbox, Place.Review(5)))
+    @Test fun g02() = shoot("cover-59-bench-keep", tall, benched { copy(tried = true) }, at(Place.Inbox, Place.Review(5))) { rule.onNodeWithText("Keep it").performScrollTo().performClick() }
+    @Test fun g03() = shoot("cover-60-settings-second-model", tall, here = at(Place.Inbox, Place.Options)) { rule.onNodeWithText("Writes the code").performScrollTo().performClick(); rule.waitForIdle(); rule.onNodeWithText("To change your own apps").performScrollTo() }
+
     /** The pearl's moves, frame by frame: thinking first, then one row for each idle move. */
     private fun frames(name: String, size: Dp, cell: Dp, dark: Boolean) {
         RuntimeEnvironment.setQualifiers("+w880dp-h880dp-port-xxhdpi")

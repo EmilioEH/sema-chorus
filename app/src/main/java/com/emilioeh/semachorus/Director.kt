@@ -460,7 +460,7 @@ class Director(
                         Item(
                             0, job.projectId, jobId, Kind.BUILD, "${job.title} is ready${if (work.realBuild && work.webPreviewPath == null) "" else " to try"}", work.sub,
                             findings = work.findings, fix = work.fix, build = build, stepId = stepId,
-                            diff = work.diff, webPreviewPath = work.webPreviewPath, prUrl = work.prUrl, realBuild = work.realBuild,
+                            diff = work.diff, webPreviewPath = work.webPreviewPath, prUrl = work.prUrl, realBuild = work.realBuild, pictures = work.pictures, install = work.install,
                         ),
                     )
                     sema("${job.title} is ready${if (work.realBuild && work.webPreviewPath == null) "" else " to try"}. ${found(work.findings, work.realBuild)}", job.projectId, opens = w.items.last().id)
@@ -562,6 +562,16 @@ class Director(
         go()
     }
 
+    /** The change waits on GitHub as a pull request at [link]. Your main version is untouched. */
+    fun keptOnGitHub(id: Int, link: String) {
+        val item = w.item(id)?.takeIf { it.open } ?: return
+        close(id, "You kept it")
+        set { copy(items = items.map { if (it.id == id) it.copy(prUrl = link) else it }) }
+        job(item.jobId) { copy(phase = Phase.DONE, prUrl = link) }
+        sema("It's on GitHub now, as a change that waits for you. ${w.project(item.projectId)?.name} itself stays as it is until you merge it there.", item.projectId)
+        go()
+    }
+
     fun fix(id: Int, words: String) {
         val item = w.item(id)?.takeIf { it.open } ?: return
         close(id, "You asked for a fix")
@@ -594,7 +604,7 @@ class Director(
         val item = w.item(id) ?: return false
         val job = w.job(item.jobId) ?: return false
         // On GitHub it's done: the change is in the main version, or its branch is gone.
-        if (item.kind == Kind.BUILD && item.realBuild && job.prNumber != null) return false
+        if (item.kind == Kind.BUILD && item.realBuild && (job.prNumber != null || item.prUrl != null)) return false
         return !item.open && item.kind != Kind.PLAN && item.kind != Kind.STUCK && job.phase in listOf(Phase.DONE, Phase.DROPPED, Phase.REVIEW) &&
             w.items.none { it.jobId == item.jobId && it.open } && (item.kind != Kind.BUILD || w.items.none { it.jobId == item.jobId && it.kind == Kind.BUILD && it.id > id })
     }

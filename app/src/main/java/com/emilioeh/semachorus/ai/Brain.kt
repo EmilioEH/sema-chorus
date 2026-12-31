@@ -129,6 +129,10 @@ sealed interface Work {
         val headSha: String? = null,
         val prNumber: Int? = null,
         val workspaceId: String? = null,
+        /** Pictures of the app before and after, by their path on this phone. */
+        val pictures: List<String> = emptyList(),
+        /** Where the finished build can be downloaded. */
+        val install: String? = null,
     ) : Work
     data object Done : Work
 }

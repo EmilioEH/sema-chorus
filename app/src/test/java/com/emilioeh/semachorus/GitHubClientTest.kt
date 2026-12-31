@@ -2,6 +2,7 @@ package com.emilioeh.semachorus
 
 import com.emilioeh.semachorus.work.FileChange
 import com.emilioeh.semachorus.work.GitHubClient
+import com.emilioeh.semachorus.work.GitHubDoor
 import com.emilioeh.semachorus.work.GitHubException
 import com.emilioeh.semachorus.work.MemoryTokenStore
 import com.emilioeh.semachorus.work.MergeResult
@@ -174,6 +175,12 @@ class GitHubClientTest {
                     json(200, """{"jobs":[{"id":501,"conclusion":"failure"}]}""")
                 req.method == "GET" && req.path == "/repos/emilio/demo/actions/jobs/501/logs" ->
                     MockRes(302, headers = mapOf("Location" to "${externalServer.baseUrl}/job-log"))
+                req.method == "GET" && req.path == "/repos/emilio/demo/git/trees/v1" ->
+                    json(200, """{"truncated":false,"tree":[{"path":"ask","type":"tree","sha":"t1"},{"path":"ask/0001.json","type":"blob","sha":"b1"},{"path":"job.json","type":"blob","sha":"b2"}]}""")
+                req.method == "GET" && req.path == "/repos/emilio/demo/git/trees/huge" -> json(200, """{"truncated":true,"tree":[]}""")
+                req.method == "GET" && req.path == "/repos/emilio/demo/git/blobs/b1" -> json(200, """{"encoding":"base64","content":"eyJhIjox\nfQ==\n"}""")
+                req.method == "PUT" && req.path.startsWith("/repos/emilio/demo/contents/") -> { mergeBody = req.body
+                    when (req.path.substringAfterLast('/')) { "0001.json" -> json(201, """{"content":{}}"""); "0002.json" -> json(422, """{"message":"Invalid request.\n\n\"sha\" wasn't supplied."}"""); else -> json(409, """{"message":"is at b but expected a"}""") } }
                 else -> json(400, """{"message":"Unexpected ${req.method} ${req.path} leaked=$secretToken"}""")
             }
         }
@@ -182,6 +189,16 @@ class GitHubClientTest {
     @After fun tearDown() {
         server.stop()
         externalServer.stop()
+    }
+
+    @Test fun filesOfABranchAreReadAndAdded() = runBlocking {
+        val client = GitHubClient({ secretToken }, apiBase = server.baseUrl); val door = GitHubDoor(client, "emilio", "demo", "chorus/bench-1")
+        assertEquals(mapOf("ask/0001.json" to "b1", "job.json" to "b2"), door.files("v1")); assertEquals("{\"a\":1}", door.read("b1").decodeToString())
+        assertTrue(runCatching { door.files("huge") }.exceptionOrNull() is GitHubException)
+        assertTrue(door.add("answer/0001.json", "{}")); assertTrue("chorus/bench-1" in mergeBody && "e30=" in mergeBody); assertTrue("GitHub must not start anything for an answer", "[skip ci]" in mergeBody)
+        assertFalse("the first answer stays", door.add("answer/0002.json", "{}")); assertEquals(409, (runCatching { door.add("answer/0003.json", "{}") }.exceptionOrNull() as GitHubException).statusCode)
+        assertTrue("never the main version", runCatching { client.addFile("emilio", "demo", "main", "a.json", "{}", "x") }.exceptionOrNull() is IllegalArgumentException)
+        branchHead = ""; assertNull(door.version()); branchHead = "commit-sha"
     }
 
     @Test fun secretScrubberRedactsTokens() {

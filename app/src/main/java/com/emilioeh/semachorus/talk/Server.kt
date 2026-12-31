@@ -112,8 +112,8 @@ class Server(private val context: Context, val file: File, val what: ModelFile, 
 
     companion object {
         /** The same settings as in the tests on a computer (trial/night/shift.py), plus the chip and the key. */
-        fun args(path: String, what: ModelFile, port: Int, key: String, chip: Boolean) = listOf("-m", path, "--host", "127.0.0.1", "--port", "$port", "--api-key", key, "-c", "${what.context}", "-np", "1", "-t", "$THREADS",
-            "--jinja", "--reasoning-format", "deepseek", "--no-mmproj", "--no-webui", "--cache-ram", "0", "--ctx-checkpoints", "4") + if (chip) listOf("-dev", "HTP0", "-ngl", "99") else emptyList()
+        fun args(path: String, what: ModelFile, port: Int, key: String, chip: Boolean) = listOf("-m", path, "--host", "127.0.0.1", "--port", "$port", "--api-key", key, "-c", "${what.context}", "-np", "1", "-t", "$THREADS", "-fa", "on",
+            "--jinja", "--reasoning-format", "deepseek", "--no-mmproj", "--no-webui", "--cache-ram", "0", "--ctx-checkpoints", "4") + if (chip) listOf("-dev", "HTP0", "-ngl", "99", "-lm", "none") else emptyList()
     }
 }
 
@@ -125,6 +125,8 @@ class Thinker(private val context: Context, private val scope: CoroutineScope, p
     private val loadingNow = MutableStateFlow(false)
     val loading: StateFlow<Boolean> = loadingNow
     private var rest: Job? = null
+    /** The file name of the model that is loaded right now. */
+    val holds: String? get() = slot.server?.takeIf { it.alive }?.file?.name
 
     /** [model] is the name of its file. */
     suspend fun answer(model: String, body: String): String {

@@ -130,6 +130,7 @@ fun CoderPart(ui: Ui) {
                     }
                 }
             }
+            SecondModel(c)
         }
     }
     Thin()
@@ -140,5 +141,22 @@ fun CoderPart(ui: Ui) {
     ) {
         Pill("Delete it", { confirmingDelete = false; c.delete() }, Modifier.fillMaxWidth(), Fill.SOLID, big = true)
         Pill("Not now", { confirmingDelete = false }, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true)
+    }
+}
+
+/** The one that only changes to your real apps need. */
+@Composable
+private fun SecondModel(c: com.emilioeh.semachorus.work.Coder) {
+    val state by c.secondState.collectAsState()
+    Spacer(Modifier.height(18.dp))
+    Say("To change your own apps", Type.button)
+    Say("For apps you have on GitHub, a second model writes the change: ${c.second.name} (${gb(c.second.bytes)}). ${QWEN_9B.name} finds the place and checks the work, so that one has to be here too.", Type.small, paint.muted)
+    Spacer(Modifier.height(6.dp))
+    when (val s = state) {
+        ModelState.Missing -> Pill("Download ${c.second.name}", { c.downloadSecond() }, fill = Fill.OUTLINE)
+        is ModelState.Downloading -> Row(verticalAlignment = Alignment.CenterVertically) { Say(s.says(c.second.bytes), Type.small, paint.muted, Modifier.weight(1f)); Pill("Stop", { c.deleteSecond() }, fill = Fill.PLAIN) }
+        ModelState.Checking -> Say("Checking that ${c.second.name} arrived whole. This takes a few seconds.", Type.small, paint.muted)
+        is ModelState.Broken -> { Say(s.why, Type.small, paint.muted); Spacer(Modifier.height(6.dp)); Pill("Try again", { c.downloadSecond() }, fill = Fill.OUTLINE) }
+        ModelState.Ready -> Row(verticalAlignment = Alignment.CenterVertically) { Say("${c.second.name} is on this phone.", Type.small, paint.muted, Modifier.weight(1f)); Pill("Delete it", { c.deleteSecond() }, fill = Fill.PLAIN) }
     }
 }

@@ -223,6 +223,29 @@ class GitHubClient(
         commitSha
     }
 
+    /** Every file at one version: its path, and the id of what is in it. */
+    suspend fun files(owner: String, repo: String, sha: String): Map<String, String> = withContext(Dispatchers.IO) {
+        val all = requestJson("GET", "/repos/$owner/$repo/git/trees/$sha?recursive=1").jsonObject
+        if (all["truncated"]?.jsonPrimitive?.booleanOrNull == true) throw GitHubException(500, "Too many files to list")
+        (all["tree"] as? JsonArray).orEmpty().mapNotNull { it as? JsonObject }.filter { it.str("type") == "blob" }.mapNotNull { o -> o.str("path")?.let { p -> o.str("sha")?.let { p to it } } }.toMap()
+    }
+
+    /** What is in a file, by the id from [files]. The same id always has the same content. */
+    suspend fun content(owner: String, repo: String, id: String): ByteArray = withContext(Dispatchers.IO) {
+        Base64.getMimeDecoder().decode(requestJson("GET", "/repos/$owner/$repo/git/blobs/$id").jsonObject.str("content").orEmpty())
+    }
+
+    /** Adds one new file to a branch. False when there is already one with that name: it stays as it is. */
+    suspend fun addFile(owner: String, repo: String, branch: String, path: String, content: String, message: String): Boolean = withContext(Dispatchers.IO) {
+        requireChorusBranch(branch)
+        try {
+            requestJson("PUT", "/repos/$owner/$repo/contents/${normalizeRepoPath(path)}", buildJsonObject {
+                put("message", message); put("branch", branch); put("content", Base64.getEncoder().encodeToString(content.toByteArray(Charsets.UTF_8)))
+            })
+            true
+        } catch (e: GitHubException) { if (e.statusCode == 422 && e.message.orEmpty().contains("sha", true)) false else throw e }
+    }
+
     suspend fun ensurePullRequest(
         owner: String,
         repo: String,

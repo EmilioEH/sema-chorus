@@ -7,6 +7,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.emilioeh.semachorus.*
@@ -53,6 +54,25 @@ private fun Outcome(ui: Ui, item: Item) {
     }
 }
 
+/** What the app looked like before the change and after it, side by side. */
+@Composable
+private fun BeforeAfter(paths: List<String>) {
+    val pairs = remember(paths) { paths.groupBy { java.io.File(it).name.removeSuffix(".png").replaceFirst(Regex("^(before|after)-?"), "") }.values.toList() }
+    pairs.forEach { pair ->
+        Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            pair.forEach { path ->
+                val name = if (java.io.File(path).name.startsWith("before")) "Before" else "After"
+                val picture = remember(path) { runCatching { android.graphics.BitmapFactory.decodeFile(path)?.asImageBitmap() }.getOrNull() }
+                Column(Modifier.weight(1f)) {
+                    if (picture != null) Image(picture, "$name the change", Modifier.fillMaxWidth().heightIn(max = 420.dp).clip(RoundedCornerShape(12.dp)).border(1.dp, paint.line, RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Fit)
+                    else Say("This picture didn't arrive.", Type.small, paint.muted)
+                    Say(name, Type.small, paint.muted, Modifier.padding(top = 5.dp))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun Findings(item: Item) {
     Heading(if (item.realBuild) "What I checked" else "Look closely at", Modifier.padding(top = 16.dp, bottom = 6.dp))
@@ -79,6 +99,7 @@ private fun Build(ui: Ui, item: Item, job: Job, decide: (String, () -> Unit) -> 
     if (!item.realBuild) {
         ToyPicture(ui.world, item, Modifier.height(206.dp).clickable(role = Role.Button, onClickLabel = "Try it", onClick = tryIt))
     }
+    if (item.pictures.isNotEmpty()) BeforeAfter(item.pictures)
     Findings(item)
     if (prLink != null) {
         Spacer(Modifier.height(6.dp))
@@ -108,14 +129,18 @@ private fun Build(ui: Ui, item: Item, job: Job, decide: (String, () -> Unit) -> 
     // A change to an app that has to be built on GitHub first. There is nothing here to open, and that gets said.
     val opens = !item.realBuild || item.webPreviewPath != null
     if (!item.open) { if (opens) Pill("Open this build", tryIt, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true); return }
-    if (!opens) Say("This app has to be put together on GitHub before it can run, so I can't open it here. The changed code and the checks are what there is to go by.", Type.small, paint.muted, Modifier.padding(bottom = 14.dp))
+    val bench = ui.model.fromBench(item)
+    if (item.install != null) {
+        Pill("Get this build", { runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(item.install))) }.onFailure { problem = "I couldn't open your browser." }; ui.director.tried(item.id) }, Modifier.fillMaxWidth(), if (item.tried) Fill.OUTLINE else Fill.SOLID, big = true)
+        Say("It downloads from GitHub in your browser. Open the file to install it, and see if it does what you meant.", Type.small, paint.muted, Modifier.padding(top = 6.dp, bottom = 14.dp))
+    } else if (!opens) Say("This app has to be put together on GitHub before it can run, so I can't open it here. The changed code and the checks are what there is to go by.", Type.small, paint.muted, Modifier.padding(bottom = 14.dp))
     val tryLabel = if (item.realBuild) "Try it" else "Install and try it"
     if (!item.tried && opens) { Pill(tryLabel, tryIt, Modifier.fillMaxWidth(), Fill.SOLID, big = true); return }
     Say(if (opens) "How did it look?" else "What do you want to do with it?", Type.row)
     Spacer(Modifier.height(6.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         val keep = {
-            if (onGitHub) keeping = true else decide("Kept") { ui.director.keep(item.id) }
+            if (onGitHub || bench) keeping = true else decide("Kept") { ui.director.keep(item.id) }
         }
         val fix = item.fix
         if (fix != null) {
@@ -130,7 +155,11 @@ private fun Build(ui: Ui, item: Item, job: Job, decide: (String, () -> Unit) -> 
         if (opens) Pill("Try it again", tryIt, fill = Fill.PLAIN) else Spacer(Modifier.width(1.dp))
         Pill("Throw it away", { dropping = true }, fill = Fill.PLAIN)
     }
-    if (keeping) Ask("Put it in the main version?", "“${job.title}” goes into the main version of ${ui.world.project(item.projectId)?.name} on GitHub. After that, only a new change can undo it.", { if (!busy) keeping = false }) {
+    if (keeping && bench) Ask("Put it on GitHub?", "“${job.title}” goes to ${ui.world.project(item.projectId)?.name} on GitHub as a change that waits there for you. The main version stays as it is until you merge it.", { if (!busy) keeping = false }) {
+        Pill(if (busy) "Talking to GitHub..." else "Keep it", { busy = true; ui.model.keepFromBench(item.id) { why -> busy = false; keeping = false; problem = why; if (why == null) leave() } }, Modifier.fillMaxWidth(), Fill.SOLID, big = true, enabled = !busy)
+        Pill("Not now", { keeping = false }, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true, enabled = !busy)
+    }
+    if (keeping && !bench) Ask("Put it in the main version?", "“${job.title}” goes into the main version of ${ui.world.project(item.projectId)?.name} on GitHub. After that, only a new change can undo it.", { if (!busy) keeping = false }) {
         Pill(if (busy) "Talking to GitHub..." else "Keep it", { busy = true; ui.model.keepOnGitHub(item.id) { why -> busy = false; keeping = false; problem = why; if (why == null) leave() } }, Modifier.fillMaxWidth(), Fill.SOLID, big = true, enabled = !busy)
         Pill("Not now", { keeping = false }, Modifier.fillMaxWidth(), Fill.OUTLINE, big = true, enabled = !busy)
     }

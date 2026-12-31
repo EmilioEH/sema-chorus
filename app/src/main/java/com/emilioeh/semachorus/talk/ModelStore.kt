@@ -58,6 +58,14 @@ val QWEN_4B = ModelFile(
     chip = true, context = 16_384, style = ChatStyle.QWEN,
 )
 
+/** Writes the changes to your real apps, with [QWEN_9B] looking things up and checking. The two that the night shift was scored with. */
+val SPARK = ModelFile(
+    "Spark X2.6 4B", "Spark-X2.6-4B-Q4_0.gguf", 2_412_137_088L, "11cb688da063865c23bf8e0a40e2ad1e30af26ba5545e8e3c4d48367a76edc26",
+    "https://huggingface.co/bartowski/Spark-X2.6-4B-GGUF/resolve/main/Spark-X2.6-4B-Q4_0.gguf",
+    chip = true, context = 16_384, style = ChatStyle.QWEN,
+)
+val BENCH_MODELS = listOf(SPARK, QWEN_9B)
+
 val CODER_MODELS = listOf(QWEN_9B, ORNITH_9B, QWEN_4B)
 
 sealed interface ModelState {

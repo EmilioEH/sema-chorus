@@ -10,7 +10,11 @@ import com.emilioeh.semachorus.talk.ModelState
 import com.emilioeh.semachorus.talk.ModelStore
 import com.emilioeh.semachorus.talk.PhoneTalker
 import com.emilioeh.semachorus.talk.QWEN_9B
+import com.emilioeh.semachorus.talk.BENCH_MODELS
+import com.emilioeh.semachorus.talk.SPARK
+import com.emilioeh.semachorus.talk.Server
 import com.emilioeh.semachorus.talk.Speed
+import com.emilioeh.semachorus.talk.Thinker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,24 +36,30 @@ interface Coder {
     fun tryChip()
     fun recordSpeed(seconds: Double)
     fun letGo()
+    /** The second model that changing a real app needs. Its own download, because small new apps do without it. */
+    val second: ModelFile get() = SPARK
+    val secondState: StateFlow<ModelState>
+    fun downloadSecond()
+    fun deleteSecond()
 }
 
 /** Manages the selectable coding model files and shares the single `:talker` EngineSlot with PhoneVoice. */
 class PhoneCoder(
     private val context: Context,
     private val scope: CoroutineScope,
-    slot: EngineSlot,
+    private val slotOf: EngineSlot,
 ) : Coder {
     override val catalog: List<ModelFile> = CODER_MODELS
     private val prefs = context.getSharedPreferences("coder", Context.MODE_PRIVATE)
     private val chipPrefs = context.getSharedPreferences("chip", Context.MODE_PRIVATE)
-    private val stores = catalog.associateBy({ it.file }, { ModelStore(context, it, scope) })
-    private val chips = catalog.associateBy({ it.file }) { m ->
-        Chip("${BuildConfig.VERSION_CODE} ${m.file}", object : Chip.Notes {
-            override fun get(key: String) = chipPrefs.getString(key, null)
-            override fun set(key: String, value: String?) = chipPrefs.edit().putString(key, value).apply()
-        })
-    }
+    private fun chip(key: String) = Chip("${BuildConfig.VERSION_CODE} $key", object : Chip.Notes {
+        override fun get(key: String) = chipPrefs.getString(key, null)
+        override fun set(key: String, value: String?) = chipPrefs.edit().putString(key, value).apply()
+    })
+    /** The server is another program than the talker, so what is known about the chip is kept apart. */
+    private val serverChips = BENCH_MODELS.associateBy({ it.file }, { chip("server ${it.file}") })
+    private val stores = (catalog + SPARK).associateBy({ it.file }, { ModelStore(context, it, scope) })
+    private val chips = (catalog + SPARK).associateBy({ it.file }, { chip(it.file) })
 
     private val initial = catalog.firstOrNull { it.file == prefs.getString("selected", null) } ?: QWEN_9B
     private val selectedFlow = MutableStateFlow(initial)
@@ -72,10 +82,18 @@ class PhoneCoder(
         chipFor = { chips.getValue(it.file) },
         scope = scope,
         quiet = 2 * 60_000L,
-        slot = slot,
+        slot = slotOf,
         chipPatienceMs = 300_000L,
         roleName = "coding",
     )
+
+    /** Answers the bench. Same chips, same place in memory, but with llama-server, because that is what the night shift was scored with. */
+    val thinker = Thinker(context, scope, slotOf, { name -> stores[name]?.takeIf { it.state.value == ModelState.Ready }?.let { it.file to it.model } }, { serverChips.getValue(it.file) })
+    /** The names of the models that a change to a real app still needs. */
+    fun missingForBench() = BENCH_MODELS.filter { stores.getValue(it.file).state.value != ModelState.Ready }.map { it.name }
+    override val secondState get() = stores.getValue(SPARK.file).state
+    override fun downloadSecond() = stores.getValue(SPARK.file).download()
+    override fun deleteSecond() { slotOf.letGo(); stores.getValue(SPARK.file).delete() }
 
     override val waking: StateFlow<Boolean> = talker.waking
     override val speed = MutableStateFlow<Speed?>(null)
@@ -112,7 +130,7 @@ class PhoneCoder(
     }
 
     override fun tryChip() {
-        currentChip().tryAgain()
+        currentChip().tryAgain(); serverChips.values.forEach { it.tryAgain() }
         noChip.value = null
         talker.letGo()
     }
@@ -144,5 +162,8 @@ class StillCoder(
     override fun delete() {}
     override fun tryChip() {}
     override fun recordSpeed(seconds: Double) {}
+    override val secondState = MutableStateFlow<ModelState>(ModelState.Missing)
+    override fun downloadSecond() {}
+    override fun deleteSecond() {}
     override fun letGo() {}
 }

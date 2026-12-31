@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.emilioeh.semachorus.ai.BenchBrain
+import com.emilioeh.semachorus.ai.BenchPlace
 import com.emilioeh.semachorus.ai.Brain
 import com.emilioeh.semachorus.ai.CoderBrain
 import com.emilioeh.semachorus.ai.GemmaBrain
@@ -21,7 +23,10 @@ import com.emilioeh.semachorus.talk.PhoneVoice
 import com.emilioeh.semachorus.talk.QWEN_9B
 import com.emilioeh.semachorus.talk.Transcript
 import com.emilioeh.semachorus.talk.Voice
+import com.emilioeh.semachorus.work.BenchJob
 import com.emilioeh.semachorus.work.Coder
+import com.emilioeh.semachorus.work.FileChange
+import com.emilioeh.semachorus.work.GitHubDoor
 import com.emilioeh.semachorus.work.GitHubClient
 import com.emilioeh.semachorus.work.GitHubRepo
 import com.emilioeh.semachorus.work.KeystoreTokenStore
@@ -133,12 +138,23 @@ class ChorusModel(
     /** What Sema is doing for this answer, step by step. */
     val doing = MutableStateFlow<List<Did>>(emptyList())
 
+    /** What GitHub's computer is doing for a change to one of your apps, or null when none is under way. */
+    val bench = MutableStateFlow<com.emilioeh.semachorus.work.BenchNews?>(null)
+    /** The bench is a repository of yours with this name. It only works for the apps that it lists. */
+    private suspend fun benchFor(app: String, branch: String): BenchPlace? {
+        if (!tokenStore.hasToken()) return null
+        val owner = (githubState.value as? GitHubState.Connected)?.login ?: github.me().login
+        val door = GitHubDoor(github, owner, BENCH_REPO, branch)
+        return try { if (!door.knows(app, "main")) null else object : BenchPlace { override val door = door; override suspend fun open(job: BenchJob) = door.open(job, "main") } }
+        catch (e: com.emilioeh.semachorus.work.GitHubException) { if (e.statusCode == 404) null else throw e }
+    }
+
     private fun able() = Able(phoneCoder?.ready == true, tokenStore.hasToken(), online = online())
 
     private val wiredBrain: Brain = brain ?: run {
         val sample = SampleBrain()
         val codingDelegate: Brain = if (phoneCoder != null) {
-            CoderBrain(
+            val small = CoderBrain(
                 talker = phoneCoder.talker,
                 workspacesDir = workspacesDir,
                 github = github,
@@ -149,6 +165,8 @@ class ChorusModel(
                 onSpeed = { phoneCoder.recordSpeed(it) },
                 pageCheck = PhonePageCheck(app),
             )
+            BenchBrain(small, ::benchFor, phoneCoder::missingForBench, com.emilioeh.semachorus.talk.BENCH_MODELS.map { it.file }, phoneCoder.thinker::answer, { phoneCoder.thinker.holds }, { phoneHealth?.trouble?.value ?: Trouble() },
+                { e -> (e as? com.emilioeh.semachorus.talk.Server.Refused)?.let { if (it.code == 400 && "context" in it.message.orEmpty()) "too long" else "the model turned it down (${it.code}): ${it.message}" } }, workspacesDir, news = { bench.value = it })
         } else {
             sample
         }
@@ -178,6 +196,8 @@ class ChorusModel(
     var ended by mutableStateOf<com.emilioeh.semachorus.work.Ended?>(null)
     init { if (phoneHealth != null) viewModelScope.launch { ended = withContext(Dispatchers.IO) { com.emilioeh.semachorus.work.Endings.last(app) } } }
     init { if (phoneCoder != null) director.canBuild = { phoneCoder.ready } }
+    // While GitHub builds, the phone has nothing to do. Then you get your answer, and the work goes on where it was.
+    init { viewModelScope.launch { combine(bench, world) { b, w -> b != null && !b.thinking && w.chat.any { it.waiting } }.distinctUntilChanged().collect { if (it) director.answerNow() } } }
     init { director.onBroken = { ended = com.emilioeh.semachorus.work.Endings.caught(getApplication(), it) } }
     fun knowsWhy() { ended?.let { com.emilioeh.semachorus.work.Endings.known(getApplication(), it) }; ended = null }
     var here by mutableStateOf(saved?.here ?: Here())
@@ -221,7 +241,7 @@ class ChorusModel(
         }
         if (still == null && tokenStore.hasToken()) refreshGitHubRepos()
         if (phoneCoder != null) {
-            viewModelScope.launch { coder.state.collectLatest { if (it == ModelState.Ready) director.arrived(Missing.CODER) } }
+            viewModelScope.launch { combine(coder.state, coder.secondState) { a, b -> a to b }.collectLatest { if (it.first == ModelState.Ready || it.second == ModelState.Ready) director.arrived(Missing.CODER) } }
             viewModelScope.launch { githubState.collectLatest { if (it is GitHubState.Connected) director.arrived(Missing.GITHUB) } }
             // Folders that no job belongs to any more, after "Start over".
             viewModelScope.launch(Dispatchers.IO) { val used = world.value.jobs.mapNotNull { it.workspaceId }.toSet(); workspacesDir.listFiles()?.filter { it.name !in used }?.forEach { it.deleteRecursively() } }
@@ -382,6 +402,28 @@ class ChorusModel(
         }
     }
 
+    /** Whether keeping this build means that the change goes to the app on GitHub, as a pull request. */
+    fun fromBench(item: Item) = item.realBuild && item.prUrl == null && world.value.job(item.jobId)?.let { j -> j.prNumber == null && j.steps.any { it.instructions == BenchBrain.BENCH } } == true
+
+    /** Puts a change that the bench made into the app on GitHub: on a branch of its own, as a pull request. The main version stays as it is. */
+    fun keepFromBench(itemId: Int, onDone: (String?) -> Unit) {
+        val item = world.value.item(itemId) ?: return
+        val job = world.value.job(item.jobId) ?: return
+        val name = world.value.project(item.projectId)?.repo
+        val result = job.workspaceId?.let { BenchBrain.result(workspacesDir, it) }
+        if (!item.open || name == null || result == null || result.files.isEmpty() || result.base.isBlank()) { onDone("I can't find the finished change any more. Ask me for it again."); return }
+        if (!tokenStore.hasToken()) { onDone("GitHub isn't connected. Connect it in Settings, then press Keep it again."); return }
+        val owner = name.substringBefore('/'); val repo = name.substringAfter('/')
+        viewModelScope.launch {
+            onDone(try {
+                val branch = "chorus/job-${job.id}-${job.title.lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-').take(32).ifEmpty { "change" }}"
+                github.pushBranch(owner, repo, branch, result.base, result.files.map { FileChange(it.path, it.text) }, job.title)
+                val pr = github.ensurePullRequest(owner, repo, branch, defaultBranch(name), job.title, "Made by Sema, on a phone.\n\n" + (result.says + result.checked).joinToString("\n") { "- $it" })
+                director.keptOnGitHub(itemId, pr.htmlUrl); null
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { "GitHub didn't take it: ${SecretScrubber.scrub(e.message ?: "no reason given", tokenStore.get())}. Nothing in $name has changed." })
+        }
+    }
+
     /** Throws a build away and takes its branch off GitHub. The main version was never touched. */
     fun dropOnGitHub(itemId: Int) {
         val item = world.value.item(itemId) ?: return
@@ -401,4 +443,6 @@ class ChorusModel(
     fun startWithSamples() { settle(); director.replace(SampleWorld.make(System.currentTimeMillis()).copy(settings = world.value.settings)); here = Here() }
     fun startEmpty() { settle(); director.replace(World(welcomed = true, settings = world.value.settings)); here = Here() }
     fun startOver() { settle(); director.replace(World(settings = world.value.settings)); here = Here() }
+
+    private companion object { const val BENCH_REPO = "sema-bench" }
 }

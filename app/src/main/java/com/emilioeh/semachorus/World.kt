@@ -156,6 +156,10 @@ data class Item(
     val webPreviewPath: String? = null,
     val prUrl: String? = null,
     val realBuild: Boolean = false,
+    /** Pictures of the app before and after the change, by their path on this phone. */
+    val pictures: List<String> = emptyList(),
+    /** Where this build can be downloaded, to install it. */
+    val install: String? = null,
     /** What [Project.kept] was before you kept this one, for when you reopen it. */
     val keptBefore: String? = null,
 ) {
