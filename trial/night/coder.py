@@ -20,7 +20,7 @@ The app is written in Kotlin with Jetpack Compose. You work with tools:
 How to work:
 1. Picture what he would see and tap when the request is done. That is the goal. Something he can use must be there. A new button sits on the thing it changes, and its label says what the next tap does, so the label changes when the state does.
 2. Find where that happens now, and how the app already does something similar. Follow the way this app does it, for state, for saving and for looks.
-3. Make the whole change, in small edits. Leave everything he didn't ask about as it is.
+3. Make the whole change, in small edits. Never retype a whole function: old_string is one to five lines. To add something, take only the one line before it as old_string, and give that same line and then the new lines as new_string. Leave everything he didn't ask about as it is.
 4. Check, and read what is different now: is it what he asked for, all of it? Use the app for what Check can't show, on the folded and on the unfolded screen when it matters, and after a reopen when something should be remembered.
 5. If what you see is not what he asked for, fix it."""
 
@@ -47,12 +47,12 @@ NOTE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["pl
 
 
 ACT = """You have looked enough. Don't use a tool now. Write down your next edit, and code makes it for you: the one that brings the change forward most, small enough to be sure of.
-goal = what this edit changes for him, one sentence. file_path = the file. old_string = the exact lines to replace, as they are in the file, without line numbers. new_string = the new lines, whole.
+goal = what this edit changes for him, one sentence. file_path = the file. old_string = the exact lines to replace, as few as possible, as they are in the file, without line numbers. new_string = the new lines, whole. To add something, old_string is only the one line before it, and new_string is that same line and then the new lines.
 Only if every part of the change is already in the code, leave the last three empty: then the app gets checked."""
 FIXED = r"\.(requiredW|requiredH|requiredS|w|h|s)(idth|eight|ize)\("
 ACT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", "file_path", "old_string", "new_string"], "properties": {
     "goal": {"type": "string", "maxLength": 300}, "file_path": {"type": "string", "maxLength": 120},
-    "old_string": {"type": "string", "maxLength": 3000}, "new_string": {"type": "string", "maxLength": 5000}}}
+    "old_string": {"type": "string", "maxLength": 1500}, "new_string": {"type": "string", "maxLength": 4000}}}
 
 
 def note_text(d, changed=True):
