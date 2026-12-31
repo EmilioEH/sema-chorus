@@ -8,8 +8,12 @@ This page says how it works, what it scored, and how it moves into the Sema Chor
 | Step | Who | Why |
 |---|---|---|
 | Find code, show whole functions, fix imports, refuse broken edits | code (`repo.py`, `kt.py`) | always the same answer |
+| Draw a map of the app: do everything once in the app as it is, and note which of its lines run at each touch (JaCoCo) | code (`atlas.py`, `android/NightTrace.kt`) | always the same answer |
+| Which touch, or which part of the screen, does he mean? | Qwen3.5 9B, one question (`atlas.pick`) | judgment |
+| Write the whole change in one go, up to five versions | Spark X2.6 4B, with the code of that place in front of it, no tools (`draft.py`) | judgment |
+| Put it in, build it, do only that touch in both versions of the app (half a minute), and say what is odd | code (`draft.py`, `tour.run(only=...)`) | always the same answer |
 | Look up how this app was changed before | code (`examples.py`), over the app's own git history | facts |
-| Read, plan, edit | Spark X2.6 4B, thinking on (`coder.py`) | judgment |
+| When no version holds: read, plan, edit step by step | Spark X2.6 4B, thinking on (`coder.py`) | judgment |
 | Compile, old tests | code | always the same answer |
 | Use the app: press every button, drag everything, write in every box, unfold, close and open again, in the app before and after the change | code (`tour.py`, `android/NightHandsTest.kt`) | always the same answer |
 | Say what went differently in plain words ("it does NOT stay like that") | code (`tour.py`) | a small model gets this wrong from raw screens |
@@ -33,6 +37,13 @@ The checker never sees the code or the hidden tests, and the coder never sees th
 - For wishes about Cudo's own helper a stand-in answers at once with made-up names. Then the tour can see when the helper is asked and where its answer goes.
 - Free GitHub computers read about 100 times slower than the Fold's AI chip did with Qwen. 100 minutes there are roughly 10 on the phone (an estimate: Spark was never run on the Fold).
 - On the phone the model file has to be Q4_0. The same file is also the fastest on a computer.
+
+- **The map changed everything.** Without it Spark spent most of its hours looking for the place, and often picked a wrong one. With it the 28 lines that size a text box are the first thing it reads, out of 30,000. Six tries without the map (GitHub, Dec 30): one finished, five were still at it after three and a half hours. With the map and whole versions: two versions of the text box, both 4 of 4, written in the first 10 minutes (one run on a faster computer, a tuning job).
+- What a touch runs that few other touches run is the place. Rare counts more than long. Drawing is a case of its own: the lines that begin to draw at that touch.
+- A 4B model that has to mend its own math goes in circles for half an hour. The same model writes a right version from scratch in three minutes. So fresh versions beat long repairs, as long as code can try each one fast.
+- Two versions, written apart, that do the very same in the app are a strong sign. The checker only has to look at one of them.
+- Models like to repeat the lines that come after the ones they replace. Code sees that and leaves them out.
+- The checker needs normal things said out loud. It called a right text box wrong because words wrap in a narrow box, until the tour said that this is how text works.
 
 ## Scores
 
