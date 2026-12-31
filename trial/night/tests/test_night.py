@@ -776,6 +776,87 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual("f {\n    g(\n    )\n}", kt.same_ends("f {\n    g(", "f { }"))
         self.assertEqual("}\nA {", kt.same_ends("}\nA {", old))  # other trouble is left as it is
 
+    def test_names_say_where_a_point_belongs_too(self):
+        from night import planned
+        said = ["1. Make arcLeft a plain val.", "2. Take out the onFlip argument where TopPill is called and the onFlip parameter of TopPill."]
+        code = ["var arcLeft = 1", "onFlip = { arcLeft = !arcLeft }", "fun TopPill(onFlip: X)", "other()"]
+        self.assertEqual({1: [1], 2: [2], 3: [2], 4: []}, planned.by_name(said, code, {1: [1], 4: []}))
+
+    def test_a_made_up_state_gets_its_real_name(self):
+        from night import planned
+        self.assertEqual(["var a by mutableStateOf(true)"], planned.fenced("```kotlin\nvar a by mutableBooleanStateOf(true)\n```"))
+        self.assertEqual(["K_MENU_LEFT", "menuLeftState"], planned.NAME.findall("K_MENU_LEFT and `menuLeftState`, AI, Row"))
+
+    def test_a_name_of_another_place_is_not_made_twice(self):
+        from night import planned
+        self.assertEqual(["menuLeft"], planned.remade("var menuLeft: Boolean\n  x = menuLeftState", ["menuLeft", "menuLeftState"]))
+
+    def test_code_takes_out_what_has_a_kind_and_a_name(self):
+        from night import planned
+        said = 'Take out the onFlip argument where TopPill is called, the onFlip parameter of TopPill, and the DropdownMenuItem "Move menu to the other side".'
+        self.assertEqual([("argument", "onFlip"), ("parameter", "onFlip"), ("DropdownMenuItem", "Move menu to the other side")], planned.goes(said))
+        self.assertEqual([("constant", "PREF_ARC_LEFT")], planned.goes("Take out the constant PREF_ARC_LEFT, which nothing uses any more, but keep PREFS and PREF_MAP_FOLDED."))
+        self.assertEqual([], planned.goes("In MapPill, take out the percent Text and make the button that holds it an icon button."))
+        self.assertEqual([], planned.goes("In PlaceHint, take out the whole line for ItemKind.Draw, both its eraser text and its pencil text."))
+        self.assertEqual("    a = 1,\n    c = 2,", planned.cut("    a = 1,\n    onFlip = {\n        x()\n    },\n    c = 2,", "argument", "onFlip"))
+        self.assertEqual("    a: A,", planned.cut("    a: A,\n    onFlip: () -> Unit,", "parameter", "onFlip"))
+        self.assertEqual('Item(text = { Text("A") })', planned.cut('Item(text = { Text("A") })\nItem(text = { Text("B") }, onClick = { b() })', "Item", "B"))
+        self.assertIsNone(planned.cut("x = 1", "constant", "PREF"))
+
+    def test_a_lost_line_that_the_file_needs_is_noticed(self):
+        from night import planned
+        self.assertEqual(["val prefs = open()"], planned.lost("  val prefs = open()\n  var a = 1\n  val b = 2", "  val a = 3", "  val a = 3\n  prefs.edit()"))
+
+    def test_lost_lines_come_back_where_they_were(self):
+        from night import planned
+        self.assertEqual("// c\nval p = open()\nval a = s.a\nvar m = 1", planned.put_back("// c\nval p = open()\nvar a by p\nvar m = 1", "// c\nval a = s.a\nvar m = 1", ["val p = open()"]).replace("// c\nval a = s.a\nval p = open()", "// c\nval p = open()\nval a = s.a"))
+        self.assertTrue(planned.idle("2. Everything that reads arcLeft stays as it is, and so do prefs and mapFolded."))
+        self.assertTrue(planned.idle("5. The other lines of the board menu keep their order."))
+        self.assertTrue(planned.idle("5. Don't change Choice itself or the other settings."))
+        self.assertFalse(planned.idle("1. Make arcLeft a plain val; `settings` is already there."))
+
+    def test_a_value_that_is_there_is_not_made_again(self):
+        from night import planned
+        self.assertEqual("    val b = settings.x", planned.again_made("    var b = 1", "    val settings = open()\n    val b = settings.x", "fun a() {\n    val settings = remember { open() }"))
+        self.assertEqual("    val c = 1", planned.again_made("    var b = 1", "    val c = 1", "            val c = 2"))
+
+    def test_the_same_kind_of_block_shows_how_to_fill_it(self):
+        from night import repo
+        rows = ["    solid { moveTo(1f, 2f); close() }", "    solid { box(6f, 6f) }"]
+        self.assertIn("solid { moveTo(1f, 2f); close() }", repo.Project._same_block(None, rows, 2, "Unresolved reference 'box'."))
+        self.assertIn("solid { moveTo", repo.Project._same_block(None, [rows[0], "    solid {", "        box(6f)", "    }"], 3, "Unresolved reference 'box'."))
+        self.assertEqual("", repo.Project._same_block(None, ["Row { box() }"], 1, "Unresolved reference 'box'."))
+
+    def test_lines_that_were_only_shown_go_from_the_top(self):
+        from night import planned
+        self.assertEqual("    Row()\n    x()", planned.again_made("    Row()", "const val A = 1\n\n    onStop: X,\n    Row()\n    x()", "", ["const val A = 1", "    onStop: X,"]))
+        self.assertEqual(["1. Give it `onStop: (() -> Unit)? = null` as its last one.", "2. After that, stop."], planned.points("Give it `onStop: (() -> Unit)? = null` as its last one. After that, stop.").split("\n"))
+
+    def test_a_constant_between_parameters_goes_to_the_top(self):
+        before = "/** A */\n@X\nfun a(\n    b: B,\n) {\n    c()\n}"
+        self.assertEqual('internal const val S = "s"\n\n' + before, kt.hoist_consts(before, before.replace("    b: B,", '    b: B,\n    internal const val S = "s"')))
+        ok = 'const val S = 1\nclass Q {\n    companion object {\n        const val T = 2\n    }\n}'
+        self.assertEqual(ok, kt.hoist_consts("", ok))
+        self.assertEqual('const val S = 1\nfun a() {\n}', kt.hoist_consts("", 'const val S = 1\nfun a() {\n    const val S = 1\n}'))
+
+    def test_a_condition_that_is_gone_is_told(self):
+        from night import planned
+        was = "if (a.on) {\n    open = true\n} else if (picked.isEmpty() && wide == null) {\n    open = false\n}"
+        now = "if (a.on) {\n    open = false\n} else {\n    open = true\n}"
+        self.assertEqual(["} else if (picked.isEmpty() && wide == null) {"], planned.dropped(was, now, "1. When it starts, set open to false."))
+        self.assertEqual([], planned.dropped(was, now, "1. Forget about wide, set open to false."))
+        self.assertEqual([], planned.dropped(was, was.replace("true", "false", 1), "1. Set open to false."))
+
+    def test_a_block_that_nobody_asked_for_goes(self):
+        from night import planned
+        was = "fun Rail() {\n    StyleRail(\n        look = l,\n    )\n}"
+        now = was.replace("        look = l,\n", "        look = l,\n        onStop = onStop,\n")
+        more = now[:-1] + "    Box(\n        if (look != null) {\n            Modifier\n        }\n    )\n}"
+        ask = "1. Pass `onStop: (() -> Unit)? = null` to StyleRail."
+        self.assertEqual(now, planned.unasked(was, more, ask))
+        self.assertEqual(more, planned.unasked(was, more, ask + " Put a Box after it."))
+        self.assertEqual(now, planned.unasked(was, now, ask))
+
     def test_a_part_of_a_short_function_becomes_the_whole_one(self):
         text = "fun a() {\n    b()\n}\n\n/** x */\nfun c() {\n    Row {\n        d()\n    }\n    e()\n}\n"
         self.assertEqual((5, 11), kt.whole(text, 5, 9))

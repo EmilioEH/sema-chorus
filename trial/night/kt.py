@@ -154,6 +154,34 @@ def same_ends(new, old):
     return new
 
 
+def hoist_consts(before, after):
+    """A new `const val` inside of a function or between its parameters can't be there. It goes on a line of its own in front of the outermost function."""
+    had = set(re.findall(r"\bconst val (\w+)", before))
+    for _ in range(4):
+        rows, bare = after.split("\n"), blank(after).split("\n")
+        stack, hit = [], None
+        for i, row in enumerate(bare):
+            m = re.match(r"\s*(?:\w+ )*const val (\w+)\b", row)
+            if m and m[1] not in had and stack and not (stack[-1][0] == "{" and re.search(r"\bobject\b", bare[stack[-1][1]])):
+                hit = (i, m[1], stack[0][1])
+                break
+            for c in row:
+                if c in "([{":
+                    stack.append((c, i))
+                elif c in ")]}" and stack:
+                    stack.pop()
+        if not hit:
+            return after
+        i, name, top = hit
+        line, rest = rows[i].strip().rstrip(","), rows[:i] + rows[i + 1:]
+        if not any(j != i and re.match(rf"(?:\w+ )*const val {name}\b", r) for j, r in enumerate(bare)):
+            d = next((d for d in declarations("\n".join(rest)) if not d["in"] and d["start"] - 1 <= top <= d["end"]), None)
+            at = d["start"] - 1 if d else top
+            rest[at:at] = [line, ""]
+        after = "\n".join(rest)
+    return after
+
+
 def without_copies(new, old, above, below):
     """The answer without lines copied from right above or right below the place, when that makes its brackets fit those of the old place."""
     want, rows = open_ends(old), new.split("\n")
@@ -170,6 +198,12 @@ def without_copies(new, old, above, below):
                 if open_ends(out) == want:
                     return out
     return new
+
+
+def around(rows, line):
+    """The name of the function that a line stands in, or that begins right there, or ''."""
+    d = [d for d in declarations("\n".join(rows)) if d["kind"] == "fun" and d["start"] <= line <= d["end"]]
+    return d[-1]["name"] if d else ""
 
 
 def whole(text, lo, hi, most=50):
