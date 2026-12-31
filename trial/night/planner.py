@@ -17,7 +17,7 @@ First decide, for yourself: What does he see and do today, and what then? Which 
 Then write the plan as JSON:
 "today": the way through the code today, from his touch to what he sees: which function calls which, and the line that decides it, with its number. Two or three short sentences, only what stands above.
 "sees": what he sees and can do when it is done. One or two sentences.
-"steps": 1 to 4 steps, as few as it takes, often one is enough, in an order in which the app builds after each one. Every step changes code. Leave out what only checks or keeps something, code does that afterwards. Names that a later step uses are made in an earlier one.
+"steps": 1 to 6 steps, as few as it takes, often one is enough, in an order in which the app builds after each one. Every step changes code. Leave out what only checks or keeps something, code does that afterwards. Names that a later step uses are made in an earlier one.
   "goal": what is different after this step. One sentence.
   "file": as it is written above.
   "first", "last": the lines that the helper writes anew, both included, by the numbers above. A whole piece of code that stands by itself, like a whole if, loop or call, 3 to 40 lines. The fewer, the surer. Two places far apart are two steps, even in the same file.
@@ -43,7 +43,7 @@ EXAMPLE = {
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["today", "sees", "steps"], "properties": {
     "today": {"type": "string", "minLength": 40, "maxLength": 700},
     "sees": {"type": "string", "minLength": 15, "maxLength": 500},
-    "steps": {"type": "array", "maxItems": 4, "items": {"type": "object", "additionalProperties": False, "required": ["goal", "file", "first", "last", "change"], "properties": {
+    "steps": {"type": "array", "maxItems": 6, "items": {"type": "object", "additionalProperties": False, "required": ["goal", "file", "first", "last", "change"], "properties": {
         "goal": {"type": "string", "minLength": 10, "maxLength": 300}, "file": {"type": "string", "maxLength": 120}, "first": {"type": "integer"}, "last": {"type": "integer"},
         "change": {"type": "string", "minLength": 20, "maxLength": 1200}}}}}}
 
@@ -160,7 +160,7 @@ def make(t, task, brief, llm, lessons=(), think=3000, memory=None):
         ask += "\n\nEarlier plans were carried out. Someone used the app then and said:\n" + "\n".join("- " + p for p in lessons[-5:]) + "\nThink of that in your plan."
     note, sent_back = "", False
     for _ in range(5):
-        r = llm.chat([{"role": "user", "content": ask + note}], schema=SCHEMA, max_tokens=2500, think=think, role="plan", temperature=0.6, effort="low")
+        r = llm.chat([{"role": "user", "content": ask + note}], schema=SCHEMA, max_tokens=3000, think=think, role="plan", temperature=0.6, effort="low")
         d = M.load(r["content"])
         if not isinstance(d, dict):
             note = "\n\n" + draft.AGAIN
