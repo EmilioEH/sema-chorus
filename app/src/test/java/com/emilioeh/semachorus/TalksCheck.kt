@@ -81,7 +81,8 @@ class TalksCheck {
             w = w.copy(nextId = w.nextId + run * 500)
             log("\n## $id" + if (run > 0) ", again ($run)" else "")
             // What was said before, word for word, so that "that mountain" means the same as it did for him.
-            c["before"]?.jsonArray?.forEachIndexed { i, t -> w = w.copy(nextId = w.nextId + 1, chat = w.chat + Msg(w.nextId, i % 2 == 0, t.jsonPrimitive.content, now)) }
+            c["before"]?.jsonArray?.forEachIndexed { i, t -> w = w.copy(nextId = w.nextId + 1, chat = w.chat + ((t as? JsonPrimitive)?.let { Msg(w.nextId, i % 2 == 0, it.content, now) }
+                ?: t.jsonObject.let { o -> Msg(w.nextId, i % 2 == 0, o.getValue("t").jsonPrimitive.content, now, searched = o["searched"]?.jsonPrimitive?.content, pages = o["pages"]?.jsonArray.orEmpty().map { WebPage(it.jsonPrimitive.content, it.jsonPrimitive.content) }, from = o["from"]?.jsonPrimitive?.content) })) }
             for (line in c.getValue("they").jsonArray) { val msg = Msg(w.nextId, true, line.jsonPrimitive.content, now)
                 w = w.copy(nextId = w.nextId + 1, chat = w.chat + msg)
                 val s = System.nanoTime(); var first = 0L; notes.clear(); reads()

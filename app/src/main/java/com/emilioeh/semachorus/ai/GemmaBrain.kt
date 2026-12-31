@@ -95,6 +95,14 @@ class GemmaBrain(
         if (pause.matches(said.text)) return Fixed.paused
         if (goOn.matches(said.text)) return Fixed.goingOn
 
+        // Where an answer came from and what you really wrote: the app knows that, and the model makes it up. See [Record].
+        if (question == null && screen == null) {
+            if (Record.asksWhence(said.text)) Record.meant(said, world)?.let { return origin(said, world, it) }
+            Record.asksWho(said, world)?.let { asks -> whoSaid(said, world, asks)?.let { return it } }
+            // "What should we do?" wants somebody who goes first. With work waiting in the Inbox, that comes first.
+            if (Lead.asks(said.text) && world.waitingItems(said.projectId).isEmpty() && world.waitingQuestion(said) == null) return converse(said, world, Lead.told(world, said), lead = true)?.takeIf { Lead.leads(it.text) } ?: Reply(Lead.plainly(said.seed))
+        }
+
         // "What if we web search to learn more about android apps?", after "tiny apps? That's no fun": that is for Sema, so that it makes better ones.
         if (question == null && screen == null) (Learn.plainly(said, world)?.also { note("[whose: $it]") } ?: if (!Learn.maybe(said, world)) null else {
             steps.begin(What.SORT); val likely = talker.choose(Learn.whose(said, world), Learn.LETTERS); Learn.read(likely, said).also { note("[whose: $it ${likely.joinToString(" ") { l -> "%.2f".format(l) }}]") }
@@ -127,7 +135,9 @@ class GemmaBrain(
             if (Lookup.saysNotWhat(said.text)) return Reply(Lookup.WHAT)
             if (world.chat.lastOrNull { it.id < said.id && !it.mine }?.text == Lookup.WHAT && Gist.hasSubject(said.text) && !Agreed.saysNew(said.text) && !Moods.isHard(said.text) && Fixed.drops(said.text).not()) lookUp(said.copy(text = if (Lookup.wants(said.text) || Prompts.isQuestion(said.text)) said.text else "Look up ${said.text}"), world, must = true)?.let { return it }
             Lookup.withPlace(said, world)?.let { asked -> lookUp(said.copy(text = asked), world, must = true)?.let { return it } }
-            val must = Lookup.wants(said.text) || deep || asks && Lookup.isFresh(said.text)
+            // "I meant the bird": then the search was for the wrong thing, and talking about it doesn't help.
+            if (Lookup.corrects(said, world)) lookUp(said, world, must = true)?.let { return if (it.pages.isNotEmpty() && Lookup.wrongMeaning(said.text)) it.copy(text = Lookup.MIXED_UP + it.text) else it }
+            val must = Lookup.wants(said.text) || deep || asks && (Lookup.isFresh(said.text) || Lookup.isNow(said.text))
             if (!Explain.goesOn(said, world) && (if (fact) !world.names(said.text) && !inHere.containsMatchIn(said.text) && (Lookup.isHowTo(said.text) || !Truth.means(said, world)) else !aboutTheApp(said, world) && !Truth.asksForNews(said.text)) && (!Moods.isOpinion(said.text) && !Moods.isIdea(said.text) || fact && Lookup.asksWorth(said.text)) && (must || Lookup.narrows(said, world) || asks && world.settings.online != false && fact))
                 lookUp(said, world, must)?.let { return it }
         }
@@ -169,6 +179,7 @@ class GemmaBrain(
         }
     }
 
+    private fun World.with(said: Msg) = if (chat.any { it.id == said.id }) this else copy(chat = chat + said)
     private fun World.names(text: String) = (projects.map { it.name } + jobs.filter { it.live }.map { it.title }).any { text.contains(it, ignoreCase = true) }
     private val inHere = Regex("\\b(which projects?|builds?|inbox|jobs?|steps?|plans?|sema|the check|(this|the|my|our) (app|project|settings|work))\\b", RegexOption.IGNORE_CASE)
     private val own = Regex("\\bmy (stuff|things|apps?|projects?|builds?|plans?)\\b|\\b(this|that|these|it|any of (this|it)) (is |are )?(all )?(real|fake|made up|pretend)\\b", RegexOption.IGNORE_CASE)
@@ -180,7 +191,7 @@ class GemmaBrain(
      * The conversation. One call, and the words show while they are being written. Afterwards the app does what the
      * model asked for, takes out what can't stay, and checks what was said about the work. Null when nothing usable came out.
      */
-    private suspend fun converse(said: Msg, world: World, extra: String? = null, asIs: Boolean = false): Reply? {
+    private suspend fun converse(said: Msg, world: World, extra: String? = null, asIs: Boolean = false, lead: Boolean = false): Reply? {
         val before = world.chat.lastOrNull { it.id < said.id && !it.mine }?.text
         // "What's going on with my stuff?" once got "Not much", with four things waiting in the Inbox.
         val news = !asIs && world.jobs.isNotEmpty() && Truth.asksForNews(said.text)
@@ -191,7 +202,7 @@ class GemmaBrain(
         val sad = Drafts.soundsHard(said.text) && !Moods.isIdea(said.text) && !Moods.isOpinion(said.text) // "I'm worried I'd swipe it by accident" is about a button
         // "Didn't get the job" isn't about a job of Sema's.
         val about = aboutTheApp(said, world) && (!sad || world.names(said.text) || own.containsMatchIn(said.text))
-        val talking = !self && !about && !asIs && !sad && world.item(said.aboutItem) == null && Conversation.justTalk(said.text, before)
+        val talking = !self && !lead && !about && !asIs && !sad && world.item(said.aboutItem) == null && Conversation.justTalk(said.text, before)
         if (sad && !about) told = listOfNotNull(told, KIND).joinToString(" ")
         // Words of the work that have no business in an answer to a lost job, like "recipe" and "icons".
         val work = if (!sad || about) emptySet() else (world.projects.map { it.name } + world.items.filter { it.open }.map { it.title }).flatMap { it.lowercase().split(Regex("\\W+")) }.filter { it.length > 4 && it !in said.text.lowercase() }.toSet()
@@ -202,7 +213,7 @@ class GemmaBrain(
             // "[change Habit App]" doesn't say what to change, so there is nothing to start.
             val heard = Conversation.hear(raw).let { h -> val a = h.act; if (a is Conversation.Act.Build && about && Prompts.isQuestion(said.text) && !Moods.isIdea(said.text) && h.text.isNotBlank()) h.copy(act = null) // "Is it finished?" asks for no new work
                 else if (a is Conversation.Act.Build && world.items.any { i -> i.open && a.what.contains(i.title.trimEnd('?', '.'), ignoreCase = true) } && !Agreed.toThat(said.text, before)) h.copy(act = null) // what already waits in the Inbox
-                else if (a is Conversation.Act.Build && world.projects.any { p -> a.what.trim().equals(p.name, ignoreCase = true) }) h.copy(act = null) else h }; if (raw.trimStart().startsWith("(")) note(raw.substringBefore(")") + ")")
+                else if (a is Conversation.Act.Build && world.projects.any { p -> a.what.trim().equals(p.name, ignoreCase = true) }) h.copy(act = null) else if (lead) h.copy(act = null) else h }; if (raw.trimStart().startsWith("(")) note(raw.substringBefore(")") + ")")
             if (heard.act == null && !asIs && n < 2 && world.chat.lastOrNull { it.id < said.id && !it.mine }.let { it != null && Agreed.toThat(said.text, it.text) }) { note("[a yes without a line: ${heard.text}]"); steps.end("I left out the part that starts the work, so I did it again", heard.text); saying(null); told = "They just said yes. Write the line in square brackets that starts it: [build: ...] or [change NAME: ...], with what you two settled on. If there is nothing to start, just answer."; continue }
             if (!asIs && n < 2 && Truth.misplaces(heard.text, said.text, before)) { note("[not in the chat: ${heard.text}]"); steps.end("Not sent: it had the wrong place for your apps", heard.text); saying(null); told = listOfNotNull(extra, Truth.WHERE).joinToString(" "); continue }
             // Weather from its own head. The real one is one question away.
@@ -214,7 +225,7 @@ class GemmaBrain(
                 note("[can't be done: ${heard.text} ${heard.act ?: ""}]"); steps.end("Not sent: it promised something I can't do", heard.text); saying(null); told = listOfNotNull(extra, if (Limits.isMaking(said.text) || !talking && !about && (Limits.isMaking(before.orEmpty()) || Moods.isIdea(said.text))) cant else cant.substringBefore(" Say that plainly") + " Leave that out, and only answer what they said, in a sentence or two.").joinToString(" "); return@let true }?.let { continue }
             if (!asIs) heard.act?.let { act -> note("[$act]"); if (n < 2) act(act, heard.text, said, world)?.let { return it } else null }
             if (heard.act != null && !asIs) { saying(null); told = listOfNotNull(extra, if (myPick) Research.PICK else null, "That can't be done this time. Answer with words.").joinToString(" "); continue }
-            val text = Conversation.shorter(Conversation.tidy(if (talking) Conversation.withoutPitch(heard.text) else heard.text, asked = world.chat.lastOrNull { !it.mine && it.id < said.id }?.text?.trim()?.endsWith("?") == true && !sad))
+            var text = Conversation.shorter(Conversation.tidy(if (talking) Conversation.withoutPitch(heard.text) else heard.text, asked = world.chat.lastOrNull { !it.mine && it.id < said.id }?.text?.trim()?.endsWith("?") == true && !sad))
             val bad = when {
                 text.isBlank() -> "nothing"; Manners.broken(text) != null -> "a broken word"; Manners.sticks(text) -> "sticky"; Conversation.scolds(text) -> "tells you how to feel"; sad && !about && (Conversation.pitches(text) || text.lowercase().split(Regex("\\W+")).any { it in work || it.trimEnd('s') in work }) -> "sells something on a rough day"
                 news && world.waitingItems(said.projectId).isNotEmpty() && world.projects.none { text.contains(it.name, ignoreCase = true) } && !Regex("\\b(inbox|waiting|waits?|needs? you)\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) -> "leaves out what waits"
@@ -222,14 +233,21 @@ class GemmaBrain(
                 Claims.claimsWork(text, world) -> "says it is working on something"
                 n < 2 && !asIs && can().online && Lookup.excuses(text) -> "says it can't look things up"
                 n < 2 && !asIs && Conversation.runsDown(text) -> "puts itself down"
+                n < 2 && lead && !Lead.leads(text) -> "gives the question back"
+                n < 2 && !asIs && !lead && asked && Record.onlyAsks(text) -> "only asks back"
                 n < 2 && !self && Pretend.toHaveRead(text) && Research.last(said, world) == null -> "says it read something"
                 Manners.copied(text, seen) -> "said before"; text.length > 600 -> "too long"; else -> null
             }
-            if (bad != null) { note("[again, $bad: $text]"); steps.end("Not sent: ${why(bad)}", text.ifBlank { null }); saying(null); if ("rough day" in bad) told = listOfNotNull(extra, KIND).joinToString(" "); if ("look things up" in bad) told = listOfNotNull(extra, Lookup.CAN_LOOK).joinToString(" "); if ("itself down" in bad) told = listOfNotNull(extra, Conversation.STAND).joinToString(" "); if ("read something" in bad) told = listOfNotNull(extra, Pretend.TOLD).joinToString(" "); continue }
+            if (bad != null) { note("[again, $bad: $text]"); steps.end("Not sent: ${why(bad)}", text.ifBlank { null }); saying(null); if ("rough day" in bad) told = listOfNotNull(extra, KIND).joinToString(" "); if ("look things up" in bad) told = listOfNotNull(extra, Lookup.CAN_LOOK).joinToString(" "); if ("itself down" in bad) told = listOfNotNull(extra, Conversation.STAND).joinToString(" "); if ("read something" in bad) told = listOfNotNull(extra, Pretend.TOLD).joinToString(" "); if ("only asks" in bad) told = listOfNotNull(told, "They asked you something. Answer that first, plainly.").joinToString(" "); if ("question back" in bad) told = listOfNotNull(extra, "Your last try only gave the question back: “${text.take(200)}”").joinToString(" "); continue }
+            // "You're totally right, I'm still learning that": nobody had said it.
+            if (!asIs) Record.putsInYourMouth(text)?.let { one ->
+                steps.begin(What.CHAT); val not = talker.choose(Record.inThere(one, Record.yours(said.id + 1, world.with(said), 8).map { it.second }), "AB")[0]; note("[you never said that %.2f: $one]".format(not))
+                if (not < Record.SURELY_NOT) { steps.end("You said something like that"); null } else { steps.end("Not sent like this: it had you say something you didn't", text); one }
+            }?.let { one -> if (n < 2) { saying(null); told = listOfNotNull(extra, Record.dontPut(one)).joinToString(" "); true } else { Record.without(text, one).takeIf { it.length > 11 }?.let { text = it }; null } }?.let { continue }
             if ((about || !Limits.refuses(text)) && (a() == null || Claims.toCheck(text, said, world, about))) {
                 steps.begin(What.CHECK)
                 val wrong = talker.choose(Claims.check(said, world, now(), can(), text), "AB")[0]; note("[untrue %.2f]".format(wrong))
-                steps.end(if (wrong >= Claims.WRONG) "Something in it isn't true, so I didn't send it" else "Nothing wrong with it, ${sure(1 - wrong)}", text.takeIf { wrong >= Claims.WRONG })
+                steps.end(if (wrong >= Claims.WRONG) "Something in it isn't true, so I didn't send it" else "Nothing false about me or your apps in it, ${sure(1 - wrong)}", text.takeIf { wrong >= Claims.WRONG })
                 if (wrong >= Claims.WRONG) {
                     note("[thrown out: $text]"); saying(null); if (wrong < least.first) least = wrong to text
                     told = listOfNotNull(extra, "You were about to say “$text” Something in that isn't true, or is a promise you can't keep. Say only what stands above.").joinToString(" ")
@@ -240,12 +258,14 @@ class GemmaBrain(
                 }
             }
             // What it wrote down when it looked into this is right there, so that comes first.
-            val study = if (about || asIs) null else Research.last(said, world); val isFact = Claims.isFact(text, said); var noted = false
+            val study = if (about || asIs) null else Research.last(said, world); // "People are really into that right now": it can't know, whatever it thinks of itself.
+            val now = !about && !lead && !sad && !asIs && Record.claimsNow(text) && (asked || Lookup.isNow(said.text)) && !Moods.isOpinion(said.text) && !Moods.isIdea(said.text) && !Lookup.isYours(said.text) && Gist.hasSubject(said.text)
+            val isFact = !lead && (now || Claims.isFact(text, said)); var noted = false
             if (study != null && isFact) { steps.begin(What.COMPARE); val b = talker.choose(Research.backed(study.points.takeLast(Research.POINTS), said.text, text), "AB")[0]; noted = b >= .6f; steps.end(if (noted) "My notes say so, ${sure(b)}" else "My notes don't say that"); note("[noted %.2f]".format(b)) }
             // A fact from its own head can be wrong. Something it can read beats something it thinks it knows.
             if (n < 2 && !looked && !noted && !asIs && !myPick && !about && !Explain.goesOn(said, world) && world.item(said.aboutItem) == null && (look != null && world.settings.online != false || !Moods.admits(text)) && isFact) {
                 steps.begin(What.NEED)
-                val look = talker.choose(Drafts.needsALook(said, world, text), "AB")[0]; steps.end(if (look >= Drafts.LOOK) "Yes. I wasn't sure enough of this" else "No need, ${sure(1 - look)}", text.takeIf { look >= Drafts.LOOK }); note("[needs a look %.2f".format(look) + ": $text]")
+                val look = if (now) 1f else talker.choose(Drafts.needsALook(said, world, text), "AB")[0]; steps.end(if (look >= Drafts.LOOK) "Yes. I wasn't sure enough of this" else "No need, ${sure(1 - look)}", text.takeIf { look >= Drafts.LOOK }); note("[needs a look %.2f".format(look) + ": $text]")
                 if (look >= Drafts.LOOK) {
                     saying(null); looked = true; lookUp(said, world, must = false)?.let { return it }
                     told = listOfNotNull(extra, "You aren't sure of the facts for this, and you couldn't look them up. Say that you don't know them for sure, or answer without them.").joinToString(" "); continue
@@ -273,7 +293,35 @@ class GemmaBrain(
     private fun sure(p: Float) = "${(p * 100).toInt().coerceIn(1, 99)}% sure"
     /** Why a draft didn't go out, in words for you. */
     private fun why(bad: String) = when (bad) { "nothing" -> "nothing usable came out"; "sticky" -> "it got stuck on the same words"; "said before" -> "I had said that before"; "too long" -> "it was too long"
-        "leaves out what waits" -> "it left out what waits for you"; "puts itself down" -> "it made itself smaller than it is"; "says that an app is in the chat" -> "it had the wrong place for your apps"; "tells you how to feel" -> "it told you how to feel"; "says it can't look things up" -> "it said I can't search the web, and I can"; "says it read something" -> "it said I had read about it, and I hadn't"; "says it is working on something" -> "it said I'm working on something, and I'm not"; "sells something on a rough day" -> "not the moment to talk about apps"; else -> "it had $bad" }
+        "leaves out what waits" -> "it left out what waits for you"; "puts itself down" -> "it made itself smaller than it is"; "only asks back" -> "it only asked you something back"; "gives the question back" -> "you wanted an idea, and it had none"; "says that an app is in the chat" -> "it had the wrong place for your apps"; "tells you how to feel" -> "it told you how to feel"; "says it can't look things up" -> "it said I can't search the web, and I can"; "says it read something" -> "it said I had read about it, and I hadn't"; "says it is working on something" -> "it said I'm working on something, and I'm not"; "sells something on a rough day" -> "not the moment to talk about apps"; else -> "it had $bad" }
+
+    /** "You found that online?" The truth about that is saved with the answer. When nothing was behind it, it gets looked up now. */
+    private suspend fun origin(said: Msg, world: World, of: Msg): Reply {
+        Record.whence(of, said.text)?.let { return Reply(it, searched = of.searched, pages = of.pages, from = of.from) }
+        val asked = Record.question(of, world)
+        if (of.did.any { it.what == What.GITHUB }) return Reply("It's from GitHub. I checked there just before I told you.")
+        if (asked != null && (aboutWork(asked, world) || aboutTheApp(asked, world))) return Reply("That's from this app's own records, so there was nothing to look up.")
+        if (asked != null && Learn.plainly(asked, world) != null) return Reply("That's about me, so I know it without looking it up.")
+        val none = Record.noSource(said.text)
+        if (asked == null || look == null || !Record.canCheck(asked, of)) return Reply("$none ${Record.MY_TAKE}")
+        if (world.settings.online == false) return Reply("$none You told me not to search, so I can't check it. You can change that in Settings.")
+        val r = lookUp(said.copy(text = asked.text, quotes = null), world.copy(chat = world.chat.filter { it.id < asked.id }), must = true) ?: return Reply(none)
+        return r.copy(text = if (r.pages.isNotEmpty() && r.from != null && r.from != Lookup.MEMORY) "$none ${Record.CHECKED} ${r.text}" else if (r.text == Lookup.OFFLINE) "$none I can't get online to check it right now." else "$none ${r.text}")
+    }
+
+    /** "When did I say that?" gets your own words, or a plain "you didn't". The model only points, and the app quotes. */
+    private suspend fun whoSaid(said: Msg, world: World, asks: Record.Asks): Reply? {
+        if (asks == Record.Asks.WHAT) return Record.lastWords(world, said)?.let { Reply(it) }
+        val claim = Record.claim(said, world) ?: return null; val yours = Record.yours(claim.id, world); val piece = Record.piece(claim)
+        steps.begin(What.CHAT)
+        if (yours.isNotEmpty()) {
+            val not = talker.choose(Record.inThere(piece, yours.map { it.second }), "AB")[0]; note("[not in there %.2f: $piece]".format(not))
+            if (not < Record.NOT_THERE) { val likely = if (yours.size == 1) listOf(1f) else talker.choose(Record.which(piece, yours.map { it.second }), "ABCDEFGHIJKL".take(yours.size)); val (m, words) = yours[likely.withIndex().maxBy { it.value }.index]; steps.end("Found: “${words.take(160)}”")
+                return Reply(when (asks) { Record.Asks.RIGHT -> "About this, from you: “${Prompts.plain(words, 240)}”"; Record.Asks.NEVER -> "I went by this, from you: “${Prompts.plain(words, 240)}” If I read that wrong, tell me."; else -> Record.youDid(m, words) }) }
+        }
+        steps.end("You never wrote that")
+        return Reply(converse(said, world, Record.told(claim), asIs = true)?.text?.takeIf(Record::admits) ?: Record.plainly(asks))
+    }
 
     /** The explanation itself, in a few lines. One more try when it only says how hard it is. Null when that fails too. */
     private suspend fun explain(said: Msg, world: World): Reply? {
@@ -330,7 +378,7 @@ class GemmaBrain(
 
     /** Does what the model asked for, when you asked for it too. Null when it can't, and then Sema answers with words. */
     private suspend fun act(act: Conversation.Act, words: String, said: Msg, world: World): Reply? = when (act) {
-        is Conversation.Act.LookUp -> { saying(null); if (!self && Gist.hasSubject(act.words) && !Research.asksMyPick(said, world) && !aboutWork(said, world) && !Gist.isFun(said.text) && Gist.sum(said.text) == null) lookUp(said, world, must = true, chosen = act.words) else null }
+        is Conversation.Act.LookUp -> { saying(null); if (!self && !Record.teases(said.text) && Gist.hasSubject(act.words) && !Research.asksMyPick(said, world) && !aboutWork(said, world) && !Gist.isFun(said.text) && Gist.sum(said.text) == null) lookUp(said, world, must = true, chosen = act.words) else null }
         Conversation.Act.GitHub -> if (githubStatus == null) null else { saying(null); checkGitHub(said, world) }
         is Conversation.Act.Remember -> if (!Agreed.writeDown(said.text)) null else Recall.toKeep(said.text).let { yours -> val what = yours ?: act.what; Reply(if (Regex("\\bremind\\w*\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text)) "I wrote it down: “$what”. I can't remind you, though, so that part is still yours." else Recall.kept(what), does = Does.Remember(what)) }
         is Conversation.Act.Build -> {
@@ -371,7 +419,7 @@ class GemmaBrain(
         // app. A big app." says nothing by itself, and keywords alone lose what it was for.
         val deep = known != null || Research.wants(said.text)
         steps.begin(What.SPLIT)
-        val raw = talker.say(Research.plan(said, world, known, if (deep) 4 else 3), if (deep) 260 else 210, .2f, said.seed); note("[plan: ${Research.planned(raw).replace("\n", " / ")}]")
+        val raw = talker.say(Research.plan(said, world, known, if (deep) 4 else 3, Lookup.day(now())), if (deep) 260 else 210, .2f, said.seed); note("[plan: ${Research.planned(raw).replace("\n", " / ")}]")
         val talked = world.chat.any { it.id < said.id && it.mine }
         val meant = Research.read(raw, Research.theirs(said, world)) ?: Research.read(talker.say(Research.meant(said, world), 90, .2f, said.seed), Research.theirs(said, world))
         val question = meant?.question?.takeIf { talked || meant.parts.size > 1 } ?: said.text

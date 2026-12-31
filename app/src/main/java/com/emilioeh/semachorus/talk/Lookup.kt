@@ -115,7 +115,7 @@ object Private {
 
 /** When Sema looks something up, and what it does with what it finds. */
 object Lookup {
-    private val asked = Regex("^((hey|ok|please|can you|could you|sema)[, ]+)*(look (it |this |that )?up|search (for|the web|online|up)|google (it|this|that|how|what|who|when|where|why|if|for|the)|find out (who|when|where|how|what|if))\\b", RegexOption.IGNORE_CASE)
+    private val asked = Regex("^((hey|ok|please|can you|could you|sema)[, ]+)*(look (it |this |that )?up|search (for|the web|online|up)|google (?!(login|log|sign|sign-in|auth|button|pay|play|maps?|drive|docs|sheets|chrome|pixel|account|calendar|photos|home|assistant|is|has|just|already|says|said|does|did|was|will|can|knows|made|released|announced)\\b)[\\p{L}\\d]+|find out (who|when|where|how|what|if))\\b", RegexOption.IGNORE_CASE)
     private val fresh = Regex("\\b(latest|newest|recent(ly)?|today|tonight|yesterday|right now|this (week|month|year)|last (night|week|month)|202[6-9]|news|weather|forecast|price|cost of|how much (is|are|does)|score|who won|released?|announced?|come out|coming out|open (now|today|until)|close[sd]? (today|at)|hours|version of)\\b", RegexOption.IGNORE_CASE)
     // "Did I tell you my wife's birthday?" No page knows that, and nobody else should be asked.
     private val yours = Regex("\\b(did|have|had) (i|we|you)\\b|\\bdo (i|we) (have|own|know|like)\\b|\\b(i|we) (told|said|mentioned|saved|wrote|asked)\\b|\\b(when|what|where|who|which|how old|how tall)('s|s| is| are| was| were)? (my|our)\\b(?! (area|city|town|phone))|\\b(my|our) (\\w+ )?(birthday|appointment|meeting|schedule|address|password|calendar|account)\\b|\\bmy (stuff|things|apps?|projects?|builds?|work|plans?)\\b|\\bremember\\b|\\b(you|your|sema)\\b(?! (know|think|look|tell))", RegexOption.IGNORE_CASE)
@@ -133,6 +133,17 @@ object Lookup {
     // Your own words to work on, or an idea to give: a page has neither.
     private val writing = Regex("^((hey|ok|please|can you|could you|sema)[, ]+)*(rewrite|rephrase|reword|translate|shorten|summari[sz]e|proofread|fix (this|my)|make (this|it)|write|help me (write|say|word))\\b|\\bwhat('s|s| is) (a|an|some|something) (easy|good|fun|nice|quick|cheap|simple)\\b", RegexOption.IGNORE_CASE)
     fun isFresh(text: String) = fresh.containsMatchIn(text) && !isYours(text) && !writing.containsMatchIn(text.trim())
+
+    private val trends = Regex("\\b(popular|trend(y|s|ing)|these days|nowadays|currently|lately|all the rage|hyped?|(what|which|who)('s| is| are|s)? ([\\w-]+ ){0,3}(new|hot|fresh|big|in|cool|buzzing) (in|with|for|on|about|among|around)|(everybody|everyone|people|folks|kids|teens)( is| are|'s| all| really)* (into|using|doing|playing|watching|reading|wearing|buying|loving|talking about)|the (hottest|newest|latest)|new and \\w+)\\b", RegexOption.IGNORE_CASE)
+    /** "What's popular in board games?" changes every month, and a model on a phone stopped reading long ago. */
+    fun isNow(text: String) = text.trim().replace('’', '\'').let { t -> trends.containsMatchIn(t) && (t.endsWith("?") || Prompts.isQuestion(t) || Regex("^\\W*((so|ok|okay|and|hey|yes|yeah|yep|then|well|cool)[,.! ]+)*(what|which|who)\\b", RegexOption.IGNORE_CASE).containsMatchIn(t)) && Gist.hasSubject(t) && !isYours(t) && !writing.containsMatchIn(t) }
+    private val putRight = Regex("\\bi (really |actually )?(mean|meant|was (talking|asking|thinking) (about|of))\\b|^\\W*((oh|ah|ugh|lol|haha|hm+|um+|well|ok|okay|sorry)[,.! ]+)*(no|nope|nah|not)\\b|\\b(wrong|other|different|another) (kind|one|meaning|sense|word|thing|type|sort)\\b|\\b(word )?meanings?\\b|\\bmisunderst\\w+|\\bmixed (that |it |them )?up\\b|\\bas in\\b|\\bthat('s| is)? not what\\b|^(the|a|an) [\\w' -]{2,30}(!+|,|\\.) .{0,40}\\bnot\\b", RegexOption.IGNORE_CASE)
+    private val polite = Regex("^\\W*(no|nah|nope|not) ?,? ?(thanks|thank|worries|need|problem|way|bad|really|yet|now|idea|sure|kidding|joke)\\b|\\bi mean,? (it's|that's|sure|yeah|ok|maybe|i guess|whatever)\\b", RegexOption.IGNORE_CASE)
+    /** Right after a search, you say that it was about the wrong thing. On December 31, 2026 that got "whoops", a question, and no new search. */
+    fun corrects(said: Msg, world: World): Boolean { val t = said.text.trim().replace('’', '\'')
+        return t.length < 800 && putRight.containsMatchIn(t) && !polite.containsMatchIn(t) && Gist.hasSubject(t) && !Moods.isHard(t) && world.chat.filter { it.id < said.id && !it.mine }.takeLast(2).any { it.searched != null && it.pages.none { p -> p.address == Weather.page.address } } }
+    fun wrongMeaning(text: String) = Regex("\\b(mean|meant|meanings?|kind|as in|word|sense|misunderst\\w+|mixed)\\b|!", RegexOption.IGNORE_CASE).containsMatchIn(text)
+    const val MIXED_UP = "My mistake, I had the wrong one. "
 
     const val YES = "Look it up"; const val NO = "Don't search"
     const val ASK = "I'd rather look that up. Only search words and a line I write about what they're for leave your phone, and I check them for private things first. Parallel, Google or Open-Meteo may keep them. OK?"

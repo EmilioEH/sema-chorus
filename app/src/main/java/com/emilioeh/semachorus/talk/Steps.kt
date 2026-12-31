@@ -51,7 +51,8 @@ fun Did.says(now: Boolean): String {
         What.GITHUB -> if (now) "Checking GitHub" else "Checked GitHub"
         What.WEATHER -> if (now) "Getting the forecast" + (about?.let { a -> " for $a" } ?: "") else "Got the forecast" + (about?.let { a -> " for $a" } ?: "")
         What.WRITE -> if (now) "Writing the answer" else "Wrote an answer"
-        What.CHECK -> if (now) "Checking if it's true" else "Checked if it's true"
+        What.CHAT -> if (now) "Reading what you wrote" else "Read what you wrote"
+        What.CHECK -> if (now) "Checking what I said about myself" else "Checked what I said about myself"
         What.NEED -> if (now) "Deciding if I should look it up" else "Decided if I should look it up"
         What.COMPARE -> if (now) "Checking it against the source" else "Checked it against the source"
         What.QUOTE -> if (now) "Looking for a sentence to quote" else "Looked for a sentence to quote"
@@ -75,6 +76,7 @@ object Waits {
             What.PAGE -> last.about?.takeIf { it.length <= 24 }?.let { "Reading $it" } ?: "Reading pages"
             What.GITHUB -> "Checking GitHub"
             What.WEATHER -> "Checking the weather"
+            What.CHAT -> "Reading back"
             What.CHECK, What.COMPARE, What.QUOTE -> "Double-checking"
             What.WRITE -> if (read) "Writing it up" else "Thinking"
             else -> if (did.any { it.thought != null }) "Trying again" else "Thinking"

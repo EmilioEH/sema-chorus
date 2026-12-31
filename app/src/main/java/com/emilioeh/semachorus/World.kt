@@ -215,7 +215,7 @@ data class Msg(
 
 /** The kinds of things Sema does for an answer. */
 @Serializable
-enum class What { WAKE, READ, SORT, NOTES, WORDS, SPLIT, SEARCH, PAGE, GITHUB, WEATHER, WRITE, CHECK, NEED, COMPARE, QUOTE, ASK }
+enum class What { WAKE, READ, SORT, NOTES, WORDS, SPLIT, SEARCH, PAGE, GITHUB, WEATHER, WRITE, CHECK, NEED, COMPARE, QUOTE, ASK, CHAT }
 
 /** One of them. */
 @Serializable
