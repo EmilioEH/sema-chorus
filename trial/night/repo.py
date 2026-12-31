@@ -295,10 +295,34 @@ class Project:
             lines = self.ws.read(path).split("\n")
             if n <= len(lines):
                 out.append(f"     {n}: {lines[n - 1].strip()[:200]}")
-            hint = self._hint(path, lines[n - 1] if n <= len(lines) else "", msg) or self._no_parameter(lines, n, msg)
+            hint = self._elsewhere(path, n, msg) or self._hint(path, lines[n - 1] if n <= len(lines) else "", msg) or self._no_parameter(lines, n, msg)
             if hint:
                 out.append("     hint: " + hint)
         return "\n".join(out)
+
+    def _elsewhere(self, path, n, msg):
+        """A name that exists, but only inside another function: the usual slip when a part of the screen has to change something of its parent."""
+        m = re.search(r"Unresolved reference '(\w+)'", msg)
+        if not m:
+            return ""
+        name = m.group(1)
+        for f in self.kotlin(True):
+            text = kt.blank(self.ws.read(f))
+            at = re.search(r"^[ \t]+(var|val) " + name + r"\b", text, re.M)
+            if not at:
+                continue
+            row = text[:at.start()].count("\n") + 1
+            home, here = self.around(f, row), self.around(path, n)
+            if not home or not here or (f == path and home == here):
+                continue
+            home, here = home.split(".")[-1], here.split(".")[-1]
+            if any(d["name"] == home and d["kind"] != "fun" for d in self.decls(f)):
+                continue
+            if at.group(1) == "var":
+                return (f"{name} is a var inside {home} ({f}, line {row}), and {here} can't reach it. Give {here} a parameter like onChange: () -> Unit, call onChange() here, "
+                        f"and pass onChange = {{ {name} = ... }} where {home} calls {here}")
+            return f"{name} only exists inside {home} ({f}, line {row}). Give {here} a parameter for it and pass it where {home} calls {here}"
+        return ""
 
     def _hint(self, path, line, msg):
         m = re.search(r"Unresolved reference '(\w+)'", msg)
