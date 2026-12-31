@@ -451,6 +451,9 @@ class Project:
                             out.append(f"{what} inside if ({flag}) in {d['name']}. {flag} is false at first, so he sees the other part, and nothing there turns {flag} on. "
                                        f"Put a button in the part that shows while {flag} is false, too" + (f", with onClick = {n}" if n != flag else "")
                                        + self._where(path, d, body, max(b for _, b in on)))
+        for l in diff.split("\n"):
+            if re.match(r"\+.*\bonClick\s*=\s*\{\s*(/\*.*\*/\s*)?\}", l) or re.match(r"\+.*\.clickable(\([^)]*\))?\s*\{\s*(/\*.*\*/\s*)?\}", l):
+                out.append(f"a button that does nothing when he taps it: {l[1:].strip()[:120]}. Put into its {{ }} what the tap has to change")
         for key in dict.fromkeys(re.findall(r"^\+.*\.get(?:Boolean|String|Int|Float|Long)\((\w+|\"\w+\")", diff, re.M)):
             told = "\n".join(self.ws.read(f) for f in self.kotlin(True))
             if re.search(r"^\+.*const val " + key + r"\b", diff, re.M) and not re.search(r"\.put\w+\(\s*" + key + r"\b", told):
