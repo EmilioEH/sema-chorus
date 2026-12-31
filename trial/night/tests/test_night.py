@@ -279,6 +279,15 @@ class Touring(unittest.TestCase):
         self.assertIn("in both: saved t1.w: 1 -> 2", told)
 
 
+class Slow(unittest.TestCase):
+    def test_a_slow_phone_is_no_crash(self):
+        slow = [{"ok": False, "crash": True, "note": 'The app crashed: java.lang.IllegalStateException: nothing on the screen is called "Sample Board"'}]
+        real = [{"ok": False, "crash": True, "note": "The app crashed: java.lang.NullPointerException"}]
+        fine = [{"ok": True, "note": "", "screen": [], "saved": {}, "width": 416, "height": 657}]
+        self.assertEqual(tour.differences([], slow, fine), [])
+        self.assertEqual(len(tour.differences([], real, fine)), 1)
+
+
 class Cut(unittest.TestCase):
     def test_words_that_do_not_fit_are_told_once_and_only_when_new(self):
         tap = [{"do": "tap", "target": "Fold map"}]

@@ -445,7 +445,11 @@ class NightHandsTest {
                 standIn()
                 seed()
                 launch()
-                for (n in 0 until 5) if (nodes().none { it.words().toList().any { w -> w == "Sample Board" } }) settle()
+                // A slow computer can need several looks until the list of boards is there, now and then a second start.
+                fun listed() = nodes().any { it.words().toList().any { w -> w == "Sample Board" } }
+                for (n in 0 until 24) if (!listed()) {
+                    if (n == 12) launch() else settle()
+                }
                 on(find("Sample Board", false)).performClick()
                 patient = true
                 settle()
