@@ -493,16 +493,92 @@ This is one of {n} places of this step{names}. Do only the points above here.{ot
 OTHERS = """ These names are made at the other places. Use them here as they are, and don't make them here: {names}."""
 
 
+KIND = r"(constant|parameter|argument)"
+
+
+def goes(line):
+    """What a point takes out by kind and name, when code can do all of it: [(kind, name)], or []."""
+    m = re.search(AWAY + r"\s+(.*)", line, re.I | re.S)
+    if not m or re.search(r"\b(make|put|add|give|replace|instead|change)\b", m[2], re.I):
+        return []
+    said, out = re.split(r",? (?:but|which|because|so that|so|that)\b|\.\s*$", m[2])[0], []
+    for piece in (x for x in re.split(r",\s+(?:and\s+)?|\s+and\s+(?=the\b)", said) if x.strip()):
+        a = re.search(rf"`?(\w+)`?\s+{KIND}\b", piece) if not re.search(rf"\bthe\s+{KIND}\b", piece) else None
+        b, c = re.search(rf"\b{KIND}\s+`?(\w+)`?", piece), re.search(r"\b([A-Z]\w+)\s+\"([^\"]+)\"", piece)
+        if a:
+            out.append((a[2], a[1]))
+        elif b:
+            out.append((b[1], b[2]))
+        elif c:
+            out.append((c[1], c[2]))
+        else:
+            return []
+    return out
+
+
+def cut(code, kind, name):
+    """The code without that constant, parameter, argument or that call with these words in it, when it stands on lines of its own. None when it isn't there."""
+    rows, n = code.split("\n"), re.escape(name)
+    start = {"constant": rf"\s*(?:\w+ )*val {n}\b", "parameter": rf"\s*(?:va[lr] )?{n}\s*:", "argument": rf"\s*{n}\s*=(?!=)"}.get(kind, rf"\s*{kind}\(")
+    for i, r in enumerate(rows):
+        if re.match(start, r):
+            for j in range(i, min(i + 40, len(rows))):
+                piece = "\n".join(rows[i:j + 1])
+                if coder_kt.open_ends(piece) == ("", ""):
+                    if kind in ("constant", "parameter", "argument") and (kind == "constant" or r.count(",") <= 1 or j > i) or f'"{name}"' in piece:
+                        return "\n".join(rows[:i] + rows[j + 1:])
+                    break
+    return None
+
+
+def take_out(t, step, start_text, log):
+    """Does what code can do of a step by itself: things that go away and have a kind and a name. Returns the step with the points that are left."""
+    left, new = [], t.ws.read(step["file"]).split("\n")
+    at = places(t.ws, start_text, step)
+    code = ["\n".join(new[lo - 1:hi]) for lo, hi in at]
+    was = list(code)
+    for line in (re.sub(r"^\d+\. ", "", x) for x in points(step.get("change", "")).split("\n")):
+        items, trial = goes(line), list(code)
+        for kind, name in items:
+            i, got = next(((i, g) for i, c in enumerate(trial) if (g := cut(c, kind, name)) is not None), (0, None))
+            if got is None:
+                items = []
+                break
+            trial[i] = got
+        if items:
+            code = trial
+        else:
+            left.append(line)
+    if code == was:
+        return step
+    ok, told = t.put(step["file"], [(lo, hi, c) for (lo, hi), c, w in zip(at, code, was) if c != w])
+    log.append({"tool": "Edit", "args": {"file_path": step["file"], "by": "code, what goes away"}, "told": told[:3000]})
+    return {**step, "change": " ".join(left)} if ok else step
+
+
 def remade(code, names):
     """Names that belong to another place and are made in this code all the same."""
     return [w for w in names if re.search(rf"\b(?:var|val|fun|class|object)\s+(?:\w+\.)?{re.escape(w)}\b", code)]
 
 
+def lost(was, now, text):
+    """Lines that made a name, are gone from the place, and the file still uses that name."""
+    out = []
+    for line in was.split("\n"):
+        m = re.match(r"\s*(?:\w+ )*(?:val|var|fun) (?:\w+\.)?(\w+)", line)
+        if m and not remade(now, [m[1]]) and not remade(text, [m[1]]) and re.search(rf"\b{m[1]}\b", text):
+            out.append(line.strip())
+    return out
+
+
 def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
     """A step with several short places: each is typed anew on its own, so an answer is one piece of code. Returns True when nothing is missing and it builds."""
     before, spans, note = t.ws.snapshot(), _spans(step["lines"]), ""
-    shares = share_out(t, me, step, start_text)
+    step = take_out(t, step, start_text, log)
+    begin = t.ws.snapshot()
+    shares = share_out(t, me, step, start_text) if step["change"].strip() else [""] * len(spans)
     if not shares:
+        t.ws.restore(before)
         return False
     log.append({"tool": "share", "args": {}, "told": "\n---\n".join(x or "nothing" for x in shares)})
     for n in range(rounds):
@@ -524,6 +600,9 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                 if not bad and go < 2 and (twice := [w for w in remade(now, theirs) if w not in remade(was, theirs)]):
                     t.ws.restore(here)
                     bad = f"It makes {', '.join(twice)}. That is done at another place, leave it out here."
+                elif not bad and go < 2 and (gone := lost(was, now, t.ws.read(step["file"]))):
+                    t.ws.restore(here)
+                    bad = "These lines of the place are gone, and the rest of the file needs them: " + " / ".join(gone)
                 elif not bad and go < 2 and (gone := missing("\n".join(re.sub(r"^\d+\. ", "", x) for x in mine.split("\nGood to know:")[0].split("\n")), now)):
                     t.ws.restore(here)
                     bad = "Not in it: " + ", ".join(n for _, ns in gone for n in ns) + "."
@@ -539,8 +618,9 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
             if not t.built[1] or mend_lines(t, me, step, more, bad, log):
                 return True
             bad = "It did not build:\n" + bad[:1500]
-        t.ws.restore(before)
+        t.ws.restore(begin)
         note = f"\n\nAn earlier try at this step could not be used. {bad[:1800]}"
+    t.ws.restore(before)
     return False
 
 

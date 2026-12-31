@@ -791,6 +791,22 @@ class PlannedTest(unittest.TestCase):
         from night import planned
         self.assertEqual(["menuLeft"], planned.remade("var menuLeft: Boolean\n  x = menuLeftState", ["menuLeft", "menuLeftState"]))
 
+    def test_code_takes_out_what_has_a_kind_and_a_name(self):
+        from night import planned
+        said = 'Take out the onFlip argument where TopPill is called, the onFlip parameter of TopPill, and the DropdownMenuItem "Move menu to the other side".'
+        self.assertEqual([("argument", "onFlip"), ("parameter", "onFlip"), ("DropdownMenuItem", "Move menu to the other side")], planned.goes(said))
+        self.assertEqual([("constant", "PREF_ARC_LEFT")], planned.goes("Take out the constant PREF_ARC_LEFT, which nothing uses any more, but keep PREFS and PREF_MAP_FOLDED."))
+        self.assertEqual([], planned.goes("In MapPill, take out the percent Text and make the button that holds it an icon button."))
+        self.assertEqual([], planned.goes("In PlaceHint, take out the whole line for ItemKind.Draw, both its eraser text and its pencil text."))
+        self.assertEqual("    a = 1,\n    c = 2,", planned.cut("    a = 1,\n    onFlip = {\n        x()\n    },\n    c = 2,", "argument", "onFlip"))
+        self.assertEqual("    a: A,", planned.cut("    a: A,\n    onFlip: () -> Unit,", "parameter", "onFlip"))
+        self.assertEqual('Item(text = { Text("A") })', planned.cut('Item(text = { Text("A") })\nItem(text = { Text("B") }, onClick = { b() })', "Item", "B"))
+        self.assertIsNone(planned.cut("x = 1", "constant", "PREF"))
+
+    def test_a_lost_line_that_the_file_needs_is_noticed(self):
+        from night import planned
+        self.assertEqual(["val prefs = open()"], planned.lost("  val prefs = open()\n  var a = 1\n  val b = 2", "  val a = 3", "  val a = 3\n  prefs.edit()"))
+
     def test_a_part_of_a_short_function_becomes_the_whole_one(self):
         text = "fun a() {\n    b()\n}\n\n/** x */\nfun c() {\n    Row {\n        d()\n    }\n    e()\n}\n"
         self.assertEqual((5, 11), kt.whole(text, 5, 9))
