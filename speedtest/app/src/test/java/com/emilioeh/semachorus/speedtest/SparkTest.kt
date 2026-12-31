@@ -69,6 +69,7 @@ class SparkTest {
         assertEquals("At its warmest, the phone was warm. The battery went from 30 to 34 °C.", lines["Heat"])
         val share = sparkShare(r, "phone", "b1")
         assertTrue("LOAD Qwen wakes up: 9.3 s" in share); assertTrue("PROBLEM: the brackets don't fit" in share); assertTrue("ANSWER Qwen step 2" in share); assertFalse("ANSWER Qwen step 1" in share)
+        assertEquals("Qwen wakes up: no room", sparkLines(SparkResults(problems = mapOf("Qwen wakes up" to "no room"))).toMap()["What went wrong"])
         assertEquals("It never got that far.", sparkLines(SparkResults(ended = "You stopped it.")).toMap()["One whole change to Cudo"])
     }
 

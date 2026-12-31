@@ -136,7 +136,7 @@ class SparkActivity : Activity() {
             return
         }
         clear(); bar.visibility = View.GONE; bar.isIndeterminate = false
-        val result = runCatching { JSONObject(saved.readText()) }.getOrNull()
+        val result = runCatching { JSONObject(saved.readText()) }.getOrNull()?.takeIf { it.optString("version") == BuildConfig.VERSION_NAME } // one from an older test says nothing about this one
         when {
             result != null -> {
                 say("Share the result", before + "Tap Share and pick Claude, or copy it and paste it into your chat.")
@@ -203,7 +203,7 @@ class SparkActivity : Activity() {
 
     private fun keep() {
         val phone = "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}, app ${BuildConfig.VERSION_NAME}" + if (left) ", left the app during the test" else ""
-        saved.writeText(JSONObject().put("share", sparkShare(r, phone, BuildConfig.ENGINE)).put("lines", org.json.JSONArray(sparkLines(r).map { org.json.JSONArray(listOf(it.first, it.second)) })).toString())
+        saved.writeText(JSONObject().put("version", BuildConfig.VERSION_NAME).put("share", sparkShare(r, phone, BuildConfig.ENGINE)).put("lines", org.json.JSONArray(sparkLines(r).map { org.json.JSONArray(listOf(it.first, it.second)) })).toString())
     }
 
     private fun problem(what: String, why: String) { r = r.copy(problems = r.problems + (what to why.take(300))) }

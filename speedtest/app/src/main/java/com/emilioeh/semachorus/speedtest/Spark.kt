@@ -115,6 +115,7 @@ fun sparkLines(r: SparkResults): List<Pair<String, String>> = buildList {
         val speeds = mine.mapNotNull { it.reply }.filter { it.wrote > 20 }
         if (speeds.isNotEmpty()) add("$model's speed" to "It writes ${f(speeds.sumOf { it.wrote } / speeds.sumOf { it.wrote / maxOf(it.writeSpeed, 0.1) })} words or signs a second.")
     }
+    if (r.problems.isNotEmpty()) add("What went wrong" to r.problems.entries.joinToString("\n") { "${it.key}: ${it.value}" })
     if (r.turns.isNotEmpty()) add("Getting ready" to r.turns.joinToString("\n") { "${it.what}: ${f(it.seconds)} seconds" })
     if (r.lowestFreeMb.isNotEmpty()) add("Memory" to r.lowestFreeMb.entries.joinToString("\n") { "With ${it.key}, ${f(it.value / 1024.0, 1)} GB was still free at its fullest." })
     val rise = if (r.batteryStart != null && r.batteryEnd != null) " The battery went from ${f(r.batteryStart)} to ${f(r.batteryEnd)} °C." else ""
