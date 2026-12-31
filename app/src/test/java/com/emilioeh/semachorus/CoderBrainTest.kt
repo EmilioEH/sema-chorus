@@ -176,7 +176,7 @@ class CoderBrainTest {
         })
         val brain = CoderBrain(talker, wsDir, github, hasGitHubToken = { false }, ready = { true }, ciPollIntervalMs = 1L)
         val project = Project("p100", "Tip Split", "Simple bill splitter")
-        val job = Job(101, "p100", "Tip Split", "Build a tip splitter web app", newProject = true)
+        val job = Job(101, "p100", "Tip Split", "Build a tip splitter web app with blue buttons", newProject = true)
         val world = World(projects = listOf(project), jobs = listOf(job), welcomed = true)
 
         val plan = brain.plan(job, world)

@@ -19,6 +19,7 @@ import com.emilioeh.semachorus.talk.Looks
 import com.emilioeh.semachorus.talk.ModelState
 import com.emilioeh.semachorus.talk.PhoneVoice
 import com.emilioeh.semachorus.talk.QWEN_9B
+import com.emilioeh.semachorus.talk.Transcript
 import com.emilioeh.semachorus.talk.Voice
 import com.emilioeh.semachorus.work.Coder
 import com.emilioeh.semachorus.work.GitHubClient

@@ -47,6 +47,7 @@ internal class WebCoder(
     suspend fun FlowCollector<Work>.edit(ws: Workspace, step: Step, job: Job, project: Project, change: Boolean, shown: String = "") {
         val seed = job.id + 1_000 * shake++
         val owned = step.ownedPaths.toSet().ifEmpty { null }
+        if (!change && owned == setOf("style.css") && File(ws.workDir, Kit.LOOK).isFile && !Kit.looksAsked((job.answers + job.ask).joinToString("\n"))) { ws.write("style.css", Kit.colors(project.name)); emit(Work.Line("Gave it a clean look and a color of its own")); emit(Work.Line("Finished ${step.title.replaceFirstChar { it.lowercase() }}")); emit(Work.Done); return }
         val begin = snapshot(ws); val unwiredBefore = unwired(ws) + popups(ws)
         var told = ""; var lastReply = ""; var lastProblem = ""; var same = 0; var rewrite = !change; var changed = false; var askedAgain = false; var fault1 = ""
         for (turn in 1..8) {

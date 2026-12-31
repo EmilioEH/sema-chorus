@@ -34,6 +34,8 @@ class WebCoderTest {
         val change = Step(2, "Change", "Make the change", group = 2, instructions = "bigger"); val build = Step(3, "Build", "Open it", group = 3)
         fun run(step: Step) = runBlocking { brain.work(step, job, world).toList() }
         fun file(name: String) = File(ws.workDir, name).readText()
+        /** Like an app from before there was a basic look. */
+        fun old() { File(ws.workDir, "kit.css").delete(); ws.write("index.html", file("index.html").replace(Regex(".*kit\\.css.*\n"), "")) }
     }
 
     @Test fun `a name that no element has is caught before the app opens`() {
@@ -61,12 +63,12 @@ class WebCoderTest {
     @Test fun `a new file sent as an edit, with the page along, is done in one go`() {
         val css = "body { font-size: 20px; }"
         for (reply in listOf("<edit path=\"style.css\">\n<replace>$css</replace>\n</edit><done/>", "<edit path=\"style.css\">\n$css\n</edit>" + write("index.html", "<p>other</p>") + "<done/>")) {
-            val shop = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", good) + "<done/>", reply), null); shop.run(shop.writes)
+            val shop = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", good) + "<done/>", reply), null); shop.run(shop.writes); shop.old()
             assertEquals(Work.Done, shop.run(Step(3, "Look", "Make it look good", group = 3, ownedPaths = listOf("style.css"), instructions = "style")).last())
             assertEquals(2, shop.coder.prompts.size); assertEquals(css, shop.file("style.css").trim()); assertTrue("id=\"go\"" in shop.file("index.html"))
         }
         // A second copy that breaks off at the end takes nothing away from the first one.
-        val cut = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", good) + "<done/>", write("style.css", css) + "<write path=\"style.css\">\nbody { fo"), null); cut.run(cut.writes)
+        val cut = Shop(tmp.newFolder(), Coder(write("index.html", page) + write("app.js", good) + "<done/>", write("style.css", css) + "<write path=\"style.css\">\nbody { fo"), null); cut.run(cut.writes); cut.old()
         assertEquals(Work.Done, cut.run(Step(3, "Look", "Make it look good", group = 3, ownedPaths = listOf("style.css"), instructions = "style")).last()); assertEquals(css, cut.file("style.css").trim())
         val change = Shop(tmp.newFolder(), Coder("<edit path=\"app.js\">\nalert(1)\n</edit><done/>", edit("16px", "40px")), null, kept)
         change.run(change.change); assertTrue("a piece never replaces a file that works", good in change.file("app.js"))
@@ -161,6 +163,13 @@ class WebCoderTest {
         val dead = Life.unmet(ask, listOf(page(0, ""), page(0, "12"), page(0, "12"), page(0, ""), page(0, ""), page(0, "")), listOf("Add Set")); assertEquals("$dead", 1, dead.size); assertTrue(dead[0], "“12” was typed in and “Add Set” was pressed" in dead[0])
         assertEquals(emptyList<String>(), Life.unmet(ask, listOf(page(0, ""), page(12, "12"), page(12, "12"), page(12, ""), page(0, ""), page(0, "")), listOf("Add Set")))
         assertEquals(emptyList<String>(), Life.unmet("a dice", List(6) { "Roll" }, listOf("Roll"))); assertEquals(emptyList<String>(), Life.unmet("a unit converter", List(6) { "Miles\n[box 1]\n1.6 km" }, listOf("Clear")))
+    }
+    @Test fun `the model styles a new app only when you ask for a look`() {
+        for (no in listOf("a timer for my tea\n3 minutes for green, 5 for black", "a list of birds", "I want to see today's total big", "count my red wine bottles", "an app that splits the dinner bill")) assertFalse(no, Kit.looksAsked(no))
+        for (yes in listOf("a dark app for my gifts", "make it blue", "with pink buttons", "I like bright colors", "something cute for my kid", "a tip app with a green background", "black and white look")) assertTrue(yes, Kit.looksAsked(yes))
+        val a = Kit.colors("Tea Timer"); assertEquals(a, Kit.colors("tea timer ")); assertTrue(a, "--main: #" in a && "--on-main: #FFFFFF" in a); assertTrue(listOf("Tea", "Gifts", "Freezer", "Bill", "Plants", "Pushups").map(Kit::colors).toSet().size > 1)
+        val shop = Shop(tmp.newFolder(), Coder(), null); shop.ws.initWebStarter("Tea"); val lines = shop.run(Step(3, "Look", "Make it look good", group = 3, ownedPaths = listOf("style.css"), instructions = "style"))
+        assertEquals("$lines", Work.Done, lines.last()); assertEquals(0, shop.coder.prompts.size); assertTrue("--main" in shop.file("style.css"))
     }
     @Test fun `a new app keeps the basic look, and an old one stays as it was`() {
         val ws = Workspace(java.nio.file.Files.createTempDirectory("look").toFile()); ws.initWebStarter("Tea"); fun page() = File(ws.workDir, "index.html").readText()

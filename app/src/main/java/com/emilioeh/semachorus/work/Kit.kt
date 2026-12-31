@@ -61,12 +61,18 @@ object Kit {
     /** What the coder sees of it. */
     const val SEEN = "===== kit.js =====\n(ready-made parts, loaded before app.js. This file stays as it is.)\nconst kit = { load, save, newId, today, addDays, daysBetween, sayDay, due, money, clock, startTimer, stopTimer, timers, secondsLeft, everySecond };"
 
-    const val SEEN_LOOK = "===== kit.css =====\n(a calm basic look that is there already, loaded before style.css. This file stays as it is. It covers the page, headings, buttons and boxes, and these classes: .row is one entry of a list, .row.done one that is checked off, crossed out, .name its words, .time, .total and .age big numbers. style.css adds only what this app needs, and wins.)"
+    const val SEEN_LOOK = "===== kit.css =====\n(a calm basic look that is there already, loaded before style.css. This file stays as it is. It covers the page, headings, buttons and boxes, and these classes: .row is one entry of a list, .row.done one that is checked off, crossed out, .name its words, .time, .total and .age big numbers. Four colors are set in style.css, on :root: --page behind everything, --ink for the words, --main for the main buttons and --on-main for the words on them. style.css adds only what this app needs, and wins.)"
+    private val mains = listOf("#3F6B50", "#A8431F", "#66568F", "#2F5F86", "#80561A")
+    /** The coder's own style made a gift list uglier than the look it started from: a red Back button over the whole width. So a new app gets the basic look and one color of its own, unless you ask for a look. */
+    fun colors(name: String) = "/* This app's own look. The rest is in kit.css. */\n:root { --page: #FBF8F3; --ink: #1E2420; --main: ${mains[Math.floorMod(name.trim().lowercase().hashCode(), mains.size)]}; --on-main: #FFFFFF; }\n"
+    private const val COLOR = "(black|white|red|pink|blue|green|purple|orange|yellow|teal|brown|gold|gr[ae]y|lilac|turquoise)"
+    private val look = Regex("\\b(colou?r(s|ful|ed)?|dark mode|light mode|pastels?|neon|theme|stylish|pretty|cute|beautiful|fancy|retro|minimal(ist)?|elegant|font|background|gradient)\\b|\\b(dark|light|bright|$COLOR) (and $COLOR )?(app|page|screen|buttons?|letters|text|look|style|version)\\b|\\b(make|paint|want|like|have|keep) (it|them|everything|all of it|the (app|page|buttons?)) (all |in |look )?(dark|bright|$COLOR)\\b", RegexOption.IGNORE_CASE)
+    fun looksAsked(words: String) = look.containsMatchIn(words)
     /** The coder forgot the look of half the parts, so a tea timer had its time in the smallest letters on the page. Everything stands in :where(), so any rule in style.css wins. */
     const val CSS = """/* The look every small app starts with. style.css comes after it and wins. */
 :where(*) { box-sizing: border-box; }
 :where(html) { font-family: system-ui, sans-serif; line-height: 1.35; -webkit-text-size-adjust: 100%; }
-:where(body) { margin: 0; min-height: 100vh; background: #FBF8F3; color: #1E2420; font-size: 18px; }
+:where(body) { margin: 0; min-height: 100vh; background: var(--page, #FBF8F3); color: var(--ink, #1E2420); font-size: 18px; }
 :where(main) { max-width: 640px; margin: 0 auto; padding: 20px 16px 40px; }
 :where(h1) { font-size: 26px; margin: 4px 0 18px; }
 :where(h2) { font-size: 21px; margin: 18px 0 10px; }
@@ -77,6 +83,7 @@ object Kit {
 :where(input[type=number]) { width: 7em; }
 :where(input[type=checkbox], input[type=radio]) { width: 24px; height: 24px; min-height: 24px; padding: 0; margin: 0; flex: none; }
 :where(.row) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; margin: 10px 0; border-radius: 16px; background: color-mix(in srgb, currentColor 6%, transparent); }
+:where(button:not(.row button, [id*=back i], [id*=cancel i], [id*=close i], [id*=delete i], [id*=remove i], [id*=clear i], [id*=reset i], [id*=undo i]), .row:has(input:not([type=checkbox], [type=radio])) button:last-of-type:not([id*=delete i])) { background: var(--main, transparent); color: var(--on-main, inherit); border-color: transparent; }
 :where(.row button) { min-height: 44px; margin: 0; padding: 8px 10px; font-size: 16px; }
 :where(.row input:not([type=checkbox], [type=radio], [type=number])) { flex: 1 1 50%; min-width: 0; }
 :where(.row > button:first-child:has(+ button)) { flex: 1 1 40%; text-align: left; font-size: 19px; }
