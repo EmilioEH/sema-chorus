@@ -426,6 +426,16 @@ class LinesTest(unittest.TestCase):
         self.assertIn("if (small) return@Box\n        // a stray", text)
 
 
+    def test_one_long_line_written_twice(self):
+        p, path = Project(project()), "app/src/main/java/a/b/ui/MiniMap.kt"
+        rows = SCREEN.split("\n")
+        n = rows.index("fun MiniMap(modifier: Modifier = Modifier) {") + 1
+        ok, told = p.put(path, [(n, n, rows[n - 1] + "\n    val more = 1\n" + rows[n])])
+        self.assertTrue(ok, told)
+        self.assertEqual(p.ws.read(path).count("val label"), 1)
+        self.assertIn("val more = 1", p.ws.read(path))
+
+
 class EchoTest(unittest.TestCase):
     FILE = "fun a(x: Int): Int {\n    var n = x\n    if (x > 1) {\n        n = 2\n    } else if (x < 0) {\n        val k = 3\n        n = k * 2\n    }\n    return n\n}\n"
 

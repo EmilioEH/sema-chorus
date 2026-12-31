@@ -243,7 +243,7 @@ class Project:
         before = strip(text[:a].rstrip(" ").removesuffix("\n").split("\n")[-60:]) if a == 0 or text[:a].rstrip(" ").endswith("\n") else []
         fine = whole(new)
         for k in range(min(len(rows) - 1, len(after)), 0, -1):
-            if strip(rows[-k:]) == after[:k] and (solid(after[:k]) >= 2 or not fine) and (fine or whole("\n".join(rows[:-k])) or k > 1):
+            if strip(rows[-k:]) == after[:k] and (solid(after[:k]) >= 2 or not fine or k == 1 and len(after[0]) > 20) and (fine or whole("\n".join(rows[:-k])) or k > 1):
                 cut = "\n".join(rows[:-k])
                 if whole(cut) or not fine:
                     return cut + ("\n" if text[b - 1:b] == "\n" else "")
