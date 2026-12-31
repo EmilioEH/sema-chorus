@@ -210,7 +210,7 @@ def run(new, old, more=True):
         return t
     # A thing whose size works differently now: also made very wide on the big screen, and very narrow, each with a small step after it.
     pulled = list(dict.fromkeys(steps[1]["target"] for steps, now, before in t.rows
-                                if len(steps) == 2 and steps[1]["do"] == "drag" and steps[1].get("from") == "bottom right" and any("size of" in l for l in now + before)))
+                                if len(steps) == 2 and steps[1]["do"] == "drag" and steps[1].get("from") == "bottom right" and any(re.search(r"\[" + re.escape(str(steps[1]["target"])) + r"\]\.(w|h|fontSize)\b", l) for l in now + before)))
     pull = lambda i, dx: {"do": "drag", "target": i, "from": "bottom right", "dx": dx, "dy": 0}
     for i in pulled[:2]:
         t.go([[{"do": "unfold"}, {"do": "tap", "target": i}, pull(i, 200), pull(i, 40)], [{"do": "tap", "target": i}, pull(i, -110), pull(i, -40)]])
