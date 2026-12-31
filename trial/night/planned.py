@@ -7,7 +7,7 @@ import difflib
 import re
 import textwrap
 
-from . import coder, draft, jobs, model as M, kt as coder_kt
+from . import coder, draft, jobs, model as M, kt as coder_kt, written
 
 SYSTEM = """You change Kotlin code of an Android app made with Jetpack Compose. You do exactly what the step says, with the names it gives, and nothing else. You write only functions that really exist. Kotlin has no "a ? b : c", it is "if (a) b else c". In Compose the outermost thing of a function gets the function's own modifier, and what can be tapped has Modifier.clickable { }: Row, Icon and Text take no onClick. Look at how the app already does such things and do it the same way. Code adds the imports, never write any."""
 
@@ -500,7 +500,7 @@ def by_name(said, code, got):
 
 def idle(line):
     """A point that only says what stays or what is there: good to know, nothing to do."""
-    doing = r"\b(make|makes|add|adds|put|puts|take|remove|change|give|set|sets|pass|call|calls|write|move|replace|show|shows|use|turn|rename)\b"
+    doing = r"\b(build|make|makes|add|adds|put|puts|take|remove|change|give|set|sets|pass|call|calls|write|move|replace|show|shows|use|turn|rename)\b"
     rest = re.sub(r"\b(?:don't|do not|never|without|nothing)\b[^,;.]*", "", line, flags=re.I)
     return bool(re.search(r"\b(stays?|keeps?|don't|do not|leave|never|already|same)\b", line, re.I)) and not re.search(doing, rest, re.I)
 
@@ -508,9 +508,22 @@ def idle(line):
 def share_out(t, me, step, start_text):
     """Which points of a step belong to which of its places: [the points as text, '' for a place that stays], or None."""
     rows, at, said = t.ws.read(step["file"]).split("\n"), places(t.ws, start_text, step), points(step.get("change", "")).split("\n")
-    code = "\n\n".join(f"PLACE {i}{', in ' + n if (n := coder_kt.around(rows, lo)) else ''}:\n```kotlin\n" + "\n".join(rows[lo - 1:hi]) + "\n```" for i, (lo, hi) in enumerate(at, 1))
-    d = M.load(me.chat([{"role": "user", "content": SHARE.format(points="\n".join(said), file=step["file"], code=code)}], schema=SHARE_SCHEMA, max_tokens=900, think=600, role="share", temperature=0.3)["content"])
-    got = {p["place"]: sorted({n for n in p["points"] if 0 < n <= len(said)}) for p in (d or {}).get("places") or []}
+    # Where the words of a point say its place ("Under X", "Where Y is called", "Give Z a parameter"), code knows it better than any model.
+    text, sure = t.ws.read(step["file"]), {}
+    for n, line in enumerate(said, 1):
+        if not idle(line):
+            on = [[i for i, (lo, hi) in enumerate(at, 1) if a <= hi and lo <= b] for a, b in written.spots(text, re.sub(r"^\d+\. ", "", line))]
+            if any(on):
+                sure[n] = {i for x in on for i in x}, all(len(x) == 1 for x in on)
+    if all(n in sure and sure[n][1] for n in range(1, len(said) + 1) if not idle(said[n - 1])):
+        got = {}
+    else:
+        code = "\n\n".join(f"PLACE {i}{', in ' + n if (n := coder_kt.around(rows, lo)) else ''}:\n```kotlin\n" + "\n".join(rows[lo - 1:hi]) + "\n```" for i, (lo, hi) in enumerate(at, 1))
+        d = M.load(me.chat([{"role": "user", "content": SHARE.format(points="\n".join(said), file=step["file"], code=code)}], schema=SHARE_SCHEMA, max_tokens=900, think=600, role="share", temperature=0.3)["content"])
+        got = {p["place"]: sorted({n for n in p["points"] if 0 < n <= len(said)}) for p in (d or {}).get("places") or []}
+    for n, (here, only) in sure.items():
+        here = here if only else {i for i in here if n in got.get(i, [])} or here
+        got = {i: sorted({*(x for x in got.get(i, []) if x != n), *([n] if i in here else [])}) for i in range(1, len(at) + 1)}
     got = {i: ns if any(not idle(said[n - 1]) for n in ns) else [] for i, ns in got.items()}
     if not any(got.values()):
         return None
@@ -586,6 +599,22 @@ def take_out(t, step, start_text, log):
     ok, told = t.put(step["file"], [(lo, hi, c) for (lo, hi), c, w in zip(at, code, was) if c != w])
     log.append({"tool": "Edit", "args": {"file_path": step["file"], "by": "code, what goes away"}, "told": told[:3000]})
     return {**step, "change": " ".join(left)} if ok else step
+
+
+def by_itself(t, step, start_text, log):
+    """Writes what the step says word for word (written.py). Returns the step with the points that are left."""
+    before = text = t.ws.read(step["file"])
+    line, left = places(t.ws, start_text, step)[0][0], []
+    for s in (re.sub(r"^\d+\. ", "", x) for x in points(step.get("change", "")).split("\n")):
+        text, rest = written.do(text, line, s)
+        left += [rest] if rest else []
+    if text == before:
+        return step
+    had = before.split("\n")
+    new = [x.strip() for x in text.split("\n") if x.strip() and x not in had]
+    ok, told = t.repo._save(step["file"], before, text)
+    log.append({"tool": "Edit", "args": {"file_path": step["file"], "by": "code, as the plan says it", "new": new}, "told": told[:3000]})
+    return {**step, "change": " ".join(left), "made": new} if ok else step
 
 
 def remade(code, names):
@@ -699,7 +728,7 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
         return False
     log.append({"tool": "share", "args": {}, "told": "\n---\n".join(x or "nothing" for x in shares)})
     for n in range(rounds):
-        bad, made = "", []
+        bad, made = "", list(step.get("made", []))
         for (a, b), mine in zip(spans, shares):
             if not mine:
                 continue
@@ -719,6 +748,13 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                 bad = one_answer(t, me, tell, part, start_text, log, wrong)
                 lo, end = places(t.ws, start_text, part)[0]
                 now = "\n".join(t.ws.read(step["file"]).split("\n")[lo - 1:end])
+                if not bad and (twice := [w for w in remade(now, theirs) if w not in remade(was, theirs)]):  # made at another place: on one line, code takes it out
+                    had = was.split("\n")
+                    less = "\n".join(x for x in now.split("\n") if x in had or not (m := re.match(r"\s*(?:\w+ )*va[lr] (\w+)\b", x)) or m[1] not in twice or coder_kt.open_ends(x) != ("", ""))
+                    if less != now and not remade(less, twice):
+                        t.put(step["file"], [(lo, lo + now.count("\n"), less)])
+                        log.append({"tool": "Edit", "args": {"by": "code, made at another place"}, "told": "Taken out: " + ", ".join(twice)})
+                        now = less
                 if not bad and go < 2 and (twice := [w for w in remade(now, theirs) if w not in remade(was, theirs)]):
                     t.ws.restore(here)
                     bad = f"It makes {', '.join(twice)}. That is done at another place, leave it out here."
@@ -767,6 +803,19 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
     """Lets the models write a step until it builds. Returns what is still wrong, or ''. Every answer is written from a clean page and the code
     as it was: with its own wrong answer in front of it, a small model writes the same thing again. llms: who writes, one after the other."""
     before, note, bad = t.ws.snapshot(), "", ""
+    if not step.get("insert"):
+        less = by_itself(t, take_out(t, step, start_text, log), start_text, log)
+        if less is not step and all(idle(x) for x in points(less["change"]).split("\n") if x):  # nothing is left for a model
+            bad = t.builds()
+            if not t.built[1] or mend_lines(t, llms[-1](), step, more, bad, log):
+                return ""
+            t.ws.restore(before)
+        else:
+            step = less
+    begin = t.ws.snapshot()
+    if step.get("made"):
+        whole_ask, ready = ask, "\n\nDone already, so don't make it again, just use it: " + ", ".join(f"`{x.rstrip(',')}`" for x in step["made"][-8:]) + "."
+        ask = lambda **k: whole_ask(**{**k, "todo": (k.get("todo") or points(step["change"])) + ("" if "Made already, outside" in (k.get("todo") or "") else ready)})
     here = places(t.ws, start_text, step)
     if len(here) > 1 and not step.get("insert") and all(hi - lo < 50 for lo, hi in here) and by_places(t, llms[-1](), ask, step, start_text, log, more):
         return ""
@@ -798,7 +847,8 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
                 return ""
             lines = dict.fromkeys(re.findall(r"^\s+\d+: (.+)$", bad, re.M))
             note = "\n\nAn earlier answer did not build. These lines were wrong, find another way for them:\n" + "\n".join(list(lines)[:4]) if lines else ""
-        t.ws.restore(before)
+        t.ws.restore(begin)
+    t.ws.restore(before)
     return bad
 
 
