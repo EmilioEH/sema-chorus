@@ -1,6 +1,6 @@
 {
-  "name": "planned-check-7",
-  "parallel": 4,
+  "name": "planned-check-8",
+  "parallel": 5,
   "options": {
     "series": true,
     "rounds": 0,
