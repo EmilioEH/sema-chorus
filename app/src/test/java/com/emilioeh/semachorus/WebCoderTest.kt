@@ -143,8 +143,16 @@ class WebCoderTest {
         ws.write("app.js", js); val wrong = WebCoder.unwired(ws); assertEquals(1, wrong.size); assertTrue(wrong[0], "openId" in wrong[0])
         for (tap in listOf("name.onclick = () => { openId = person.id; render(); };", "function open(id) { openId = id; render(); }", "row.onclick = () => (openId = p.id, render());")) { ws.write("app.js", js + "\n" + tap); assertEquals(tap, emptyList<String>(), WebCoder.unwired(ws)) }
         ws.write("app.js", "let timer = null;\ngo.onclick = () => { timer = setInterval(draw, 1000); };\nstop.onclick = () => { clearInterval(timer); timer = null; };\nlet unused = null;"); assertEquals(emptyList<String>(), WebCoder.unwired(ws))
-        ws.write("app.js", "const washerTime = 55 * 60;\nw.onclick = () => { kit.startTimer(kit.newId(), washerTime); draw(); };"); WebCoder.unwired(ws).let { w -> assertEquals("$w", 2, w.size); assertTrue("$w", w.any { "never kit.secondsLeft" in it } && w.any { "takes minutes" in it }) }
+        ws.write("app.js", "const washerTime = 55 * 60;\nw.onclick = () => { kit.startTimer(kit.newId(), washerTime); draw(); };"); WebCoder.unwired(ws).let { w -> assertEquals("$w", 2, w.size); assertTrue("$w", w.any { "never kit.timers" in it } && w.any { "takes minutes" in it }) }
         ws.write("app.js", "const washerTime = 55;\nw.onclick = () => { kit.startTimer('Washer', washerTime); draw(); };\nt.textContent = kit.clock(kit.secondsLeft('Washer'));"); assertEquals(emptyList<String>(), WebCoder.unwired(ws))
+    }
+    @Test fun `a list that nothing goes into is noticed, and timers need none`() {
+        val ws = Workspace(java.nio.file.Files.createTempDirectory("tea").toFile()); ws.initWebStarter("Tea")
+        ws.write("app.js", "function draw() { const timers = kit.load('timers', []); timers.forEach(t => show(t.name, kit.secondsLeft(t.id))); }\ngo.onclick = () => { kit.startTimer('Green tea', 3); kit.save('timers', kit.load('timers', [])); };\nkit.everySecond(draw);")
+        WebCoder.unwired(ws).let { assertEquals("$it", 1, it.size); assertTrue(it[0], "kit.timers()" in it[0]) }
+        ws.write("app.js", "function draw() { kit.timers().forEach(t => show(t.name, kit.clock(t.left))); }\ngo.onclick = () => { kit.startTimer('Green tea', 3); draw(); };\nkit.everySecond(draw);"); assertEquals(emptyList<String>(), WebCoder.unwired(ws))
+        ws.write("app.js", "let items = kit.load('items', []);\nitems.forEach(show);"); assertTrue(WebCoder.unwired(ws).single().contains("push"))
+        for (add in listOf("items.push(x)", "items = [...items, x]", "items = [x, ...items]", "items = items.concat(x)", "items[items.length] = x")) { ws.write("app.js", "let items = kit.load('items', []);\ngo.onclick = () => { $add; kit.save('items', items); };"); assertEquals(add, emptyList<String>(), WebCoder.unwired(ws)) }
     }
     @Test fun `someone who asks how old things are gets ages, and no box about saving`() {
         val said = WebCoder.knowHow("make me an app that helps me remember what i put in the freezer, like what it is and when i put it in").joinToString("\n")
@@ -166,7 +174,7 @@ class WebCoderTest {
     }
 
     @Test fun `a page that uses the ready-made parts gets them, before its own code`() {
-        assertTrue(Kit.names.toString(), Kit.names.containsAll(listOf("load", "save", "today", "due", "startTimer", "everySecond", "money"))); assertEquals(14, Kit.names.size)
+        assertTrue(Kit.names.toString(), Kit.names.containsAll(listOf("load", "save", "today", "due", "startTimer", "everySecond", "money"))); assertEquals(15, Kit.names.size)
         val ws = Workspace(tmp.newFolder()); ws.initWebStarter("Plants"); assertTrue(File(ws.workDir, "kit.js").exists()); assertTrue(Kit.SEEN in WebCoder.files(ws) && "localStorage" !in WebCoder.files(ws))
         ws.write("app.js", "let items = kit.load('plants', []);\nkit.everySecond(draw);"); Kit.into(ws); val page = File(ws.workDir, "index.html").readText()
         assertTrue(page, page.indexOf("<script src=\"kit.js\">") in 1 until page.indexOf("<script src=\"app.js\">")); assertEquals(Kit.JS, File(ws.workDir, "kit.js").readText())

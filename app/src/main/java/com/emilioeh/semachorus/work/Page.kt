@@ -141,7 +141,7 @@ object Life {
     private fun neverMoves(words: String, moments: List<String>, names: List<String>): String? {
         if (moments.size < 6 || !clocks.containsMatchIn(words) || names.any { halts.containsMatchIn(it) }) return null
         val shown = listOf(1, 2, 3, 5).map { i -> times(moments[i]).filter { !it.minutes } }; val at = shown[0].firstOrNull { t -> t.seconds > 10 && shown.all { m -> m.any { it.seconds == t.seconds } } } ?: return null
-        return "The time that is left never goes down: a button was pressed, it showed ${at.words}, and it still showed ${at.words} later. Fix: use the clock in kit.js. The button calls kit.startTimer(\"name\", minutes), draw() writes kit.clock(kit.secondsLeft(\"name\")), and app.js ends with kit.everySecond(draw). Keep no seconds of your own in a list or a variable."
+        return "The time that is left never goes down: a button was pressed, it showed ${at.words}, and it still showed ${at.words} later. Fix: use the clock in kit.js. The button calls kit.startTimer(\"name\", minutes), draw() goes through kit.timers().forEach(t => …) and writes t.name and kit.clock(t.left), and app.js ends with kit.everySecond(draw). Keep no seconds of your own in a list or a variable."
     }
 
     private val keeps = Regex("\\b(lists?|keep|save|remember|track|ideas?|notes?|log|write down|collect)\\b", RegexOption.IGNORE_CASE)
