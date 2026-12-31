@@ -275,6 +275,10 @@ def edges(code, above, below):
         else:
             continue
         break
+    # A line that makes something and stands right there already can't come a second time, wherever it is in the answer.
+    core = lambda x: re.sub(r"\s*//.*$", "", x.strip())
+    makes = {core(x) for x in up + down if re.match(r"(?:\w+ )*va[lr] \w+", core(x)) and coder_kt.open_ends(x) == ("", "")}
+    rows = [x for x in rows if core(x) not in makes] or rows
     # A comment from up there, a little changed, at the start or the end: it doesn't belong here.
     said = [x for x in up + down if x.startswith("//")]
     old = lambda x: x.strip().startswith("//") and any(difflib.SequenceMatcher(None, x.strip(), y).ratio() > 0.65 for y in said)
@@ -384,9 +388,25 @@ def no_such_argument(t, step, said, log):
     return ok
 
 
+def made_twice(t, step, said, log):
+    """Two lines that make the same thing in the same words: one of them goes."""
+    rows, seen, out = t.ws.read(step["file"]).split("\n"), {}, []
+    for n in sorted({int(n) for n in re.findall(re.escape(step["file"].rsplit("/", 1)[-1]) + r":(\d+):\d+[: ]+Conflicting (?:declarations|overloads)", said)}):
+        line = re.sub(r"\s*//.*$", "", rows[n - 1].strip())
+        if coder_kt.open_ends(line) != ("", "") or not re.match(r"(?:\w+ )*va[lr] \w+", line):
+            continue
+        out += [n] if line in seen else []
+        seen[line] = n
+    if not out:
+        return False
+    ok, _ = t.put(step["file"], [(n, n, "") for n in out])
+    log.append({"tool": "Edit", "args": {"by": "code, there twice"}, "told": "Taken out: " + " / ".join(rows[n - 1].strip() for n in out)})
+    return ok
+
+
 def mend_lines(t, me, step, more, said, log, most=24):
     """The compiler names the lines. So the model gets only those, with a line around them, and writes them anew. Returns True when it builds."""
-    if no_such_argument(t, step, said, log) | set_later(t, step, said, log):
+    if made_twice(t, step, said, log) or no_such_argument(t, step, said, log) | set_later(t, step, said, log):
         said = t.builds()
         if not t.built[1]:
             return True
