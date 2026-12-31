@@ -58,6 +58,47 @@ class NightHandsTest {
     private var folded = true
     private var scenario: ActivityScenario<MainActivity>? = null
 
+    /** When the wish is about the app's own AI, a stand-in answers for it: at once, always different, always in the asked form. */
+    private val withAi = System.getProperty("night.ai") == "true"
+    private var asked = 0
+
+    private fun answer(prompt: String): String {
+        val names = listOf("Garden plans", "Trip notes", "Team goals", "Budget ideas", "Launch steps", "Kitchen list", "Reading corner", "Summer photos", "Paint colors")
+        val n = asked++
+        val pick = List(3) { names[(n * 3 + it) % names.size] }
+        val count = Regex("exactly (\\d+) strings").find(prompt)?.groupValues?.get(1)?.toIntOrNull()
+        return when {
+            "\"groups\"" in prompt -> """{"groups":[{"name":"${pick[0]}","notes":[1]},{"name":"${pick[1]}","notes":[2,3]}]}"""
+            "\"themes\"" in prompt -> """{"themes":["${pick[0]}"],"decided":["${pick[1]}"],"next":["${pick[2]}"]}"""
+            count != null -> JSONArray(List(count) { names[(n * 3 + it) % names.size] }).toString()
+            else -> """{"names":["${pick.joinToString("\",\"")}"]}"""
+        }
+    }
+
+    private fun standIn() {
+        if (!withAi) return
+        runCatching {
+            val engine = Class.forName("com.emilioeh.cudo.helper.HelperEngine")
+            val stand = java.lang.reflect.Proxy.newProxyInstance(engine.classLoader, arrayOf(engine)) { _, m, args ->
+                when (m.name) {
+                    "ask" -> answer(args[0] as String)
+                    "chat" -> {
+                        val said = ArrayList<String>()
+                        @Suppress("UNCHECKED_CAST")
+                        (args[1] as List<Any>).forEach { t -> said += answer(if (t is String) t else (t as (List<String>) -> String)(said)) }
+                        said
+                    }
+                    "hashCode" -> 7
+                    "equals" -> false
+                    "toString" -> "stand-in"
+                    else -> null
+                }
+            }
+            val helper = Class.forName("com.emilioeh.cudo.helper.Helper")
+            helper.getMethod("setEngineOverride", engine).invoke(helper.getField("INSTANCE").get(null), stand)
+        }.onFailure { println("no stand-in: $it") }
+    }
+
     private fun seed() {
         val b1 = Item("b1", ItemKind.Box, -90f, -30f, 90f, 70f, filled = true, color = Palette.BLUE)
         val b2 = Item("b2", ItemKind.Box, 30f, -30f, 90f, 70f, filled = true, color = Palette.PURPLE)
@@ -78,7 +119,14 @@ class NightHandsTest {
                     Item("s1", ItemKind.Sticky, -80f, 90f, 120f, 100f, color = Palette.YELLOW, text = "Sample note"),
                     Item("t1", ItemKind.Text, 90f, 90f, 150f, 36f, fontSize = 22f, text = "Hello Cudo board"),
                     Item("p1", ItemKind.Photo, 30f, 180f, 90f, 60f, src = "sample.jpg"),
-                ),
+                ) + if (withAi) {
+                    listOf(
+                        Item("s2", ItemKind.Sticky, -50f, -165f, 70f, 70f, color = Palette.YELLOW, text = "Buy seeds"),
+                        Item("s3", ItemKind.Sticky, 50f, -165f, 70f, 70f, color = Palette.YELLOW, text = "Dig the beds"),
+                    )
+                } else {
+                    emptyList()
+                },
             ),
         )
     }
@@ -103,6 +151,12 @@ class NightHandsTest {
             same = if (now == last && now.isNotEmpty()) same + 1 else 0
             last = now
             if (same >= 3) break
+        }
+        // An app's AI often waits until the board has been still for some seconds.
+        if (withAi) repeat(7) {
+            compose.mainClock.advanceTimeBy(1008)
+            Thread.sleep(30)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper(32, java.util.concurrent.TimeUnit.MILLISECONDS)
         }
         // Many apps save a moment after the last touch: let that moment pass.
         org.robolectric.shadows.ShadowLooper.idleMainLooper(1500, java.util.concurrent.TimeUnit.MILLISECONDS)
@@ -384,6 +438,8 @@ class NightHandsTest {
             RuntimeEnvironment.setQualifiers("w416dp-h657dp-xxhdpi")
             val seen = JSONArray()
             try {
+                asked = 0
+                standIn()
                 seed()
                 launch()
                 for (n in 0 until 5) if (nodes().none { it.words().toList().any { w -> w == "Sample Board" } }) settle()

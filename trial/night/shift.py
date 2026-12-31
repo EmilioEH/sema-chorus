@@ -53,8 +53,9 @@ def series_job(job, server):
     from sema_trial import android_repo, checks, run as trial
     from sema_trial.workspace import Workspace
 
-    from . import series
+    from . import app, series
     task = trial.load_task(job["task"])
+    app.AI = app.needs_ai(task["request"])
     root = pathlib.Path("work").resolve()
     fresh, work = root / "fresh", root / "work"
     android_repo.prepare_android_workspace(task, fresh)

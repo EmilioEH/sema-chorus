@@ -31,10 +31,14 @@ _before = {}  # what each way did in the old app, by its exact code
 
 NO_AI = "The test phone has no AI model on it: whatever the app's own AI would write or choose never comes there, in both apps. That alone is no mistake, the rest has to be right."
 
+WITH_AI = "The app's own AI is played by a stand-in here: it answers at once, each time with other made-up names, like \"Garden plans\" or \"Trip notes\". What counts is when it gets asked and where its answer goes, not the words."
+
 
 def _limits(work):
     """What this way of trying an app can't show, said out loud when it matters for this app."""
     text = "\n".join(f.read_text(errors="ignore") for f in pathlib.Path(work).glob("app/build.gradle*"))
+    if app.AI:
+        return WITH_AI
     return NO_AI if re.search(r"litertlm|tasks-genai|mlkit:genai|aicore|generativeai", text) else ""
 
 

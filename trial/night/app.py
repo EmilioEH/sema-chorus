@@ -14,6 +14,14 @@ from sema_trial import checks
 HERE = pathlib.Path(__file__).resolve().parent / "android"
 
 
+AI = False  # True when the wish is about the app's own AI: then a stand-in answers for it
+
+
+def needs_ai(request):
+    """Does he ask for something the app's own AI does?"""
+    return bool(re.search(r"\b(helper|ai|gemma|assistant|suggest\w*|summar\w*|name ideas)\b", request, re.I))
+
+
 def play(work, scripts, timeout=600):
     """Runs each list of steps in a freshly opened app. Returns (results, build error or None)."""
     work = pathlib.Path(work)
@@ -24,7 +32,7 @@ def play(work, scripts, timeout=600):
     (tmp / "in.json").write_text(json.dumps(scripts), encoding="utf-8")
     try:
         code, out, err = checks._run([str(work / "gradlew"), "-p", str(work), ":app:testDebugUnitTest", "--tests", "com.emilioeh.cudo.NightHandsTest",
-                                      "-I", str(HERE / "night.init.gradle"), f"-PnightIn={tmp / 'in.json'}", f"-PnightOut={tmp / 'out.json'}",
+                                      "-I", str(HERE / "night.init.gradle"), f"-PnightIn={tmp / 'in.json'}", f"-PnightOut={tmp / 'out.json'}", *(["-PnightAi=true"] if AI else []),
                                       "--console=plain", *checks.SMALL_GRADLE], timeout, env=checks._android_env())
         if (tmp / "out.json").is_file():
             return json.loads((tmp / "out.json").read_text(encoding="utf-8")), None

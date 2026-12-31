@@ -2,6 +2,7 @@ allprojects {
     tasks.withType(Test).configureEach {
         if (project.hasProperty("nightIn")) {
             systemProperty "night.in", project.property("nightIn").toString()
+            if (project.hasProperty("nightAi")) systemProperty "night.ai", "true"
             systemProperty "night.out", project.property("nightOut").toString()
         }
         if (project.hasProperty("semaSkipScreenshots")) {
