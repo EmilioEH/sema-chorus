@@ -416,8 +416,22 @@ class Project:
                         if at and on and all(any(a <= x < b for a, b in on) for x in at):
                             what = f"{n} is only used" if n != flag else f"{flag} is only changed"
                             out.append(f"{what} inside if ({flag}) in {d['name']}. {flag} is false at first, so he sees the other part, and nothing there turns {flag} on. "
-                                       f"Put a button in the part that shows while {flag} is false, too" + (f", with onClick = {n}" if n != flag else ""))
+                                       f"Put a button in the part that shows while {flag} is false, too" + (f", with onClick = {n}" if n != flag else "")
+                                       + self._where(path, d, body, max(b for _, b in on)))
         return list(dict.fromkeys(out))
+
+    def _where(self, path, d, body, after):
+        """The first list of things that shows after the new part: a button goes in there as one more line."""
+        m = re.search(r"\b(Column|Row)\b[^\n]*\{[ \t]*(?=\n)", body[after:])
+        if not m:
+            return ""
+        whole = kt.blank(self.ws.read(path))
+        start = whole.find(body)
+        if start < 0:
+            return ""
+        row = whole[:start + after + m.end()].count("\n") + 1
+        shown = self.ws.read(path).split("\n")[row - 1].strip()
+        return f". It can be one small edit: new lines right after line {row}, {shown!r}, like TextButton(onClick = ...) {{ Text(...) }}, and nothing else changes"
 
     @staticmethod
     def _block_end(text, at):
