@@ -799,6 +799,25 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual([(3, 5, ""), (6, 6, "")], t.got)  # one line too few is put right, what lies outside of the place isn't touched
         self.assertFalse(planned.cut_out(t, Me(), {**step, "change": "Make it blue."}, "\n".join(rows), []))
 
+    def test_a_place_that_is_not_there_is_asked_for_again(self):
+        asked = []
+
+        class A:
+            parts, board = {"FrameView": 1}, ""
+
+            def menu(self):
+                return [(4, "tap")]
+
+            def part_menu(self):
+                return ["FrameView"]
+
+        class Me:
+            def chat(self, m, **k):
+                asked.append(m[0]["content"])
+                return {"content": json.dumps({"about": "part", "ways": [], "part": "Frame" if len(asked) == 1 else "FrameView"})}
+        self.assertEqual("FrameView", atlas.pick(A(), "x", Me())["part"])
+        self.assertIn("no part with that name", asked[1])
+
 
 if __name__ == "__main__":
     unittest.main()
