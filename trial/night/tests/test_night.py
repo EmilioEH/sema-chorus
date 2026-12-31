@@ -776,29 +776,6 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual("f {\n    g(\n    )\n}", kt.same_ends("f {\n    g(", "f { }"))
         self.assertEqual("}\nA {", kt.same_ends("}\nA {", old))  # other trouble is left as it is
 
-    def test_what_goes_away_is_only_named(self):
-        from .. import planned
-        rows = ["fun a() {", "    Row {", "        Box {", "            Text(zoom)", "        }", "        Box { Fit() }", "    }", "}"]
-
-        class Ws:
-            def read(self, p):
-                return "\n".join(rows)
-
-        class T:
-            ws, got = Ws(), None
-
-            def put(self, path, edits):
-                self.got = edits
-                return True, "Saved."
-
-        class Me:
-            def chat(self, *a, **k):
-                return {"content": json.dumps({"why": "x", "cut": [{"first": 3, "last": 4}, {"first": 6, "last": 6}, {"first": 1, "last": 2}]})}
-        t, step = T(), {"file": "a.kt", "lines": "2-7", "change": "Take out the zoom Box. Keep the others."}
-        self.assertTrue(planned.cut_out(t, Me(), step, "\n".join(rows), []))
-        self.assertEqual([(3, 5, ""), (6, 6, "")], t.got)  # one line too few is put right, what lies outside of the place isn't touched
-        self.assertFalse(planned.cut_out(t, Me(), {**step, "change": "Make it blue."}, "\n".join(rows), []))
-
     def test_a_place_that_is_not_there_is_asked_for_again(self):
         asked = []
 
@@ -825,37 +802,34 @@ class PlannedTest(unittest.TestCase):
         self.assertTrue(planner.muddled(loud, []))
         self.assertFalse(planner.muddled({"steps": [step("Add a val."), step("Use it as the best size: 40.dp."), step("x")]}, [(1, "a"), (1, "b")]))
 
-    def test_every_place_gets_only_its_own_part_of_the_step(self):
+    def test_a_big_step_is_split_into_small_edits(self):
         from .. import planned
-        rows = [f"line {n}" for n in range(1, 31)]
-        step = {"file": "a.kt", "lines": "3-4, 10-11, 20-21", "change": "Add a setting. Show it in the list as \"Side\". Don't touch Choice.", "goal": "g"}
+        rows = ["fun a() {", "    Row {", "        Box {", "            Text(zoom)", "        }", "        Box { Fit() }", "    }", "    val b = 1", "    val c = 2", "}"]
+        step = {"file": "a.kt", "lines": "2-7, 8-9", "goal": "g", "change": "Take out the zoom Box. Make b 2. Add d."}
 
         class Ws:
-            text = "\n".join(rows)
-
             def read(self, p):
-                return self.text
+                return "\n".join(rows)
 
         class T:
-            ws, got = Ws(), []
+            ws, got = Ws(), None
 
             def put(self, path, edits):
-                self.got.append(edits)
+                self.got = edits
                 return True, "Saved."
-        asked = []
+        said = iter(["val b = 1)\n}", "    val b = 2", "val d = 3"])
 
         class Me:
             def chat(self, m, role="", **k):
-                asked.append(m[-1]["content"])
-                return {"content": json.dumps({"places": [{"place": 1, "points": [1]}, {"place": 2, "points": [2]}, {"place": 3, "points": []}]}) if role == "sort" else "```kotlin\nnew\n```", "finish": "stop"}
-        t, start = T(), "\n".join(rows)
-        which = planned.sort_out(t, Me(), step, start, False)
-        self.assertEqual({1: ["Add a setting.", "Don't touch Choice."], 2: ['Show it in the list as "Side".', "Don't touch Choice."], 3: []}, which)
-        ask = lambda **k: k.get("todo", "all") + "|" + k["where"]
-        self.assertEqual("", planned.one_answer(t, Me(), ask, step, start, [], sorted_=which))
-        self.assertEqual([(3, 4, "new"), (10, 11, "new")], t.got[0])
-        self.assertEqual(3, len(asked))
-        self.assertNotIn("Side", asked[1])
+                e = lambda do, a, b, new="": {"do": do, "first": a, "last": b, "new": new}
+                return {"content": json.dumps({"edits": [e("away", 3, 4), e("change", 8, 8, "val b = f {\n        2\n    }"), e("new", 9, 9, "val d = 3"), e("away", 10, 10)]})}
+        self.assertTrue(planned.worth_splitting(step))
+        self.assertFalse(planned.worth_splitting({**step, "lines": "8-9", "change": "Make b 2."}))
+        t = T()
+        edits = planned.split(t, Me(), step, "\n".join(rows), [])
+        self.assertEqual([("away", 3, 5, ""), ("change", 8, 8, "val b = f {\n        2\n    }"), ("new", 9, 9, "val d = 3")], edits)  # one line too few is put right, what lies outside isn't touched
+        self.assertEqual("", planned.small_edits(t, step, edits, []))
+        self.assertEqual([(3, 5, ""), (8, 8, "    val b = f {\n        2\n    }"), (9, 9, "    val c = 2\n    val d = 3")], t.got)
 
     def test_what_goes_away_is_not_missed(self):
         from .. import planned

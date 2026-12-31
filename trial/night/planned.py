@@ -261,68 +261,7 @@ def bare(code, above, below, old):
 SAME = "Nothing is different in it."
 
 
-SORT = """A step of a plan for this app has several places in one file. The step, as numbered points:
-{points}
-
-The places, as they read now:
-{code}
-
-{gone}Which points have to be done in which place? A place can also be there only to be read, because the step names something in it: then its list is empty. A point that only says what stays belongs to no place. Every point that changes something belongs to one place, seldom to two. Answer as JSON: "places": a list with one entry for each place, in their order, like [{{"place": 1, "points": [2, 3]}}, {{"place": 2, "points": []}}]."""
-
-SORT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["places"], "properties": {"places": {"type": "array", "minItems": 2, "maxItems": 6, "items": {
-    "type": "object", "additionalProperties": False, "required": ["place", "points"], "properties": {"place": {"type": "integer"}, "points": {"type": "array", "maxItems": 12, "items": {"type": "integer"}}}}}}}
-
-
-def sort_out(t, me, step, start_text, less):
-    """Which sentences of a step belong to which of its places. A small model that sees all of the step at every place does the wrong part there.
-    Returns {number of the place: its sentences}, or None."""
-    rows, at = t.ws.read(step["file"]).split("\n"), places(t.ws, start_text, step)
-    said = points(step.get("change", "")).split("\n")
-    if len(at) < 2 or len(said) < 2:
-        return None
-    code = "\n\n".join(f"Place {i}, lines {lo}-{hi}:\n```kotlin\n" + "\n".join(rows[lo - 1:hi]) + "\n```" for i, (lo, hi) in enumerate(at, 1))
-    d = M.load(me.chat([{"role": "user", "content": SORT.format(points="\n".join(said), code=code, gone="What the step says to take out is out already, leave those points away unless something is left of them. " if less else "")}],
-                       schema=SORT_SCHEMA, max_tokens=400, think=1200, role="sort", temperature=0.3)["content"])
-    out = {p["place"]: sorted({n for n in p["points"] if 1 <= n <= len(said)}) for p in (d or {}).get("places") or [] if 1 <= p["place"] <= len(at)}
-    if not d or not any(out.values()) and not less:
-        return None
-    stays = [n for n, l in enumerate(said, 1) if re.search(r"\b(don't|do not|never|stays?|keep|keeps|leave)\b", l, re.I)]
-    return {k: [re.sub(r"^\d+\. ", "", said[n - 1]) for n in sorted(set(v) | set(stays))] if v else [] for k, v in ((i, out.get(i, [])) for i in range(1, len(at) + 1))}
-
-
-def by_place(t, me, ask, step, at, rows, wrong, think, sorted_):
-    """A step with several places: one question for each, because asked for all of them at once a small model mixes them up, and types those
-    anew that only stand there to be read. Returns (the new places, what was wrong)."""
-    out, old = [], ["\n".join(rows[lo - 1:hi]) for lo, hi in at]
-    for i, ((lo, hi), had) in enumerate(zip(at, old), 1):
-        mine = (sorted_ or {}).get(i)
-        if sorted_ and not mine:
-            out.append(had)
-            continue
-        where = PLACE.format(name="This is the place", name2="The place", file=step["file"], above="\n".join(rows[max(0, lo - 6):lo - 1]), below="\n".join(rows[hi:hi + 5]), code=had)
-        answer, bad = "the whole place as it reads after this step, in one ```kotlin block", ""
-        todo = {"todo": "\n".join(f"{n}. {x}" for n, x in enumerate(mine, 1)) + "\n(The step has more places in this file. Those are not yours.)"} if mine else {}
-        for _ in range(3):
-            r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong + (f"\n\nAn earlier answer could not be used. {bad}" if bad else ""), **todo)}],
-                        max_tokens=3000, think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=1)
-            code = fenced(r["content"])
-            if r["finish"] == "loop" or len(code) != 1:
-                bad = "There was no code in it."
-                continue
-            new = coder_kt.same_ends(bare(code[0], rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], had) or code[0], had)
-            if lazy(new, t.ws.read(step["file"])):
-                bad = "It leaves lines out and only says so in a comment. Write every line."
-            elif coder_kt.open_ends(new) != coder_kt.open_ends(had):
-                bad = "Its brackets don't fit: it has to begin and end where your place begins and ends."
-            else:
-                out.append(new)
-                break
-        else:
-            return None, bad
-    return out, ""
-
-
-def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=False, sorted_=None):
+def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=False):
     """The model writes the places of a step anew. Returns what was wrong with the answer, or ''."""
     at, rows = places(t.ws, start_text, step), t.ws.read(step["file"]).split("\n")
     many, old = len(at), ["\n".join(rows[lo - 1:hi]) for lo, hi in at]
@@ -339,21 +278,16 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         lo, hi = at[0]
         where = INSERT.format(file=step["file"], above="\n".join(rows[max(0, lo - 13):lo - 1]), line=rows[lo - 1], below="\n".join(rows[lo:lo + 6]))
         answer = "only your new lines, in one ```kotlin block, and don't write any line again that is there"
-    if many > 1:
-        code, bad = by_place(t, me, ask, step, at, rows, wrong, think, sorted_)
-        if bad:
-            return bad
-    else:
-        r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=4500, think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
-        code = fenced(r["content"])
-        if r["finish"] == "loop" or not code:
-            return "It said the same words over and over." if code else "There was no code in it."
-        if len(code) != many:
-            return f"There were {len(code)} blocks of code in it, there should be {many}."
-        if any(lazy(c, t.ws.read(step["file"])) for c in code):
-            return "It leaves lines out and only says so in a comment. Write every line."
-        code = [bare(c, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], o) or c for c, o, (lo, hi) in zip(code, old, at)]
-        code = [coder_kt.same_ends(c, o) for c, o in zip(code, old)] if not step.get("insert") else code
+    r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=4500, think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
+    code = fenced(r["content"])
+    if r["finish"] == "loop" or not code:
+        return "It said the same words over and over." if code else "There was no code in it."
+    if len(code) != many:
+        return f"There were {len(code)} blocks of code in it, there should be {many}."
+    if any(lazy(c, t.ws.read(step["file"])) for c in code):
+        return "It leaves lines out and only says so in a comment. Write every line."
+    code = [bare(c, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], o) or c for c, o, (lo, hi) in zip(code, old, at)]
+    code = [coder_kt.same_ends(c, o) for c, o in zip(code, old)] if not step.get("insert") else code
     if step.get("insert"):
         code = [textwrap.indent(textwrap.dedent(code[0]), re.match(r"\s*", old[0])[0])]  # as deep as the line it stands in front of
         new = bare(code[0], rows[max(0, at[0][0] - 13):at[0][0] - 1], rows[at[0][0] - 1:at[0][0] + 6], "")
@@ -410,63 +344,114 @@ def mend_lines(t, me, step, more, said, log, most=24):
     return False
 
 
-CUT = """A step of a plan for this app says that something goes away. The step:
-{change}
+SPLIT = """A step of a plan for this app:
+{points}
 
-This is the code, with its line numbers:
+The places it is about, with their line numbers:
 {code}
 
-Which lines go away completely, with nothing in their place? Only what the step says to take out, as whole pieces with all their brackets. Not lines that only change, and nothing that the step doesn't name. Answer as JSON:
-"why": one sentence, what goes and what stays.
-"cut": the lines, like [{{"first": 12, "last": 20}}]. An empty list when nothing goes away as a whole."""
+Split the step into the smallest edits, for a small helper that writes one edit at a time and sees only the lines of that edit. Lines that stay as they are belong to no edit, and a place can also be there only to be read. When all edits are done, the whole step is done. Answer as JSON, "edits", in the order of the lines:
+"do": "away" when lines go away completely and nothing comes in their place, "change" when they are written anew, "new" when new lines come in below a line and all the old ones stay.
+"first", "last": the lines, always whole pieces with all of their brackets. For "new" both are the line above the new ones.
+"new": the new lines themselves, as Kotlin code, every line that stands there afterwards and with every name, size and text that the step gives. Empty for "away". No imports.{note}"""
 
-CUT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["why", "cut"], "properties": {"why": {"type": "string", "maxLength": 400}, "cut": {"type": "array", "maxItems": 6, "items": {
-    "type": "object", "additionalProperties": False, "required": ["first", "last"], "properties": {"first": {"type": "integer"}, "last": {"type": "integer"}}}}}}
+SPLIT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["edits"], "properties": {"edits": {"type": "array", "minItems": 1, "maxItems": 9, "items": {
+    "type": "object", "additionalProperties": False, "required": ["do", "first", "last", "new"], "properties": {"do": {"type": "string", "enum": ["away", "change", "new"]}, "first": {"type": "integer"}, "last": {"type": "integer"},
+                                                                                                               "new": {"type": "string", "maxLength": 3500}}}}}}
 
-def cut_out(t, me, step, start_text, log):
-    """To take something out, a small model would have to write everything else once more. So it only names the lines, and code takes them out.
-    Returns True when something went and the brackets still fit."""
-    change = " ".join(s for s in re.split(r"(?<=[\w)\"}][.!?])\s+", step.get("change", "")) if re.search(AWAY, s, re.I))
-    if not change or step.get("insert"):
-        return False
+
+def worth_splitting(step):
+    """Small steps at one place go well as they are. Several places at once, or something to take out, are too much to type anew."""
+    spans = _spans(step["lines"])
+    return not step.get("insert") and (len(spans) > 1 or bool(re.search(AWAY, step.get("change", ""), re.I)) and spans[0][1] - spans[0][0] > 5)
+
+
+def split(t, me, step, start_text, log, note="", more=""):
+    """The checker model writes a step as small edits. Returns [(what kind, first, last, the new lines)] with only those that code can use, or None.
+    It is slower than the small one, but here hardly anything has to be written."""
     rows, at = t.ws.read(step["file"]).split("\n"), places(t.ws, start_text, step)
     code = "\n...\n".join("\n".join(f"{n:5}\t{rows[n - 1]}" for n in range(lo, hi + 1)) for lo, hi in at)
-    d = M.load(me.chat([{"role": "user", "content": CUT.format(change=step["change"], code=code)}], schema=CUT_SCHEMA, max_tokens=500, think=1200, role="cut", temperature=0.3)["content"])
-    gone = []
-    for c in (d or {}).get("cut") or []:
-        a, b = c["first"], c["last"]
-        # One line too few at the end is the usual slip: go on to where the piece ends.
-        while b < len(rows) and b - c["last"] < 3 and coder_kt.open_ends("\n".join(rows[a - 1:b]))[1]:
-            b += 1
-        if a <= b and any(lo <= a and b <= hi for lo, hi in at) and coder_kt.open_ends("\n".join(rows[a - 1:b])) == ("", ""):
-            gone.append((a, b))
-    gone = [g for i, g in enumerate(sorted(gone)) if not any(g[0] <= h[1] and h[0] <= g[1] for h in sorted(gone)[:i])]
-    if not gone or sum(b - a + 1 for a, b in gone) >= sum(hi - lo + 1 for lo, hi in at):
-        return False
-    ok, told = t.put(step["file"], [(a, b, "") for a, b in gone])
-    log.append({"tool": "cut", "args": {"file_path": step["file"], "lines": gone, "why": (d or {}).get("why")}, "told": told[:2000]})
-    return bool(ok)
+    d = M.load(me.chat([{"role": "user", "content": SPLIT.format(points=points(step.get("change", "")), code=code, note=note) + more}], schema=SPLIT_SCHEMA, max_tokens=2500, think=1800, role="split", temperature=0.3)["content"])
+    out, last = [], 0
+    for e in sorted((d or {}).get("edits") or [], key=lambda e: (e["first"], e["last"])):
+        kind, a, b, new = e["do"], e["first"], e["last"], e["new"].strip("\n")
+        if kind == "new":
+            b = a
+        else:
+            # One line too few at the end is the usual slip: go on to where the piece ends.
+            while b < len(rows) and b - e["last"] < 3 and coder_kt.open_ends("\n".join(rows[a - 1:b]))[1]:
+                b += 1
+            if coder_kt.open_ends("\n".join(rows[a - 1:b])) != ("", "") and kind == "away":
+                continue
+        if a > b or a <= last - (kind == "new") or not any(lo - 1 <= a and b <= hi for lo, hi in at) or kind != "away" and not new.strip():
+            continue
+        out.append((kind, a, b, new))
+        last = b
+    log.append({"tool": "split", "args": {"edits": out}, "told": str(d)[:1500]})
+    return out or None
+
+
+def small_edits(t, step, edits, log):
+    """Puts the edits of a step in, all at once. Returns what was wrong, or ''."""
+    rows, ready = t.ws.read(step["file"]).split("\n"), []
+    for kind, a, b, new in edits:
+        had = "\n".join(rows[a - 1:b])
+        if kind == "away":
+            ready.append((a, b, ""))
+            continue
+        new = coder_kt.same_ends(bare(new, rows[max(0, a - 9):a - (kind == "change")], rows[b:b + 6], had if kind == "change" else "") or new, had if kind == "change" else "")
+        if coder_kt.open_ends(new) != (coder_kt.open_ends(had) if kind == "change" else ("", "")):
+            return f"The new lines for {a}-{b} have brackets that don't fit: they have to begin and end like the old ones."
+        # As deep as the line it stands for, or below.
+        deep = re.match(r"\s*", had)[0] + ("    " if kind == "new" and had.rstrip().endswith(("{", "(")) else "")
+        new = textwrap.dedent(new)
+        first, _, rest = new.partition("\n")
+        if rest and first == first.lstrip() and min((len(l) - len(l.lstrip()) for l in rest.split("\n") if l.strip()), default=0) >= len(deep) > 0:
+            new = first + "\n" + textwrap.dedent(rest)  # only its first line was moved to the edge
+        new = textwrap.indent(new, deep)
+        ready.append((a, b, new if kind == "change" else had + "\n" + new))
+    ready = [(a, b, n) for a, b, n in ready if n != "\n".join(rows[a - 1:b])]
+    if not ready:
+        return SAME
+    ok, told = t.put(step["file"], ready)
+    log.append({"tool": "Edit", "args": {"file_path": step["file"], "edits": ready, "by": "split"}, "told": told[:3000]})
+    return "" if ok else told
+
+
+def by_edits(t, me, step, start_text, log, more="", rounds=3):
+    """A step that is too much to type anew: as small edits, until nothing of it is missing and the app builds. Returns True when it does."""
+    before, note = t.ws.snapshot(), ""
+    for n in range(rounds):
+        edits = split(t, me, step, start_text, log, note, more)
+        bad = small_edits(t, step, edits, log) if edits else "No edit could be used: first and last have to be whole pieces inside of the places."
+        for _ in range(0 if bad else 2):  # what it left out is a small step of its own
+            code = "\n".join("\n".join(t.ws.read(step["file"]).split("\n")[lo - 1:hi]) for lo, hi in places(t.ws, start_text, step))
+            left = [f"{s} Not in it yet: {', '.join(names)}." for s, names in missing(step.get("change", ""), code)]
+            left += [f"Take out {w} again, the step says not to use it." for w in forbidden(step.get("change", ""), code, start_text)]
+            edits = left and split(t, me, {**step, "change": "\n".join(left)}, start_text, log, "\nMost of the step is done already. These points are what is still wrong.", more)
+            if not edits or small_edits(t, step, edits, log):
+                break
+        if not bad:
+            bad = t.builds()
+            if not t.built[1]:
+                return True
+            bad = "It did not build:\n" + bad[:1500]
+        t.ws.restore(before)
+        note = f"\n\nAn earlier answer could not be used. {bad[:1800]}\nWrite all edits anew."
+    return False
 
 
 def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
     """Lets the models write a step until it builds. Returns what is still wrong, or ''. Every answer is written from a clean page and the code
     as it was: with its own wrong answer in front of it, a small model writes the same thing again. llms: who writes, one after the other."""
     before, note, bad = t.ws.snapshot(), "", ""
-    whole, less = before, cut_out(t, llms[-1](), step, start_text, log)
-    if not less:
-        sorted_ = sort_out(t, llms[-1](), step, start_text, False)
-    else:
-        before = t.ws.snapshot()
-        sorted_ = sort_out(t, llms[-1](), step, start_text, True)
-        ask = (lambda old: lambda **k: old(**{**k, "todo": k.get("todo") or points(step.get("change", "")) + "\n\nWhat has to go away is gone from the lines already. Do what is left of this."}))(ask)
+    if worth_splitting(step) and by_edits(t, llms[-1](), step, start_text, log, more):
+        return ""
     for go in range(fixes + 1):
         me = llms[min(go // 3, len(llms) - 1)]()
-        if less and go == 3:  # maybe the wrong lines went
-            before = whole
-            t.ws.restore(whole)
         wrong, same = note, 0
         for i in range(3):
-            bad = one_answer(t, me, ask, step, start_text, log, wrong, think, strict=i < 2, sorted_=sorted_)  # the third time it may be right after all
+            bad = one_answer(t, me, ask, step, start_text, log, wrong, think, strict=i < 2)  # the third time it may be right after all
             same += bad == SAME
             if not bad:
                 break
@@ -480,8 +465,7 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
             lost = missing(step.get("change", ""), code)
             todo = [f"- {s} Not in it yet: {', '.join(n)}" for s, n in lost]
             todo += [f"- The step says not to use {w} in what is new. Take it out there." for w in forbidden(step.get("change", ""), code, start_text)]
-            if not todo or one_answer(t, me, lambda **k: ask(**{**k, "todo": "Most of it is there already. Only this is still wrong:\n" + "\n".join(todo)}), step, start_text, log, "", think,
-                                      sorted_=sorted_ and {i: ["Most of it is there already. Only this is still wrong:"] + [f"{s} Not in it yet: {', '.join(n)}" for s, n in lost if s in v] if any(s in v for s, _ in lost) else [] for i, v in sorted_.items()}):
+            if not todo or one_answer(t, me, lambda **k: ask(**{**k, "todo": "Most of it is there already. Only this is still wrong:\n" + "\n".join(todo)}), step, start_text, log, "", think):
                 break
         if not bad:
             bad = t.builds()
