@@ -6,7 +6,7 @@ import collections
 import pathlib
 import re
 
-from . import app, kt, model as M, tour
+from . import app, glossary, kt, model as M, tour
 
 NEAR = 0.34  # a line that runs at more than this part of all touches says nothing about one of them
 
@@ -39,7 +39,7 @@ class Atlas:
                     self.ways.append((steps[:k], shots[:k + 1], ran))
                     self.often.update(ran)
 
-        self.parts = self._parts(files, start)
+        self.parts, self.start = self._parts(files, start), start
 
     def _parts(self, files, ran):
         """The pieces the open board's screen is made of: {name: (file, declaration)}, for wishes about something that is always there."""
@@ -79,6 +79,23 @@ class Atlas:
                 out.append((sum(1 / self.often[(f, n)] for n in lines), f, hits[0][1], lines))
         return sorted(out, key=lambda x: -x[0])[:most]
 
+    def draws(self, i, most=4):
+        """What draws something at this touch that isn't drawn when the board just opened: [(file, declaration, its lines that draw)]."""
+        out = []
+        ran = collections.defaultdict(set)
+        for f, n in self.ways[i][2] - self.start:
+            ran[f].add(n)
+        for f, ns in ran.items():
+            rows, by = self.read(f).split("\n"), collections.defaultdict(list)
+            decls = kt.declarations(self.read(f))
+            for n in ns:
+                if re.search(r"\bdraw[A-Z]\w*\(", rows[n - 1]) and " fun " not in f" {rows[n - 1]}":
+                    d = max((d for d in decls if d["start"] <= n <= d["end"]), key=lambda d: d["start"], default=None)
+                    if d:
+                        by[(d["start"], d["name"])].append((n, d))
+            out += [(f, hits[0][1], sorted(n for n, _ in hits)) for hits in by.values()]
+        return sorted(out, key=lambda x: (min(self.often[(x[0], n)] for n in x[2]), -len(x[2])))[:most]
+
     def happens(self, i):
         """What the last touch of way i does in the app as it is, in a few words."""
         steps, shots, _ = self.ways[i]
@@ -107,7 +124,7 @@ class Atlas:
 
 PICK = """Emilio wants a change to his Android app. He wrote:
 {request}
-
+{words}
 Code used the app as it is now, before the change, in every way it could find. Each line is one way: the touches, and after the colon what the last touch does.
 {board}
 
@@ -117,16 +134,13 @@ And these are the parts his screen is made of, by their names in the code:
 {parts}
 
 Which of these does he talk about? Fill in:
-"about": "touch" if he wants something else to happen at a touch or after it. "part" if he wants a part of the screen itself to be different, to have something new or to be able to go away.
+"about": "touch" if he says when it is, like "when I pick...", "if I clear...", or names something he drags, taps or types: then something else should happen or show at that touch. "part" if he wants a part of the screen itself to be different, to have something new or to be able to go away.
 "ways": for a touch, one to three numbers from the list, the closest first: the way he takes when he meets what he wants to be different, on the same kind of thing. For a part, an empty list.
-"part": for a part, its name from the second list. For a touch, empty.
-"now": what that does today that he wants different, in one short sentence.
-"then": what he should see instead, in one to three short sentences: after the same touches, or on that part of the screen. Go by his words in their simple and usual meaning, and name what stays as it is."""
+"part": for a part, its name from the second list. For a touch, empty."""
 
-PICK_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["about", "ways", "part", "now", "then"], "properties": {
+PICK_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["about", "ways", "part"], "properties": {
     "about": {"type": "string", "enum": ["touch", "part"]}, "part": {"type": "string", "maxLength": 60},
-    "ways": {"type": "array", "maxItems": 3, "items": {"type": "integer"}},
-    "now": {"type": "string", "minLength": 10, "maxLength": 250}, "then": {"type": "string", "minLength": 10, "maxLength": 500}}}
+    "ways": {"type": "array", "maxItems": 3, "items": {"type": "integer"}}}}
 
 
 def draw(work, old, log=None):
@@ -150,8 +164,8 @@ def draw(work, old, log=None):
 def pick(a, request, llm):
     """A model says which ways he talks about. Returns its answer, with only numbers that exist, or None."""
     menu = a.menu()
-    ask = PICK.format(request=request, board=getattr(a, "board", ""), menu="\n".join(f"{i}. {w}" for i, w in menu), parts="\n".join("- " + p for p in a.part_menu()))
-    d = M.load(llm.chat([{"role": "user", "content": ask}], max_tokens=600, think=600, schema=PICK_SCHEMA, role="pick", temperature=0.4, effort="low")["content"])
+    ask = PICK.format(request=request, words=glossary.words(request), board=getattr(a, "board", ""), menu="\n".join(f"{i}. {w}" for i, w in menu), parts="\n".join("- " + p for p in a.part_menu()))
+    d = M.load(llm.chat([{"role": "user", "content": ask}], max_tokens=300, think=600, schema=PICK_SCHEMA, role="pick", temperature=0.4, effort="low")["content"])
     if not isinstance(d, dict) or not isinstance(d.get("ways"), list):
         return None
     known = {i for i, _ in menu}
@@ -163,9 +177,9 @@ def pick(a, request, llm):
 
 
 def brief(a, d, lines=180):
-    """What the coder starts with: what happens at that touch today, and the code that runs there."""
+    """What the coder starts with: (what happens at that touch today and where, the code that runs there)."""
     if not d or not (d["ways"] or d["part"]):
-        return ""
+        return "", ""
     out = ["Where this is in the app now. Code used the app and noted which of its lines ran:"]
     weight, where = collections.Counter(), {}
     if d["part"]:
@@ -178,12 +192,17 @@ def brief(a, d, lines=180):
     for rank, i in enumerate(d["ways"]):
         spots = a.places(i)
         out.append(f"- {gesture(a.ways[i][0])}: {a.happens(i)}\n  runs, the most telling first: " + "; ".join(f"{x['in'] + '.' if x['in'] else ''}{x['name']} ({f.rsplit('/', 1)[-1]} {x['start']}-{x['end']})" for _, f, x, _ in spots))
+        pens = a.draws(i)
+        if pens:
+            out.append("  draws there what isn't drawn before it: " + "; ".join(f"{x['name']} ({f.rsplit('/', 1)[-1]} line{'s' * (len(n) > 1)} {', '.join(map(str, n[:5]))})" for f, x, n in pens))
         top = spots[0][0] if spots else 1
+        for k, (f, x, hit) in enumerate(pens):
+            weight[(f, x["start"])] += 0.3 / (k + 1) / (rank + 1)
+            where.setdefault((f, x["start"]), (x, hit))
         for w, f, x, hit in spots:
             weight[(f, x["start"])] += w / top / (rank + 1)
             where[(f, x["start"])] = (x, hit)
-    out.append(f"Today: {d['now']}\nWanted: {d['then']}\n(Somebody else worked these two out from his words. If they don't fit his words, his words count.)")
-    out.append("The code that runs there, as it is now. Don't read it again:")
+    head, out = "\n".join(out) + "\n", ["The code that runs there, as it is now. Don't read it again:"]
     left = lines
     for (f, start), _ in weight.most_common():
         x, hit = where[(f, start)]
@@ -201,4 +220,4 @@ def brief(a, d, lines=180):
             text.append(f"{n:5}\t{rows[n - 1]}")
             last = n
         out.append(f"{f}, lines {lo}-{hi}:\n" + "\n".join(text))
-    return "\n".join(out) + "\n"
+    return head, "\n".join(out) + "\n"

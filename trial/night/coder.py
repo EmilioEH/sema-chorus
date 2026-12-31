@@ -103,8 +103,9 @@ def tools(with_app=True, past=False):
 
 
 class Try:
-    def __init__(self, task, ws, llm, log, spec="", notes="", limit=26_000, max_turns=90, tests=None, reviewer=None, past=None, old=None):
+    def __init__(self, task, ws, llm, log, spec="", notes="", limit=26_000, max_turns=90, tests=None, reviewer=None, past=None, old=None, brief=("", "")):
         self.task, self.ws, self.llm, self.log, self.spec, self.notes = task, ws, llm, log, spec, notes
+        self.brief = brief  # where the thing he means is in the app, and the code there. The code only until the first restart
         self.limit, self.max_turns, self.tests, self.reviewer = limit, max_turns, tests, reviewer
         self.repo, self.past = Project(ws), past
         self.checked = None      # (text of the change, passed, report)
@@ -121,7 +122,7 @@ class Try:
 
     def start(self, extra=""):
         return [{"role": "system", "content": SYSTEM},
-                {"role": "user", "content": ASK.format(request=self.task["request"], spec=self.spec, map=self.repo.map(), notes=self.facts() + self.notes) + extra}]
+                {"role": "user", "content": ASK.format(request=self.task["request"], spec=self.spec, map=self.repo.map(), notes=self.facts() + self.brief[0] + ("" if self.stats["restarts"] else self.brief[1]) + self.notes) + extra}]
 
     def facts(self):
         if self._facts is None:
@@ -179,7 +180,7 @@ class Try:
             base = base or r["used"]
             # After a restart the code it needs is already there, so there has to be room left to work.
             # And once it has looked around enough, it has to make a plan: writing it down is what gets it going.
-            if r["used"] > max(self.limit, base + 7000) or (self.idle >= 8 and not self.stats["restarts"] and not self.change()):
+            if r["used"] > max(self.limit, base + 7000) or (self.idle >= (5 if self.brief[0] else 8) and not self.stats["restarts"] and not self.change()):
                 base = 0
                 messages = self.restart(messages)
         return "used all its turns"

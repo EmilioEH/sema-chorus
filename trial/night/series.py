@@ -60,12 +60,13 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
         found = examples.similar(task["bare"], task["start_commit"], task["request"] + " " + spec)
         if found:
             notes = "Past changes to this app that may help. They show how this app does things:\n" + "\n\n".join(found) + "\n"
+    brief = ("", "")
     if options.get("atlas") and options.get("old"):
         # Code uses the app as it is and draws a map of it, a model points at the place he means, and the coder starts there.
         chart = atlas.draw(ws.work, options["old"], log)
         if chart:
             out["picked_ways"] = d = atlas.pick(chart, task["request"], llm(options.get("checker") or names[0]))
-            notes += atlas.brief(chart, d)
+            brief = atlas.brief(chart, d)
     past = examples.Past(task["bare"], task["start_commit"]) if options.get("past") and task.get("bare") else None
     failed = []
     best = None
@@ -81,7 +82,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
             said += "Earlier tries at this did not work. Don't make the same mistakes:\n" + "\n".join(failed[-3:]) + "\n"
         rec = {"maker": maker, "checker": checker, "n": n + 1, "at": round(time.time() - t0)}
         me = llm(maker, minutes=options.get("try_minutes", 120))
-        t = coder.Try(task, ws, me, log, spec=spec, notes=said, limit=options.get("limit", 26_000), past=past, old=options.get("old"))
+        t = coder.Try(task, ws, me, log, spec=spec, notes=said, limit=options.get("limit", 26_000), past=past, old=options.get("old"), brief=brief)
         try:
             if options.get("resume") and n == 0:  # go on from the edits of an earlier log, to test what comes after them
                 note = ""
@@ -117,7 +118,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
                 rec["verdicts"].append({k: v[k] for k in ("works", "problems", "asked_for")} | {"by": checker, "round": round_})
                 if v["works"] or stop - time.time() < 20 * 60 or round_ + 1 >= options.get("rounds", 3) or not v["problems"]:
                     break
-                fix = coder.Try(task, ws, llm(maker, minutes=60), log, spec=spec, limit=options.get("limit", 26_000), past=past, old=options.get("old"), max_turns=45,
+                fix = coder.Try(task, ws, llm(maker, minutes=60), log, spec=spec, limit=options.get("limit", 26_000), past=past, old=options.get("old"), max_turns=45, brief=(brief[0], ""),
                                 notes=said + f"You already made this change:\n{ws.diff()[:9000]}\n\nSomeone used the app and found:\n" + "\n".join("- " + p for p in v["problems"]) + "\nFix that. Look for the real cause first.\n")
                 before = ws.snapshot()
                 fix.extra = fix.changed_code()

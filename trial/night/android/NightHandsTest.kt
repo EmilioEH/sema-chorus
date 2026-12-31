@@ -431,11 +431,12 @@ class NightHandsTest {
         Class.forName("com.emilioeh.cudo.NightTrace").getMethod("take").invoke(null) as JSONObject
     }.getOrElse { JSONObject().put("error", (it.cause ?: it).toString()) }
 
-    private fun shot(note: String, ok: Boolean) = JSONObject().put("ran", ran()).put("ok", ok).put("note", note)
+    private fun shot(note: String, ok: Boolean) = JSONObject().put("ok", ok).put("note", note)
         .put("width", if (folded) 416 else 711).put("height", if (folded) 657 else 942)
         .put("middle", JSONArray(listOf(middle().x.toDouble(), middle().y.toDouble())))
         .put("screen", screen()).put("cut", cut()).put("saved", saved())
         .put("picture", if (folded) picture(416, 657) else picture(711, 942))
+        .put("ran", ran())  // last, because taking the picture is what draws
 
     @Test fun play() {
         compose.mainClock.autoAdvance = false

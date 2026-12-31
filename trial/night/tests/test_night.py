@@ -396,12 +396,12 @@ fun always() {
         way = next(i for i, w in enumerate(a.ways) if len(w[0]) == 2)
         self.assertEqual([d["name"] for _, _, d, _ in a.places(way)], ["grow"])
         self.assertEqual(list(a.parts), ["MiniMap"])
-        told = atlas.brief(a, {"ways": [way], "part": "", "now": "It doubles.", "then": "It should stay."})
+        told = "".join(atlas.brief(a, {"ways": [way], "part": ""}))
         self.assertIn("val f = w * 2", told)
         self.assertNotIn("tick()", told)
-        told = atlas.brief(a, {"ways": [], "part": "MiniMap", "now": "It is big.", "then": "It folds."})
+        told = "".join(atlas.brief(a, {"ways": [], "part": "MiniMap"}))
         self.assertIn("draw(x)", told)
-        self.assertEqual(atlas.brief(a, None), "")
+        self.assertEqual(atlas.brief(a, None), ("", ""))
 
 
 if __name__ == "__main__":
