@@ -110,6 +110,7 @@ class GemmaBrain(
         // "How sure are you?" is about the last answer. It once searched for the same thing again.
         if (question == null && screen == null && world.settings.online != false && look != null) Lookup.doubted(said, world)?.let { q -> val first = world.chat.last { it.id < said.id && !it.mine }
             lookUp(said.copy(text = q.text, quotes = null), world, must = true)?.let { return Lookup.again(first, it) } }
+        if (question == null && screen == null) Lookup.sureOf(said.text, world.chat.filter { it.id < said.id && !it.mine }.takeLast(3).lastOrNull { it.from != null })?.let { return it }
         if (question == null && screen == null) Lookup.stands(said.text, world.chat.filter { it.id < said.id && !it.mine }.takeLast(3).lastOrNull { it.from != null })?.let { told -> converse(said, world, told, asIs = true)?.let { return it } }
         if (question == null && screen == null) {
             if (Lookup.saysNotWhat(said.text)) return Reply(Lookup.WHAT)
@@ -474,7 +475,7 @@ class GemmaBrain(
         if (kept.isEmpty() || useful(asked.text, kept) < .5f) { steps.end("Not sent: my notes don't answer it", text.ifBlank { null }); return null }
         steps.end(if (kept.length >= text.length - 2) "My notes say all of it" else "I left out what my notes don't say", text.takeIf { kept.length < it.length - 2 })
         val pages = points.map { it.page }.distinctBy { it.address }
-        return Reply(Lookup.safely(kept), searched = words, pages = pages, from = Lookup.from(pages.size), study = Study(0, asked.text, points))
+        return Reply(Lookup.safely(Lookup.onlyThere(asked.text, kept, found.filter { f -> pages.any { it.address == f.address } })), searched = words, pages = pages, from = Lookup.from(pages.size), study = Study(0, asked.text, points))
     }
 
     /**

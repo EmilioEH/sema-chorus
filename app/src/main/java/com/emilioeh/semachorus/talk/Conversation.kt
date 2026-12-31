@@ -144,7 +144,7 @@ ${if (can.github) "[github]  when they ask about their pull requests, checks or 
         return Heard(text.removeRange(m.range).trim(), act.takeUnless { act != Act.GitHub && blank.matches(what.ifEmpty { of }) || of.equals("moon diary", ignoreCase = true) || it is Act.LookUp && it.words.isBlank() || it is Act.Remember && it.what.isBlank() || it is Act.Build && it.what.isBlank() })
     }
     /** What may show on the screen while it is still being written: nothing that could become a line in brackets. */
-    fun soFar(raw: String, talking: Boolean = false): String { val t = raw.substringBefore(NOTE).substringBefore('[').substringBefore('<').replace("**", "").trim()
+    fun soFar(raw: String, talking: Boolean = false): String { val t = Manners.kindSoFar(raw.substringBefore(NOTE).substringBefore('[').substringBefore('<').replace("**", "").trim())
         if (!talking) return t
         // What may turn into an offer waits until its sentence is complete, so that nothing on the screen disappears again.
         val all = t.split(end); val open = all.last().takeIf { !Regex("[.!?…]$").containsMatchIn(it) }

@@ -378,7 +378,7 @@ class LookupTest {
     @Test fun `how sure are you isn't searched again`() {
         val web = Web(); val w = world().let { x -> x.copy(nextId = x.nextId + 2, chat = x.chat + Msg(x.nextId, true, "when did the fold 8 come out", start) + Msg(x.nextId + 1, false, "On July 22, 2026.", start, from = "1 page", pages = listOf(WebPage("Fold news", "https://www.example.com/fold")))) }
         val mind = Mind(alone = "It's what example.com says, and I checked it against that."); val r = ask("How sure are you?", web, mind, w)
-        assertEquals("It's what example.com says, and I checked it against that.", r.text); assertTrue(web.asked.isEmpty()); assertTrue(mind.prompts.any { "it came from example.com" in it })
+        assertEquals("Pretty sure. It came from example.com, and I checked it against what that page says. So it's as right as that page.", r.text); assertTrue(web.asked.isEmpty()); assertEquals("1 page", r.from)
     }
 
     @Test fun `news newer than the model gets the day with the question`() {
@@ -396,6 +396,16 @@ class LookupTest {
         val tip = "Mix a quarter cup of bleach with water, and rinse the stain."
         assertEquals("$tip Never mix bleach with vinegar, ammonia or other cleaners. That makes a toxic gas.", Lookup.safely(tip))
         for (t in listOf("Rinse it with cold water.", "Wash it with bleach, but never mix bleach with vinegar.", "She has bleach blonde hair.")) assertEquals(t, Lookup.safely(t))
+    }
+    @Test fun `it calls nobody names`() {
+        assertEquals("It's Canberra.", Prompts.clean("It's Canberra, dummy.")); assertEquals("It's Canberra.", Prompts.clean("It's Canberra, you silly goose."))
+        for (t in listOf("That's genius!", "That sounds silly.", "It's a smart move.", "Sorry, that was stupid.", "It's Canberra.")) assertEquals(t, Prompts.clean(t))
+        assertEquals("It's Canberra", Conversation.soFar("It's Canberra, dumm")); assertEquals("It's Canberra, the capital", Conversation.soFar("It's Canberra, the capital"))
+    }
+    @Test fun `how sure it is, about pages, is said by the app`() {
+        val m = Msg(1, false, "Kimi won it.", start, from = "2 pages", pages = listOf(WebPage("F1", "https://www.f1.example/x"), WebPage("B", "https://britannica.com/y")))
+        assertEquals("Pretty sure. It came from f1.example and britannica.com, and I checked it against what they say. So it's as right as they are.", Lookup.sureOf("How sure are you?", m)!!.text)
+        assertNull(Lookup.sureOf("ok cool", m)); assertNull(Lookup.sureOf("you sure?", m.copy(pages = emptyList())))
     }
     @Test fun `no stray backslash before a price`() = assertEquals("Nurses get \$25 to \$175.", Prompts.clean("Nurses get \\\$25 to \\\$175."))
     @Test fun `what holds in one country only says so`() {

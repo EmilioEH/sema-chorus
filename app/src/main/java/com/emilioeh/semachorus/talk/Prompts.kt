@@ -248,6 +248,7 @@ object Prompts {
     fun clean(text: String): String {
         var t = text.substringAfterLast("<channel|>").substringBefore("<turn|>").replace(Regex("<\\|?[a-z_]+\\|?>"), "")
             .replace(Regex("\\\\(?=[${"$"}%*_#~&])"), "").replace("**", "").replace(Regex("\\*(\\S[^*\n]{0,60}?)\\*"), "$1").replace("—", ", ").replace(Regex(" +,"), ",").replace(Regex("^\\s*(Sema|Answer)\\s*:\\s*"), "").trim().trim('"', '“', '”').trim()
+        t = Manners.kind(t)
         // The quotes around the whole answer go. The one that ends I pick "Rhythm." stays.
         if (t.count { it == '"' } % 2 == 1) t += '"'
         if (t.count { it == '“' } > t.count { it == '”' }) t += '”'
