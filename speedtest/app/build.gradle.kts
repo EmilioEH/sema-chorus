@@ -13,6 +13,11 @@ android {
         targetSdk = 36
         versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1.$versionCode"
+        // -Pspark: the small app that only tests Spark. Another name, so it installs beside Sema Test.
+        val spark = providers.gradleProperty("spark").isPresent
+        if (spark) applicationId = "com.emilioeh.semachorus.spark"
+        manifestPlaceholders["screen"] = if (spark) ".SparkActivity" else ".MainActivity"
+        manifestPlaceholders["label"] = if (spark) "Sema Spark Test" else "@string/app_name"
         ndk {
             abiFilters += "arm64-v8a"
             if (providers.gradleProperty("emulator").isPresent) abiFilters += "x86_64" // only to test the screens
@@ -25,6 +30,7 @@ android {
         buildConfigField("String", "ENGINE", "\"${System.getenv("LLAMA") ?: "local"}\"")
     }
     buildFeatures { buildConfig = true }
+    if (providers.gradleProperty("spark").isPresent) sourceSets["main"].assets.srcDir("../spark")
     sourceSets["main"].assets.srcDir("../answers") // the questions, if there is no newer list online
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
     compileOptions {

@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# Goes through the Spark test app on an emulator. The engine can't run there, so this checks the screens and the way around trouble.
+set -euo pipefail
+app=com.emilioeh.semachorus.spark; shots=shots; mkdir -p $shots
+shot() { adb exec-out screencap -p | python3 -c 'import sys; b=sys.stdin.buffer.read(); sys.stdout.buffer.write(b[b.index(b"\x89PNG"):])' > "$shots/$1.png"; }
+look() { adb exec-out uiautomator dump /dev/tty > ui.xml 2>/dev/null || true; }
+fail() { echo "FAILED: $1"; grep -o 'text="[^"]*"' ui.xml | grep -v 'text=""' || true; shot failed; adb logcat -d | grep -E "AndroidRuntime|FATAL" | tail -20; exit 1; }
+wait_for() { local end=$((SECONDS + $2)); while [ $SECONDS -lt $end ]; do look; grep -qF "$1" ui.xml && { echo "ok, sees: $1"; return; }; sleep 1; done; fail "waited $2 s for: $1"; }
+tap() {
+  look
+  xy=$(python3 -c 'import re,sys; m=re.search(r"text=\""+re.escape(sys.argv[1])+r"[^\"]*\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"",open("ui.xml").read()); print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else None' "$1")
+  [ -n "$xy" ] || fail "nothing to tap: $1"; adb shell input tap $xy; echo "tapped: $1"
+}
+open_app() { adb shell am start -W -n $app/com.emilioeh.semachorus.speedtest.SparkActivity > /dev/null; sleep 2; }
+python3 slow-server.py > server.log 2>&1 & server=$!; trap 'kill $server' EXIT
+adb install -r "$1"; open_app
+wait_for "Get the model" 10; shot 1-start
+tap "Download"; wait_for "Downloading" 10; sleep 4; shot 2-downloading
+tap "Pause"; wait_for "Go on downloading" 10; shot 3-paused
+tap "Go on downloading"; wait_for "Start the test" 200; shot 4-ready
+tap "Start the test"; sleep 1; look; shot 5-testing
+wait_for "Share the result" 200; shot 6-result
+grep -qF "It never got that far" ui.xml || fail "should say that it never got that far"
+adb shell am force-stop $app; open_app; wait_for "Share the result" 10
+tap "Share"; sleep 3; shot 7-share
+adb logcat -d | grep -E "FATAL EXCEPTION" && fail "it crashed" || echo "no crash"

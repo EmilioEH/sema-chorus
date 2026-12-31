@@ -9,7 +9,7 @@ data class Model(
     val role: Role = Role.CODER, val chat: ChatFormat = ChatFormat.QWEN,
 )
 
-private fun hf(repo: String, file: String) = "https://huggingface.co/$repo/resolve/main/$file"
+internal fun hf(repo: String, file: String) = "https://huggingface.co/$repo/resolve/main/$file"
 
 val MODELS = listOf(
     Model("bonsai-27b-q2_0", "Bonsai 2.5 27B (Q2_0)", "Coder · 7.7 GB. 27B ternary model for the AI chip.",

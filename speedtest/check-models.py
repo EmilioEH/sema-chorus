@@ -3,9 +3,9 @@ import http.client
 import re
 import sys
 
-plan = open("app/src/main/java/com/emilioeh/semachorus/speedtest/Plan.kt", encoding="utf-8").read()
+plan = "\n".join(open(f"app/src/main/java/com/emilioeh/semachorus/speedtest/{f}.kt", encoding="utf-8").read() for f in ("Plan", "Spark"))
 found = re.findall(r'hf\("([^"]+)", "([^"]+)"\), ([\d_]+),\s*"([0-9a-f]{64})"', plan)
-assert len(found) == 10, f"expected 10 models, found {len(found)}"
+assert len(found) == 11, f"expected 11 models, found {len(found)}"
 bad = 0
 for repo, file, size, checksum in found:
     c = http.client.HTTPSConnection("huggingface.co", timeout=30)

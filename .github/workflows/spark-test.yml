@@ -1,0 +1,75 @@
+name: Spark test app
+
+on:
+  push:
+    branches: [claude/night-shift]
+    paths: ["speedtest/**", ".github/workflows/spark-test.yml"]
+
+permissions:
+  contents: write
+
+env:
+  LLAMA: b13729
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - name: Test
+        working-directory: speedtest
+        run: python3 check-models.py && gradle --no-daemon testDebugUnitTest -Pspark=1
+      - name: Get the engine
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: speedtest/get-engine.sh
+      - name: Build
+        working-directory: speedtest
+        run: |
+          gradle --no-daemon assembleRelease -Pspark=1 && cp app/build/outputs/apk/release/*-unsigned.apk "sema-spark-test-$GITHUB_RUN_NUMBER-unsigned.apk"
+          a=$(ls -d "$ANDROID_HOME"/build-tools/* | tail -1); ls -la *.apk; "$a/aapt2" dump badging sema-spark-test-*.apk | head -5
+          unzip -l sema-spark-test-*.apk | grep -E "assets/|libllama-server|htp-v81"
+      - name: Hand the unsigned app over on the spark-unsigned branch
+        run: |
+          mkdir /tmp/apk && cp speedtest/sema-spark-test-*-unsigned.apk /tmp/apk/ && cd /tmp/apk && sha256sum *.apk | tee SHA256
+          git init -q -b spark-unsigned && git add -A
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Unsigned Spark test of ${GITHUB_SHA:0:7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" spark-unsigned
+  screens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - name: Build the emulator version
+        working-directory: speedtest
+        run: gradle --no-daemon assembleDebug -Pspark=1 -Pemulator=1 && cp app/build/outputs/apk/debug/app-debug.apk emulator.apk
+      - name: Let the emulator use the fast mode
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_fold
+          disk-size: 6G
+          working-directory: speedtest
+          script: ./try-spark-on-emulator.sh emulator.apk
+      - name: Keep the pictures on the spark-shots branch
+        if: always()
+        run: |
+          test -d speedtest/shots || exit 0
+          mkdir /tmp/out && cp -r speedtest/shots/. /tmp/out && cd /tmp/out
+          git init -q -b spark-shots && git add -A
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "Screens of ${GITHUB_SHA:0:7}"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" spark-shots
