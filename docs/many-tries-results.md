@@ -72,7 +72,7 @@ Telling it what is wrong did help it aim: with the tests, most of the ones that 
 
 **Don't build "the same try, again and again, all night".** It needs a right try now and then, and here there was none to find.
 
-**Keep going with the guided night shift** (`claude/night-shift`, [night-shift.md](night-shift.md) on that branch). It goes after what went wrong here:
+**Keep going with the guided night shift** ([how it works](https://github.com/EmilioEH/sema-chorus/blob/claude/night-shift/docs/night-shift.md), branch `claude/night-shift`). It goes after what went wrong here:
 
 | What went wrong here | What should help |
 |---|---|
