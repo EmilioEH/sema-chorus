@@ -40,3 +40,10 @@ To test the rig without a model:
 ```
 python3 -m unittest tests.test_harness
 ```
+
+## Many fresh tries at one job
+
+`runs/many-tries.json` asks another question: if one agent starts from scratch again and again, how often is one try fully right, and can the right one be found? One group works as before (`solo`). The other may also run tests written from the request (`solo_tests`). Copy the file over `runs/current.json` on a branch and start the Trial workflow by hand on that branch. Results of the first run: [docs/many-tries-results.md](../docs/many-tries-results.md).
+
+- The tests an agent may run are in `real_tasks/<job>/run_tests/`. `tests/check_run_tests.py` proves them: they must fail on the old code, pass on the real change and on a second right answer (`other_way.json`), and catch the broken copies.
+- `live_branch` in the run file sends every try's log to that branch while it works.

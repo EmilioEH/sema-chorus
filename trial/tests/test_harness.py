@@ -1315,5 +1315,322 @@ class RealCheckSuiteAndReportTests(unittest.TestCase):
         self.assertEqual("Write the plan now.", plan_msgs[-1]["content"])
 
 
+class BuildHelpersTests(unittest.TestCase):
+    def test_dedupe_imports_in_write_and_edit(self):
+        from sema_trial.workspace import dedupe_imports
+
+        sample = (
+            "package com.example\n"
+            "import androidx.compose.runtime.getValue\n"
+            "import android.content.Context\n"
+            "import androidx.compose.ui.Alignment\n"
+            "import androidx.compose.runtime.getValue\n"
+            "import android.content.Context;\n"
+            "import java.util.Date\n"
+            "import java.sql.Date\n"
+            "import foo.*\n"
+            "import foo.*\n"
+            "/*\n"
+            "import android.content.Context\n"
+            "*/\n"
+            'val raw = """\n'
+            "import androidx.compose.ui.Alignment\n"
+            '"""\n'
+        )
+        cleaned, removed = dedupe_imports("Screen.kt", sample)
+        self.assertEqual(3, removed)
+        self.assertEqual(1, cleaned.splitlines().count("import androidx.compose.runtime.getValue"))
+        self.assertIn("import java.util.Date", cleaned)
+        self.assertIn("import java.sql.Date", cleaned)
+        self.assertIn("/*\nimport android.content.Context\n*/", cleaned)
+        self.assertIn('val raw = """\nimport androidx.compose.ui.Alignment\n"""', cleaned)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            ws = Workspace(pathlib.Path(tmp, "start"), pathlib.Path(tmp, "work"))
+            actions = [
+                ("write", "A.kt", "import android.content.Context\nimport android.content.Context\nclass A\n"),
+            ]
+            notes, changed = apply(ws, actions)
+            self.assertEqual(1, changed)
+            self.assertIn("removed 1 duplicate import(s)", notes[0])
+            self.assertTrue(notes[0].endswith("lines"))
+            self.assertEqual(1, ws.read("A.kt").count("import android.content.Context"))
+
+            edit_notes, edit_changed = apply(
+                ws, [("edit", "A.kt", "class A", "import android.content.Context\nclass A")],
+            )
+            self.assertEqual(1, edit_changed)
+            self.assertIn("removed 1 duplicate import(s)", edit_notes[0])
+            self.assertTrue(edit_notes[0].endswith("edited"))
+            self.assertEqual(1, ws.read("A.kt").count("import android.content.Context"))
+
+    def test_shorten_compile_errors_compacts_real_gradle_ambiguity_dump(self):
+        raw = "\n".join([
+            "FAILURE: Build failed with an exception.",
+            "* What went wrong:",
+            "Execution failed for task ':app:compileDebugKotlin'.",
+            "> Compilation error. See log for more details",
+            "e: file:///tmp/work/app/src/main/java/BoardScreen.kt:195:10 ERROR CLASS: Ambiguity: getValue, [androidx/compose/runtime/getValue, kotlin/collections/getValue]",
+            "fun MutableFloatState.setValue(thisObj: Any?, property: KProperty<*>, value: Float): Unit",
+            "None of the following functions is applicable:",
+            "e: file:///tmp/work/app/src/main/java/BoardScreen.kt:195:10 ERROR CLASS: Ambiguity: getValue, [androidx/compose/runtime/getValue, kotlin/collections/getValue]",
+            "e: file:///tmp/work/app/src/main/java/BoardScreen.kt:196:26 Unresolved reference 'foo1'",
+            "e: file:///tmp/work/app/src/main/java/BoardScreen.kt:197:26 Unresolved reference 'foo2'",
+            "e: file:///tmp/work/app/src/main/java/BoardScreen.kt:198:26 Unresolved reference 'foo3'",
+            "e: file:///tmp/work/app/src/main/java/BoardScreen.kt:199:26 Unresolved reference 'foo4'",
+            "e: file:///tmp/work/app/src/main/java/BoardScreen.kt:200:26 Unresolved reference 'foo5'",
+            "e: file:///tmp/work/app/src/main/java/BoardScreen.kt:201:26 Unresolved reference 'foo6' " + ("x" * 220),
+        ])
+        out = checks.shorten_compile_errors(raw, pathlib.Path("/tmp/work"))
+        lines = out.splitlines()
+        self.assertNotIn("file://", out)
+        self.assertNotIn("fun MutableFloatState", out)
+        self.assertNotIn("None of the following", out)
+        self.assertNotIn("FAILURE:", out)
+        self.assertEqual(1, sum("Ambiguity: getValue" in ln for ln in lines))
+        self.assertEqual(7, len(lines))  # 6 unique errors + "... (N more errors)"
+        self.assertEqual("... (1 more errors)", lines[-1])
+        self.assertTrue(all(len(ln) <= 180 for ln in lines))
+
+    def test_build_guard_reverts_broken_build_in_both_solo_and_chorus(self):
+        from sema_trial import chorus, solo
+
+        task = {"id": "android-demo", "kind": "android", "size": "small", "request": "Update A.kt"}
+        # Build break reverts in both arms; compiling test failure does NOT revert.
+        for arm in ("solo", "chorus"):
+            with self.subTest(arm=arm), tempfile.TemporaryDirectory() as tmp:
+                root = pathlib.Path(tmp, "p")
+                root.mkdir()
+                (root / "A.kt").write_text("val ok = 1\n", encoding="utf-8")
+                ws = Workspace(root, root)
+                calls = {"n": 0}
+                seen = []
+
+                def fake_vis(_task, work):
+                    txt = (pathlib.Path(work) / "A.kt").read_text(encoding="utf-8")
+                    if "BROKEN" in txt:
+                        return False, "It does not compile:\ne: A.kt:1:1 syntax error"
+                    if "TEST_FAIL" in txt:
+                        return False, "It compiles, but tests that were already in the project now fail:\n- ATest.t: bad"
+                    return True, "It compiles and all 1 tests already in the project pass."
+
+                class DummyLLM:
+                    def chat(self, role, messages, **kw):
+                        seen.append((role, messages[-1]["content"]))
+                        if role == "architect explore":
+                            return "<done/>", "stop"
+                        if role.startswith("architect"):
+                            return '{"contracts":"","steps":[{"title":"Edit","files":["A.kt"],"what_to_do":"edit","done_when":["ok"]}]}', "stop"
+                        if role == "reviewer":
+                            return '{"problems":[]}', "stop"
+                        if role == "checker plan":
+                            return '{"checks":["ok"]}', "stop"
+                        if role == "checker use":
+                            return "<done/>", "stop"
+                        if role == "checker report":
+                            return '{"results":[{"check":"ok","status":"works","evidence":"ok"}]}', "stop"
+                        calls["n"] += 1
+                        if calls["n"] == 1:
+                            return '<write path="A.kt">\nval x = BROKEN\n</write>', "stop"
+                        if calls["n"] == 2:
+                            return '<write path="A.kt">\nval x = TEST_FAIL\n</write>', "stop"
+                        return '<write path="A.kt">\nval ok = 2\n</write>\n<done/>', "stop"
+
+                    def score_options(self, *_a, **_kw):
+                        return [0.9, 0.05, 0.05]
+
+                with mock.patch("sema_trial.solo.visible", fake_vis), \
+                        mock.patch("sema_trial.chorus.visible", fake_vis):
+                    if arm == "solo":
+                        solo.run(task, ws, DummyLLM(), lambda _ok: None)
+                    else:
+                        team = chorus.Team(task, ws, DummyLLM(), lambda _ok: None)
+                        pl = team.plan()
+                        team.build(pl, 0)
+                        self.assertEqual(1, team.stats["build_reverts"])
+
+                joined = "\n".join(c for _, c in seen)
+                self.assertIn(checks.REVERT_NOTE, joined)
+                # Verify direct BuildGuard non-revert on compile-ok test failure.
+                g = checks.BuildGuard(ws, task)
+                ws.write("A.kt", "val x = TEST_FAIL\n")
+                reverted, note = g.handle(False, "It compiles, but tests that were already in the project now fail:\n- t: x")
+                self.assertFalse(reverted)
+                self.assertEqual("", note)
+                self.assertIn("TEST_FAIL", ws.read("A.kt"))
+
+    def test_the_many_tries_run_can_be_planned_and_stays_on_the_map_job(self):
+        import json as _json
+
+        run_cfg = _json.loads((ROOT / "runs" / "many-tries.json").read_text(encoding="utf-8"))
+        models = _json.loads((ROOT / "models.json").read_text(encoding="utf-8"))
+        real = sorted(p.parent.name for p in (ROOT / "real_tasks").glob("*/task.json"))
+        jobs, _ = plan.plan(run_cfg, models, [], real)
+        self.assertEqual(30, len(jobs))
+        self.assertEqual({("cudo-map-pill", "solo"), ("cudo-map-pill", "solo_tests")},
+                         {(j["task"], j["arm"]) for j in jobs})
+        self.assertEqual(len(jobs), len({(j["arm"], j["seed"]) for j in jobs}))  # no try runs twice
+
+    def test_a_run_can_start_at_a_later_seed(self):
+        cfg = {"name": "x", "parts": [{"model": "m", "arms": ["solo"], "tasks": ["t"], "first_seed": 5, "repeats": 3}]}
+        jobs, _ = plan.plan(cfg, {"m": {"file": "f", "url": "u", "bytes": 1}}, ["t"])
+        self.assertEqual([5, 6, 7], [j["seed"] for j in jobs])
+
+
+class TestsAnAgentMayRun(unittest.TestCase):
+    XML = """<testsuite><testcase classname="a.OldTest" name="old"/>%s</testsuite>"""
+
+    def visible(self, new, old_ok=True, code=1):
+        with tempfile.TemporaryDirectory() as tmp:
+            def fake_run(cmd, timeout, cwd=None, env=None):
+                out = pathlib.Path(tmp, "app/build/test-results/testDebugUnitTest")
+                out.mkdir(parents=True)
+                cases = "".join(f'<testcase classname="a.MapTest" name="{n}">' +
+                                ("" if ok else '<failure message="java.lang.AssertionError: It never folded."/>') + "</testcase>"
+                                for n, ok in new)
+                if not old_ok:
+                    cases += '<testcase classname="a.OldTest" name="b"><failure message="broken"/></testcase>'
+                (out / "TEST-x.xml").write_text(self.XML % cases)
+                return code, "", ""
+            with mock.patch("sema_trial.checks._run", fake_run):
+                return checks.visible({"kind": "android", "with_tests": ["app/src/MapTest.kt"]}, tmp)
+
+    def test_failing_request_tests_are_told_in_plain_words_and_never_read_as_a_broken_build(self):
+        passed, told = self.visible([("folds", False), ("opens", True)])
+        self.assertFalse(passed)
+        self.assertEqual("It compiles. Tests for this request: 1 of 2 pass.\n- folds: It never folded.\n"
+                         "All 1 tests that were already in the project pass.", told)
+        self.assertEqual((1, 1), told.rank)
+        self.assertFalse(checks.build_broke({"kind": "android"}, passed, told))
+
+    def test_all_passing_and_old_tests_broken(self):
+        self.assertTrue(self.visible([("folds", True)], code=0)[0])
+        passed, told = self.visible([("folds", True)], old_ok=False)
+        self.assertFalse(passed)
+        self.assertEqual((0, 1), told.rank)
+
+    def test_the_tests_can_be_read_but_not_changed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            pathlib.Path(tmp, "MapTest.kt").write_text("check\n")
+            ws = Workspace(tmp, tmp)
+            ws.locked = {"MapTest.kt"}
+            for tag in ('<write path="MapTest.kt">\nx\n</write>', '<delete path="./MapTest.kt"/>',
+                        '<edit path="MapTest.kt"><find>check</find><replace>x</replace></edit>'):
+                notes, changed = apply(ws, parse(tag)[0])
+                self.assertEqual(0, changed)
+                self.assertIn("refused", notes[0])
+            self.assertEqual("check\n", ws.read("MapTest.kt"))
+            self.assertIn("check", ws.read_lines("MapTest.kt"))
+
+    def test_only_one_group_is_told_about_the_tests(self):
+        from sema_trial import prompts
+        self.assertEqual("", prompts.request_tests({"id": "x"}))
+        self.assertIn("MapTest.kt", prompts.request_tests({"with_tests": ["MapTest.kt"]}))
+
+    def test_an_agent_that_starts_a_new_page_sees_its_own_changes(self):
+        from sema_trial import prompts
+        with tempfile.TemporaryDirectory() as tmp:
+            pathlib.Path(tmp, "A.kt").write_text("old\n")
+            ws = Workspace(tmp, tmp)
+            self.assertIn("not changed any file", prompts.changes_so_far(ws))
+            ws.write("A.kt", "new\n")
+            self.assertIn("+new", prompts.changes_so_far(ws))
+
+    def test_making_room_shortens_the_oldest_pages_and_keeps_the_rest(self):
+        from sema_trial import solo
+        page = lambda role, mark, n: {"role": role, "content": mark + "x" * n}
+        talk = [page("system", "rules", 100), page("user", "the request", 100)]
+        for i in range(8):
+            talk += [page("assistant", f"look {i}", 20), page("user", f"page {i} ", 1000)]
+        out = solo.make_room(talk, limit=8000)
+        self.assertLessEqual(solo.size(out), 8000)
+        self.assertEqual(talk[:2], out[:2])
+        self.assertEqual(talk[-4:], out[-4:])
+        self.assertTrue(out[3]["content"].startswith("page 0 "))
+        self.assertTrue(out[3]["content"].endswith(solo.LEFT_OUT))
+        self.assertEqual(len(talk), len(out))
+        self.assertEqual(1007, len(talk[3]["content"]))  # the original is not touched
+
+    def test_an_agent_that_only_looks_around_is_asked_to_decide(self):
+        from sema_trial import prompts, solo
+        told, thinks = [], []
+
+        class Looker:
+            def chat(self, role, messages, think=0, **kw):
+                told.append(messages[-1]["content"])
+                thinks.append(think)
+                if len(told) > 9:
+                    raise BudgetExhausted()
+                return '<search query="map"/>', "stop"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pathlib.Path(tmp, "A.kt").write_text("map\n")
+            with self.assertRaises(BudgetExhausted):
+                solo.run({"id": "x", "kind": "android", "size": "small", "request": "r"}, Workspace(tmp, tmp), Looker(), lambda p: None)
+        self.assertEqual([8], [i for i, t in enumerate(told) if prompts.LOOKED_ENOUGH in t])
+        self.assertEqual(1500, thinks[8])
+        self.assertEqual([0] * 7, thinks[1:8])
+
+    def test_the_hidden_tests_are_not_shown_or_copied(self):
+        folder = ROOT / "real_tasks" / "cudo-map-pill"
+        mine = [p.read_text() for p in (folder / "run_tests").glob("*.kt")]
+        self.assertTrue(mine)
+        for text in mine:
+            self.assertNotIn("Hidden", text)
+            self.assertNotIn("Regex", text)
+
+    def test_gradle_memory_flags_and_driver_daemon_cleanup(self):
+        from sema_trial import app_driver, checks
+
+        seen_cmds = []
+
+        def fake_run(cmd, timeout, cwd=None, env=None):
+            seen_cmds.append(list(cmd))
+            return 0, "", ""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work = pathlib.Path(tmp, "proj")
+            hidden_dir = pathlib.Path(tmp, "task", "hidden")
+            hidden_dir.mkdir(parents=True)
+            (hidden_dir / "HTest.kt").write_text("package com.example\nclass HTest\n", encoding="utf-8")
+            work.mkdir(parents=True)
+            task = {"id": "demo", "dir": str(pathlib.Path(tmp, "task")), "hidden_checks": 1}
+
+            with mock.patch.object(checks, "_run", fake_run):
+                checks.android_visible(task, work)
+                checks.android_hidden(task, work)
+
+            self.assertEqual(2, len(seen_cmds))
+            for cmd in seen_cmds:
+                for flag in checks.GRADLE_MEM_FLAGS:
+                    self.assertIn(flag, cmd)
+
+            stopped = []
+            popen_cmds = []
+
+            class FakeProc:
+                def poll(self):
+                    return 0
+
+                def wait(self, timeout=None):
+                    return 0
+
+            def fake_popen(cmd, stdout=None, stderr=None, env=None):
+                popen_cmds.append(list(cmd))
+                return FakeProc()
+
+            with mock.patch.object(checks, "stop_gradle_daemon", lambda w: stopped.append(str(w))), \
+                    mock.patch.object(app_driver.subprocess, "Popen", fake_popen):
+                sess = app_driver.AppSession({"id": "cudo-map-pill", "repo": "EmilioEH/cudo"}, work)
+                with self.assertRaises(app_driver.AppSessionError):
+                    sess.start()
+
+            self.assertEqual(1, len(popen_cmds))
+            for flag in checks.GRADLE_MEM_FLAGS:
+                self.assertIn(flag, popen_cmds[0])
+            # Called once before Popen in start() and once during close() cleanup.
+            self.assertEqual(2, len(stopped))
+
+
 if __name__ == "__main__":
     unittest.main()

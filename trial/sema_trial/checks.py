@@ -68,11 +68,84 @@ def kotlin(work, tests):
         return {"compiled": True, "error": error, "results": results}
 
 
-def _shorten(text, work, tests):
-    text = text.replace(str(pathlib.Path(work).resolve()) + "/", "").replace(str(work) + "/", "")
+REVERT_NOTE = "That edit broke the build, so the workspace went back to the last version that compiled. Fix the errors above and apply your change cleanly."
+
+
+def build_broke(task, passed, report):
+    """Returns True when a change broke compilation (or page loading for web apps)."""
+    if passed:
+        return False
+    if task["kind"] in ("android", "kotlin"):
+        return report.startswith("It does not compile:")
+    return True
+
+
+class BuildGuard:
+    """Restores the last snapshot that compiled whenever a change breaks the build."""
+
+    def __init__(self, ws, task):
+        self.ws = ws
+        self.task = task
+        self.last_compiled = ws.snapshot()
+        self.reverts = 0
+
+    def handle(self, passed, report):
+        if not build_broke(self.task, passed, report):
+            self.last_compiled = self.ws.snapshot()
+            return False, ""
+        self.ws.restore(self.last_compiled)
+        self.reverts += 1
+        return True, REVERT_NOTE
+
+
+def shorten_compile_errors(text, work, tests=(), max_errors=6, max_line_chars=180):
+    """Deduplicates and trims compiler error output while stripping paths and overload-candidate spam."""
+    cleaned = text.replace(str(pathlib.Path(work).resolve()) + "/", "").replace(str(pathlib.Path(work)) + "/", "")
     for t in tests:
-        text = text.replace(str(pathlib.Path(t).parent.resolve()) + "/", "").replace(str(pathlib.Path(t).parent) + "/", "")
-    return "\n".join(text.splitlines()[:12])
+        cleaned = cleaned.replace(str(pathlib.Path(t).parent.resolve()) + "/", "").replace(str(pathlib.Path(t).parent) + "/", "")
+    cleaned = re.sub(r"\be:\s*file://", "e: ", cleaned)
+    cleaned = cleaned.replace("file://", "")
+    error_tokens = ("e: ", "error:", "Unresolved reference", "Compilation error")
+    wrapper_noise = ("FAILURE:", "* What went wrong:", "Execution failed for task", "> Compilation error. See log")
+    picked = []
+    for raw in cleaned.splitlines():
+        ln = raw.strip()
+        if not ln:
+            continue
+        if ln.startswith("fun ") or ln.startswith("None of the following functions is applicable"):
+            continue
+        if any(w in ln for w in wrapper_noise):
+            continue
+        if any(tok in ln for tok in error_tokens):
+            ln = re.sub(r"ERROR CLASS: Ambiguity: ([^,\[]+), \[[^\]]*\]", r"Ambiguity: \1", ln)
+            ln = re.sub(r"\s+", " ", ln)
+            if len(ln) > max_line_chars:
+                ln = ln[:max_line_chars - 3].rstrip() + "..."
+            picked.append(ln)
+    if not picked:
+        fallback = []
+        for raw in cleaned.splitlines():
+            ln = raw.strip()
+            if not ln:
+                continue
+            if len(ln) > max_line_chars:
+                ln = ln[:max_line_chars - 3].rstrip() + "..."
+            fallback.append(ln)
+        return "\n".join(fallback[-10:])
+    unique = []
+    seen = set()
+    for ln in picked:
+        if ln not in seen:
+            seen.add(ln)
+            unique.append(ln)
+    shown = unique[:max_errors]
+    if len(unique) > max_errors:
+        shown.append(f"... ({len(unique) - max_errors} more errors)")
+    return "\n".join(shown)
+
+
+def _shorten(text, work, tests):
+    return shorten_compile_errors(text, work, tests)
 
 
 def main_class(path):
@@ -141,16 +214,34 @@ def _parse_junit_xml(results_dir, only_classes=None):
 
 
 def _shorten_gradle_error(text, work):
-    work_res = str(pathlib.Path(work).resolve()) + "/"
-    work_raw = str(pathlib.Path(work)) + "/"
-    cleaned = text.replace(work_res, "").replace(work_raw, "")
-    lines = [
-        ln.strip() for ln in cleaned.splitlines()
-        if any(tok in ln for tok in ("e: ", "error:", "FAILURE:", "What went wrong:", "Unresolved reference", "Compilation error"))
-    ]
-    if not lines:
-        lines = [ln.strip() for ln in cleaned.splitlines() if ln.strip()][-15:]
-    return "\n".join(lines[:15])
+    return shorten_compile_errors(text, work)
+
+
+def _format_failed_tests(bad, max_tests=5, max_msg=160):
+    unique = []
+    seen = set()
+    for item in bad:
+        if item["name"] in seen:
+            continue
+        seen.add(item["name"])
+        err = re.sub(r"\s+", " ", (item.get("error") or "").strip())
+        if len(err) > max_msg:
+            err = err[:max_msg - 3].rstrip() + "..."
+        unique.append(f"- {item['name']}: {err}")
+    shown = unique[:max_tests]
+    if len(unique) > max_tests:
+        shown.append(f"... ({len(unique) - max_tests} more failed tests)")
+    return shown
+
+
+# The model fills most of a GitHub computer's memory, so Gradle has to stay small beside it.
+# One process does both Gradle's and Kotlin's work.
+GRADLE_MEM_FLAGS = [
+    "-Dorg.gradle.jvmargs=-Xmx2560m -Dfile.encoding=UTF-8",
+    "-Pkotlin.compiler.execution.strategy=in-process",
+    "--max-workers=2",
+]
+SMALL_GRADLE = GRADLE_MEM_FLAGS  # the name trial/night/ uses
 
 
 def stop_gradle_daemon(work):
@@ -160,8 +251,22 @@ def stop_gradle_daemon(work):
         _run([str(gradlew), "-p", str(work), "--stop"], 30, env=_android_env())
 
 
-def android_visible(task, work, timeout=300):
-    """Compiles and runs existing non-screenshot unit tests via Gradle."""
+class Report(str):
+    """What the agent is told, plus how good this version is, so the best one can be kept."""
+    rank = (0, 0)
+
+    @classmethod
+    def of(cls, text, rank):
+        r = cls(text)
+        r.rank = rank
+        return r
+
+
+def android_visible(task, work, timeout=900):
+    """Compiles and runs existing non-screenshot unit tests via Gradle.
+
+    With task["with_tests"], the tests written for this request run too and are reported apart.
+    """
     work = pathlib.Path(work)
     results_dir = work / "app" / "build" / "test-results" / "testDebugUnitTest"
     if results_dir.exists():
@@ -171,27 +276,60 @@ def android_visible(task, work, timeout=300):
         "-I", str(TOOLS / "android_test.init.gradle"),
         "-PsemaSkipScreenshots=true",
         "--console=plain",
+        *GRADLE_MEM_FLAGS,
     ]
     excl = [x.strip() for x in (task.get("exclude_existing_tests") or []) if x.strip()]
     if excl:
         cmd.append("-PsemaExcludeTest=" + ",".join(excl))
     code, out, err = _run(cmd, timeout, env=_android_env())
     results = _parse_junit_xml(results_dir)
+    ours = {pathlib.PurePosixPath(p).stem for p in task.get("with_tests") or []}
+    wanted = [r for r in results if r["name"].rpartition(".")[0].rpartition(".")[2] in ours]
+    results = [r for r in results if r not in wanted]
     bad = [r for r in results if not r["ok"]]
-    if code != 0 and not bad:
+    if code == -1:
+        return False, Report.of("The tests took too long and were stopped.", (0, 0))
+    if code != 0 and not bad and all(r["ok"] for r in wanted):
         return False, "It does not compile:\n" + _shorten_gradle_error(out + "\n" + err, work)
+    if ours:
+        return _with_request_tests(results, bad, wanted)
     if bad:
-        lines = [f"- {x['name']}: {x['error']}" for x in bad[:8]]
+        lines = _format_failed_tests(bad)
         return False, "It compiles, but tests that were already in the project now fail:\n" + "\n".join(lines)
     return True, f"It compiles and all {len(results)} tests already in the project pass."
 
 
-def android_hidden(task, work, screenshot_out=None, timeout=300):
+def _with_request_tests(results, bad, wanted):
+    missing = [r for r in wanted if not r["ok"]]
+    lines = [f"It compiles. Tests for this request: {len(wanted) - len(missing)} of {len(wanted)} pass."]
+    for r in missing:
+        why = re.sub(r"\s+", " ", r["error"]).replace("java.lang.AssertionError: ", "")
+        lines.append(f"- {r['name'].split('.')[-1]}: {why[:300]}")
+    if bad:
+        lines += ["Tests that were already in the project now fail:"] + _format_failed_tests(bad)
+    else:
+        lines.append(f"All {len(results)} tests that were already in the project pass.")
+    rank = (0 if bad else 1, len(wanted) - len(missing))
+    return bool(wanted) and not bad and not missing, Report.of("\n".join(lines), rank)
+
+
+def request_test_files(task):
+    return sorted((pathlib.Path(task["dir"]) / "run_tests").glob("*.kt"))
+
+
+def android_request_tests(task, work):
+    """Scores any finished work with the tests that only one group could run."""
+    files = request_test_files(task)
+    total = sum(len(re.findall(r"@Test\b", f.read_text(encoding="utf-8"))) for f in files)
+    return android_hidden({**task, "hidden_checks": total}, work, files=files)
+
+
+def android_hidden(task, work, screenshot_out=None, timeout=900, files=None):
     """Injects hidden test files into src/testDebug/java temporarily, runs them via Gradle, and removes them."""
     work = pathlib.Path(work)
     total = task["hidden_checks"]
     base = pathlib.Path(task["dir"]) / "hidden"
-    hidden_files = sorted(base.glob("*.kt"))
+    hidden_files = files or sorted(base.glob("*.kt"))
     copied, test_classes = [], []
     for src in hidden_files:
         text = src.read_text(encoding="utf-8")
@@ -202,8 +340,9 @@ def android_hidden(task, work, screenshot_out=None, timeout=300):
             dest_dir = dest_dir / pathlib.PurePosixPath(*pkg.split("."))
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest_file = dest_dir / src.name
-        shutil.copy2(src, dest_file)
-        copied.append(dest_file)
+        if not dest_file.exists():
+            shutil.copy2(src, dest_file)
+            copied.append(dest_file)
         test_classes.append(f"{pkg}.{src.stem}" if pkg else src.stem)
 
     results_dir = work / "app" / "build" / "test-results" / "testDebugUnitTest"
@@ -216,7 +355,7 @@ def android_hidden(task, work, screenshot_out=None, timeout=300):
         cmd = [str(work / "gradlew"), "-p", str(work), ":app:testDebugUnitTest"]
         for cls in test_classes:
             cmd += ["--tests", cls]
-        cmd.append("--console=plain")
+        cmd += ["--console=plain", *GRADLE_MEM_FLAGS]
         code, out, err = _run(cmd, timeout, env=_android_env())
         results = _parse_junit_xml(results_dir, only_classes=test_classes)
         if screenshot_out and robo_dir.is_dir():
@@ -257,7 +396,7 @@ def visible(task, work):
         return False, "It does not compile:\n" + r["error"]
     bad = [x for x in r["results"] if not x["ok"]]
     if bad or r["error"]:
-        lines = [f"- {x['name']}: {x['error']}" for x in bad[:8]] + ([r["error"]] if r["error"] else [])
+        lines = _format_failed_tests(bad) + ([r["error"][:160]] if r["error"] else [])
         return False, "It compiles, but tests that were already in the project now fail:\n" + "\n".join(lines)
     return True, f"It compiles and all {len(r['results'])} tests already in the project pass."
 

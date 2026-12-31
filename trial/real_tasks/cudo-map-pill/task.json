@@ -7,5 +7,6 @@
   "start_commit": "06cbc86a4570839810b6dcaf45b33dafbc43553b",
   "real_commit": "4aeca52",
   "saves_screenshots": true,
-  "hidden_checks": 5
+  "hidden_checks": 5,
+  "run_tests_dir": "app/src/testDebug/java/com/emilioeh/cudo"
 }

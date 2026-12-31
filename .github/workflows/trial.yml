@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: trial
+  group: trial-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -22,6 +22,9 @@ jobs:
       models: ${{ steps.p.outputs.models }}
       name: ${{ steps.p.outputs.name }}
       llama: ${{ steps.p.outputs.llama }}
+      parallel: ${{ steps.p.outputs.parallel }}
+      live: ${{ steps.p.outputs.live }}
+      seconds: ${{ steps.p.outputs.seconds }}
     steps:
       - uses: actions/checkout@v4
       - id: p
@@ -56,11 +59,13 @@ jobs:
   run:
     needs: [plan, model]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write  # only for the live branch
     timeout-minutes: 350
     name: ${{ matrix.job.label }} / ${{ matrix.job.task }} ${{ matrix.job.arm }} ${{ matrix.job.seed }}
     strategy:
       fail-fast: false
-      max-parallel: 16  # leaves room for app builds while a long trial runs
+      max-parallel: ${{ fromJson(needs.plan.outputs.parallel) }}  # leaves room for app builds while a long trial runs
       matrix:
         job: ${{ fromJson(needs.plan.outputs.jobs) }}
     env:
@@ -127,6 +132,8 @@ jobs:
           gh release download "$LLAMA" -R ggml-org/llama.cpp -p "llama-$LLAMA-bin-ubuntu-x64.tar.gz" -D llama
           tar xzf llama/*.tar.gz -C llama
           echo "SERVER=$(find "$PWD/llama" -name llama-server -type f | head -1)" >> "$GITHUB_ENV"
+      # Without --cache-ram 0 the server keeps up to 8 GB of old prompts in memory. In a long try that starved
+      # the computer until GitHub lost it (December 30, two team tries and one solo try).
       - name: Start the model
         env:
           ARM: ${{ matrix.job.arm }}
@@ -141,12 +148,12 @@ jobs:
           echo "CHECKER_URL=http://127.0.0.1:8080" >> "$GITHUB_ENV"
           if [ "$UNIQUE_COUNT" -le 1 ]; then
             nohup "$SERVER" -m "model/$MODEL_FILE" --host 127.0.0.1 --port 8080 -c 24576 -np 1 -t 4 \
-              --jinja --reasoning-format deepseek --no-mmproj > server.log 2>&1 &
+              --jinja --reasoning-format deepseek --no-mmproj --cache-ram 0 --ctx-checkpoints 4 > server.log 2>&1 &
             for i in $(seq 120); do curl -sf "http://127.0.0.1:8080/health" >/dev/null && exit 0; sleep 2; done
             tail -50 server.log; exit 1
           else
             nohup "$SERVER" --models-dir model --models-max 1 --host 127.0.0.1 --port 8080 -c 24576 -np 1 -t 4 \
-              --jinja --reasoning-format deepseek --no-mmproj > server.log 2>&1 &
+              --jinja --reasoning-format deepseek --no-mmproj --cache-ram 0 --ctx-checkpoints 4 > server.log 2>&1 &
             for i in $(seq 120); do curl -sf "http://127.0.0.1:8080/v1/models" >/dev/null && break; sleep 2; done
             curl -sf "http://127.0.0.1:8080/v1/models" || { tail -50 server.log; exit 1; }
             p_file="${PLANNER_FILE:-$MODEL_FILE}"
@@ -156,6 +163,19 @@ jobs:
             echo "BUILDER_SERVER_MODEL=${b_file%.gguf}" >> "$GITHUB_ENV"
             echo "CHECKER_SERVER_MODEL=${c_file%.gguf}" >> "$GITHUB_ENV"
           fi
+      - name: Room for Gradle beside the model
+        if: matrix.job.android == true
+        run: |
+          sudo fallocate -l 10G /mnt/more-swap && sudo chmod 600 /mnt/more-swap
+          sudo mkswap /mnt/more-swap >/dev/null && sudo swapon /mnt/more-swap
+          sudo sysctl -q vm.swappiness=10  # drop file copies first, keep the model in memory
+          free -h; df -h / /mnt
+      - name: Let people read the try while it works
+        if: needs.plan.outputs.live != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LIVE_BRANCH: ${{ needs.plan.outputs.live }}
+        run: nohup python3 trial/tools/push_live.py trial/work/live > /tmp/live.log 2>&1 &
       - name: Do the job
         env:
           TASK: ${{ matrix.job.task }}
@@ -164,6 +184,7 @@ jobs:
           MODEL: ${{ matrix.job.model }}
           LABEL: ${{ matrix.job.label }}
           SCALE: ${{ matrix.job.scale }}
+          MAX_SECONDS: ${{ needs.plan.outputs.seconds }}
           PLAN_FILE: ${{ matrix.job.plan_file }}
           PLANNER_MODEL: ${{ matrix.job.planner_model }}
           BUILDER_MODEL: ${{ matrix.job.builder_model }}
@@ -182,7 +203,13 @@ jobs:
             if [ -n "${CHECKER_SERVER_MODEL:-}" ]; then extra+=(--checker-server-model "$CHECKER_SERVER_MODEL"); fi
           fi
           python3 -m sema_trial.run --task "$TASK" --arm "$ARM" --seed "$SEED" --model "$MODEL" --label "$LABEL" \
-            --budget-scale "$SCALE" --max-seconds 18900 --out results --work work "${extra[@]}"
+            --budget-scale "$SCALE" --max-seconds "$MAX_SECONDS" --out results --work work "${extra[@]}"
+      - name: Show the try
+        if: always()
+        run: |
+          free -h; grep -E "pswp|oom_kill " /proc/vmstat
+          cat /tmp/live.log || true
+          python3 trial/tools/show_try.py trial/results || true
       - name: Model speed
         if: always()
         run: grep -E "eval time|tokens per second" server.log | tail -6 || true
@@ -211,6 +238,9 @@ jobs:
         run: |
           mkdir -p got
           (cd trial && python3 -m sema_trial.report ../got --out ../report.md)
+          if ls got/*__solo_tests__*.json >/dev/null 2>&1; then
+            (cd trial && python3 -m sema_trial.many_tries ../got --out ../many-tries.md) && cat many-tries.md >> report.md
+          fi
           cat report.md >> "$GITHUB_STEP_SUMMARY"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

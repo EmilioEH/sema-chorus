@@ -2,6 +2,7 @@
 import difflib
 import os
 import pathlib
+import re
 import shutil
 
 BLOCKED = (".git", ".github", "gradlew", "gradle/", "app/build/", "build/", ".gradle/", "local.properties", "app/libs/")
@@ -11,6 +12,75 @@ BINARY_EXTS = {
     ".jar", ".aar", ".so", ".png", ".jpg", ".jpeg", ".webp", ".gif", ".ico",
     ".ttf", ".otf", ".zip", ".gz", ".gguf", ".bin", ".class", ".dex", ".keystore", ".jks",
 }
+_IMPORT_LINE = re.compile(r"^\s*import\s+([^\s;]+(?:\s+as\s+\S+)?)\s*;?\s*$")
+
+
+def dedupe_imports(path, text):
+    """Removes exact duplicate import lines from .kt/.java files, skipping comments and Kotlin raw strings."""
+    if not path.lower().endswith((".kt", ".java")):
+        return text, 0
+    is_kt = path.lower().endswith(".kt")
+    ends_nl = text.endswith("\n")
+    lines = text.splitlines()
+    out = []
+    seen = set()
+    removed = 0
+    in_block = False
+    in_raw = False
+    for line in lines:
+        if not in_block and not in_raw:
+            m = _IMPORT_LINE.match(line)
+            if m:
+                key = re.sub(r"\s+", " ", m.group(1).strip())
+                if key in seen:
+                    removed += 1
+                    continue
+                seen.add(key)
+                out.append(line)
+                continue
+        out.append(line)
+        i = 0
+        n = len(line)
+        while i < n:
+            if in_block:
+                end = line.find("*/", i)
+                if end == -1:
+                    break
+                in_block = False
+                i = end + 2
+            elif in_raw:
+                end = line.find('"""', i)
+                if end == -1:
+                    break
+                in_raw = False
+                i = end + 3
+            else:
+                two = line[i:i + 2]
+                if two == "//":
+                    break
+                if two == "/*":
+                    in_block = True
+                    i += 2
+                elif is_kt and line[i:i + 3] == '"""':
+                    in_raw = True
+                    i += 3
+                elif line[i] in ('"', "'"):
+                    q = line[i]
+                    i += 1
+                    while i < n:
+                        if line[i] == "\\":
+                            i += 2
+                            continue
+                        if line[i] == q:
+                            i += 1
+                            break
+                        i += 1
+                else:
+                    i += 1
+    if removed == 0:
+        return text, 0
+    cleaned = "\n".join(out) + ("\n" if ends_nl else "")
+    return cleaned, removed
 
 
 class Workspace:
@@ -25,6 +95,7 @@ class Workspace:
                 shutil.copytree(self.start, self.work)
             else:
                 self.work.mkdir(parents=True)
+        self.locked = set()  # files an agent may read but never change
         self.original = self.snapshot()
 
     def files(self):
@@ -146,12 +217,18 @@ class Workspace:
         return f"{cleaned} (lines {s}-{last} of {total}):\n" + "\n".join(out) + more
 
     def write(self, path, text):
+        if path in self.locked:
+            return f"{path}: refused, these tests can't be changed"
         if len(text) > MAX_FILE:
             return f"{path}: refused, the file is too long"
+        text, removed = dedupe_imports(path, text)
         self._put(path, text)
-        return f"{path}: saved, {text.count(chr(10)) + 1} lines"
+        note = f"removed {removed} duplicate import(s), " if removed else ""
+        return f"{path}: {note}saved, {text.count(chr(10)) + 1} lines"
 
     def edit(self, path, find, replace):
+        if path in self.locked:
+            return f"{path}: refused, these tests can't be changed"
         if path not in self.files():
             return f"{path}: not changed, there is no such file"
         text = self.read(path)
@@ -164,10 +241,14 @@ class Workspace:
         if n != 1:
             why = "the text to find is not in the file" if n == 0 else f"the text to find appears {n} times"
             return f"{path}: not changed, {why}"
-        self._put(path, text.replace(find, replace, 1))
-        return f"{path}: edited"
+        updated, removed = dedupe_imports(path, text.replace(find, replace, 1))
+        self._put(path, updated)
+        note = f"removed {removed} duplicate import(s), " if removed else ""
+        return f"{path}: {note}edited"
 
     def delete(self, path):
+        if path in self.locked:
+            return f"{path}: refused, these tests can't be changed"
         if path not in self.files():
             return f"{path}: not deleted, there is no such file"
         (self.work / path).unlink()

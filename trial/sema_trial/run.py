@@ -6,9 +6,12 @@ import argparse
 import json
 import pathlib
 import re
+import shutil
 import sys
+import time
 
 from . import android_repo, checks, chorus, real_check_suite, solo, step2
+from . import prompts as P
 from .llm import LLM, Budget, BudgetExhausted, WallClockExceeded
 from .workspace import Workspace
 
@@ -19,7 +22,7 @@ REAL_TASKS = ROOT / "real_tasks"
 # Tokens each arm may write and read, by size of the task. The same for both arms.
 LIMITS = {"small": (12_000, 90_000), "medium": (20_000, 150_000), "large": (32_000, 240_000)}
 ARMS = (
-    "solo", "chorus", "plan_only", "plan_eval", "build_only", "build_from_plan",
+    "solo", "solo_tests", "chorus", "plan_only", "plan_eval", "build_only", "build_from_plan",
     "check_suite", "mix", "real_check_code", "real_check_app",
 )
 
@@ -43,11 +46,56 @@ def all_real_tasks():
     return sorted(p.parent.name for p in REAL_TASKS.glob("*/task.json"))
 
 
+class LiveLog(list):
+    """The log of a try, also written to a file as it grows, so a long try can be read while it works."""
+
+    def __init__(self, path):
+        super().__init__()
+        self.path = path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("", encoding="utf-8")
+
+    def append(self, entry):
+        super().append(entry)
+        with open(self.path, "a", encoding="utf-8") as f:
+            f.write(json.dumps({"at": time.strftime("%H:%M:%S"), **entry}) + "\n")
+
+
+def add_request_tests(task, folder):
+    """Puts the tests written for this request into the project, where the agent can read and run them."""
+    paths = []
+    for src in checks.request_test_files(task):
+        rel = f"{task['run_tests_dir']}/{src.name}"
+        dest = pathlib.Path(folder) / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dest)
+        paths.append(rel)
+    if not paths:
+        raise ValueError(f"{task['id']} has no tests an agent may run")
+    return paths
+
+
+def judge_own_work(task, ws, llm):
+    """Asks the same model, with fresh eyes, if a finished try is right. Used to see if it could
+    pick the right try out of many by itself. It is not told any test result."""
+    diff = ws.diff()
+    if not diff:
+        return {"says": "no", "sure": 100, "why": "nothing was changed"}
+    question = (f"A programmer was asked to change an Android app.\n\nThe request:\n{task['request']}\n\n"
+                f"The whole change, as a diff:\n{diff[:14_000]}\n\nDid the change do what was asked? In a few short "
+                "sentences, walk through what a person sees and taps. Then end with this line, with your own answer in it:\n"
+                "VERDICT: YES or NO, SURE: 0 to 100")
+    text, _ = llm.chat("judge", [{"role": "user", "content": question}], max_tokens=500, think=1000, temperature=0)
+    found = re.findall(r"VERDICT:\W*(YES|NO)\b(?:.*?SURE:\W*(\d+))?", text.upper())
+    says, sure = found[-1] if found else ("UNCLEAR", "")
+    return {"says": says.lower(), "sure": int(sure or 50), "why": text[-1500:]}
+
+
 def run_one(name, arm, seed, url, model, out, work, scale=1.0, max_seconds=None, temperature=0.6,
             can_think=True, label=None, plan_file=None, role_llms=None):
     out_dir = pathlib.Path(out)
     out_dir.mkdir(parents=True, exist_ok=True)
-    log, stats = [], {}
+    log, stats = LiveLog(pathlib.Path(work) / "live" / f"{name}__{arm}__{seed}.jsonl"), {}
 
     if arm in ("check_suite", "real_check_code", "real_check_app"):
         if arm == "check_suite":
@@ -124,20 +172,30 @@ def run_one(name, arm, seed, url, model, out, work, scale=1.0, max_seconds=None,
     work_dir = pathlib.Path(work) / f"{name}-{arm}-{seed}"
     if is_android:
         prepared = android_repo.prepare_android_workspace(task, work_dir)
+        if arm == "solo_tests":
+            task["with_tests"] = add_request_tests(task, prepared)
         ws = Workspace(prepared, prepared)
+        ws.locked = set(task.get("with_tests") or [])
     else:
         ws = Workspace(pathlib.Path(task["dir"]) / "start", work_dir)
-    good = {"snap": None, "ok": False}
+    good = {"snap": None, "ok": False, "best": (0, 0)}
 
-    def keep_good(passed):
+    def keep_good(passed, rank=None):
+        """Keeps the last version that ran. With tests for the request, keeps the one that passes most of them."""
         good["ok"] = passed
-        if passed:
+        if rank is not None:
+            stats.setdefault("test_steps", []).append({"rank": list(rank), "written": budget.written,
+                                                       "seconds": round(time.time() - budget.started)})
+            good["ok"] = rank >= good["best"]
+            if rank >= good["best"] and rank != (0, 0):
+                good["best"], good["snap"] = rank, ws.snapshot()
+        elif passed:
             good["snap"] = ws.snapshot()
 
     valid = True
     try:
         try:
-            if arm == "solo":
+            if arm in ("solo", "solo_tests"):
                 end = solo.run(task, ws, llm, keep_good)
             elif arm == "chorus":
                 end = chorus.run(task, ws, llm, keep_good, stats)
@@ -175,17 +233,29 @@ def run_one(name, arm, seed, url, model, out, work, scale=1.0, max_seconds=None,
         except BudgetExhausted:
             end = "budget used up"
         except WallClockExceeded:
-            end, valid = "the machine was too slow", False
+            # One agent alone is scored as it stands: the time limit is one more cap, the same for both groups.
+            end, valid = ("time used up", True) if arm in ("solo", "solo_tests") else ("the machine was too slow", False)
+        except Exception as e:  # keep the log, so a broken run can be read
+            end, valid = f"the test rig broke: {type(e).__name__}: {e}"[:400], False
 
         if arm != "plan_only" and not good["ok"] and good["snap"] is not None:
             ws.restore(good["snap"])  # same rule for both arms: fall back to the last version that ran
-            end += ", went back to the last version that ran"
+            end += ", went back to the " + ("best version" if arm == "solo_tests" else "last version that ran")
 
         if arm == "plan_only":
             ok_plan = bool(stats.get("plan_valid"))
             score = {"passed": 1 if ok_plan else 0, "total": 1, "results": []}
         else:
             score = checks.hidden(task, ws.work)
+            if is_android and checks.request_test_files(task):
+                judge_log = []
+                try:
+                    stats["request_tests"] = checks.android_request_tests(task, ws.work)
+                    stats["own_verdict"] = judge_own_work(task, ws, LLM(url, Budget(20_000, 120_000), seed=seed, log=judge_log,
+                                                                        can_think=can_think, model_name=model))
+                except Exception as e:
+                    stats["own_verdict"] = {"says": "unclear", "sure": 0, "why": f"{type(e).__name__}: {e}"[:300]}
+                stats["judge_log"] = judge_log
     finally:
         if is_android:
             checks.stop_gradle_daemon(ws.work)

@@ -225,6 +225,8 @@ The live app check and existing tests found these problems:
 Fix them, then write <done/>."""
 
 NOTHING = "Nothing was changed. Use the tags to change files, or write <done/> if the work is finished."
+LOOKED_ENOUGH = ("You have looked around for a while and changed nothing. Decide now how you will do it, "
+                 "then make the change with the tags.")
 CUT = "Your reply was cut off because it was too long. Parts with complete tags were saved. Continue with smaller pieces."
 
 
@@ -259,6 +261,26 @@ def show_files(ws, paths=None, limit=30000):
     others = [f for f in every if f not in chosen]
     head = "The project's files:\n" + "\n".join(out)
     return head + ("\nOther files: " + ", ".join(others) if others else "")
+
+
+def changes_so_far(ws, limit=12_000):
+    """What the agent has changed. Android projects are too big to show whole, so without this an
+    agent that starts a new page has no idea what it already did."""
+    diff = ws.diff()
+    if not diff:
+        return "You have not changed any file yet."
+    if len(diff) > limit:
+        diff = diff[:limit] + "\n... (cut, there is more)"
+    return "Your changes so far, as a diff:\n" + diff
+
+
+def request_tests(task):
+    """Told only to the group that gets tests it can run."""
+    if not task.get("with_tests"):
+        return ""
+    return ("\n\nTests for this request are already in the project: " + ", ".join(task["with_tests"]) + "\n"
+            "They use the app like a person would. They run after every change, and you are told in plain words which "
+            "ones fail and why. You can read them but not change them. The work is finished when all of them pass.")
 
 
 def system(template, task):

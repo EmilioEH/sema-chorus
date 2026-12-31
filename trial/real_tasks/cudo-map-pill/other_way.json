@@ -1,0 +1,15 @@
+{
+  "about": "A second right answer, written to prove the tests don't depend on how the real change was made: the button sits on the drawing, and the map remembers for itself.",
+  "edits": [
+    {
+      "file": "app/src/main/java/com/emilioeh/cudo/ui/MiniMap.kt",
+      "find": "    val scheme = MaterialTheme.colorScheme\n    val colors = LocalCanvasColors.current\n",
+      "replace": "    val saved = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences(\"little_map\", 0)\n    val away = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(saved.getBoolean(\"away\", false)) }\n    fun put(value: Boolean) {\n        away.value = value\n        saved.edit().putBoolean(\"away\", value).apply()\n    }\n    if (away.value) {\n        Chrome(modifier, shape = RoundedCornerShape(24.dp)) {\n            Box(\n                Modifier.width(72.dp).height(48.dp).clickable(role = Role.Button) { put(false) }\n                    .semantics { contentDescription = \"Unfold the map\" },\n                contentAlignment = Alignment.Center,\n            ) { Text(\"Map\") }\n        }\n        return\n    }\n    val scheme = MaterialTheme.colorScheme\n    val colors = LocalCanvasColors.current\n"
+    },
+    {
+      "file": "app/src/main/java/com/emilioeh/cudo/ui/MiniMap.kt",
+      "find": "                drawRect(colors.chromeContent, viewAt, viewSize, style = Stroke(1.5.dp.toPx()))\n            }\n",
+      "replace": "                drawRect(colors.chromeContent, viewAt, viewSize, style = Stroke(1.5.dp.toPx()))\n            }\n            Box(\n                Modifier.align(Alignment.TopEnd).size(32.dp).clickable(role = Role.Button) { put(true) }\n                    .semantics { contentDescription = \"Fold the map\" },\n                contentAlignment = Alignment.Center,\n            ) { Text(\"–\") }\n"
+    }
+  ]
+}

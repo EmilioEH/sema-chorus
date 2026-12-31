@@ -32,7 +32,8 @@ def plan(run, models, all_tasks, all_real_tasks=None):
             used[builder_model] = {k: models[builder_model][k] for k in ("file", "url", "bytes")}
         for rm in role_models.values():
             used[rm] = {k: models[rm][k] for k in ("file", "url", "bytes")}
-        for s in range(1, part["repeats"] + 1):
+        first = part.get("first_seed", 1)
+        for s in range(first, first + part["repeats"]):
             for arm in arms:
                 if arm == "check_suite":
                     jobs.append({
@@ -80,5 +81,6 @@ if __name__ == "__main__":
     std_tasks = sorted(p.parent.name for p in (ROOT / "tasks").glob("*/task.json"))
     real_tasks = sorted(p.parent.name for p in (ROOT / "real_tasks").glob("*/task.json")) if (ROOT / "real_tasks").is_dir() else []
     jobs, used = plan(run, models, std_tasks, real_tasks)
-    for key, value in {"jobs": json.dumps(jobs), "models": json.dumps(used), "name": run["name"], "llama": run["llama_cpp"]}.items():
+    for key, value in {"jobs": json.dumps(jobs), "models": json.dumps(used), "name": run["name"], "llama": run["llama_cpp"], "parallel": run.get("parallel", 16),
+                       "live": run.get("live_branch", ""), "seconds": run.get("max_seconds", 18900)}.items():
         print(f"{key}={value}")
