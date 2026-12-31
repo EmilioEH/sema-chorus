@@ -21,7 +21,7 @@ Then write the plan as JSON:
   "goal": what is different after this step. One sentence.
   "file": as it is written above.
   "first", "last": the lines that the helper writes anew, both included, by the numbers above. A whole piece of code that stands by itself, like a whole if, loop or call, 3 to 40 lines. The fewer, the surer. Two places far apart are two steps, even in the same file.
-  "change": what to do there, 2 to 6 short sentences. The real names from the code, the new names, the exact values. Say what stays. Decide everything, never leave it open with "or" or "if needed": the helper takes the wrong one. Say it as a change to these lines, don't write the finished code. When something looks quite different in a new state, don't wrap the old code: put the new look in front of it, as "if (state) {{ the new look; return }}", so that the old code stays as it is.
+  "change": what to do there, 2 to 6 short sentences. The real names from the code, the new names, the exact values. For something new to tap also the words on it or its contentDescription, which say what a tap does there. Say what stays. Decide everything, never leave it open with "or" or "if needed": the helper takes the wrong one. Say it as a change to these lines, don't write the finished code. When something looks quite different in a new state, don't wrap the old code: put the new look in front of it, as "if (state) {{ the new look; return }}", so that the old code stays as it is.
 
 This is how good a plan has to be. It is from another app, for the wish "I want to turn the ticking off":
 {example}"""
@@ -177,7 +177,7 @@ def in_front(s):
         return s
     also = [x.strip() for x in re.split(r"(?<=[\w)\"][.;]) ", s["change"]) if not re.search(r"\b(wrap|condition|original|existing|old)\b", x, re.I) and new[2] not in x]
     return {**s, "insert": True, "last": s["first"], "goal": f"When {new[1]} is true there is a new look, in front of the old code.", "change": f"Your new lines are one block: if ({new[1]}) {{ ... return }}. "
-                                               f"In there {new[2].strip()}. " + " ".join(also) + " Its last line is return."}
+                                               f"In there {new[2].strip()}. " + " ".join(also) + " What can be tapped in it has a contentDescription that says what the tap brings back. The last line of the block is return."}
 
 
 def as_job(task, d):
