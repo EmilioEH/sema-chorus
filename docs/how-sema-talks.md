@@ -49,11 +49,14 @@ Since December 30, 2026. Emilio on build 120: "sema just seems kinda dumb and un
 
 - The question comes from the whole chat, with corrections in it. "No not a small app. A big app." is about the app you two talked about.
 - A small question gets one search, and a second one in other words when the first pages miss it. Every sentence is checked against the pages by itself. What holds stays, the rest goes.
-- A big question, or "take your time", "look at a few sources", "make some notes": three searches, up to four notes from each page, each note checked against its page, and an answer written from the notes that held. The notes stay on the phone, under the answer and in Projects.
+- Since December 31, 2026 every search starts from what you are after, not from keywords. Emilio: it "seems to just type in keywords and really miss the intent and breadth". Sema writes the goal in a sentence and the one to four questions that a good answer settles. All of it goes into one search, so the pages fit the goal.
+- Then it writes one answer from all the pages, checks every line against them, and asks of each question whether it is settled. What is still open gets its own search. For a big question it also looks for what you would run into next. What stays open is said at the end.
+- A big question leaves notes: every line with the page it came from. They stay on the phone, under the answer and in Projects.
+- How well it does is counted: `SearchCheck.kt` asks 36 questions on the live web, and `searches.json` says what a good answer to each has to cover. A person reads the answers, the model doesn't grade itself.
 - When the pages don't settle it, Sema says so. What it knows itself comes after that, marked as from memory. Prices, dates and news never come from memory.
 - Sema never says that it read something when it didn't.
 - The panel behind the pearl says where every answer came from. Code sets that, not the model: "3 pages", "your notes", "the forecast", "from memory, not checked".
-- Only search words leave the phone, and only after the private filter has read them.
+- Only search words and a sentence that Sema writes about what they are for leave the phone, and only after the private filter has read both. Never your own message.
 - While Sema works, one small label under the pearl says what goes on, and the chat shows only dots. Nothing about the work stays under an answer. Emilio on build 149, December 30, 2026: "I don't want see how under each message. I want just some text indicator of work under sema pearl."
 
 ## When the talk is about Sema itself

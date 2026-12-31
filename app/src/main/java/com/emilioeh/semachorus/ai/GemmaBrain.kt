@@ -128,7 +128,7 @@ class GemmaBrain(
             if (world.chat.lastOrNull { it.id < said.id && !it.mine }?.text == Lookup.WHAT && Gist.hasSubject(said.text) && !Agreed.saysNew(said.text) && !Moods.isHard(said.text) && Fixed.drops(said.text).not()) lookUp(said.copy(text = if (Lookup.wants(said.text) || Prompts.isQuestion(said.text)) said.text else "Look up ${said.text}"), world, must = true)?.let { return it }
             Lookup.withPlace(said, world)?.let { asked -> lookUp(said.copy(text = asked), world, must = true)?.let { return it } }
             val must = Lookup.wants(said.text) || deep || asks && Lookup.isFresh(said.text)
-            if (!Explain.goesOn(said, world) && (if (fact) !world.names(said.text) && !inHere.containsMatchIn(said.text) && (Lookup.isHowTo(said.text) || !Truth.means(said, world)) else !aboutTheApp(said, world) && !Truth.asksForNews(said.text)) && (!Moods.isOpinion(said.text) || fact && Lookup.asksWorth(said.text)) && !Moods.isIdea(said.text) && (must || Lookup.narrows(said, world) || asks && world.settings.online != false && fact))
+            if (!Explain.goesOn(said, world) && (if (fact) !world.names(said.text) && !inHere.containsMatchIn(said.text) && (Lookup.isHowTo(said.text) || !Truth.means(said, world)) else !aboutTheApp(said, world) && !Truth.asksForNews(said.text)) && (!Moods.isOpinion(said.text) && !Moods.isIdea(said.text) || fact && Lookup.asksWorth(said.text)) && (must || Lookup.narrows(said, world) || asks && world.settings.online != false && fact))
                 lookUp(said, world, must)?.let { return it }
         }
         // Made-up work never looks real. The model may say it its own way, as long as it says it.
@@ -367,16 +367,19 @@ class GemmaBrain(
         if (Private.safe(said.text, said, world) == null && !Private.canLeaveOut(said, world)) return if (must) Reply(Lookup.PRIVATE) else null
         if (world.settings.online == null) return Reply(Lookup.ASK, listOf(Lookup.YES, Lookup.NO), Does.AskOnline)
         val known = Research.goesOn(said, world)
-        if (known != null || Research.wants(said.text)) return research(said, world, look, known)
-        // The question is the one from the whole chat. "No not a small app. A big app." says nothing by itself.
-        steps.begin(What.WORDS)
+        // What you're after comes first, from the whole chat, and then what a good answer to that has to settle. "No not a small
+        // app. A big app." says nothing by itself, and keywords alone lose what it was for.
+        val deep = known != null || Research.wants(said.text)
+        steps.begin(What.SPLIT)
+        val raw = talker.say(Research.plan(said, world, known, if (deep) 4 else 3), if (deep) 260 else 210, .2f, said.seed); note("[plan: ${Research.planned(raw).replace("\n", " / ")}]")
         val talked = world.chat.any { it.id < said.id && it.mine }
-        val raw = talker.say(Research.meant(said, world), 90, .2f, said.seed)
-        val meant = Research.read(raw, Research.theirs(said, world))
-        val question = meant?.question?.takeIf { talked } ?: said.text
+        val meant = Research.read(raw, Research.theirs(said, world)) ?: Research.read(talker.say(Research.meant(said, world), 90, .2f, said.seed), Research.theirs(said, world))
+        val question = meant?.question?.takeIf { talked || meant.parts.size > 1 } ?: said.text
+        if (question != said.text) steps.end("“$question”")
+        // More than one thing to settle: many pages at once, and a second look for what is still missing.
+        if (meant != null && (meant.parts.size > 1 || deep)) wide(said, world, look, meant, known, deep)?.let { return it }
         val pick = meant?.parts?.first()?.words ?: chosen ?: Prompts.clean(talker.say(Lookup.words(said, world), 40, .2f, said.seed)).lines().first()
-        note("[meant: ${Prompts.clean(raw).replace("\n", " / ")}]"); if (question != said.text) steps.end("“$question”")
-        if (meant != null && Research.isBig(question) && !Lookup.isFresh(question)) return research(said, world, look, null)
+        val aim = Private.aim(meant?.goal, said, world, listOfNotNull(meant?.parts?.first()?.words))
         val words = Private.safe(pick, said, world) ?: chosen?.let { Private.safe(it, said, world) } ?: run { note("[kept in: $pick]"); return if (must) Reply(Lookup.PRIVATE) else null }
         // "Should I cover the grill", right after "is it gonna rain tomorrow", once got the weather in Amsterdam.
         if (Lookup.needsPlace(words)) return if (must) Reply(Lookup.WHERE) else null
@@ -388,7 +391,7 @@ class GemmaBrain(
             while (next != null) {
                 val now = next; next = null; tried += now
                 note("[looked up: $now]"); looking(now); steps.begin(What.SEARCH, now)
-                val found = try { searched(look, now).filter { f -> Lookup.site(f.address).isNotEmpty() && pages.none { it.address == f.address } } } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work")
+                val found = try { searched(look, now, aim).filter { f -> Lookup.site(f.address).isNotEmpty() && pages.none { it.address == f.address } } } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work")
                     if (pages.isEmpty()) return if (must) Reply(if ("too many" in e.message.orEmpty()) Lookup.BUSY else Lookup.OFFLINE) else null else break }
                 val fitting = Lookup.about(found, question); val read = Lookup.best(fitting, asked, now)
                 val here = read.ifEmpty { found.take(3) }.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) }; pages += here
@@ -499,69 +502,70 @@ class GemmaBrain(
     }
 
     /**
-     * Looks into something properly: the question in parts, a search for each, notes from every page, and an answer from
-     * the notes that held. See [Research]. The notes stay with the answer, so you can open them.
+     * Looks at something from several sides. One search goes out with what it is for and a few different words, and the
+     * answer is written from all the pages at once, line by line checked against them. Then comes the list of what a good
+     * answer has to settle: what is still open gets a search of its own. The lines stay as notes, so you can open them.
+     *
+     * Until December 31, 2026 every page got its own notes first. That took minutes, and still everything hung on three
+     * searches that were fixed before the first page was read.
      */
-    private suspend fun research(said: Msg, world: World, look: Looker, more: Study?): Reply? {
-        steps.begin(What.SPLIT)
-        val raw = talker.say(Research.split(said, world, more), 190, .2f, said.seed); note("[split: ${Prompts.clean(raw).replace("\n", " / ")}]")
-        val meant = Research.read(raw, Research.theirs(said, world)) ?: Research.read(talker.say(Research.meant(said, world), 90, .2f, said.seed), Research.theirs(said, world)) ?: return Reply(Gist.ASK_BACK)
-        val question = meant.question; steps.end("“$question”")
-        // "Look at a few sources", right after an answer from two of them: that goes on with the same notes, on new pages.
-        val known = more ?: Research.last(said, world, 6)?.takeIf { it.text == null && Research.same(it.question, question) }
-        val parts = meant.parts.take(3).mapNotNull { p -> Private.safe(p.words, said, world)?.takeIf { Gist.hasSubject(it) && !Lookup.needsPlace(it) }?.let { p.copy(words = it) } ?: null.also { note("[kept in: ${p.words}]") } }
-        if (parts.isEmpty()) return Reply(Lookup.PRIVATE)
-        val points = known?.points.orEmpty().toMutableList(); val fresh = mutableListOf<Point>(); val missing = mutableListOf<String>()
-        val seen = points.map { it.page.address }.toMutableSet(); var gone: java.io.IOException? = null; var failed = 0; var pages = 0
-        // Somebody who uses the trade words gets the notes with trade words.
-        val hard = mutableListOf<Pair<Point, Float>>(); val plainly = !Research.speaksTrade(said.text)
-        try {
-            for (p in parts) {
-                looking(p.words); steps.begin(What.SEARCH, p.words); note("[looked up: ${p.words}]")
-                val found = try { searched(look, p.words) } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work"); gone = e; failed++; continue }
-                val asked = said.copy(text = "$question ${p.what}")
-                val read = Lookup.about(Lookup.order(found), question).filter { Lookup.site(it.address).isNotEmpty() && it.address !in seen && (Research.isOn(it, question) || false.also { _ -> note("[about something else: ${Lookup.site(it.address)}]") }) }.distinctBy { Lookup.site(it.address) }.take(4)
-                steps.end(if (read.isEmpty()) "Nothing new came back" else "Found ${read.size} to read", pages = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) })
-                var good = 0
-                for (f in Lookup.best(read, asked, p.words, Research.PER_PAGE)) {
-                    if (good == 2 || pages >= Research.PAGES + 3) break
-                    val page = WebPage(f.title.ifBlank { Lookup.site(f.address) }, f.address); seen += f.address; pages++
-                    val got = noteDown(said, f, question, p.what, points + fresh, more?.points, plainly); val held = got.held; hard += got.hard.map { (t, clear) -> Point(t, page, p.what) to clear }
-                    fresh += held.map { Point(it, page, p.what) }; if (held.isNotEmpty()) good++
-                    steps.end(when { held.isEmpty() -> if (got.hard.isNotEmpty()) "It's written for experts" else if (more != null && got.wrote > 0) "Nothing new in it" else "Nothing in it that helps"; held.size == 1 -> "Wrote down one thing"; else -> "Wrote down ${held.size} things" }, pages = listOf(page))
-                }
-                if (good == 0 && hard.none { it.first.part == p.what }) missing += p.what
-            }
-        } finally { looking(null) }
-        // Only pages for experts came back. Then the plainest of their notes are better than none.
-        if (fresh.size < 4) fresh += hard.sortedByDescending { it.second }.take(4 - fresh.size).map { it.first }
-        points += fresh
-        if (fresh.isEmpty()) when {
-            // One search that fails is no reason to say there's no internet, when the others came back.
-            gone != null && failed == parts.size -> Reply(if ("too many" in gone.message.orEmpty()) Lookup.BUSY else Lookup.OFFLINE)
-            more != null -> Reply(if (pages == 0) "I searched again, and only pages I had already read came back. Want one part of it in more detail? Tell me which." else "I read ${if (pages == 1) "one more page" else "$pages more pages"}, and they say what I already told you. So that seems to be the gist of it. Want one part of it in more detail? Tell me which.", from = Lookup.from(pages), searched = parts.joinToString("”, “") { it.words })
-            known == null -> byHeart(said, world, question) ?: Reply(Lookup.NOTHING, searched = parts.joinToString("”, “") { it.words })
-            else -> null
-        }?.let { return it }
-        // What is new comes first, because that is what you asked for.
-        val use = Research.everyday(if (more != null) fresh else fresh + known?.points.orEmpty(), "$question ${said.text}", 5) { it.text }.take(Research.POINTS); val pagesUsed = use.map { it.page }.distinctBy { it.address }
-        val sheet = use.map { Found(it.page.title, it.page.address, it.text) }
-        var out: String? = null; var spare: List<String> = emptyList()
-        for (n in 0..1) {
-            steps.begin(What.WRITE)
-            val lines = Research.lines(Prompts.clean(talker.say(Research.answer(question, use, Lookup.day(now()), said.text + (said.again?.let { a -> " (They asked for another try. Last time you said: ${Prompts.plain(a, 300)})" } ?: ""), more?.points.orEmpty()), Research.MOST, if (n == 0) .4f else .2f, said.seed + n * 31))).filter { Manners.broken(it) == null }
-            steps.end(); steps.begin(What.COMPARE)
-            val kept = lines.filter { l -> if (Research.isHead(l)) return@filter true; val bare = if (Research.isPoint(l)) l.substringAfter(' ') else l
-                (Lookup.numbersHold(bare, said.copy(text = "$question ${said.text}"), sheet) && !Pretend.toHaveRead(bare) && talker.choose(Research.backed(use, question, bare), "AB")[0].also { note("[line %.2f".format(it) + ": $l]") } >= Research.BACKED).also { if (!it) note("[left out: $l]") } }
-            steps.end(when { kept.size == lines.size -> "My notes say all of it"; kept.isEmpty() -> "My notes don't say that, so I'm not sending it"; else -> "Left out ${lines.size - kept.size} of ${lines.size} lines that my notes don't back up" }, lines.filter { it !in kept }.joinToString("\n").ifBlank { null })
-            val easy = Research.everyday(kept.filter(Research::isPoint), "$question ${said.text}", 3) { it }.let { e -> kept.filter { !Research.isPoint(it) || it in e } }.also { if (it.size < kept.size) note("[trade words: ${(kept - it.toSet()).joinToString(" / ")}]") }
-            if (easy.size > spare.size) spare = easy
-            // Mostly trade words: once more, before you get that.
-            if (n == 0 && easy.size < kept.size && easy.size * 2 < lines.size) continue
-            if (kept.count(Research::isPoint) >= 2 && kept.size * 3 >= lines.size * 2) { out = Research.put(easy, missing); break }
+    private suspend fun wide(said: Msg, world: World, look: Looker, meant: Meant, known: Study?, deep: Boolean): Reply? {
+        val goal = meant.goal ?: meant.question; val aim = Private.aim(goal, said, world, meant.parts.map { it.words }); val today = Lookup.day(now())
+        val parts = meant.parts.take(if (deep) 4 else 3).mapNotNull { p -> Private.safe(p.words, said, world)?.takeIf { Gist.hasSubject(it) && !Lookup.needsPlace(it) }?.let { p.copy(words = it) } ?: null.also { note("[kept in: ${p.words}]") } }
+        if (parts.isEmpty()) return if (meant.parts.any { Private.safe(it.words, said, world) == null }) Reply(Lookup.PRIVATE) else null
+        val had = known?.points.orEmpty(); val seen = had.map { it.page.address }.toMutableSet(); val tried = mutableListOf<String>()
+        fun page(f: Found) = WebPage(f.title.ifBlank { Lookup.site(f.address) }, f.address)
+        /** The pages of one search that are about the thing itself and weren't read yet. */
+        suspend fun get(words: String, why: String?, more: List<String>): List<Found> {
+            tried += listOf(words) + more; looking(words); steps.begin(What.SEARCH, words); note("[looked up: ${(listOf(words) + more).joinToString(" + ")} | for: ${why ?: "the words alone"}]")
+            val found = Lookup.order(searched(look, words, why, more)).filter { Lookup.site(it.address).isNotEmpty() && it.address !in seen }
+            val named = parts.flatMap { Lookup.about(found, it.what) }.distinctBy { it.address }.let { n -> found.filter { it in n } }
+            return named.filter { f -> (Research.isOn(f, "$goal $words") || false.also { note("[about something else: ${Lookup.site(f.address)}]") }) }.distinctBy { Lookup.site(it.address) }
+                .also { f -> steps.end(if (f.isEmpty()) "Nothing new came back" else "Found ${f.size} to read" + (why?.let { ". Told the search what it's for: “$it”" } ?: ""), pages = f.map(::page)) }
         }
-        val text = out ?: if (spare.count(Research::isPoint) >= 3) Research.put(spare, missing) else Research.plainly(question, fresh)
-        return Reply(Lookup.safely(text), searched = parts.joinToString("”, “") { it.words }, pages = pagesUsed, from = Lookup.from(pagesUsed.size), study = Study(known?.id ?: 0, question, points, missing))
+        try {
+            val first = try { get(parts[0].words, aim, parts.drop(1).map { it.words }) } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work"); return Reply(if ("too many" in e.message.orEmpty()) Lookup.BUSY else Lookup.OFFLINE) }
+            val asked = said.copy(text = "$goal ${parts.joinToString(" ") { it.what }} ${said.text}"); val plainly = !Research.speaksTrade(said.text)
+            /** The lines of [text] that the pages back up. A line that says too much keeps the sentences that hold. */
+            suspend fun checked(text: String, sheet: String, from: List<Found>): List<String> = Research.lines(text).filter { Manners.broken(it) == null && !Research.saysNothing(it) }.mapNotNull { l ->
+                if (Research.isHead(l)) return@mapNotNull null
+                suspend fun holds(t: String) = (if (!Lookup.numbersHold(t, asked, from) || Pretend.toHaveRead(t)) 0f else talker.choose(Research.says(sheet, goal, t), "AB")[0]).also { note("[line %.2f".format(it) + ": $t]") }
+                val mark = Regex("^(• |\\d+\\. )").find(l)?.value.orEmpty(); val rest = l.removePrefix(mark)
+                if (holds(rest) >= Research.SAYS) l else Lookup.held(rest) { one -> holds(one) >= Lookup.HOLDS }.takeIf { it.length > 30 && it != rest }?.let { mark + it }
+            }
+            var lines = emptyList<String>(); val used = mutableListOf<Found>()
+            if (first.isNotEmpty()) {
+                val sheet = Research.sheet(first); used += first; val way = Research.isWay(goal, parts.map { it.what })
+                for (n in 0..1) {
+                    steps.begin(What.WRITE)
+                    val wrote = Prompts.clean(talker.say(Research.wide(sheet, goal, parts.map { it.what }, today, said.text + (said.again?.let { a -> " (They asked for another try. Last time you said: ${Prompts.plain(a, 300)})" } ?: ""), way), 330, if (n == 0) .3f else .15f, said.seed + n * 31))
+                    steps.end(); steps.begin(What.COMPARE); val all = Research.lines(wrote); val kept = checked(wrote, sheet, first)
+                    steps.end(when { kept == all -> "The pages say all of it"; kept.isEmpty() -> "The pages don't say that, so I'm not sending it"; else -> "Left out what the pages don't say" }, all.filter { it !in kept }.joinToString("\n").ifBlank { null })
+                    val easy = if (plainly) Research.everyday(kept, "$goal ${said.text}", 3) { it } else kept
+                    if (easy.size > lines.size) lines = easy
+                    if (lines.size >= 3 || lines.isNotEmpty() && all.size <= 2) break
+                }
+            }
+            // What is still open? The list was made before the first page was read, so this can't be talked away.
+            val open = mutableListOf<String>(); val end = lines.lastOrNull()?.takeIf { it.startsWith("I'd ") || it.startsWith("I’d ") }; if (end != null) lines = lines.dropLast(1)
+            val gaps = parts.filter { p -> lines.isEmpty() || (talker.choose(Research.settles(lines.joinToString("\n"), p.what), "AB")[0].also { note("[settles %.2f".format(it) + ": ${p.what}]") } < Research.SETTLES) }
+            seen += used.map { it.address }
+            for (p in gaps.take(if (deep) 3 else 2)) {
+                val found = try { get(p.words, Private.aim("$goal Right now: ${p.what}", said, world) ?: aim, emptyList()) } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work"); continue }
+                if (found.isEmpty()) { open += p.what; continue }
+                steps.begin(What.PAGE, Lookup.site(found[0].address)); val sheet = Research.sheet(found)
+                val wrote = Prompts.clean(talker.say(Research.gap(sheet, goal, p.what, today), 110, .2f, said.seed))
+                val new = if (Research.saysNothing(wrote)) emptyList() else checked(wrote, sheet, found).take(1).map { if (Research.isPoint(it)) it else "• $it" }.filter { l -> lines.none { Research.same(it, l) } && (!plainly || !Research.isTrade(l, "$goal ${said.text}")) }
+                steps.end(if (new.isEmpty()) "Nothing in it that helps" else "Found what was missing", thought = wrote.takeIf { new.isEmpty() }, pages = found.map(::page))
+                if (new.isEmpty()) open += p.what else { lines = lines + new.map { l -> if (lines.any { it.firstOrNull()?.isDigit() == true && Research.isPoint(it) }) "9. " + l.substringAfter(' ') else l }; used += found; seen += found.map { it.address } }
+            }
+            if (lines.isEmpty()) return if (known != null) Reply("I searched again, and found nothing that goes further than what I told you. Want one part of it in more detail? Tell me which.", searched = tried.joinToString("”, “"), from = Lookup.from(used.size.coerceAtLeast(1)))
+                else byHeart(said, world, goal)?.copy(searched = tried.joinToString("”, “")) ?: Reply(Lookup.nothing(used.take(3).map(::page)), searched = tried.joinToString("”, “"), pages = used.take(3).map(::page))
+            val points = lines.map { l -> Research.source(l, used).let { f -> Point(Research.bare(l), page(f), parts.maxByOrNull { p -> Regex("[\\p{L}]{4,}").findAll(p.what.lowercase()).count { it.value in l.lowercase() } }?.what.orEmpty()) } }
+            val pages = points.map { it.page }.distinctBy { it.address }
+            val text = Research.put(lines + listOfNotNull(end), emptyList()) + (if (open.none { it.isNotBlank() }) "" else "\n\nWhat I couldn't find: ${open.joinToString(" ")}")
+            return Reply(Lookup.safely(Lookup.onlyThere(goal, text, used)), searched = tried.joinToString("”, “"), pages = pages, from = Lookup.from(pages.size), study = Study(known?.id ?: 0, meant.question, had + points, open))
+        } finally { looking(null) }
     }
 
     /** The answer that is being written is about Sema itself, so nothing gets looked up for it. */
@@ -573,34 +577,33 @@ class GemmaBrain(
         if (world.settings.online == false) return null
         if (world.settings.online == null) return Reply(Lookup.ASK, listOf(Lookup.YES, Lookup.NO), Does.AskOnline)
         steps.begin(What.SPLIT)
-        val raw = talker.say(Learn.split(said, world), 130, .2f, said.seed); note("[to learn: ${Prompts.clean(raw).replace("\n", " / ")}]")
+        val raw = talker.say(Learn.split(said, world), 130, .2f, said.seed); note("[to learn: ${Research.planned(raw).replace("\n", " / ")}]")
         val meant = Research.read(raw) ?: return null; val question = meant.question; steps.end("“$question”")
         val parts = meant.parts.take(2).mapNotNull { p -> Private.safe(p.words, said, world)?.takeIf { Gist.hasSubject(it) }?.let { p.copy(words = it) } }.ifEmpty { return null }
-        val points = mutableListOf<Point>(); val seen = mutableSetOf<String>(); var pages = 0; var gone: java.io.IOException? = null; var failed = 0
+        val aim = Private.aim(question, said, world); val searched = parts.joinToString("”, “") { it.words }; val kept = mutableListOf<Pair<String, Found>>(); val read = mutableListOf<Found>(); var gone: java.io.IOException? = null
         try {
-            for (p in parts) {
-                looking(p.words); steps.begin(What.SEARCH, p.words); note("[looked up: ${p.words}]")
-                val found = try { searched(look, p.words) } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work"); gone = e; failed++; continue }
-                val read = Lookup.order(found).filter { Lookup.site(it.address).isNotEmpty() && it.address !in seen }.distinctBy { Lookup.site(it.address) }.take(4)
-                steps.end(if (read.isEmpty()) "Nothing new came back" else "Found ${read.size} to read", pages = read.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) })
-                for (f in Lookup.best(read, said.copy(text = "$question ${p.what}"), p.words, Research.PER_PAGE).take(Learn.PAGES / 2)) {
-                    val page = WebPage(f.title.ifBlank { Lookup.site(f.address) }, f.address); seen += f.address; pages++
-                    val held = noteDown(said, f, question, p.what, points).held.filter { one -> !Learn.isCode(one) && talker.choose(Learn.canUse(one), "AB")[0].also { note("[can use %.2f".format(it) + ": $one]") } >= Learn.USE }
-                    points += held.map { Point(it, page, p.what) }; steps.end(when { held.isEmpty() -> "Nothing in it that I can use"; held.size == 1 -> "Wrote down one thing"; else -> "Wrote down ${held.size} things" }, pages = listOf(page))
-                }
+            // Both sides in one search first. When that gives too little, each side by itself.
+            for (now in listOf(parts) + parts.map { listOf(it) }) {
+                if (kept.size >= 2) break
+                val p = now[0]; looking(p.words); steps.begin(What.SEARCH, p.words); note("[looked up: ${now.joinToString(" + ") { it.words }}]")
+                val found = try { searched(look, p.words, aim, now.drop(1).map { it.words }) } catch (e: java.io.IOException) { note("[${e.message}]"); steps.end("That didn't work"); gone = e; break }
+                val new = Lookup.order(found).filter { f -> Lookup.site(f.address).isNotEmpty() && read.none { it.address == f.address } }.distinctBy { Lookup.site(it.address) }; read += new
+                steps.end(if (new.isEmpty()) "Nothing new came back" else "Found ${new.size} to read" + (aim?.let { ". Told the search what it's for: “$it”" } ?: ""), pages = new.map { WebPage(it.title.ifBlank { Lookup.site(it.address) }, it.address) }); if (new.isEmpty()) continue
+                val sheet = Research.sheet(new); steps.begin(What.WRITE)
+                val lines = Learn.lines(talker.say(Learn.fromPages(sheet, question, now.map { it.what }), 150, .3f, said.seed)).filter { Manners.broken(it) == null && !Research.saysNothing(it) }
+                steps.end(); steps.begin(What.COMPARE)
+                val good = lines.filter { l -> Lookup.numbersHold(l, said, new) && talker.choose(Research.says(sheet, question, l), "AB")[0].also { note("[rule %.2f".format(it) + ": $l]") } >= Research.SAYS && talker.choose(Learn.canUse(l), "AB")[0].also { note("[can use %.2f".format(it) + ": $l]") } >= Learn.USE }
+                kept += good.filter { l -> kept.none { Research.same(it.first, l) } }.map { it to Research.source(it, new) }
+                steps.end(when { good.isEmpty() -> "Nothing in it that I can use"; good.size == lines.size -> "The pages say all of it"; else -> "I left out what the pages don't say, or what I can't use" }, lines.filter { it !in good }.joinToString("\n").ifBlank { null })
             }
         } finally { looking(null) }
-        val searched = parts.joinToString("”, “") { it.words }
-        if (points.isEmpty()) return if (gone != null && failed == parts.size) Reply(if ("too many" in gone.message.orEmpty()) Lookup.BUSY else Lookup.OFFLINE) else Reply(Learn.EMPTY, searched = searched, from = Lookup.from(pages))
-        steps.begin(What.WRITE); val lines = Learn.lines(talker.say(Learn.rules(points, question), 130, .3f, said.seed)).filter { Manners.broken(it) == null }
-        steps.end(); steps.begin(What.COMPARE)
-        val rules = lines.filter { l -> talker.choose(Research.backed(points, question, l), "AB")[0].also { note("[rule %.2f".format(it) + ": $l]") } >= Research.BACKED }.ifEmpty { points.take(3).map { it.text } }
-        steps.end(if (lines.isNotEmpty() && rules.size == lines.size) "My notes say all of it" else "I left out what my notes don't say", lines.filter { it !in rules }.joinToString("\n").ifBlank { null })
+        if (kept.isEmpty()) return if (gone != null && read.isEmpty()) Reply(if ("too many" in gone.message.orEmpty()) Lookup.BUSY else Lookup.OFFLINE) else Reply(Learn.EMPTY, searched = searched, from = Lookup.from(read.size.coerceAtLeast(1)))
+        val rules = kept.map { it.first }.take(4); val points = kept.map { (l, f) -> Point(l, WebPage(f.title.ifBlank { Lookup.site(f.address) }, f.address)) }
         val craft = Learn.isCraft(question); val used = points.map { it.page }.distinctBy { it.address }
         return Reply(Learn.learned(rules, craft, Learn.lead(said, said.id), world.chat.takeLast(8).any { !it.mine && Learn.STILL in it.text }), searched = searched, pages = used, from = Lookup.from(used.size), study = Study(0, question, points, rules = rules, craft = craft))
     }
 
-    private suspend fun searched(look: Looker, words: String): List<Found> { val from = System.nanoTime(); try { return try { look.find(words) } catch (e: java.io.IOException) { if ("too many" !in e.message.orEmpty()) throw e; kotlinx.coroutines.delay(BREATH); look.find(words) } } finally { clock.search += System.nanoTime() - from } }
+    private suspend fun searched(look: Looker, words: String, aim: String? = null, more: List<String> = emptyList()): List<Found> { val from = System.nanoTime(); try { return try { look.find(words, aim, more) } catch (e: java.io.IOException) { if ("too many" !in e.message.orEmpty()) throw e; kotlinx.coroutines.delay(BREATH); look.find(words, aim, more) } } finally { clock.search += System.nanoTime() - from } }
 
     /** Checks open pull requests and the latest GitHub check run, strictly read-only. */
     private suspend fun checkGitHub(said: Msg, world: World): Reply {
