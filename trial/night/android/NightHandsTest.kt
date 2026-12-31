@@ -64,7 +64,8 @@ class NightHandsTest {
     private var patient = false
 
     private fun answer(prompt: String): String {
-        val names = listOf("Garden plans", "Trip notes", "Team goals", "Budget ideas", "Launch steps", "Kitchen list", "Reading corner", "Summer photos", "Paint colors")
+        val names = listOf("Garden plans", "Trip notes", "Team goals", "Budget ideas", "Launch steps", "Kitchen list", "Reading corner", "Summer photos", "Paint colors",
+            "Movie night", "Moving day", "School week", "Bird walk", "Tool shed", "Music mix", "Tea party", "Camp gear", "Bike routes")
         val n = asked++
         val pick = List(3) { names[(n * 3 + it) % names.size] }
         val count = Regex("exactly (\\d+) strings").find(prompt)?.groupValues?.get(1)?.toIntOrNull()
@@ -119,7 +120,7 @@ class NightHandsTest {
                     b2,
                     Item("s1", ItemKind.Sticky, -80f, 90f, 120f, 100f, color = Palette.YELLOW, text = "Sample note"),
                     Item("t1", ItemKind.Text, 90f, 90f, 150f, 36f, fontSize = 22f, text = "Hello Cudo board"),
-                    Item("p1", ItemKind.Photo, 30f, 180f, 90f, 60f, src = "sample.jpg"),
+                    Item("p1", ItemKind.Photo, 30f, 180f, 90f, 60f, src = "sample.jpg", title = if (withAi) "Beach day" else ""),
                 ) + if (withAi) {
                     listOf(
                         Item("s2", ItemKind.Sticky, -50f, -165f, 70f, 70f, color = Palette.YELLOW, text = "Buy seeds"),

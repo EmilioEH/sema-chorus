@@ -180,10 +180,12 @@ def saved_changes(a, b):
             out.append(f"{k} is gone")
         elif x[k] != y[k]:
             out.append(f"{k}: {_r(x[k])} -> {_r(y[k])}")
+    rows = []
     for (thing, new), facts in whole.items():
         name = re.sub(r"([0-9a-f]{6})[0-9a-f]{2}-[0-9a-f-]{20,}$", r"\1", thing) + "]"
         told = ", ".join(f"{k}={_r(facts[k])}" for k in PLAIN if facts.get(k) not in (None, "", 0)) or ", ".join(f"{k}={_r(v)}" for k, v in list(facts.items())[:4])
-        out.append(f"{name} is new: {told}" if new else f"{name} is gone")
+        rows.append((told, f"{name} is new: {told}" if new else f"{name} is gone"))
+    out += [r for _, r in sorted(rows, key=lambda r: r[0])]  # not by their ids, those are made up anew each time
     return [re.sub(r"\[([0-9a-f]{6})[0-9a-f]{2}-[0-9a-f-]{20,}\]", r"[\1]", o) for o in out]
 
 
