@@ -75,7 +75,7 @@ object Research {
             "Write exactly this:\nGOAL: one or two sentences for somebody who never saw the chat: what to find out, for whom or what for, and what matters to them. Add nothing that they didn't say.\n" +
             "Then the questions that a good answer settles, the most important first, each on its own line with its own web search behind it:\n1. question? | 3 to 7 search words\n" +
             "One line for a simple fact. Otherwise two to ${if (most > 3) "four" else "three"} lines, each about something different, so that together they cover it: what it comes down to, what fits their case, what goes wrong. " +
-            "They are curious and no expert, and they don't write code. When they want to make something, ask what to decide, in which order, and what people get wrong, never how it works inside. Search the way a beginner does, without trade words.\n" +
+            "They are curious and no expert, and they don't write code. When they want to make something, the first question is always how somebody who has never made one goes about it, from the idea to the first version that real people use. The second is what this one thing has to know or get from its users to do its job. The third is what people get wrong. Never ask how it works inside or which tools to write it with. The goal says what they want, not what they turned down. Search the way a beginner does, without trade words.\n" +
             "In all of it, leave out who the user and the people in their life are: no names, places they live, numbers or codes.") +
             turns("They: my basil keeps dying\nSema: Drama queen of the herb world. Sun or water?\nThey: no i mean the one outside. can you look it up   <- the last message",
                 "GOAL: Find out why basil that grows outside keeps dying, and what somebody without experience can do to keep the next one alive.\n1. What usually kills basil that grows outside? | why outdoor basil plants keep dying\n2. How do you see which of those it is? | basil brown wilting yellow leaves meaning\n3. What should they do differently with the next one? | keep basil alive outside beginner care") +
@@ -154,14 +154,14 @@ object Research {
         "Take what fits their case and leave out the rest. Say which one, how much and when, by name and number, where that helps. Everyday words: instead of a trade word, say what it means. Only what the pages say, and when they disagree, say so. End with one short sentence that starts with “I'd”: what you'd do first in their place. It's their plan, so say “your”, never “my”. No hello, no headings, no list of sources. $STRANGERS") + Prompts.ANSWER
     fun says(sheet: String, goal: String, line: String) = Prompts.turn("user", "$sheet\nSomebody wants this: ${Prompts.plain(goal, 420)}\nA line of the answer: ${Prompts.plain(line, 500)}\n\nIs that line right, going by the pages? Other words and plain advice are fine. A fact, a name or a number that isn't on them is not, and neither is one that they say about something else.\nA. Yes.\nB. No.\nAnswer with one letter.") + Prompts.ANSWER
     const val SAYS = .5f
-    private val names = Regex("\\d|(?<=[a-z,(] )[A-Z][\\p{L}]+|^[^:]*[A-Z][a-z]+ [A-Z][\\p{L}\\d]+[^:]*:")
+    private val names = Regex("\\d|(?<=[a-z,(] )[A-Z][\\p{L}]*[a-z][\\p{L}]*")
     /**
      * With ten pages side by side, things get mixed up: a toy synth got the rainbow keys and the ages of a web page that also
      * plays notes, and the check above, which sees all the pages, let it through (.96). So a line with a name or a number in
      * it also has to stand on one page alone (there it got .40). In 25 lines sorted by hand, on December 31, 2026, this threw
      * out the mixed ones and two that were right.
      */
-    fun canMixUp(line: String) = isPoint(line) && names.containsMatchIn(line.replace(Regex("^(• |\\d+\\. )"), ""))
+    fun canMixUp(line: String) = isPoint(line) && names.containsMatchIn(bare(line))
     /** The pages that a line most likely comes from, the best first. */
     fun likely(line: String, found: List<Found>): List<Found> { val w = words(line, 6); return found.sortedByDescending { f -> val x = words(f.title + " " + f.text, 6); w.count { it in x } }.take(3) }
     /** Does the answer tell them that? A list of what it has to settle finds the hole, where "is this complete?" always gets a yes. */
@@ -231,8 +231,8 @@ object Research {
     fun lines(raw: String): List<String> = raw.trim().replace(Regex("^(hey|hi|hello|okay|ok|alright|so|basically)( there| you)?[!,.]+\\s*((so|okay|ok|alright),? )?", RegexOption.IGNORE_CASE), "").replaceFirstChar { it.uppercase() }.replace("**", "").replace(Regex("(?m)^#+ *"), "").lines().map { it.trim() }.filter { it.isNotEmpty() && !Regex("^(sources?|notes?|steps?)( used)?:?$", RegexOption.IGNORE_CASE).matches(it) }
         .map { l -> val m = Regex("^([-*•]|\\d+[.)])\\s*").find(l); if (m == null) l else (if (l[0].isDigit()) l.takeWhile { it.isDigit() } + ". " else "• ") + l.drop(m.value.length).trim() }
         .map { it.replace(Regex("\\s*[(\\[](notes?|sources?)? ?\\d+(, ?(and )?(notes? )?\\d+)*[)\\]]", RegexOption.IGNORE_CASE), "") }
-        // "(from page 6)" and "(Boys Town, 2025-08-08)" mean nothing here. Where a line comes from stands behind the pearl.
-        .map { it.replace(Regex("\\s*[(\\[](?=[^()\\[\\]]*(\\bpages? \\d|\\b20\\d\\d-\\d\\d-\\d\\d))[^()\\[\\]]*[)\\]]", RegexOption.IGNORE_CASE), "") }
+        // "(from page 6)", "(atlantamom.com)" and "(Boys Town, 2025-08-08)" mean nothing here. Where a line comes from stands behind the pearl.
+        .map { it.replace(Regex("\\s*[(\\[](?=[^()\\[\\]]*(\\bpages? \\d|\\b20\\d\\d-\\d\\d-\\d\\d|\\b[a-z\\d-]{3,}\\.(com|org|net|co|info|pro|edu|gov|io|app|blog)\\b))[^()\\[\\]]*[)\\]]", RegexOption.IGNORE_CASE), "") }
     /** "Heat pump:" is nothing that notes can back up. It once got left out, and what it stood over read like more about the gas furnace. */
     fun isHead(line: String) = !isPoint(line) && line.length < 48 && line.endsWith(":")
     fun isPoint(line: String) = Regex("^(• |\\d+\\. )").containsMatchIn(line)

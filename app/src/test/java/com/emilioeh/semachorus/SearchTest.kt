@@ -72,12 +72,12 @@ class SearchTest {
             override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int) = mind.say(prompt, most, heat, seed) }
         val m = Mixing(); val r = runBlocking { GemmaBrain(m, SampleBrain(), { true }, { start }, look = Web { listOf(plan, ship) }).reply(mountain.chat.last(), mountain) }
         assertTrue(r.text, "Plan: write down" in r.text); assertFalse(r.text, "Ship Kit" in r.text); assertTrue("asked both pages", m.single >= 2)
-        assertFalse(Research.canMixUp("• Test: try a hidden spot first.")); assertTrue(Research.canMixUp("• Blipblox Synth: it has keys.")); assertTrue(Research.canMixUp("• Price: about 200 dollars.")); assertFalse(Research.canMixUp("It opened in 1937."))
+        assertFalse(Research.canMixUp("• Test: try a hidden spot first.")); assertTrue(Research.canMixUp("• Blipblox: it's for ages 4 to 12.")); assertFalse("a step is no fact about something", Research.canMixUp("2. Design UI/UX: draw every screen before it gets built.")); assertTrue(Research.canMixUp("• Price: about 200 dollars.")); assertFalse(Research.canMixUp("It opened in 1937."))
     }
 
     @Test fun `no page numbers and dates behind a line`() {
-        assertEquals(listOf("• Blend: add 1 teaspoon of xanthan gum.", "• Early: go before the rush.", "• Spring: mid March (after the last frost)."),
-            Research.lines("- Blend: add 1 teaspoon of xanthan gum (from page 4).\n- Early: go before the rush (Table for Three, 2026-10-05; Lovely Indeed, 2020-06-03).\n- Spring: mid March (after the last frost)."))
+        assertEquals(listOf("• Blend: add 1 teaspoon of xanthan gum.", "• Early: go before the rush.", "• Spring: mid March (after the last frost).", "• Walk: go outside for a bit."),
+            Research.lines("- Blend: add 1 teaspoon of xanthan gum (from page 4).\n- Early: go before the rush (Table for Three, 2026-10-05; Lovely Indeed, 2020-06-03).\n- Spring: mid March (after the last frost).\n- Walk: go outside for a bit (tableforthreestories.com)."))
         assertTrue(Research.isTrade("Plan the whole backend, database (like MongoDB or PostgreSQL), and frontend.", "a big app that picks clothes")); assertFalse(Research.isTrade("Write down what the app has to do before anybody builds it.", ""))
     }
 
