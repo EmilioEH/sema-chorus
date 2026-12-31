@@ -46,7 +46,7 @@ jobs:
           P
       - uses: actions/upload-artifact@v4
         with: { name: app, path: "app/sema-chorus-*.apk" }
-      # The permanent key is never on GitHub, so this file can't be installed yet. See app/README.md, "Signed builds".
+      # This run never sees the key, so this file can't be installed yet. release.yml signs it. See app/README.md, "Signed builds".
       - name: Hand the unsigned app over on the app-unsigned branch
         run: |
           mkdir /tmp/apk && cp app/sema-chorus-*-unsigned.apk /tmp/apk/ && cd /tmp/apk && sha256sum *.apk | tee SHA256
