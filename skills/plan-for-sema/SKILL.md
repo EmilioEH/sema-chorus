@@ -11,7 +11,7 @@ Sema is a pair of small AI models that run on a phone. They cost nothing to use,
 
 ## Save usage
 
-1. Read the wish. Read the map of the app if there is one (`trial/night/maps/`, one page: every touch and the lines that run at it). It replaces searching.
+1. Read the wish. Read the map of the app if there is one (`/mnt/project-files/maps/`, one page for each version: every touch and the lines that run at it). It replaces searching.
 2. Open only the 2 to 4 places you need, by line number. Don't read whole files, and don't build the app.
 3. Write `job.json`. Stop.
 
@@ -19,7 +19,7 @@ Sema is a pair of small AI models that run on a phone. They cost nothing to use,
 
 - Write one small change of 1 to 30 lines well, when it sees the right place and is told the names to use.
 - Follow line numbers. Fix a build error when it names the line.
-- It can't find a place by searching, keep more than about 200 lines of code in mind, or notice by itself that something is missing. Left alone with a wish that needed four pieces in two files, one model got it wrong in 30 of 30 tries.
+- It can't find a place by searching, keep more than about 200 lines of code in mind, or notice by itself that something is missing. Left alone with a bigger wish it nearly always fails.
 
 ## job.json
 
@@ -64,7 +64,7 @@ Sema is a pair of small AI models that run on a phone. They cost nothing to use,
 | `{"box_around":["b1","b2"]}` | one box is drawn around both together. `no_box_around` is the opposite |
 | `{"like_before":true}` | everything goes exactly as in today's app |
 
-**Tests that only ask if something exists are not enough.** A model once made something small that filled the whole screen, and every "is it there" test was happy. So for anything new on the screen:
+**Tests that only ask if something exists are not enough.** A new thing can be there and still be far too big, cover something else or do nothing. So for anything new on the screen:
 1. how big it may be (`max_w`, `max_h`) and what it must not cover (`clear_of`),
 2. that it does its job, and that there is a way back,
 3. on the small and on the big screen,

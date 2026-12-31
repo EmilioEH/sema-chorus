@@ -6,7 +6,7 @@ import json
 import pathlib
 import time
 
-from . import app, atlas, coder, draft, examples, model as M, tester
+from . import app, atlas, coder, draft, examples, model as M, planned, tester
 from .run import Live
 
 SPEC_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["now", "after", "same"], "properties": {
@@ -61,7 +61,8 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
         if found:
             notes = "Past changes to this app that may help. They show how this app does things:\n" + "\n\n".join(found) + "\n"
     brief, ways = ("", ""), []
-    if options.get("atlas") and options.get("old"):
+    job = json.loads(pathlib.Path(options["job"]).read_text()) if options.get("job") else None  # the plan and the tests of somebody else (jobs.py)
+    if options.get("atlas") and options.get("old") and not job:
         # Code uses the app as it is and draws a map of it, a model points at the place he means, and the coder starts there.
         chart = atlas.draw(ws.work, options["old"], log, options.get("chart"))
         if chart:
@@ -96,6 +97,10 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
                     t.extra = "\n\nYou already worked on this.\nYour note:\n" + note + "\n\nYour change so far:\n" + t.change() + "\n\nThe last check said: " + t.t_check() + t.changed_code()
                     t.stats["restarts"] += 1
                     rec["end"] = t.run()
+            elif job:
+                fine = planned.work(job, task, ws, start, lambda: llm(maker, minutes=60), options["old"], log, rec, most=options.get("over", 3))
+                t.summary = job["wish"]
+                rec["end"] = "every test of the job holds" if fine else "some tests of the job fail"
             elif options.get("drafts") and brief[0]:
                 v = draft.write(task, ws, start, lambda: llm(maker, minutes=60), lambda: llm(checker), brief, ways, options["old"], log, rec, most=options["drafts"])
                 ws.restore(v.files if v else start)
@@ -159,6 +164,8 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
         yes = sum(1 for v in rec["verdicts"][-2:] if v["works"])
         if good and options.get("checker"):
             yes = 2  # a checker of its own already answered every question at least twice
+        if job and rec.get("works"):
+            yes = 2  # the tests that came with the plan decide
         rec["rank"] = [yes, 0 if not rec["diff"] or rec["fell_back"] == "does not work" else 1, -len((last or {}).get("problems") or [])]
         rec["seconds"] = round(time.time() - t0 - rec["at"])
         out["tries"].append(rec)
