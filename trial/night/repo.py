@@ -2,6 +2,7 @@
 import collections
 import difflib
 import json
+import os
 import pathlib
 import re
 
@@ -345,6 +346,16 @@ class Project:
             used = self._used_as(path, name, owner.group(1) if owner else "")
             if used:
                 return used
+            if owner:
+                count = collections.Counter(x for f in self.kotlin(True) for x in re.findall(r"\b" + owner.group(1) + r"\.(\w+)", kt.blank(self.ws.read(f))) if x != name)
+                if count:
+                    return f"{owner.group(1)} has no {name}. This app uses: " + ", ".join(f"{owner.group(1)}.{x}" for x, _ in count.most_common(8))
+            if re.fullmatch(r"[A-Z][A-Z0-9_]+", name):
+                like = [(len(os.path.commonprefix([name, m.group(1)])), f, text[:m.start()].count("\n") + 1, m.group(0).strip())
+                        for f in self.kotlin(True) for text in [self.ws.read(f)] for m in re.finditer(r"^[ \t]*(?:private |internal )?const val (\w+) = .*$", text, re.M)]
+                best = max(like, default=(0,), key=lambda r: (r[0], r[1] == path) if len(r) > 1 else (0, False))
+                if best[0] >= 4:
+                    return f"{name} needs a line of its own first. Put it next to the one that is there already, {best[1]}, line {best[2]}: {best[3]}"
             names = {d["name"]: f for f in self.kotlin(True) for d in self.decls(f)}
             same = [x for x in {**names, **KNOWN} if x.lower() == name.lower() and x != name]
             if same:
@@ -355,6 +366,15 @@ class Project:
             return "the { ... } with what goes inside comes after the closing bracket, like Row(modifier = Modifier.padding(4.dp)) { ... }, not between the brackets"
         if "@Composable invocations can only happen" in msg:
             return "this has to stand in a @Composable function or in the { ... } of a Row, Column or Box, not in an onClick or between the brackets of a call"
+        if "Modifier.align" in msg and "implicit receiver" in msg:
+            return "align(...) here belongs to something that stands directly in the Box, and this line is deeper, inside a Row or Column. Take it out here, or put it on the outermost part"
+        if "'Alignment.Vertical' was expected" in msg or "'Alignment.Horizontal' was expected" in msg:
+            return "in a Row it is verticalAlignment = Alignment.CenterVertically, in a Column horizontalAlignment = Alignment.CenterHorizontally, in a Box contentAlignment = Alignment.Center"
+        if "'val' cannot be reassigned" in msg:
+            m = re.search(r"\b(\w+)\s*=(?!=)", line[line.rfind("{") + 1:] if "{" in line else line)
+            if m:
+                return (f"{m.group(1)} is only handed in here, so it can't be changed here. Add a parameter like onChange: () -> Unit, call onChange() here, "
+                        f"and pass onChange = {{ ... }} at the call, where the var itself lives")
         m = re.search(r"No parameter with name '(\w+)'|No value passed for parameter '(\w+)'|Too many arguments", msg)
         if m:
             for call in re.findall(r"(\w+)\s*\(", line) or []:
