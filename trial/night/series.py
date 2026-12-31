@@ -6,7 +6,7 @@ import json
 import pathlib
 import time
 
-from . import app, coder, examples, model as M, tester
+from . import app, atlas, coder, examples, model as M, tester
 from .run import Live
 
 SPEC_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["now", "after", "same"], "properties": {
@@ -60,6 +60,12 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
         found = examples.similar(task["bare"], task["start_commit"], task["request"] + " " + spec)
         if found:
             notes = "Past changes to this app that may help. They show how this app does things:\n" + "\n\n".join(found) + "\n"
+    if options.get("atlas") and options.get("old"):
+        # Code uses the app as it is and draws a map of it, a model points at the place he means, and the coder starts there.
+        chart = atlas.draw(ws.work, options["old"], log)
+        if chart:
+            out["picked_ways"] = d = atlas.pick(chart, task["request"], llm(options.get("checker") or names[0]))
+            notes += atlas.brief(chart, d)
     past = examples.Past(task["bare"], task["start_commit"]) if options.get("past") and task.get("bare") else None
     failed = []
     best = None

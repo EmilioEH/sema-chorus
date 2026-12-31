@@ -22,17 +22,20 @@ def needs_ai(request):
     return bool(re.search(r"\b(helper|ai|gemma|assistant|suggest\w*|summar\w*|name ideas)\b", request, re.I))
 
 
-def play(work, scripts, timeout=600):
+def play(work, scripts, timeout=600, trace=False):
     """Runs each list of steps in a freshly opened app. Returns (results, build error or None)."""
     work = pathlib.Path(work)
     dest = work / "app/src/testDebug/java/com/emilioeh/cudo/NightHandsTest.kt"
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(HERE / "NightHandsTest.kt", dest)
+    also = dest.parent / "NightTrace.kt"
+    if trace:
+        shutil.copy2(HERE / "NightTrace.kt", also)
     tmp = pathlib.Path(tempfile.mkdtemp(prefix="hands-"))
     (tmp / "in.json").write_text(json.dumps(scripts), encoding="utf-8")
     try:
         code, out, err = checks._run([str(work / "gradlew"), "-p", str(work), ":app:testDebugUnitTest", "--tests", "com.emilioeh.cudo.NightHandsTest",
-                                      "-I", str(HERE / "night.init.gradle"), f"-PnightIn={tmp / 'in.json'}", f"-PnightOut={tmp / 'out.json'}", *(["-PnightAi=true"] if AI else []),
+                                      "-I", str(HERE / "night.init.gradle"), *(["-I", str(HERE / "trace.init.gradle")] if trace else []), f"-PnightIn={tmp / 'in.json'}", f"-PnightOut={tmp / 'out.json'}", *(["-PnightAi=true"] if AI else []),
                                       "--console=plain", *checks.SMALL_GRADLE], timeout, env=checks._android_env())
         if (tmp / "out.json").is_file():
             return json.loads((tmp / "out.json").read_text(encoding="utf-8")), None
@@ -41,6 +44,7 @@ def play(work, scripts, timeout=600):
         return [], "It does not compile:\n" + checks.shorten_compile_errors(out + "\n" + err, work)
     finally:
         dest.unlink(missing_ok=True)
+        also.unlink(missing_ok=True)
         shutil.rmtree(tmp, ignore_errors=True)
 
 

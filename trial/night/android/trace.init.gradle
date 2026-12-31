@@ -1,0 +1,18 @@
+// Also writes down which lines of the app's own code run at each step.
+allprojects {
+    configurations { nightAgent }
+    afterEvaluate {
+        if (configurations.findByName("testImplementation") != null) {
+            dependencies.add("nightAgent", "org.jacoco:org.jacoco.agent:0.8.16:runtime")
+            dependencies.add("testImplementation", "org.jacoco:org.jacoco.core:0.8.16")
+        }
+    }
+    tasks.withType(Test).configureEach {
+        def agent = project.configurations.nightAgent
+        def classes = project.property("nightOut").toString() + ".classes"
+        systemProperty "night.classes", classes
+        doFirst {
+            jvmArgs "-javaagent:${agent.singleFile}=output=none,jmx=true,includes=com.emilioeh.*,inclnolocationclasses=true,classdumpdir=${classes}"
+        }
+    }
+}

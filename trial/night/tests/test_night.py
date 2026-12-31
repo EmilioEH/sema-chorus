@@ -9,7 +9,7 @@ from unittest import mock
 from sema_trial import checks
 from sema_trial.workspace import Workspace
 
-from .. import app, coder, kt, model, tour
+from .. import app, atlas, coder, kt, model, tour
 from ..repo import Project
 
 SCREEN = '''package a.b.ui
@@ -363,6 +363,45 @@ class Series(unittest.TestCase):
         self.assertEqual([v["works"] for v in out["tries"][0]["verdicts"]], [False, True, True])
         self.assertIn("Text(label + 2)", out["tries"][0]["diff"])
         self.assertTrue(any("sees a pill" in text for role, text in asked if role == "coder"))
+
+
+class AtlasTest(unittest.TestCase):
+    CODE = """package a.b
+
+/** The little map. */
+@Composable
+fun MiniMap(x: Int) {
+    draw(x)
+}
+
+fun grow(w: Int): Int {
+    val f = w * 2
+    return f
+}
+
+fun always() {
+    tick()
+}
+"""
+
+    def rows(self):
+        shot = lambda ran: {"ok": True, "width": 416, "height": 657, "screen": [], "saved": {}, "picture": "", "cut": [], "ran": {"a/b/A.kt": ran}}
+        tap, pull = {"do": "tap", "target": "t1"}, {"do": "drag", "target": "t1", "dx": 40, "dy": 0}
+        rows = [([tap, pull], [shot([6, 14, 15]), shot([14, 15]), shot([10, 11, 14, 15])])]
+        return rows + [([{"do": "tap", "target": f"b{i}"}], [shot([6]), shot([14, 15])]) for i in range(6)]
+
+    def test_the_lines_of_one_touch(self):
+        a = atlas.Atlas(self.rows(), lambda f: self.CODE, ["app/src/main/java/a/b/A.kt"])
+        self.assertEqual(len(a.ways), 8)
+        way = next(i for i, w in enumerate(a.ways) if len(w[0]) == 2)
+        self.assertEqual([d["name"] for _, _, d, _ in a.places(way)], ["grow"])
+        self.assertEqual(list(a.parts), ["MiniMap"])
+        told = atlas.brief(a, {"ways": [way], "part": "", "now": "It doubles.", "then": "It should stay."})
+        self.assertIn("val f = w * 2", told)
+        self.assertNotIn("tick()", told)
+        told = atlas.brief(a, {"ways": [], "part": "MiniMap", "now": "It is big.", "then": "It folds."})
+        self.assertIn("draw(x)", told)
+        self.assertEqual(atlas.brief(a, None), "")
 
 
 if __name__ == "__main__":

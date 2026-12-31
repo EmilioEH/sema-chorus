@@ -72,6 +72,24 @@ class Tour:
         return out
 
 
+class Walk(Tour):
+    """The tour of one app alone, as it is before the change, with the lines of its code that ran at each touch."""
+
+    def go(self, scripts):
+        scripts = [s for s in scripts if repr(s) not in self.seen]
+        self.seen |= {repr(s) for s in scripts}
+        if not scripts:
+            return []
+        got, wrong = app.play(self.old, scripts, timeout=1200, trace=True)
+        if wrong and not got:
+            raise ValueError(wrong)
+        _before.update({(self.was, repr(s)): y for s, y in zip(scripts, got)})
+        self.count += len(got)
+        out = [(s, y, y) for s, y in zip(scripts, got)]
+        self.raw += out
+        return out
+
+
 def _drawn(old, new):
     """What is drawn differently in the two apps after the same steps: (lines for the new app, lines for the old app)."""
     now, before = [], []
@@ -189,9 +207,9 @@ def _names(was, now):
     return "; ".join(["new: " + ", ".join(f'"{n}"' for n in sorted(b - a))] * bool(b - a) + ["no longer there: " + ", ".join(f'"{n}"' for n in sorted(a - b))] * bool(a - b)) or "it stays like that"
 
 
-def run(new, old, more=True):
+def run(new, old, more=True, t=None):
     """The whole tour. Returns the Tour, with .rows and .count."""
-    t = Tour(new, old)
+    t = t or Tour(new, old)
     first = t.go([[], [{"do": "unfold"}]])
     shots = [x[-1] for _, x, _ in first if x and not x[-1].get("crash")] + [y[-1] for _, _, y in first if y and not y[-1].get("crash")]
     if not shots:
