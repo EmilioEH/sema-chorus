@@ -95,10 +95,11 @@ class Atlas:
         return sorted(out, key=lambda x: -x[0])[:most]
 
     def draws(self, i, most=4):
-        """What draws something at this touch that isn't drawn when the board just opened: [(file, declaration, its lines that draw)]."""
-        out = []
+        """What draws something at this touch that wasn't drawn right before it: [(file, declaration, its lines that draw)]."""
+        out, steps = [], self.ways[i][0]
         ran = collections.defaultdict(set)
-        for f, n in self.ways[i][2] - self.start:
+        before = next((r for s, _, r in self.ways if s == steps[:-1]), set())
+        for f, n in self.ways[i][2] - self.start - before:
             ran[f].add(n)
         for f, ns in ran.items():
             rows, by = self.read(f).split("\n"), collections.defaultdict(list)
