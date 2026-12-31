@@ -19,6 +19,7 @@ object Record {
     private val whence = Regex(LEAD + "(" +
         "(what|which)('s| is| are| was| were)? (the|your|ur) (sources?|evidence|proof)( (for|of|on|behind) $IT( one)?)?|(any|your|got (a|any)|do you have (a|any)|what) sources?( (for|on) $IT)?|sources?|says who|according to (who|whom|what)|" +
         "where('d|s| did| do| does)? (you |u |ya )?(even )?(get|got|find|found|read|hear|heard|see|saw|learn|come|comes|from)( all)?( $IT)?( come| comes)?( from)?|where('s| is| are) $IT (coming )?from|" +
+        "did (you|u) (just |actually |really |even )*(look (it )?up|search|check|google|verify|research|fact[- ]?check)( (first|online|before|(on )?the (internet|web|net)|google))*( or .{0,60})?|" +
         "(did |have |do )?(you|u) (just |actually |really |even )*(look(ed)?|search(ed)?|check(ed)?|google[d]?|find|found|get|got|read|research(ed)?|verif(y|ied)|fact[- ]?check(ed)?|mak(e|ing)|made)( for)? $IT( up)?( up)?( (first|online|yourself|somewhere|anywhere|just now|before|(on|from|off) (the )?(internet|web|net|google)|from somewhere|yet))*( or .{0,60})?|" +
         "(is|was|are|were) $IT (all )?(from|off) (the )?(internet|web|net|google|online|somewhere|your (own )?(head|memory))( or .{0,60})?|" +
         "(is|was|are|were) $IT (all )?(looked up|checked|researched|verified|sourced|a guess|guesses|made up|your (own )?guess)( or .{0,60})?|" +
@@ -91,7 +92,7 @@ object Record {
         val t = flat(said.text); if (t.length > 260) return null
         val claim = claim(said, world) ?: return null
         if (rightWhat.containsMatchIn(t)) return Asks.RIGHT
-        val asks = whenSaid.containsMatchIn(t); if (!asks && !never.containsMatchIn(t)) return null
+        val asks = t.split(sentence).any { whenSaid.containsMatchIn(it) }; if (!asks && !never.containsMatchIn(t)) return null
         if (whatISaid.containsMatchIn(t)) return Asks.WHAT
         // It points back, or it repeats what Sema just said.
         val on = Regex("[\\p{L}\\d]{4,}").findAll(claim.text.lowercase()).map { it.value.take(5) }.toSet()
@@ -126,7 +127,7 @@ object Record {
     fun told(claim: Msg) = "The truth: you wrote “${Prompts.plain(piece(claim), 300)}”, and they never said or meant that. It was your mistake. Say plainly that they didn't say it and that you got it wrong, in one or two short sentences, warm and without excuses. Don't stand by it, don't explain how you work, and ask nothing."
     /** It owned up a moment ago, and you ask once more. Looking for your words again once found some that had nothing to do with it. */
     fun again(claim: Msg) = "The truth: they never said it, and you owned up to that a moment ago: “${Prompts.plain(claim.text, 300)}” Say once more, in one short sentence, that they didn't say it and that the mistake was yours. Don't stand by it, don't explain how you work, and ask nothing."
-    private val agreed = Regex("\\b(right|correct|exactly|true|agree[d]?|spot on|good point|fair point|yep|yeah|yes)\\b", RegexOption.IGNORE_CASE)
+    private val agreed = Regex("\\b(you're|you are|you were|that's|that is|that was) (\\w+ ){0,2}(right|correct|true|spot on)\\b|\\b(right|correct|agree[d]?|good point|fair point|exactly)\\b(?=[,.!]|$)|^\\W*(yep|yeah|yes|exactly|right|true|totally|agreed)\\b", RegexOption.IGNORE_CASE)
     /** "I'm right about what?", and Sema did say something like that. */
     fun didAgree(said: Msg, world: World) = world.chat.filter { it.id < said.id && !it.mine && it.text.isNotBlank() }.takeLast(4).any { agreed.containsMatchIn(flat(it.text)) }
     const val DIDNT_AGREE = "I don't see where I said you were right. Which part do you mean?"
@@ -134,9 +135,11 @@ object Record {
 
     // ---- before it goes out ----
 
-    private val agrees = Regex("\\b(?:you're|you are|you were) (?:so |totally |absolutely |completely |definitely |kinda |actually )*(?:right|correct)\\b[, ]*(?:about |that |on )?([^.!?…]*)|\\b(?:like|as) you (?:just |already )?(?:said|told me|mentioned|wanted|asked)\\b", RegexOption.IGNORE_CASE)
+    private const val PUTS = "\\byou (?:just |already |also |even )?(?:said|told me|mentioned|talked about|brought up|asked (?:me )?(?:for|to|about))\\b|\\byou were (?:just )?(?:talking about|saying|telling me)\\b|\\b(?:like|as|since|because|cause|what) you (?:just |already |also )?wanted\\b"
+    private val agrees = Regex("\\b(?:you're|you are|you were) (?:so |totally |absolutely |completely |definitely |kinda |actually )*(?:right|correct)\\b[, ]*(?:about |that |on )?([^.!?…]*)|$PUTS", RegexOption.IGNORE_CASE)
+    private val quotes = Regex(PUTS, RegexOption.IGNORE_CASE)
     /** "But you're totally right, I'm still learning the fine details": what it says you are right about. Null when it puts nothing in your mouth. */
-    fun putsInYourMouth(text: String): String? = flat(text).split(sentence).firstOrNull { s -> agrees.find(s)?.let { m -> m.groupValues[1].trim().length > 8 || Regex("\\byou (just |already )?(said|told me|mentioned|wanted|asked)", RegexOption.IGNORE_CASE).containsMatchIn(m.value) } == true }
+    fun putsInYourMouth(text: String): String? = flat(text).split(sentence).firstOrNull { s -> agrees.find(s)?.let { m -> m.groupValues[1].trim().length > 8 || quotes.containsMatchIn(m.value) } == true }
     fun without(text: String, one: String) = text.replace('\u2019', '\'').split(sentence).filter { it.trim() != one.trim() }.joinToString(" ").trim()
     fun dontPut(one: String) = "You were about to say “$one” They never said or meant that. Leave it out: don't say they're right about it, or that they said it. Answer what they really wrote."
 
@@ -153,27 +156,66 @@ object Lead {
     private const val HEAD = "^((so|ok|okay|hey|and|but|well|hm+|um+|uh|oh|sema|anyway|anyways|alright|not sure|i'?m not sure|idk|dunno|i (really )?don'?t know|no idea|sure|yeah|nah|cool|haha|lol|then|now)[,.!… ]*)*"
     private val asks = Regex(HEAD + "(" +
         "what (should|could|can|shall|do|would|will) (we|i|you and i|you want (us )?to) (even |actually |really )?(do|make|build|create|try|start( with)?|work on|get into)( first| next| now| then| today| tonight| together| instead)*|what (are we|we) (gonna |going to )?(do|doing|make|making|build|building)( first| next| now| then| today| tonight| together)*|what('s| is) (next|the plan)( then| now)?|what now|now what|" +
-        "(you|u) (pick|choose|decide|tell me|go first|lead|say)( one| something| for (me|us))*|(it's )?(up to you|your (call|pick|turn|choice))|dealer'?s choice|surprise me|" +
+        "(you|u) (pick|choose|decide|tell me|go first|lead|say)( one| something| for (me|us))*|(it's )?(up to you|your (call|pick|turn|choice))|dealer'?s choice|surprise me( with .{0,24}\\b(app|idea|one|something))?|(give|tell|show) me (an?|one|some|your best) .{0,16}\\bideas?|" +
         "(got |have |do you have |give me |throw me |hit me with |any |some |more |other |another |a |an |few |good |app |fun |ideas? for )*(ideas?|suggestions?)( for (me|us|an? (little |small )?app|apps?|something (to|we)( can| could)? (make|build|do)))?|" +
         "(can you |could you )?(suggest|recommend|propose) (something|an app|one|a (little |small )?app)|let'?s (just )?(build|make|do|create) (something|anything|an app|a (little |small )?app|stuff)( together| new| fun| small)*|(i want to|i wanna|we could) (build|make) (something|an app)( together| new| fun| small)*" +
         ")\\W*$", RegexOption.IGNORE_CASE)
-    fun asks(text: String) = text.replace('\u2019', '\'').trim().let { it.length < 110 && asks.containsMatchIn(it) }
+    private val forMe = Regex("\\bi\\b", RegexOption.IGNORE_CASE)
+    /** The whole message, or its last sentence after a few other words: "barely lol. so what do we build". */
+    fun asks(text: String): Boolean { val t = text.replace('\u2019', '\'').trim(); if (t.length >= 110) return false
+        if (asks.containsMatchIn(t)) return true
+        val l = t.split(Regex("(?<=[.!?…])\\s+")); return l.size > 1 && t.length - l.last().length < 60 && l.dropLast(1).none { it.endsWith("?") } && !Moods.isHard(t) && !forMe.containsMatchIn(l.last()) && asks.containsMatchIn(l.last()) }
+
+    private val other = Regex(HEAD + "((give me |got |have you got |how about |what about )*(another|a different|the next|one more)( one| idea)?|something else|(what|anything) else|next( one)?|not (that|those|these)( one| ones)?)( then| please)?\\W*$", RegexOption.IGNORE_CASE)
+    /** "Nah, another one", right after Sema went first. */
+    fun another(said: Msg, world: World) = said.text.length < 60 && other.containsMatchIn(said.text.replace('\u2019', '\'').trim()) && world.chat.lastOrNull { it.id < said.id && !it.mine }?.text?.replace('\u2019', '\'')?.let { OFFER in it || leads(it) && pick.containsMatchIn(it) } == true
 
     private val yourPick = Regex("\\b(you|u) (pick|choose|decide|say)\\b|\\bup to you\\b|\\byour (call|pick|choice)\\b|\\bdealer'?s choice\\b", RegexOption.IGNORE_CASE)
     /** "You pick", with two ideas on the table, means one of those. Null when there are none. */
     fun picking(said: Msg, world: World): String? = world.chat.lastOrNull { it.id < said.id && !it.mine }?.text?.takeIf { yourPick.containsMatchIn(said.text) && leads(it) && pick.containsMatchIn(it.replace('\u2019', '\'')) }
-    fun told(world: World, said: Msg): String {
+    fun told(world: World, said: Msg, seed: Int = said.id): String {
         picking(said, world)?.let { return "They leave the choice to you. You offered: “${Prompts.plain(it, 400)}” Take one of those, say which one it is and in a sentence what it will show or do when they open it. Bring up nothing new. You may end with “$OFFER”, and ask nothing else." }
-        val named = world.chat.filter { !it.mine && it.id < said.id }.takeLast(6).any { offered.findAll(it.text).count() > 0 }
-        return "They want you to go first, so don't give the question back. Offer two small apps that you could make for them, each in one short sentence that says what it does for them on a normal day. When they told you about something that bugs them or that they like, start from that. Otherwise think of everyday life at home. It has to work by tapping and typing while it's open: nothing that reminds, alerts, listens, measures or scans." + (if (named) " Not one that you already brought up here." else "") + " Then say which one you'd make first and why, in a few words. You may end with “$OFFER”, and ask nothing else."
+        val four = some(seed, world, 4)
+        return "They want you to go first, so don't give the question back. Offer two small apps that you could make for them, each in one short sentence that says what it does for them on a normal day. These would work:\n${four.joinToString("\n") { "- ${it.first}" }}\nTake the two that suit this chat best and say them in your own words. If something they really wrote here calls for another small app, it may take the place of one: it has to work by tapping and typing while it's open, so nothing that reminds, alerts, listens, measures or scans, and no plain notes, timer, habit or mood app. Don't claim that they said, mentioned or feel anything. Then say which one you'd make first and why, in a few words. You may end with “$OFFER”, and ask nothing else."
     }
-    private val offered = Regex("\\b(i'd (make|build|start)|we could (make|build))\\b", RegexOption.IGNORE_CASE)
-    private val pick = Regex("\\bi'?d (make|start|go|pick|build|begin|take|do|choose)\\b", RegexOption.IGNORE_CASE)
+    /** Different ones each time, and none that Sema brought up a moment ago. */
+    fun some(seed: Int, world: World, n: Int): List<Pair<String, String>> {
+        fun words(t: String) = Regex("[\\p{L}]{5,}").findAll(t.lowercase()).map { it.value.take(6) }.toSet()
+        val told = words(world.chat.filter { !it.mine }.takeLast(8).joinToString(" ") { it.text })
+        return ready.shuffled(kotlin.random.Random(seed)).sortedBy { (what, _) -> words(what).let { w -> val again = w.count { it in told }; if (again >= 2 || again == w.size) 1 else 0 } }.take(n)
+    }
+    private val pick = Regex("\\bi'?d (make|start|go|pick|build|begin|take|do|choose)\\b|\\bi (think|say|vote)\\b[^.!?]*\\b(start|first|go with|the one)\\b|\\bmy pick\\b", RegexOption.IGNORE_CASE)
     fun picks(text: String) = text.length > 40 && !Record.onlyAsks(text)
     /** Two sentences at least, and something in it to say yes to. */
     fun leads(text: String) = text.replace('\u2019', '\'').split(Regex("(?<=[.!?…:])\\s+")).filter { it.isNotBlank() }.let { l -> (l.count { !it.trimEnd().endsWith("?") } >= 2 || pick.containsMatchIn(text.replace('\u2019', '\''))) && text.length > 90 && !Regex("\\b(figure out|decide|think about|settle) (what|which)\\b|\\bwhat (do|would|are) you (want|like|into|need|thinking|hoping)\\b|\\bwhat kind of\\b", RegexOption.IGNORE_CASE).containsMatchIn(text) }
-    private val ready = listOf("a gift list that keeps what people mention all year, so December is easy" to "you'd thank yourself every birthday", "a “what's for dinner” spinner with the ten things you really cook" to "it ends the longest talk of the day", "a list of who borrowed what, with the day they took it" to "you'd get your drill back", "a timer for your tea that shows one huge number" to "it's quick to make and you'd use it tomorrow", "a one-tap log for when you last changed the sheets, the filter and the toothbrush" to "nobody ever knows that", "a list of films people told you to see, and who said it" to "your next free evening is sorted")
+    /**
+     * What Sema can make, and what somebody would open twice. Left to itself the model came up with one more notes, mood or
+     * habit app each time. So the app keeps the good ideas, and the model picks and puts them in its own words.
+     */
+    private val ready = listOf(
+        "a gift list that keeps what people mention all year" to "you'd thank yourself every birthday",
+        "a “what's for dinner” spinner with the ten things you really cook" to "it ends the longest talk of the day",
+        "a list of who borrowed what, with the day they took it" to "you'd get your drill back",
+        "a page with one tap each for when you last changed the sheets, the filter and the toothbrush" to "nobody ever knows that",
+        "a list of films people told you to see, and who said it" to "your next free evening is sorted",
+        "a turn keeper that knows whose turn it is for the dishes or to pick the film" to "that's one argument less",
+        "a freezer list with what's in there and since when" to "nobody likes mystery soup",
+        "a plant page where you tap each plant you watered, and see how long ago it was" to "you'd stop watering the same one twice",
+        "a score keeper for game night that remembers who won last time" to "somebody always claims they did",
+        "a packing list that remembers what you forgot last time" to "the charger would finally come along",
+        "a card with everybody's shoe and shirt sizes" to "you need it in a shop and never at home",
+        "a page of cheeses, wines or snacks you tried, with “again” or “never again”" to "you'd stop buying the bad one twice",
+        "a bill splitter for when one had the steak and one had a salad" to "it saves the awkward minute at the table",
+        "a “where did I put it” list for things you store away" to "you'd find the holiday lights",
+        "a wall of countdowns to things you look forward to" to "it's quick to make and nice to open",
+        "a jar for good moments, one line each, with a button that pulls out an old one" to "it gets better every month",
+        "a wheel that deals out the chores" to "then it's the wheel's fault",
+        "a price memory with what you last paid for the things you always buy" to "you'd know when a sale is really one",
+        "a house card with paint colors, filter sizes and bulb types" to "you only ever need it when you stand in the shop",
+        "a deck of dinner table questions that you flip through" to "it's fun to make and gets used the same evening",
+        "a book of funny things people said, with who and when" to "you'd laugh about it in a year",
+        "a recipe scaler that turns “for four” into “for seven”" to "nobody likes that math")
     /** When the model can't, the app goes first. */
-    fun plainly(seed: Int): String { val a = ready[Math.floorMod(seed, ready.size)]; val b = ready[Math.floorMod(seed + 2, ready.size)]; return "Two ideas. One is ${a.first}. The other is ${b.first}. I'd make the first one, because ${a.second}. $OFFER" }
+    fun plainly(seed: Int, world: World): String { val (a, b) = some(seed, world, 2); return "Two ideas. One is ${a.first}. The other is ${b.first}. I'd make the first one, because ${a.second}. $OFFER" }
     const val OFFER = "Want me to make it?"
 }

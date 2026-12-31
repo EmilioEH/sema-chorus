@@ -64,13 +64,16 @@ Since December 30, 2026. Emilio on build 120: "sema just seems kinda dumb and un
 
 ## What the app knows better than the model
 
-Since December 31, 2026. In a real chat Sema agreed with something nobody had said, stood by it, and answered "so you found that online?" with a question of its own. Played again, it said "yep, I did a quick check" four times out of five. There had been no check. See `talk/Record.kt`.
+Since December 31, 2026. In longer chats Sema agreed with things nobody had said, stood by them, and said "yep, I did a quick check" when there had been no check. See `talk/Record.kt`.
 
 - "Did you look that up?", "what's the source?": the app answers, from what is saved with the answer. When nothing was behind it, it says so first and looks it up then.
 - "When did I say that?", "I never said that": the app goes through what was really written in this chat. Said? Then it quotes it. Not said? Then Sema says "you didn't, I got that wrong", without excuses.
 - Before "you're right that..." or "like you said" goes out, the same check runs. Nobody gets words put in their mouth.
 - "What should we do?" wants somebody who goes first: two ideas and a pick, and never the question back.
+- Asked a second time, it doesn't take the admission back.
 - The check after each answer only knows what is true about Sema, the app and the work, and the list behind the pearl says just that.
+
+One cause was in the engine, not in the wording. Half of Gemma's layers look back 512 pieces only, and the engine writes over what they don't need for the next word. When the app went back in the text to ask something short, a part was gone and nobody said so: the same yes or no question got 72% early in a talk and 25% later on. `app/src/main/cpp/talk.cpp` now asks the engine how far back it still remembers, and reads all of it again when a part is gone. Any score of a yes or no question from before that day may be off.
 
 ## When the talk is about Sema itself
 

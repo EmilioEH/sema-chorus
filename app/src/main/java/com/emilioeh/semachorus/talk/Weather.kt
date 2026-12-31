@@ -138,13 +138,15 @@ object Weather {
     fun before(said: Msg, world: World) = world.chat.filter { it.id < said.id && !it.mine }.takeLast(4).lastOrNull { m -> m.pages.any { it.address == source } }
     private val more = Regex("^((and|so|ok|okay|what about|how about|what if|now)[, ]+)*(on |for |the |this |next )*(tonight|tomorrow|today|(day after )?tomorrow|weekend|week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)( (night|morning|evening|afternoon|then))?[?.! ]*$|^((and|so|ok|okay)[, ]+)*(and|what about|how about) in [\\p{L} .,'-]{3,40}\\??$", RegexOption.IGNORE_CASE)
     /** "And tomorrow?", "what about in Dallas?" */
-    fun goesOn(said: Msg, world: World) = more.matches(flat(said.text)) && before(said, world) != null
+    fun goesOn(said: Msg, world: World) = more.matches(flat(said.text)) && (before(said, world) != null || world.chat.filter { it.id < said.id && !it.mine }.takeLast(4).any { it.text == GONE })
 
     private val degrees = Regex("(-?\\d+) ?(°|degrees?\\b)|\\b(high|low|temperature) (of|around|near) (about |around )?(-?\\d+)|\\b(low|mid|high|upper)?[- ]?\\d0s\\b(?= (today|tomorrow|tonight|outside))", RegexOption.IGNORE_CASE)
-    /** A temperature that nobody looked up. Asked "and tomorrow?", the model once said 65° as if it knew. */
+    private val skyWord = Regex("\\b(sun|sunny|sunshine|clouds?|cloudy|clear(er)?|rain\\w*|showers?|snow\\w*|storm\\w*|wind(y|ier)?|humid|warm(er)?|cool(er)?|cold(er)?|hot(ter)?|forecast)\\b", RegexOption.IGNORE_CASE)
+    /** A temperature that nobody looked up. Asked "and tomorrow?", the model once said 65° as if it knew, and another time "a bit clearer". */
     fun madeUp(answer: String, said: Msg, world: World): Boolean {
         val heard = (world.chat.filter { it.id < said.id }.takeLast(12).map { it.text } + said.text).flatMap { t -> number.findAll(t).map { it.value } }.toSet()
         val about = sky.containsMatchIn(answer) || Regex("\\b(today|tomorrow|tonight|outside|weather|sunny|rain\\w*|cloudy)\\b", RegexOption.IGNORE_CASE).containsMatchIn(answer)
+        if (more.matches(flat(said.text)) && before(said, world) == null && skyWord.containsMatchIn(answer)) return true
         return about && degrees.findAll(answer).any { m -> number.findAll(m.value).any { it.value !in heard } }
     }
 

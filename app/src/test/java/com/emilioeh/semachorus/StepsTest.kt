@@ -92,6 +92,9 @@ class StepsTest {
         val v = Voice("Tomorrow is mostly sunny, 62° and 44° at night."); val w = world.with(true to "weather in austin today", false to "Sunny, 61°.").let { it.copy(chat = it.chat.dropLast(1) + it.chat.last().copy(searched = "Austin, Texas", pages = listOf(Weather.page))) }
         val r = ask("and tomorrow?", v, w); assertTrue(r.text, "62" in r.text); assertEquals("Austin, Texas", r.searched)
         assertFalse(Weather.goesOn(Msg(9, true, "and tomorrow?", start), world.with(true to "hi", false to "Hey.")))
+        // The weather service didn't answer the first time. The next question asks it again, and nobody makes a forecast up.
+        assertTrue(Weather.goesOn(Msg(9, true, "and tomorrow?", start), world.with(true to "Austin", false to Weather.GONE)))
+        assertTrue(Weather.madeUp("It's going to be a bit clearer, with scattered clouds.", Msg(9, true, "and tomorrow?", start), world.with(true to "hi", false to "Hey.")))
         // Something else in between changes nothing.
         val later = w.with(true to "how would an app do that", false to "It asks a weather service."); val x = ask("and tomorrow?", v, later); assertTrue(x.text, "62" in x.text); assertEquals("Austin, Texas", x.searched)
     }

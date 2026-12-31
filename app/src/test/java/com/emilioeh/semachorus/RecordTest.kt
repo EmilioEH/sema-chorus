@@ -12,9 +12,9 @@ class RecordTest {
     private fun World.says(t: String) = Msg(nextId, true, t, 0)
 
     @Test fun askingWhereItCameFrom() {
-        for (t in listOf("You found that online?", "What's the source for that?", "did you look that up?", "source?", "where'd you get that", "where'd you get those from", "is that from the internet or did you make it up", "did you check that", "is that true or are you guessing", "ok but did you actually google that", "says who?", "what's your source", "you made that up?", "Where did you find that"))
+        for (t in listOf("You found that online?", "What's the source for that?", "did you look that up?", "source?", "where'd you get that", "where'd you get those from", "is that from the internet or did you make it up", "did you check that", "is that true or are you guessing", "ok but did you actually google that", "says who?", "what's your source", "you made that up?", "Where did you find that", "did you check or are you guessing", "did you check?", "did you google first"))
             assertTrue(t, Record.asksWhence(t))
-        for (t in listOf("What's the source of the Nile?", "did you make it bigger", "where do I find it", "Is that right?", "can you look that up", "look it up", "did you make that", "Where is that from Paris", "what are good sources of protein", "you found that funny?", "did you check the build"))
+        for (t in listOf("What's the source of the Nile?", "did you make it bigger", "where do I find it", "Is that right?", "can you look that up", "look it up", "did you make that", "Where is that from Paris", "what are good sources of protein", "you found that funny?", "did you check the build", "did you check my list"))
             assertFalse(t, Record.asksWhence(t))
     }
     @Test fun theSavedAnswerSaysWhereItCameFrom() {
@@ -51,7 +51,7 @@ class RecordTest {
     }
     @Test fun wordsInYourMouth() {
         assertNotNull(Record.putsInYourMouth("Ha, sure. But you're totally right, I'm still learning the fine details."))
-        assertNotNull(Record.putsInYourMouth("By name, like you wanted.")); assertNull(Record.putsInYourMouth("You're right! Let's do it.")); assertNull(Record.putsInYourMouth("It's right there."))
+        assertNotNull(Record.putsInYourMouth("By name, like you wanted.")); for (t in listOf("I'd start with the note-taker because you mentioned wanting to capture thoughts.", "You told me you hate mornings.", "Since you were talking about things bugging you, a list.", "Since you asked for something small, a timer.")) assertNotNull(t, Record.putsInYourMouth(t)); for (t in listOf("You didn't say that, my mistake.", "Tell me what you want.", "Anything you like.")) assertNull(t, Record.putsInYourMouth(t)); assertNull(Record.putsInYourMouth("You're right! Let's do it.")); assertNull(Record.putsInYourMouth("It's right there."))
         assertEquals("Ha, sure.", Record.without("Ha, sure. But you're right, I'm still new.", "But you're right, I'm still new."))
         assertTrue(Record.onlyAsks("So what sticks out to you?")); assertFalse(Record.onlyAsks("No. What sticks out to you?"))
     }
@@ -67,25 +67,48 @@ class RecordTest {
         assertFalse(Lead.leads("We should figure out what the little app is actually for!")); assertFalse(Lead.leads("What do you want to make?"))
         val two = chat("what should we make", "A bin checker with tonight's color, or a list of plants with the last water day. I'd start with the bins, because the trash can't wait.")
         assertTrue(Lead.told(two, two.says("you pick")).contains("Take one of those")); assertTrue(Lead.told(two, two.says("any other ideas?")).contains("Offer two small apps"))
-        for (i in 0..11) { val t = Lead.plainly(i); assertTrue(t, Lead.leads(t)); assertNull(t, Limits.offered(t, null)); assertNull(t, Manners.broken(t)) }
+        for (i in 0..80) { val t = Lead.plainly(i, two); assertTrue(t, Lead.leads(t)); assertNull(t, Limits.offered(t, null)); assertNull(t, Manners.broken(t)) }
     }
     @Test fun whatIsGoingOnRightNow() {
         for (t in listOf("What's fresh and popular in the world of android apps?", "what are people into right now", "so what's everybody using for budgeting lately", "ok what's new with folding phones?", "Yes. What's trending in knitting?", "and what's popular in origami these days?")) assertTrue(t, Lookup.isNow(t) || Lookup.isFresh(t))
         for (t in listOf("what's new?", "how have you been lately", "what's new with my app", "I've been tired lately", "people like that annoy me")) assertFalse(t, Lookup.isNow(t))
         assertTrue(Record.claimsNow("People are really into budgeting apps right now.")); assertFalse(Record.claimsNow("A cat has four legs."))
     }
+    @Test fun theseDaysPointsAtTheCalendar() {
+        val steps = chat("how do I fold a crane", "Like this:\n1. Fold it.\n2. Turn it.")
+        assertFalse(Explain.goesOn(steps.says("and what's popular in origami these days?"), steps)); assertTrue(Explain.goesOn(steps.says("what's the hardest part of that?"), steps))
+        assertTrue(Research.saysNothing("• Creator: Not mentioned in the notes.")); assertFalse(Research.saysNothing("• Basil: not happy below 50 degrees."))
+    }
     @Test fun theWrongMeaning() {
         val w = chat("google swift for beginners", "Swift is a language by Apple.") { it.copy(from = "1 page", searched = "swift for beginners", pages = listOf(WebPage("Swift", "https://example.com"))) }
-        for (t in listOf("the bird!! swifts. not the coding language", "I meant the bird", "no the bird that flies over my roof", "Ah, another mix-up of word meaning. I meant swift as in the bird, not the language for coding apps")) assertTrue(t, Lookup.corrects(w.says(t), w))
-        for (t in listOf("no thanks", "not bad", "cool, that helps", "nice, how long does it take to learn?")) assertFalse(t, Lookup.corrects(w.says(t), w))
+        for (t in listOf("the bird!! swifts. not the coding language", "I meant the bird", "no the bird that flies over my roof", "the bird not the language, where does it nest", "birds! not the programming thing", "ha no, swift like the bird, not the language", "Ah, another mix-up of word meaning. I meant swift as in the bird, not the language for coding apps")) assertTrue(t, Lookup.corrects(w.says(t), w))
+        for (t in listOf("no thanks", "not bad", "cool, that helps", "nice, how long does it take to learn?", "hm, that's not the best answer")) assertFalse(t, Lookup.corrects(w.says(t), w))
+        for (t in listOf("in texas i mean", "I meant for kids", "no i mean for a five year old")) assertFalse(t, Lookup.wrongMeaning(t)); assertTrue(Lookup.wrongMeaning("I meant the bird"))
         assertFalse(chat("hi", "hey").let { Lookup.corrects(it.says("I meant the bird"), it) })
         assertTrue(Research.plan(w.says("the bird!!"), w, today = "Thursday, December 31, 2026").contains("search for 2026"))
+    }
+    @Test fun anotherOne() {
+        val two = chat("surprise me", "A freezer list, or a chore wheel for the week. I'd start with the freezer list, because nobody likes mystery soup.")
+        for (t in listOf("nah, another one", "something else", "what else?")) assertTrue(t, Lead.another(two.says(t), two))
+        assertFalse(Lead.another(two.says("ok yes make that"), two)); assertFalse(chat("hi", "Hey!").let { Lead.another(it.says("another one"), it) })
+        val school = chat("my kid starts school in fall", "Big step! You were right to pick the small school.")
+        assertEquals(Record.Asks.WHEN, Record.asksWho(school.says("we haven't picked any school. when did I say we did"), school))
+    }
+    @Test fun freshIdeas() {
+        val none = chat("hi", "hey"); val first = Lead.some(7, none, 2).map { it.first }
+        // What it brought up a moment ago goes to the end of the list.
+        val then = chat("hi", "Two ideas. One is ${first[0]}. The other is ${first[1]}.")
+        for (i in 0..40) assertTrue(Lead.some(i, then, 4).none { it.first in first })
+    }
+    @Test fun aFewWordsBeforeTheQuestion() {
+        for (t in listOf("barely lol. so what do we build", "I'm not sure. Anyway, what should we do?", "long day. surprise me", "surprise me with an app idea", "give me a good idea")) assertTrue(t, Lead.asks(t))
+        for (t in listOf("My boss yelled at me. What should I do?", "is it raining? what should we do", "The build broke. what now is wrong with it")) assertFalse(t, Lead.asks(t))
     }
     @Test fun itTakesNothingBack() {
         val sorry = chat("Tea is nice.", "You're so right about mornings!", "when did I say that?", "You didn't say that, I got it wrong.")
         assertTrue(Record.admits(Record.claim(chat("Tea is nice.", "You didn't say that, I got it wrong.").let { it.says("when did I say that?") }, chat("Tea is nice.", "You didn't say that, I got it wrong."))!!.text))
         assertTrue(Record.didAgree(sorry.says("I'm right about what?"), sorry))
-        val none = chat("Tea is nice.", "We could make a tea timer.")
+        val none = chat("Tea is nice.", "We could make a tea timer. It may need a second try to feel just right for you.")
         assertFalse(Record.didAgree(none.says("I'm right about what?"), none))
         // A question in the middle is left out, and the quote shows that.
         assertEquals("I like tea. … I hate mornings.", Record.yours(3, chat("I like tea. Do you? I hate mornings.", "Ha.")).single().second)

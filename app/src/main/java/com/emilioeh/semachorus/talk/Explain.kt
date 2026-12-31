@@ -16,8 +16,10 @@ object Explain {
     fun asks(text: String) = text.trim().replace('’', '\'').let { asked.containsMatchIn(it) && !own.containsMatchIn(it) }
 
     private val back = Regex("\\b(that|it|this|those|these|them|one|first|last|second|third|part|step|hardest|easiest|trickiest)\\b", RegexOption.IGNORE_CASE)
+    /** "These days" and "this winter" point at the calendar, not at what was just said. */
+    private val when_ = Regex("\\b(these days|(this|last|the last|the first|that) (year|month|week|weekend|season|spring|summer|fall|autumn|winter|time|morning|evening|night|day))\\b", RegexOption.IGNORE_CASE)
     /** "What's the hardest part of that?", right after an explanation. It asks about what stands there, and no page knows that. */
-    fun goesOn(said: Msg, world: World) = back.containsMatchIn(said.text) && !Lookup.wants(said.text) && world.chat.lastOrNull { it.id < said.id && !it.mine }?.text?.let { "\n• " in it || Regex("\n\\d\\. ").containsMatchIn(it) } == true
+    fun goesOn(said: Msg, world: World) = back.containsMatchIn(when_.replace(said.text, " ")) && !Lookup.wants(said.text) && world.chat.lastOrNull { it.id < said.id && !it.mine }?.text?.let { "\n• " in it || Regex("\n\\d\\. ").containsMatchIn(it) } == true
 
     private val making = Regex("\\b(apps?|build(ing)?|code|coding|program(ming)?|develop\\w*|website|software)\\b", RegexOption.IGNORE_CASE)
     /** How something gets made. No page of today's news answers that, even when it's about the weather. */

@@ -100,7 +100,7 @@ class GemmaBrain(
             if (Record.asksWhence(said.text)) Record.meant(said, world)?.let { note("[where from: ${it.text.take(60)}]"); return origin(said, world, it) }
             Record.asksWho(said, world)?.let { asks -> whoSaid(said, world, asks)?.let { return it } }
             // "What should we do?" wants somebody who goes first. With work waiting in the Inbox, that comes first.
-            if (Lead.asks(said.text) && world.waitingItems(said.projectId).isEmpty() && world.waitingQuestion(said) == null) { note("[goes first]"); return converse(said, world, Lead.told(world, said), lead = true)?.takeIf { if (Lead.picking(said, world) != null) Lead.picks(it.text) else Lead.leads(it.text) } ?: Reply(Lead.plainly(said.seed)) }
+            if ((Lead.asks(said.text) || Lead.another(said, world)) && world.waitingItems(said.projectId).isEmpty() && world.waitingQuestion(said) == null) { note("[goes first]"); return converse(said, world, Lead.told(world, said, said.seed), lead = true)?.takeIf { if (Lead.picking(said, world) != null) Lead.picks(it.text) else Lead.leads(it.text) } ?: Reply(Lead.plainly(said.seed, world)) }
         }
 
         // "What if we web search to learn more about android apps?", after "tiny apps? That's no fun": that is for Sema, so that it makes better ones.
@@ -138,7 +138,7 @@ class GemmaBrain(
             // "I meant the bird": then the search was for the wrong thing, and talking about it doesn't help.
             if (Lookup.corrects(said, world)) { note("[the wrong thing]"); lookUp(said, world, must = true)?.let { return if (it.pages.isNotEmpty() && Lookup.wrongMeaning(said.text)) it.copy(text = Lookup.MIXED_UP + it.text) else it } }
             val must = Lookup.wants(said.text) || deep || asks && (Lookup.isFresh(said.text) || Lookup.isNow(said.text))
-            if (!Explain.goesOn(said, world) && (if (fact) !world.names(said.text) && !inHere.containsMatchIn(said.text) && (Lookup.isHowTo(said.text) || !Truth.means(said, world)) else !aboutTheApp(said, world) && !Truth.asksForNews(said.text)) && (!Moods.isOpinion(said.text) && !Moods.isIdea(said.text) || fact && Lookup.asksWorth(said.text)) && (must || Lookup.narrows(said, world) || asks && world.settings.online != false && fact))
+            if (!Explain.goesOn(said, world) && !Record.teases(said.text) && (if (fact) !world.names(said.text) && !inHere.containsMatchIn(said.text) && (Lookup.isHowTo(said.text) || !Truth.means(said, world)) else !aboutTheApp(said, world) && !Truth.asksForNews(said.text)) && (!Moods.isOpinion(said.text) && !Moods.isIdea(said.text) || fact && Lookup.asksWorth(said.text)) && (must || Lookup.narrows(said, world) || asks && world.settings.online != false && fact))
                 lookUp(said, world, must)?.let { return it }
         }
         // Made-up work never looks real. The model may say it its own way, as long as it says it.
@@ -185,7 +185,7 @@ class GemmaBrain(
     private val own = Regex("\\bmy (stuff|things|apps?|projects?|builds?|plans?)\\b|\\b(this|that|these|it|any of (this|it)) (is |are )?(all )?(real|fake|made up|pretend)\\b", RegexOption.IGNORE_CASE)
     /** Only the app knows how your own projects are doing, so nobody else gets asked. */
     private fun aboutWork(said: Msg, world: World) = !Lookup.wants(said.text) && !Lookup.isHowTo(said.text) && (Gist.isWork(said.text) || Truth.asksForNews(said.text) || Truth.names(said, world))
-    private fun aboutTheApp(said: Msg, world: World) = world.names(said.text) || !Lookup.wants(said.text) && (own.containsMatchIn(said.text) || Truth.aboutTheWork(said.text) || Truth.names(said, world) || inHere.containsMatchIn(said.text))
+    private fun aboutTheApp(said: Msg, world: World) = world.names(said.text) || !Lookup.wants(said.text) && (Truth.askedAboutPrivacy(said.text, can()) != null || own.containsMatchIn(said.text) || Truth.aboutTheWork(said.text) || Truth.names(said, world) || inHere.containsMatchIn(said.text))
 
     /**
      * The conversation. One call, and the words show while they are being written. Afterwards the app does what the
@@ -263,7 +263,7 @@ class GemmaBrain(
             val isFact = !lead && (now || Claims.isFact(text, said)); var noted = false
             if (study != null && isFact) { steps.begin(What.COMPARE); val b = talker.choose(Research.backed(study.points.takeLast(Research.POINTS), said.text, text), "AB")[0]; noted = b >= .6f; steps.end(if (noted) "My notes say so, ${sure(b)}" else "My notes don't say that"); note("[noted %.2f]".format(b)) }
             // A fact from its own head can be wrong. Something it can read beats something it thinks it knows.
-            if (n < 2 && !looked && !noted && !asIs && !myPick && !about && !Explain.goesOn(said, world) && world.item(said.aboutItem) == null && (look != null && world.settings.online != false || !Moods.admits(text)) && isFact) {
+            if (n < 2 && !looked && !noted && !asIs && !myPick && !about && !Record.teases(said.text) && !self && !Explain.goesOn(said, world) && world.item(said.aboutItem) == null && (look != null && world.settings.online != false || !Moods.admits(text)) && isFact) {
                 steps.begin(What.NEED)
                 val look = if (now) 1f else talker.choose(Drafts.needsALook(said, world, text), "AB")[0]; steps.end(if (look >= Drafts.LOOK) "Yes. I wasn't sure enough of this" else "No need, ${sure(1 - look)}", text.takeIf { look >= Drafts.LOOK }); note("[needs a look %.2f".format(look) + ": $text]")
                 if (look >= Drafts.LOOK) {
@@ -271,7 +271,7 @@ class GemmaBrain(
                     told = listOfNotNull(extra, "You aren't sure of the facts for this, and you couldn't look them up. Say that you don't know them for sure, or answer without them.").joinToString(" "); continue
                 }
             }
-            if (!about && !sad && !asIs && !asked && said.projectId == null && world.item(said.aboutItem) == null && Interview.hasSubject(said.text) && Agreed.offersToMake(text) && !turnsDown.containsMatchIn(said.text) && Limits.asked(said.text, null) == null)
+            if (!about && !sad && !asIs && !asked && said.projectId == null && world.item(said.aboutItem) == null && Interview.hasSubject(said.text) && Agreed.offersToMake(text) && !Record.teases(said.text) && !turnsDown.containsMatchIn(said.text) && Limits.asked(said.text, null) == null)
                 return Reply(text, listOf(Fixed.BUILD_IT, Fixed.JUST_TALKING), Does.AskBuild)
             return Reply(text, light = !about && world.item(said.aboutItem) == null, does = if (sad) Does.Listen else Does.Nothing, from = if (noted) Lookup.MY_NOTES else if ((isFact || text.length > 140 && Lookup.asksToKnow(said.text)) && !about && !asIs && !sad && !Moods.admits(text)) Lookup.MEMORY else null)
         }
