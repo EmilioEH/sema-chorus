@@ -4,6 +4,7 @@ With the map a model starts at the right place, with the code in front of it. So
 change in one go. Code puts it in, builds it, and does only the touch he talks about, in the old app and in the new one: half a minute
 instead of five. The checker judges what it does. What goes wrong goes back to the model, twice at most. Then a fresh version, with
 other dice."""
+import difflib
 import re
 
 from . import coder, model as M, tester, tour
@@ -13,7 +14,8 @@ You get the place in the app he talks about and the code that runs there. You wr
 
 - Picture what he does and what he should see then. The simple, usual meaning of his words. Everything he didn't ask about stays as it is.
 - Do it the way this app does such things: its colors, its shapes, its way to keep a setting.
-- Small edits. old_string is one to a few whole lines, copied exactly from the code, without the line numbers. To add something, take only the one line before it as old_string, and give that same line and then the new lines as new_string. Never repeat lines that come after old_string.
+- Small edits, only the lines that really change. An edit replaces the lines from first_line to last_line, both included, with new_string. first_text and last_text are those two lines as they stand in the code, so that code can check the numbers. For one line they are the same.
+- To add something, take only the one line before it, and give that same line and then the new lines as new_string. To put something around a piece of code, make two small edits, one before it and one after it. Never repeat lines that come after last_line.
 - If he needs something to tap, it has to be there on the screen, with a label that says what the tap does. What goes away needs a way back.
 - Imports are added for you, never write any."""
 
@@ -24,13 +26,13 @@ ASK = """His request:
 Write the whole change now, as JSON:
 "sees": what he does and what he sees then, when it is done. One or two sentences.
 "look": only if you can't write it without seeing more code: up to three names of functions or classes. Else an empty list.
-"edits": every edit the change needs, in order: "file" as it is written above, "old_string", "new_string". Empty only if you asked to look at something first."""
+"edits": every edit the change needs: "file" as it is written above, "first_line", "first_text", "last_line", "last_text", "new_string". The numbers are the ones above, also after an earlier edit. Empty only if you asked to look at something first."""
 
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["sees", "look", "edits"], "properties": {
     "sees": {"type": "string", "minLength": 15, "maxLength": 400},
     "look": {"type": "array", "maxItems": 3, "items": {"type": "string", "maxLength": 60}},
-    "edits": {"type": "array", "maxItems": 8, "items": {"type": "object", "additionalProperties": False, "required": ["file", "old_string", "new_string"], "properties": {
-        "file": {"type": "string", "maxLength": 120}, "old_string": {"type": "string", "minLength": 3, "maxLength": 1500}, "new_string": {"type": "string", "maxLength": 4000}}}}}}
+    "edits": {"type": "array", "maxItems": 8, "items": {"type": "object", "additionalProperties": False, "required": ["file", "first_line", "first_text", "last_line", "last_text", "new_string"], "properties": {
+        "file": {"type": "string", "maxLength": 120}, "first_line": {"type": "integer"}, "first_text": {"type": "string", "maxLength": 220}, "last_line": {"type": "integer"}, "last_text": {"type": "string", "maxLength": 220}, "new_string": {"type": "string", "maxLength": 4000}}}}}}
 
 ODD = re.compile(r"far too much|The app crashed|FAILED|lies over|don't fit in their place|does NOT stay like that|nothing happens here any more|did exactly the same as before")
 
@@ -49,6 +51,55 @@ def look_up(repo, names, limit=70):
         if not hits:
             out.append(f"The app has nothing called {name}.")
     return "\n".join(out)
+
+
+def find_line(rows, n, text, first=1):
+    """The number of the line that reads like text, the closest one to n, or None. Models are off by a few now and then."""
+    want = re.sub(r"\s+", " ", re.sub(r"^\s*\d+>?\t", "", text)).strip()
+    flat = [re.sub(r"\s+", " ", r).strip() for r in rows]
+    if not want:
+        return n if first <= n <= len(rows) and not flat[n - 1] else None
+    same = [i for i, r in enumerate(flat, 1) if r == want and i >= first] or [i for i, r in enumerate(flat, 1) if i >= first and len(want) > 12 and (want in r or len(r) > 12 and r in want)]
+    if not same:
+        near = [(difflib.SequenceMatcher(None, r, want).ratio(), -abs(i - n), i) for i, r in enumerate(flat, 1) if i >= first and r]
+        best = max(near, default=(0, 0, 0))
+        same = [best[2]] if best[0] > 0.85 else []
+    return min(same, key=lambda i: abs(i - n), default=None)
+
+
+def put_in(t, edits, log):
+    """Makes the edits, those of one file all at once. Returns what was refused."""
+    refused, todo = [], []
+    for i, e in enumerate(edits, 1):
+        p, wrong = t._path(e.get("file", ""))
+        if wrong or t.ws.clean(p) is None or p in getattr(t.ws, "locked", ()):
+            refused.append(f"Edit {i} was not made. {wrong or p + ' can not be changed.'}")
+            continue
+        rows = t.ws.read(p).split("\n")
+        a = find_line(rows, e.get("first_line", 0), e.get("first_text", ""))
+        b = a and (a if e.get("last_line") == e.get("first_line") else find_line(rows, e.get("last_line", 0), e.get("last_text", ""), a))
+        if not a or not b:
+            n, what = (e.get("first_line", 0), e.get("first_text", "")) if not a else (e.get("last_line", 0), e.get("last_text", ""))
+            lo = max(1, min(n, len(rows)) - 6)
+            refused.append(f"Edit {i} was not made. {p} has no line like {what.strip()!r} near line {n}. It reads there:\n" + "\n".join(f"{k:5}\t{r}" for k, r in enumerate(rows[lo - 1:lo + 12], lo)))
+            continue
+        todo.append((p, a, b, i, e))
+    for p in dict.fromkeys(x[0] for x in todo):
+        mine, last = [], 0
+        for _, a, b, i, e in sorted((x for x in todo if x[0] == p), key=lambda x: x[1:4]):
+            new = e.get("new_string", "")
+            if a <= last and mine[-1][:2] == (a, b) and new.split("\n")[0].strip() == mine[-1][2].split("\n")[0].strip():
+                mine[-1] = (a, b, mine[-1][2].rstrip("\n") + "\n" + "\n".join(new.split("\n")[1:]))  # twice something new after the same line
+            elif a <= last:
+                refused.append(f"Edit {i} was not made. It changes lines that another edit of yours changes too.")
+            else:
+                mine.append((a, b, new))
+                last = b
+        ok, told = t.put(p, mine)
+        if not ok:
+            refused.append(f"The edits in {p} were not made. {told}")
+        log.append({"tool": "Edit", "args": {"file_path": p, "edits": mine}, "told": told[:3000]})
+    return refused
 
 
 class Version:
@@ -125,13 +176,7 @@ def write(task, ws, start, llm_for, checker_for, brief, ways, old, log, out, mos
                 cut = True
                 messages.append({"role": "user", "content": f"There is no edit in it. This is how far you had thought:\n{r['thoughts'][-2500:]}\n\nThat is enough thinking. Write the edits now."})
                 continue
-            refused = []
-            for i, e in enumerate(d.get("edits") or [], 1):
-                args = {"file_path": e.get("file", ""), "old_string": e.get("old_string", ""), "new_string": e.get("new_string", "")}
-                told = t.t_edit(**args)
-                log.append({"tool": "Edit", "args": args, "told": told[:3000]})
-                if not told.startswith("Saved"):
-                    refused.append(f"Edit {i} was not made. {told}")
+            refused = put_in(t, d.get("edits") or [], log)
             v.rounds += 1
             if not t.change():
                 said = "\n".join(refused) or "There was no edit in it, so nothing changed."

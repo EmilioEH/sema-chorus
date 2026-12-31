@@ -457,6 +457,17 @@ class Try:
         self.edited = ok
         return told
 
+    def put(self, path, edits):
+        """Like t_edit, but by line numbers and several at once. Returns (saved, what to tell the model)."""
+        rows = self.ws.read(path).split("\n")
+        if self.no_fill and any(new.count("fillMax") > "\n".join(rows[a - 1:b]).count("fillMax") for a, b, new in edits):
+            self.no_fill -= 1
+            return False, ("Not saved: fillMax... would stretch this over the whole screen, which hides his board. "
+                           "Send the edit again and leave the size out, with nothing in its place: then the part is as big as what is in it.")
+        ok, told = self.repo.put(path, edits)
+        self.stats["edits" if ok else "refused_edits"] += 1
+        return ok, told
+
     def t_write(self, file_path="", content="", path="", **_):
         p = self.repo.find_path(file_path or path) or self.ws.clean(file_path or path)
         if p is None or p in getattr(self.ws, "locked", ()):

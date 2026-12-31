@@ -129,6 +129,41 @@ class Project:
             text = was
         return self._save(path, text, after)
 
+    def put(self, path, edits):
+        """Replaces lines, all in one go, so that two small edits can go around a piece of code. edits: [(first line, last line, new text)], none
+        over the lines of another. Returns (changed, what to tell the model)."""
+        text = self.ws.read(path)
+        rows, edits = text.split("\n"), sorted(edits)
+        news = [n.rstrip("\n") for _, _, n in edits]
+        olds = ["\n".join(rows[a - 1:b]) for a, b, _ in edits]
+
+        def whole(news, only=None):
+            """The file with the new pieces in it, and where piece number only stands."""
+            out, last, span = [], 0, None
+            for i, (a, b, _) in enumerate(edits):
+                out += rows[last:a - 1]
+                if i == only:
+                    start = sum(len(r) + 1 for r in out)
+                    span = (start, start + len(news[i]))
+                if news[i].strip() or i == only:
+                    out.append(news[i])
+                last = b
+            return "\n".join(out + rows[last:]), span
+
+        if all(n == o for n, o in zip(news, olds)):
+            return False, "The new lines are the same as the old ones, so nothing was changed."
+        for i in range(len(edits)):
+            around, (a, b) = whole(news[:i] + [olds[i]] + news[i + 1:], i)
+            news[i] = self._no_echo(around, a, b, news[i])
+        after = whole(news)[0]
+        for i in range(len(edits)):
+            if kt.bracket_problem(after) is None:
+                break
+            around, (a, b) = whole(news[:i] + [olds[i]] + news[i + 1:], i)
+            fixed, b = self._close_if(around, a, b, news[i])
+            after = fixed[:a] + news[i] + fixed[b:]
+        return self._save(path, text, after)
+
     def write(self, path, content):
         exists = path in self.ws.files()
         before = self.ws.read(path) if exists else ""

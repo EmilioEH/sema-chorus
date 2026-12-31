@@ -7,8 +7,11 @@ look() { adb exec-out uiautomator dump /dev/tty > ui.xml 2>/dev/null || true; }
 fail() { echo "FAILED: $1"; grep -o 'text="[^"]*"' ui.xml | grep -v 'text=""' || true; shot failed; adb logcat -d | grep -E "AndroidRuntime|FATAL" | tail -20; exit 1; }
 wait_for() { local end=$((SECONDS + $2)); while [ $SECONDS -lt $end ]; do look; grep -qF "$1" ui.xml && { echo "ok, sees: $1"; return; }; sleep 1; done; fail "waited $2 s for: $1"; }
 tap() {
+  local xy=""
+  for try in 1 2 3 4; do
   look
   xy=$(python3 -c 'import re,sys; m=re.search(r"text=\""+re.escape(sys.argv[1])+r"[^\"]*\"[^>]*bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]\"",open("ui.xml").read()); print((int(m[1])+int(m[3]))//2,(int(m[2])+int(m[4]))//2) if m else None' "$1")
+  [ -n "$xy" ] && break; sleep 1; done
   [ -n "$xy" ] || fail "nothing to tap: $1"; adb shell input tap $xy; echo "tapped: $1"
 }
 open_app() { adb shell am start -W -n $app/com.emilioeh.semachorus.speedtest.SparkActivity > /dev/null; sleep 2; }

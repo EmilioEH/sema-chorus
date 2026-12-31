@@ -369,9 +369,10 @@ class DraftTest(unittest.TestCase):
     def test_goes_on_from_its_own_notes(self):
         from .. import draft
         ws = project()
+        at = SCREEN.split("\n").index("        Text(label)") + 1
         said = [{"thoughts": "The label must grow by one", "content": json.dumps({"sees": "He sees another number.", "look": [], "edits": []})},
-                {"thoughts": "", "content": json.dumps({"sees": "He sees another number.", "look": [], "edits": [{"file": "MiniMap.kt", "old_string": "Text(label)", "new_string": "Text(label + 1)"}]})},
-                {"thoughts": "", "content": json.dumps({"sees": "He sees another number.", "look": [], "edits": [{"file": "MiniMap.kt", "old_string": "Text(label + 1)", "new_string": "Text(label + 9)"}]})}]
+                {"thoughts": "", "content": json.dumps({"sees": "He sees another number.", "look": [], "edits": [{"file": "MiniMap.kt", "first_line": at + 2, "first_text": "Text(label)", "last_line": at + 2, "last_text": "Text(label)", "new_string": "Text(label + 1)"}]})},
+                {"thoughts": "", "content": json.dumps({"sees": "He sees another number.", "look": [], "edits": [{"file": "MiniMap.kt", "first_line": at, "first_text": "Text(label + 1)", "last_line": at, "last_text": "Text(label + 1)", "new_string": "Text(label + 9)"}]})}]
         tries = [(True, "one", "one"), (True, "nine", "nine")]
         asked = []
 
@@ -391,6 +392,24 @@ class DraftTest(unittest.TestCase):
         self.assertEqual(v.rounds, 2)
         self.assertIn("The label must grow by one", asked[1])
         self.assertIn("Too small.", asked[2])
+
+
+class LinesTest(unittest.TestCase):
+    def test_finds_the_line_that_is_meant(self):
+        from ..draft import find_line
+        rows = ["a {", "    val x = editor.picked", "}", "b {", "    val x = editor.picked", "}", ""]
+        self.assertEqual(find_line(rows, 5, "val x = editor.picked"), 5)
+        self.assertEqual(find_line(rows, 1, "    2\t    val x = editor.picked"), 2)
+        self.assertEqual(find_line(rows, 1, "}", 4), 6)
+        self.assertEqual(find_line(rows, 4, "val x = editor.pickd"), 5)
+        self.assertIsNone(find_line(rows, 4, "something else entirely"))
+
+    def test_two_small_edits_around_a_piece(self):
+        p = Project(project())
+        n = SCREEN.split("\n").index("        Text(label)") + 1
+        ok, told = p.put("app/src/main/java/a/b/ui/MiniMap.kt", [(n, n, "        if (open) {\n        Text(label)"), (n + 1, n + 1, "        }\n" + SCREEN.split("\n")[n])])
+        self.assertTrue(ok, told)
+        self.assertIn("if (open) {\n        Text(label)\n        }\n", p.ws.read("app/src/main/java/a/b/ui/MiniMap.kt"))
 
 
 class EchoTest(unittest.TestCase):
