@@ -295,7 +295,7 @@ internal class WebCoder(
         private val worldDay = Regex("new Date\\(\\)\\.toISOString\\(\\)\\.(split\\(\\s*['\"`]T['\"`]\\s*\\)\\[0\\]|(slice|substring|substr)\\(\\s*0\\s*,\\s*10\\s*\\))")
         /** "Today", the way small models write it, is the day in London: in the evening it's already tomorrow. The app puts the phone's own day there. */
         fun ownDay(code: String) = worldDay.replace(code, "new Date().toLocaleDateString('sv')")
-        fun ownDay(ws: Workspace) = ws.list(limit = 40).filter { it.endsWith(".js") || it.endsWith(".html") }.forEach { name -> val was = File(ws.workDir, name).readText(); val now = ownDay(was); if (now != was) ws.write(name, now) }.also { Kit.into(ws) }
+        fun ownDay(ws: Workspace) = ws.list(limit = 40).filter { it.endsWith(".js") || it.endsWith(".html") }.forEach { name -> val was = File(ws.workDir, name).readText(); val now = ownDay(was).let { if (name.endsWith(".js") && name != "kit.js") placed(it) else it }; if (now != was) ws.write(name, now) }.also { Kit.into(ws) }
 
         /** The usual reason a page is a bit too wide: the space inside a box is added to its width. One line ends that, so the app writes it. */
         fun fit(ws: Workspace): Boolean {
@@ -328,7 +328,33 @@ internal class WebCoder(
             ws.write("app.js", (lines.take(at + 1) + (lines[at].takeWhile { it == ' ' || it == '\t' } + "setInterval($draw, 1000); // goes on after the app was closed") + lines.drop(at + 1)).joinToString("\n")); return true
         }
 
-        fun problems(ws: Workspace) = ws.staticSyntaxCheck() + missing(ws) + Kit.unknown(ws)
+        private val MADE = Regex("^\\s*(?:const|let|var)\\s+(\\w+)\\s*=\\s*document\\.createElement\\(\\s*[\"'`](?!canvas|template|audio|script|style|a[\"'`])\\w+[\"'`]\\s*\\)")
+        /** What a script makes and then forgets: the line it's made on, and its name. A plant app's "Delete" was made this way, and Sema called it ready with no such button to see. */
+        private fun forgotten(lines: List<String>): List<Pair<Int, String>> = lines.indices.mapNotNull { i ->
+            val name = MADE.find(lines[i])?.groupValues?.get(1) ?: return@mapNotNull null
+            val rest = lines[i].substringAfter(")") + "\n" + lines.drop(i + 1).takeWhile { MADE.find(it)?.groupValues?.get(1) != name }.joinToString("\n")
+            val whole = Regex("(?<![\\w.${"$"}])$name(?![\\w${"$"}]|\\s*[.\\[]|\\s*=[^=])"); val read = Regex("\\b$name\\s*\\.\\s*(click\\(|innerHTML\\s*[^=\\s]|outerHTML)")
+            if (whole.containsMatchIn(rest) || read.containsMatchIn(rest)) null else i to name
+        }
+        private val PUT = Regex("^(\\s*)([\\w.]+)\\.(appendChild|append)\\(\\s*(\\w+)\\s*\\);?\\s*${"$"}")
+        /** The thing made just before it, in the same place, does get onto the page. What was forgotten goes right after that one. */
+        fun placed(js: String): String {
+            val lines = js.lines().toMutableList()
+            repeat(8) {
+                val (at, name) = forgotten(lines).firstOrNull { (i, _) -> spot(lines, i) != null } ?: return lines.joinToString("\n")
+                val to = spot(lines, at)!!; val (space, box, how) = PUT.find(lines[to])!!.destructured
+                lines.add(to + 1, "$space$box.$how($name);")
+            }
+            return lines.joinToString("\n")
+        }
+        private fun spot(lines: List<String>, i: Int): Int? {
+            val deep = lines[i].takeWhile { it == ' ' || it == '\t' }
+            val before = lines.take(i).asReversed().takeWhile { it.isBlank() || it.startsWith(deep) || MADE.containsMatchIn(it) }.mapNotNull { MADE.find(it)?.groupValues?.get(1) }
+            return before.firstNotNullOfOrNull { b -> (i until lines.size).firstOrNull { PUT.find(lines[it])?.groupValues?.get(4) == b } }
+        }
+        fun lost(ws: Workspace): List<String> = ws.list(limit = 40).filter { it.endsWith(".js") && it != "kit.js" }.flatMap { f -> forgotten(File(ws.workDir, f).readText().lines()).map { (_, n) -> "$f makes “$n” but never puts it on the page, so nobody sees it. Add it where the things next to it are added, for example with appendChild($n)" } }
+
+        fun problems(ws: Workspace) = ws.staticSyntaxCheck() + missing(ws) + Kit.unknown(ws) + lost(ws)
 
         fun snapshot(ws: Workspace): Map<String, String> = ws.list(limit = 200).filter { it.substringAfterLast('.') in setOf("html", "js", "css", "json", "svg", "txt", "md") }.associateWith { File(ws.workDir, it).readText() }
         fun restore(ws: Workspace, files: Map<String, String>) {

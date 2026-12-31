@@ -327,4 +327,26 @@ class LifeTest {
         for (t in listOf("new Date().toISOString().split('T')[0]", "new Date().toISOString().slice(0, 10)", "new Date().toISOString().substring(0,10)", "new Date().toISOString().split(\"T\")[0]")) assertEquals("const today = new Date().toLocaleDateString('sv');", WebCoder.ownDay("const today = $t;"))
         for (t in listOf("item.at = new Date().toISOString();", "new Date(item.date).toISOString().slice(0, 10)", "Date.now()")) assertEquals(t, WebCoder.ownDay(t))
     }
+
+    @Test fun `what a script makes and forgets goes on the page`() {
+        val card = """
+            |items.forEach(item => {
+            |  const card = document.createElement("div");
+            |const water = document.createElement("button");
+            |  water.textContent = "Watered";
+            |  const gone = document.createElement("button");
+            |  gone.textContent = "Delete";
+            |  gone.onclick = () => { items = items.filter(i => i !== item); render(); };
+            |  const box = document.createElement("input");
+            |  card.appendChild(water);
+            |  card.appendChild(box);
+            |  list.appendChild(card);
+            |});""".trimMargin()
+        val now = WebCoder.placed(card)
+        assertTrue(now, "  card.appendChild(water);\n  card.appendChild(gone);\n  card.appendChild(box);" in now)
+        assertEquals(now, WebCoder.placed(now))
+        val fine = listOf("const b = document.createElement('button');\nrow.append(a, b);", "const d = document.createElement('div');\nd.textContent = s;\nreturn d.innerHTML;", "const a = document.createElement('a');\na.href = u;\na.click();",
+            "const b = document.createElement('button');\n[a, b].forEach(x => row.append(x));", "function make() {\n  const b = document.createElement('li');\n  return b;\n}")
+        fine.forEach { assertEquals(it, WebCoder.placed(it)) }
+    }
 }
