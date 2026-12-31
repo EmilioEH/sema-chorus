@@ -621,10 +621,11 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                 continue
             other = "\n".join(x for x in points(step.get("change", "")).split("\n") if x not in mine.split("\n"))
             theirs = [w for w in dict.fromkeys(NAME.findall(other)) if w not in NAME.findall(mine) and not re.search(rf"(?<!\w){re.escape(w)}(?!\w)", start_text)]
+            begins = re.findall(r"[^,.;]*\b(?:starts?|begins?) (?:as|with|at|out)\b[^,.;]*", other)  # a value it starts with is used where it is read
             part = {**step, "lines": f"{a}-{b}", "change": ""}  # what the whole step asks for can't be held against one place
             lo, _ = places(t.ws, start_text, part)[0]
             rows = t.ws.read(step["file"]).split("\n")
-            tell = lambda **k: ask(**{**k, "todo": mine + ONE.format(n=len(spans), others=(OTHERS.format(names=", ".join(theirs)) if theirs else "") + ("\nThis is in the file already, don't write it again:\n```\n" + "\n".join(made[-20:]) + "\n```" if made else ""), names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
+            tell = lambda **k: ask(**{**k, "todo": mine + ONE.format(n=len(spans), others=(OTHERS.format(names=", ".join(theirs)) if theirs else "") + "".join(f" Know about them: {x.strip()}." for x in begins if theirs) + ("\nThis is in the file already, don't write it again:\n```\n" + "\n".join(made[-20:]) + "\n```" if made else ""), names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
             outside = "\n".join(rows[:lo - 1] + rows[places(t.ws, start_text, part)[0][1]:])
             there = [x.strip() for w in dict.fromkeys(re.findall(r"`(\w+)`|\b([a-z]\w*[A-Z]\w*)\b", mine)) for w in w if w for x in re.findall(rf"^[ \t]+(?:private )?va[lr] {w}\b.*", outside, re.M)[:1]]
             made = [x for x in there if x not in made] + made
