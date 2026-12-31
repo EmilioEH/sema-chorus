@@ -14,6 +14,8 @@ s=html.unescape(open('ui.xml',encoding='utf-8',errors='ignore').read())
 print('      '+' | '.join(t for t in re.findall(r' text="([^"]{12,})"',s)[-5:]))
 P
 }
+# With the model at work, a slow emulator loses the end of a long line of key presses. Then it types the line again.
+writes() { for _ in 1 2 3; do write "$1"; sleep 3; look; has "$1" && return; echo "(only a part got typed, once more)"; adb shell input keyevent MOVE_END; adb shell input keyevent $(printf 'DEL %.0s' $(seq ${#1})); sleep 2; done; }
 ask() { tap "Ask Sema or start something"; write "$1"; tap "Send"; local t=$SECONDS; shot "asking"; quiet; echo "answered in about $((SECONDS-t)) s:"; said; shot "answer"; }
 
 adb shell settings put global hide_error_dialogs 1
@@ -43,7 +45,7 @@ echo "=== today's weather, from the real service"
 ask "whats the weather today and what should i wear"; sees "leave your phone"; tap "Look it up"; sees "Which town are you in" 60; ask "Austin"; sees "°"; sees "open-meteo.com"; tap "Sema's pearl"; sees "Got the forecast for Austin"; shot weather-steps; tap "Close the panel"
 ask "Thanks"
 echo "=== looking into something: notes from the pages, and an answer from the notes"
-tap "Ask Sema or start something"; write "look at a few sources: how do i start growing tomatoes on a balcony"; sees "tomatoes on a balcony" 60; tap "Send"
+tap "Ask Sema or start something"; writes "look at a few sources: how do i start growing tomatoes on a balcony"; sees "tomatoes on a balcony" 60; tap "Send"
 # A search can be over in half a second, and then it reads already.
 for _ in $(seq 120); do look; { has "Sema is busy: Searching" || has "Sema is busy: Reading"; } && break; sleep 1; done; has "Sema is busy: Searching" || has "Sema is busy: Reading" || fail "should see: Searching, or Reading"
  shot looking-into; tap "Sema's pearl"; sees "Split your question up"; shot looking-into-steps; tap "Close the panel"; quiet 1100; said; shot looked-into
