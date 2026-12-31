@@ -5,7 +5,7 @@ every step. After the last one it uses the app the way the tests say. What fails
 everything starts over with other dice."""
 import re
 
-from . import coder, draft, jobs, model as M
+from . import coder, draft, jobs, model as M, kt as coder_kt
 
 SYSTEM = """You change Kotlin code of an Android app made with Jetpack Compose. You do exactly what the step says, with the names it gives, and nothing else. You write only functions that really exist. Kotlin has no "a ? b : c", it is "if (a) b else c". Look at how the app already does such things and do it the same way. Code adds the imports, never write any."""
 
@@ -186,6 +186,48 @@ def lines_kept(change, code, start_text):
     return ""
 
 
+CODE = r"((?:(?:private|internal|const|override|@\w+) )*(?:val|var|fun|import) .+?|[\w.]+\(.*\)|\w+ = .+?)"
+
+
+def by_code(change, rows, first, last):
+    """A step that only puts one written-out line somewhere needs no model: "After line 989 (PREF_X), add private const val Y = 1. Keep ..."
+    Returns the place as it reads then, or None."""
+    new = None
+    for s in (x.strip() for x in re.split(r"(?<=[\w)\"}][.;]) (?=[A-Z])", change.strip()) if x.strip()):
+        s = s.rstrip(".")
+        m = re.fullmatch(r"(?:(?:After|Below|Behind) line (\d+)(?: \([^()]*\))?,? (?:add|insert|put|write)(?: a new line:?)? |(?:Add|Insert|Write) (?:a new line )?)`?" + CODE + r"`?(?: (?:after|below|behind) line (\d+)(?: \([^()]*\))?)?", s, re.I)
+        if m and new is None and (m[1] or m[3]) and coder_kt.bracket_problem(m[2]) is None and not re.search(r"\b(and|which|that|so|with|then)\b(?![^(]*\))", re.sub(r'"[^"]*"', "", m[2])):
+            new = (int(m[1] or m[3]), m[2])
+        elif not re.match(r"(Keep|Leave)\b", s, re.I):
+            return None
+    if not new or not first - 1 <= new[0] <= last:
+        return None
+    n, code = new
+    near = rows[n - 1]
+    if near.rstrip().endswith(("{", "(", ",")) or not near.strip():
+        return None  # it isn't clear how deep it belongs
+    dent = re.match(r"\s*", near)[0]
+    return "\n".join(rows[first - 1:n] + [dent + code] + rows[n:last])
+
+
+def bare(code, above, below, old):
+    """The answer without the lines around the place: a small model likes to copy them, two or more in a row. They are in the file already."""
+    near, own, out, run = {l.strip() for l in above + below}, {l.strip() for l in old.split("\n")}, [], []
+    for l in code.split("\n") + [None]:
+        if l is not None and l.strip() and l.strip() in near and l.strip() not in own:
+            run.append(l)
+            continue
+        if l is not None and not l.strip() and run:
+            run.append(l)
+            continue
+        if len([r for r in run if r.strip()]) < 2:
+            out += run
+        run = []
+        if l is not None:
+            out.append(l)
+    return "\n".join(out).strip("\n")
+
+
 SAME = "Nothing is different in it."
 
 
@@ -195,6 +237,11 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
     many, old = len(at), ["\n".join(rows[lo - 1:hi]) for lo, hi in at]
     where = "\n\n".join(PLACE.format(name=f"Place {i} of {many}" if many > 1 else "This is the place", name2=f"Place {i}" if many > 1 else "The place", file=step["file"], above="\n".join(rows[max(0, lo - 6):lo - 1]),
                                        below="\n".join(rows[hi:hi + 5]), code=c) for i, ((lo, hi), c) in enumerate(zip(at, old), 1))
+    ready = by_code(step.get("change", ""), start_text.split("\n"), *_spans(step["lines"])[0]) if many == 1 and not wrong else None
+    if ready and "\n".join(start_text.split("\n")[slice(_spans(step["lines"])[0][0] - 1, _spans(step["lines"])[0][1])]) == old[0]:
+        ok, told = t.put(step["file"], [(at[0][0], at[0][1], ready)])
+        log.append({"tool": "Edit", "args": {"file_path": step["file"], "edits": [(at[0][0], at[0][1], ready)], "by": "code"}, "told": told[:3000]})
+        return "" if ok else told
     answer = "the whole place as it reads after this step, in one ```kotlin block" if many == 1 else \
         f"{many} ```kotlin blocks, one for each place in their order. A block is the whole place as it reads after this step, and nothing of the other places"
     r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=4500, think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
@@ -205,6 +252,7 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         return f"There were {len(code)} blocks of code in it, there should be {many}."
     if any(lazy(c, t.ws.read(step["file"])) for c in code):
         return "It leaves lines out and only says so in a comment. Write every line."
+    code = [bare(c, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], o) or c for c, o, (lo, hi) in zip(code, old, at)]
     edits = [(lo, hi, c) for (lo, hi), c, o in zip(at, code, old) if c != o]
     if not edits:
         return SAME

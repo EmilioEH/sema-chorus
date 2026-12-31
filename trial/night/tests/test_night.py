@@ -649,6 +649,23 @@ class PlannedTest(unittest.TestCase):
             with mock.patch("urllib.request.urlopen", return_value=io.BytesIO(rows.encode())):
                 self.assertTrue(m.chat([{"role": "user", "content": "?"}], think=0, watch=True, blocks=blocks)["content"].endswith(end))
 
+    def test_a_written_out_line_needs_no_model(self):
+        from night import planned
+        rows = ["x"] * 987 + ['private const val PREFS = "p"', 'private const val PREF_A = "a"', "", "    var arc by remember { a() }", "    var open by b()"]
+        got = planned.by_code('After line 989 (PREF_A), add private const val PREF_M = "map_folded". Keep the existing PREFS line and PREF_A line.', rows, 989, 990)
+        self.assertEqual(got, 'private const val PREF_A = "a"\nprivate const val PREF_M = "map_folded"\n')
+        got = planned.by_code("After line 991 (arc), add var folded by remember { mutableStateOf(prefs.getBoolean(PREF_M, false)) }. Keep the existing arc and open lines.", rows, 991, 992)
+        self.assertEqual(got.split("\n")[1], "    var folded by remember { mutableStateOf(prefs.getBoolean(PREF_M, false)) }")
+        self.assertIsNone(planned.by_code("After line 991 add var folded and save it in prefs.", rows, 991, 992))
+        self.assertIsNone(planned.by_code("Add folded: Boolean = false to the function parameters.", rows, 991, 992))
+
+    def test_the_lines_around_the_place_are_left_out(self):
+        from night import planned
+        above, below = ["    }", "}", "/** Settings. */", 'val PREFS = "p"'], ["", "/** Back. */", "@Composable", "fun Pill("]
+        said = "    }\n}\n/** Settings. */\nval PREFS = \"p\"\nval A = 1\nval B = 2\n/** Back. */\n@Composable\nfun Pill("
+        self.assertEqual(planned.bare(said, above, below, "val A = 1"), "val A = 1\nval B = 2")
+        self.assertEqual(planned.bare("val A = 1\n    }", above, below, "val A = 1"), "val A = 1\n    }")
+
     def test_lines_that_go_and_lines_that_stay(self):
         from night import planned
         was = "var width = one()\nif (kind == Text) {\n    width = scale(width)\n} else if (kind == Photo) {\n    width = photo(width)\n}\nreturn copy(width)"
