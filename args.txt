@@ -1,1 +1,2 @@
+testDebugUnitTest
 assembleDebug
