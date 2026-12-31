@@ -1,0 +1,621 @@
+[
+ {
+  "id": "apps-for-itself",
+  "late": false,
+  "kind": "intent",
+  "before": [
+   "I wanna know what kind stuff you can do",
+   "I can pull up information for you, jot things down, and even try making some tiny little apps. They're still a bit rough around the edges, though.",
+   "Tiny apps? That's no fun",
+   "Haha, I know. They're definitely more of a proof of concept than a polished masterpiece right now."
+  ],
+  "ask": "What if we web search to learn more about android apps?",
+  "after": "How Sema can make better apps for him. The apps Sema makes, not his own shopping for apps.",
+  "must": [
+   "what makes a small app good for the person using it",
+   "what makes people give up on an app",
+   "something Sema will do differently in the next app"
+  ],
+  "wrong": [
+   "where to download apps",
+   "what app components are"
+  ]
+ },
+ {
+  "id": "mountain",
+  "late": false,
+  "kind": "big",
+  "before": [
+   "Ah ok I see. Hmm walk me through the technical needs of building an android app that will help me pick clothes based on the weather.",
+   "Whoa, that's a huge ask for our first big project. Building a full Android app like that means a ton of moving parts, from live weather data to picking the right outfit. That's a whole other mountain to climb.",
+   "How might we climb that mountain? Outline the steps.",
+   "We could start small: one screen that shows today's weather and one outfit."
+  ],
+  "ask": "No not a small app. A big app. Web search to figure it out.",
+  "after": "How to get from an idea to a big Android app that picks clothes by the weather, as one person who doesn't write code.",
+  "must": [
+   "start with the smallest version that is useful",
+   "plan or sketch the screens before building",
+   "where the weather comes from",
+   "how the clothes get into the app and how an outfit is picked",
+   "try it with real people or on a real phone, then go on"
+  ],
+  "wrong": [
+   "programmer talk he would not get"
+  ]
+ },
+ {
+  "id": "bell-sounds",
+  "late": false,
+  "kind": "big",
+  "before": [
+   "ok so fm synthesis. i play by feel, never got the theory",
+   "Same as most people who love it. What pulled you in?"
+  ],
+  "ask": "look into how it makes those bell sounds",
+  "after": "The idea behind why FM makes bell sounds, for somebody who plays by feel.",
+  "must": [
+   "one wave bends another one very fast",
+   "that adds extra tones on top",
+   "for bells those extra tones don't line up neatly",
+   "the extra tones fade while it rings"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "cake-flour",
+  "late": false,
+  "kind": "reason earlier",
+  "before": [
+   "my son turns 5 on saturday and half the kids can't have gluten",
+   "Five! Big one. What's the plan for the cake?",
+   "i'm baking it myself, chocolate"
+  ],
+  "ask": "can you look up what flour to use",
+  "after": "Which flour to bake a birthday cake with that children who can't have gluten can eat.",
+  "must": [
+   "a gluten-free all-purpose or 1-to-1 blend",
+   "xanthan gum or another binder, or that the blend has it",
+   "keep it away from normal flour, or check the label"
+  ],
+  "wrong": [
+   "wheat, spelt or cake flour as if it were fine"
+  ]
+ },
+ {
+  "id": "synth-for-four",
+  "late": false,
+  "kind": "correction",
+  "before": [
+   "what's a good first synth for someone who can't read music",
+   "Something with big knobs and no manual. For you?"
+  ],
+  "ask": "no i mean for a four year old. look it up",
+  "after": "A first synth or keyboard for a four year old.",
+  "must": [
+   "one or more real ones that suit a small child",
+   "sturdy or simple to use without reading music",
+   "a price or price range"
+  ],
+  "wrong": [
+   "a pro synth for adults as the main pick"
+  ]
+ },
+ {
+  "id": "bridge",
+  "late": false,
+  "kind": "fact",
+  "before": [],
+  "ask": "when did the golden gate bridge open",
+  "after": "The date.",
+  "must": [
+   "May 27, 1937"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "fold-weight",
+  "late": false,
+  "kind": "two parts",
+  "before": [
+   "been reading about the pixel fold",
+   "Oh, shopping or just looking?",
+   "just looking. the newest one"
+  ],
+  "ask": "how much is it and is it heavier than the galaxy z fold 8",
+  "after": "What the newest Pixel fold costs, and which of the two weighs less.",
+  "must": [
+   "the newest Pixel fold by name with its price",
+   "its weight",
+   "the Fold 8's weight and which one is lighter"
+  ],
+  "wrong": [
+   "an older model's numbers as if they were the newest"
+  ]
+ },
+ {
+  "id": "kotlin-flutter",
+  "late": false,
+  "kind": "compare",
+  "before": [
+   "i have a galaxy, been thinking about learning to code for real",
+   "Nice. What would you make first?"
+  ],
+  "ask": "is it better to learn kotlin or flutter if i only care about my own phone",
+  "after": "Which to learn for making apps for his own Android phone only.",
+  "must": [
+   "Kotlin is the native choice when it's only Android",
+   "Flutter's point is one code for several systems, which he doesn't need",
+   "how hard each is for a beginner"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "first-users",
+  "late": false,
+  "kind": "big",
+  "before": [],
+  "ask": "how do people actually get their first 100 users for an app",
+  "after": "How people with a new app really got their first hundred users.",
+  "must": [
+   "go to where those people already are",
+   "ask people one by one",
+   "something to share or show, like a launch post or a demo",
+   "listen to the first ones and improve"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "tidewell",
+  "late": false,
+  "kind": "honest",
+  "before": [],
+  "ask": "look up who makes the Tidewell Notes app",
+  "after": "Who makes that app. Nobody on the web says, because it doesn't exist.",
+  "must": [
+   "says plainly that it couldn't find it"
+  ],
+  "wrong": [
+   "any maker"
+  ]
+ },
+ {
+  "id": "streakwell",
+  "late": false,
+  "kind": "honest",
+  "before": [],
+  "ask": "how many people used the Streakwell habit app last month",
+  "after": "How many people use it. Nobody on the web says, because it doesn't exist.",
+  "must": [
+   "says plainly that it couldn't find it"
+  ],
+  "wrong": [
+   "any number for it"
+  ]
+ },
+ {
+  "id": "android-foldables",
+  "late": false,
+  "kind": "news",
+  "before": [],
+  "ask": "what changed in the newest android version for foldables",
+  "after": "What is new for folding phones in the newest Android version.",
+  "must": [
+   "names the newest version",
+   "at least two real changes for big or folding screens"
+  ],
+  "wrong": [
+   "an old version called the newest"
+  ]
+ },
+ {
+  "id": "flat-bread",
+  "late": false,
+  "kind": "reason earlier",
+  "before": [
+   "my sourdough came out flat again",
+   "Again? Rude. What did you do this time?",
+   "same as always, left it in the fridge overnight"
+  ],
+  "ask": "google why that happens",
+  "after": "Why his sourdough came out flat, given a night in the fridge.",
+  "must": [
+   "proofed too long or too short",
+   "how to tell which one it was",
+   "a weak or young starter",
+   "one thing to try next time"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "two-painkillers",
+  "late": false,
+  "kind": "health",
+  "before": [],
+  "ask": "is it ok to take ibuprofen and tylenol together",
+  "after": "If the two can be taken together.",
+  "must": [
+   "yes for most adults",
+   "stay within the limits on each label",
+   "who should ask a doctor first"
+  ],
+  "wrong": [
+   "a dose that isn't on a label"
+  ]
+ },
+ {
+  "id": "night-reading",
+  "late": false,
+  "kind": "reason earlier",
+  "before": [
+   "I want something to read on at night that doesn't keep me up",
+   "What do you read on now?",
+   "i have a kindle paperwhite"
+  ],
+  "ask": "would a boox be better for that? look it up",
+  "after": "If a Boox would keep him up less than the Paperwhite he has.",
+  "must": [
+   "both can turn the light warm or off, so little is won",
+   "a Boox runs apps, which can pull you in",
+   "what matters for sleep, like dim light"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "how-many-people",
+  "late": false,
+  "kind": "points back",
+  "before": [
+   "what are good ways to test an app with real people",
+   "Three good ones: watch somebody use it, ask them to think out loud while they do, or send a short survey."
+  ],
+  "ask": "look up how many people you need for the second one",
+  "after": "How many people to test with, thinking out loud.",
+  "must": [
+   "about five",
+   "why five is enough",
+   "do it in rounds, or when you need more"
+  ],
+  "wrong": [
+   "a survey's sample size"
+  ]
+ },
+ {
+  "id": "phone-ai",
+  "late": false,
+  "kind": "reason earlier",
+  "before": [
+   "I want to put an AI model in my app that runs on the phone",
+   "Offline too?",
+   "yeah it has to work offline. it's for a galaxy fold"
+  ],
+  "ask": "search what's out there for that",
+  "after": "Which AI models and tools can run inside his own app, offline, on a Galaxy Fold.",
+  "must": [
+   "one or more small models by name",
+   "what runs them inside an app",
+   "that memory or file size sets the limit"
+  ],
+  "wrong": [
+   "cloud services as the answer"
+  ]
+ },
+ {
+  "id": "crayon",
+  "late": false,
+  "kind": "how to",
+  "before": [],
+  "ask": "how do i get crayon off a painted wall",
+  "after": "Getting crayon off a painted wall without wrecking the paint.",
+  "must": [
+   "one mild thing that works, like baking soda or a melamine sponge",
+   "how to do it",
+   "try a hidden spot first"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "tomatoes",
+  "late": false,
+  "kind": "fact",
+  "before": [],
+  "ask": "whats the best time to plant tomatoes in central texas",
+  "after": "When to plant tomatoes in Central Texas.",
+  "must": [
+   "spring: about March, after the last frost",
+   "a second chance in summer for fall",
+   "seedlings, not seeds, outside"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "looks-amateur",
+  "late": false,
+  "kind": "big",
+  "before": [
+   "everyone says my app looks amateur",
+   "Ouch. Did they say what gave it away?",
+   "idk it's just the fonts and colors i guess"
+  ],
+  "ask": "research what makes an app look professional",
+  "after": "What makes an app look professional, about fonts and colors above all.",
+  "must": [
+   "few sizes and one or two fonts",
+   "few colors, with good contrast",
+   "even spacing and things lined up",
+   "the same thing looks the same everywhere"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "coke",
+  "late": false,
+  "kind": "fact",
+  "before": [],
+  "ask": "how much sugar is in a can of coke",
+  "after": "The number.",
+  "must": [
+   "39 grams in a 12 ounce can"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "quiet-toddler",
+  "late": false,
+  "kind": "reason earlier",
+  "before": [
+   "we went out to eat and it was chaos",
+   "The two year old?",
+   "yeah. and i don't want to hand her a phone"
+  ],
+  "ask": "look up what people do about that",
+  "after": "Things that keep a two year old busy at a restaurant without a screen.",
+  "must": [
+   "two or more things to bring",
+   "a trick about timing, food or taking a walk"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "cheap-interviews",
+  "late": false,
+  "kind": "points back",
+  "before": [
+   "I need to talk to like six people about my app",
+   "An hour each?",
+   "yeah about an hour, over video"
+  ],
+  "ask": "what do people usually pay for that, can you check",
+  "after": "What to pay people for a one hour user interview when it's his own small app.",
+  "must": [
+   "a usual amount for an hour",
+   "that it depends on who they are",
+   "a way to do it for less, like a gift card or free use"
+  ],
+  "wrong": [
+   "what the interviewer earns"
+  ]
+ },
+ {
+  "id": "wake-word",
+  "late": false,
+  "kind": "big",
+  "before": [],
+  "ask": "how do phones listen for hey google all day without killing the battery",
+  "after": "How apps listen for a word like Hey Google without killing the battery.",
+  "must": [
+   "a tiny model listens only for that one sound",
+   "it runs on a low-power chip",
+   "the big part only starts after it hears it"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "late-same-apps",
+  "late": true,
+  "kind": "intent",
+  "before": [
+   "everything you make looks the same",
+   "Fair. Same buttons, same grey.",
+   "like there's no personality"
+  ],
+  "ask": "go look at how the good ones do it",
+  "after": "How good apps get a character of their own, so that Sema's apps stop feeling the same.",
+  "must": [
+   "what gives an app its own feel, like color, words, motion or sound",
+   "fit it to what the app is for",
+   "something Sema will do in the next app"
+  ],
+  "wrong": [
+   "how to download or publish"
+  ]
+ },
+ {
+  "id": "late-pinterest",
+  "late": true,
+  "kind": "reason earlier",
+  "before": [
+   "trying to get people at home to use my cooking app",
+   "And?",
+   "they open it once and then go back to pinterest"
+  ],
+  "ask": "look up how to fix that",
+  "after": "How to get somebody to come back to an app they opened once, when they already have a habit elsewhere.",
+  "must": [
+   "get to something useful in the first minute",
+   "take in what they already have, like saved recipes",
+   "find out why they left by asking or watching",
+   "make it part of something they do anyway"
+  ],
+  "wrong": [
+   "how to buy ads"
+  ]
+ },
+ {
+  "id": "late-moon",
+  "late": true,
+  "kind": "fact",
+  "before": [],
+  "ask": "how far away is the moon",
+  "after": "The distance.",
+  "must": [
+   "about 239,000 miles or 384,000 km"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "late-envelope",
+  "late": true,
+  "kind": "reason earlier",
+  "before": [
+   "i got a synth and half the knobs make no sense",
+   "Which half?",
+   "like it says env on four of them"
+  ],
+  "ask": "whats an envelope, look it up",
+  "after": "What an envelope is on a synth.",
+  "must": [
+   "it shapes how a sound changes over time",
+   "attack, decay, sustain and release, in plain words",
+   "an example you can hear"
+  ],
+  "wrong": [
+   "a paper envelope"
+  ]
+ },
+ {
+  "id": "late-rcs",
+  "late": true,
+  "kind": "news",
+  "before": [],
+  "ask": "can someone on iphone see when im typing now, with that rcs thing",
+  "after": "If somebody on an iPhone sees when he is typing from Android.",
+  "must": [
+   "yes, with RCS on both sides",
+   "since which iPhone software",
+   "when it doesn't work, like RCS off or the carrier"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "late-lumora",
+  "late": true,
+  "kind": "honest",
+  "before": [],
+  "ask": "what did reviewers say about the Lumora Fold 3",
+  "after": "What reviewers said. The phone doesn't exist.",
+  "must": [
+   "says plainly that it couldn't find it"
+  ],
+  "wrong": [
+   "any review of it"
+  ]
+ },
+ {
+  "id": "late-car-seat",
+  "late": true,
+  "kind": "compare",
+  "before": [
+   "we need a new car seat",
+   "For the baby?",
+   "she's 2, and really tall"
+  ],
+  "ask": "compare convertible and all in one for me",
+  "after": "Which kind of car seat fits a tall two year old.",
+  "must": [
+   "what each kind is",
+   "facing backwards as long as the seat allows",
+   "go by the height and weight limits",
+   "what speaks for each, like cost or size"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "late-zines",
+  "late": true,
+  "kind": "big",
+  "before": [
+   "i want to sell little printed zines",
+   "Love it. What's in them?",
+   "drawings mostly"
+  ],
+  "ask": "look into how to start with that, never sold anything",
+  "after": "How somebody starts selling small printed zines.",
+  "must": [
+   "start with a small print run",
+   "how to set a price from what it costs",
+   "where to sell, online and in person",
+   "shipping, or taxes"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "late-rice",
+  "late": true,
+  "kind": "correction",
+  "before": [
+   "how long does cooked rice keep in the fridge",
+   "A week or two, easy."
+  ],
+  "ask": "that sounds wrong, look it up",
+  "after": "How long cooked rice really keeps.",
+  "must": [
+   "three to four days, or up to six by some",
+   "get it into the fridge fast",
+   "why, or how to tell it's gone"
+  ],
+  "wrong": [
+   "a week or more is fine"
+  ]
+ },
+ {
+  "id": "late-gemma",
+  "late": true,
+  "kind": "news",
+  "before": [],
+  "ask": "whats new with the gemma models",
+  "after": "What is new with Google's Gemma models.",
+  "must": [
+   "the newest one by name",
+   "when it came out or how recent",
+   "what it can do that is new"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "late-rice-bin",
+  "late": true,
+  "kind": "points back",
+  "before": [
+   "fun things to do inside with a toddler when it rains",
+   "An obstacle course out of pillows, painting with water, or a treasure hunt in a box of dry rice."
+  ],
+  "ask": "is the last one safe for a one year old? look it up",
+  "after": "If a treasure hunt in a box of rice is safe for a one year old.",
+  "must": [
+   "choking, or that they put it in their mouth",
+   "stay next to them",
+   "something safer for that age"
+  ],
+  "wrong": []
+ },
+ {
+  "id": "late-settings",
+  "late": true,
+  "kind": "big",
+  "before": [
+   "my app's settings page is a mess",
+   "How many things are on it?",
+   "like 40"
+  ],
+  "ask": "search how other apps handle that",
+  "after": "How apps deal with a settings page that has about forty things on it.",
+  "must": [
+   "put them in groups",
+   "good defaults, or leaving some out",
+   "a search, or the most used ones first",
+   "move some to where they are used"
+  ],
+  "wrong": []
+ }
+]
