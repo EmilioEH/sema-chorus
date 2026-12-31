@@ -9,7 +9,7 @@ from unittest import mock
 from sema_trial import checks
 from sema_trial.workspace import Workspace
 
-from .. import app, coder, kt, model
+from .. import app, coder, kt, model, tour
 from ..repo import Project
 
 SCREEN = '''package a.b.ui
@@ -267,6 +267,17 @@ class Touring(unittest.TestCase):
         self.assertIn("OLD app: saved t1.font: 22 -> 28; t1.h stays 3", told)
         self.assertIn("NEW app: saved t1.h: 3 -> 4; t1.font stays 22", told)
         self.assertIn("in both: saved t1.w: 1 -> 2", told)
+
+
+class Cut(unittest.TestCase):
+    def test_words_that_do_not_fit_are_told_once_and_only_when_new(self):
+        tap = [{"do": "tap", "target": "Fold map"}]
+        t = mock.Mock(raw=[(tap, [{"cut": [{"text": "Fold map", "seen": "Fol"}]}, {"cut": [{"text": "Map", "seen": "Ma"}, {"text": "Layers (6)", "seen": "Layer"}]}],
+                            [{"cut": []}, {"cut": [{"text": "Layers (6)", "seen": "Layer"}]}])])
+        got = "\n".join(tour._cut(t))
+        self.assertIn('He only reads "Fol"', got)
+        self.assertIn('"Map" don\'t fit', got)
+        self.assertNotIn("Layers", got)
 
 
 class Series(unittest.TestCase):

@@ -328,9 +328,45 @@ class NightHandsTest {
         java.util.Base64.getEncoder().encodeToString(packed.toByteArray())
     }.getOrDefault("")
 
+    /** Words that don't fit in their place: broken in the middle, or partly outside of it. */
+    private fun cut(): JSONArray {
+        val out = JSONArray()
+        roots().forEach { root ->
+            runCatching { root.semanticsOwner.getAllSemanticsNodes(mergingEnabled = false) }.getOrDefault(emptyList()).forEach { n ->
+                runCatching {
+                    val get = n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+                    val found = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                    if (get != null && !n.config.contains(SemanticsActions.SetText) && get(found) && found.isNotEmpty()) {
+                        val l = found[0]
+                        val text = l.layoutInput.text.text
+                        val b = n.boundsInRoot
+                        val at = n.positionInRoot
+                        val seen = mutableListOf<String>()
+                        var broken = false
+                        for (i in 0 until l.lineCount) {
+                            val from = l.getLineStart(i)
+                            val to = l.getLineEnd(i, visibleEnd = true)
+                            if (l.isLineEllipsized(i)) return@runCatching
+                            if (i < l.lineCount - 1 && to > from && to < text.length && text[to - 1].isLetter() && text[to].isLetter()) broken = true
+                            val middle = at.y + (l.getLineTop(i) + l.getLineBottom(i)) / 2
+                            if (middle < b.top || middle > b.bottom) continue
+                            var end = to
+                            while (end > from && at.x + l.getHorizontalPosition(end, true) > b.right + 2 * density) end--
+                            seen += text.substring(from, end).trim()
+                        }
+                        val whole = text.filter { !it.isWhitespace() }
+                        val all = seen.joinToString("").filter { !it.isWhitespace() }
+                        if (all.isNotEmpty() && (broken || all != whole)) out.put(JSONObject().put("text", text.take(60)).put("seen", seen.joinToString(" / ").take(60)))
+                    }
+                }
+            }
+        }
+        return out
+    }
+
     private fun shot(note: String, ok: Boolean) = JSONObject().put("ok", ok).put("note", note)
         .put("width", if (folded) 416 else 711).put("height", if (folded) 657 else 942)
-        .put("screen", screen()).put("saved", saved())
+        .put("screen", screen()).put("cut", cut()).put("saved", saved())
         .put("picture", if (folded) picture(416, 657) else picture(711, 942))
 
     @Test fun play() {

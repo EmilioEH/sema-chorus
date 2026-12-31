@@ -49,6 +49,7 @@ NOTE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["pl
 ACT = """You have looked enough. Don't use a tool now. Answer with your next edit: the one that brings the change forward most, small enough to be sure of.
 goal = what this edit changes for him, one sentence. file_path = the file. old_string = the exact lines to replace, as they are in the file, without line numbers. new_string = the new lines, whole.
 Only if every part of the change is already in the code, leave the last three empty: then the app gets checked."""
+FIXED = r"\.(requiredW|requiredH|requiredS|w|h|s)(idth|eight|ize)\("
 ACT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["goal", "file_path", "old_string", "new_string"], "properties": {
     "goal": {"type": "string", "maxLength": 300}, "file_path": {"type": "string", "maxLength": 120},
     "old_string": {"type": "string", "maxLength": 3000}, "new_string": {"type": "string", "maxLength": 5000}}}
@@ -209,7 +210,7 @@ class Try:
         if name in ("Edit", "Write", "Check", "UseApp", "Finish"):
             self.pinned = self.pinned and name in ("Check", "Finish")
             self.idle = 0
-            rest = [b for b in self.stretched() if b.split(": ", 1)[1] in self.named] if self.named and name == "Edit" else []
+            rest = [b for b in self.stretched(r"fillMax|" + FIXED) if b.split(": ", 1)[1] in self.named] if self.named and name == "Edit" else []
             if rest and self.edited and self.again < 3:
                 self.again += 1
                 self.pinned, self.idle = True, 1  # the next answer is an edit again
@@ -263,8 +264,8 @@ class Try:
             extra += f"\n\nThe last check said: {self.checked[2][:1200]}"
         return self.start(extra)
 
-    def stretched(self):
-        """The new lines that make something as big as the screen."""
+    def stretched(self, what=r"fillMax"):
+        """The new lines that say how big something is, by default those that make it as big as the screen."""
         out, path, n = [], "", 0
         for l in self.change().split("\n"):
             if l.startswith("+++ "):
@@ -273,7 +274,7 @@ class Try:
                 n = int(re.search(r"\+(\d+)", l).group(1)) - 1
             elif not l.startswith("-"):
                 n += 1
-                if l.startswith("+") and "fillMax" in l and not l.startswith("+import"):
+                if l.startswith("+") and re.search(what, l) and not l.startswith("+import"):
                     out.append(f"{path}, line {n}: {l[1:].strip()}")
         return out[:6]
 
@@ -509,6 +510,10 @@ class Try:
             if big:
                 self.again, self.pinned, self.named = 0, True, [b.split(": ", 1)[1] for b in big]
                 report += "\nThe likely reason, in your own new lines:\n" + "\n".join(big) + "\nfillMax... stretches a part as far as it can, here over the whole screen. Take it out, or give the part a width and height of its own. Make that edit first."
+            tight = self.stretched(FIXED) if not big and "don't fit in their place" in told else []
+            if tight:
+                self.again, self.pinned, self.named = 0, True, [b.split(": ", 1)[1] for b in tight]
+                report += "\nThe likely reason, in your own new lines:\n" + "\n".join(tight) + "\nA fixed width or height leaves too little room for the words, their icon and the padding. Take it out, then the part grows with what is in it. Make that edit first."
             if not n:
                 report += "\nSo nothing on the screen leads to what you made. If it needs a button or a tap to start, that is missing: it has to be there on the screen as he sees it when he opens the app."
         return report

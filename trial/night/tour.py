@@ -487,6 +487,22 @@ def _only_new(t):
     return rows, top
 
 
+def _cut(t):
+    """New words that don't fit in their place: he reads only a piece of them."""
+    known, out = set(), {}
+    for _, _, old in getattr(t, "raw", []):
+        known |= {c["text"] for s in old for c in s.get("cut") or []}
+    for steps, new, _ in getattr(t, "raw", []):
+        for i, s in enumerate(new):
+            for c in s.get("cut") or []:
+                if c["text"] not in known:
+                    way = steps[:i]
+                    if c["text"] not in out or len(way) < len(out[c["text"]][0]):
+                        out[c["text"]] = (way, c["seen"])
+    return [f"{' > '.join(app.step_words(s) for s in way) or 'opening the board'}\n   NEW app: the words \"{text}\" don't fit in their place. " + (f"They break apart into \"{seen}\"" if " / " in seen else f"He only reads \"{seen}\", the rest is cut off")
+            for text, (way, seen) in list(out.items())[:4]]
+
+
 def _within(bit, areas):
     if areas and bit.startswith("many things moved"):
         return True
@@ -500,6 +516,7 @@ def _within(bit, areas):
 def words(t, limit=6500):
     """The differences as short text, each kind of difference once."""
     t_rows, top = _only_new(t)
+    top += _cut(t)
     if not t_rows and not top:
         return f"Code tried {t.count} ways to use the app, pressing every button and dragging every thing. In all of them the app did exactly the same as before the change."
     out, said = [f"Code tried {t.count} ways to use the app, each one in the OLD app (before the change) and in the NEW app (after the change). Everything went the same except the differences below." + "\n" * bool(_board_line(t)) + _board_line(t) + "\n" * bool(getattr(t, "limits", "")) + getattr(t, "limits", "")], {}
