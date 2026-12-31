@@ -52,7 +52,17 @@ The checker never sees the code or the hidden tests, and the coder never sees th
 - The bigger model is good at reasons. Told "144 wide, it should be 110 at most" it named the very line, in a file of 170.
 - Tests written before the work have to be tried on a right version first. Three of the planner's seven tests said no to a right pill, because of our own test code.
 
+- **Sema can plan for itself, with the same rules a bigger planner gets** (December 31). Qwen 9B sees the code of the place, says first what happens there today, and then writes one to six steps. Often one is enough.
+- Asked to correct a plan, Qwen forgets a step that was fine. So code names the one bad step, and only that one is written again.
+- Code puts the steps in an order that builds: what is made comes before what uses it.
+- "Wrap these 100 lines in an if" is too much for a 4B model. Code turns it into new lines in front, which end with `return`.
+- A line that the plan has written out goes in by code. No model needed.
+- The app is tried after every step, and the work stops when the wish is there. A step too many breaks more than it helps.
+- What can be tapped needs words that say what the tap does. A folded map that called itself "Fold map" worked, and was still wrong.
+
 ## Scores
+
+Self-planned (Qwen plans, Spark writes, tuning jobs, one run each unless it says more): group box 3 of 3 (from a plan made one run earlier), text box 4 of 4 in 20 minutes on its first plan. Map pill: folds and is remembered, but 2 of 5. Blank name, four files: not right yet.
 
 Planned map pill (a tuning job, and the skill was written after seeing it fail, so not a fair score): first full try 0 of 5; after the change above five clean starts, all 5 of 5: 14 minutes on one computer, 19, 26, 36 and 65 minutes on GitHub's slower ones.
 

@@ -20,6 +20,8 @@ Sema is a pair of small AI models that run on a phone. They cost nothing to use,
 - Write one small change of 1 to 30 lines well, when it sees the right place and is told the names to use.
 - Follow line numbers. Fix a build error when it names the line.
 - It can't find a place by searching, keep more than about 200 lines of code in mind, or notice by itself that something is missing. Left alone with a bigger wish it nearly always fails.
+- With a plan like the ones below, a change in 4 steps over two files (fold the small map into a pill, and remember it) came out right in 5 of 5 clean starts, 14 minutes on one computer and 19 to 65 on slower ones. We worked on Sema with this very change, so expect less from a new one.
+- A change in one place it can now often plan for itself. Hand over the ones with several pieces.
 
 ## job.json
 
