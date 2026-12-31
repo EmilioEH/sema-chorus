@@ -261,6 +261,19 @@ def bare(code, above, below, old):
     return "\n".join(out).strip("\n")
 
 
+def edges(code, above, below):
+    """New lines without the ones that stand right above or below their spot already. Only at the ends: in the middle a line may well look like one of those."""
+    rows, up, down = code.strip("\n").split("\n"), [x.strip() for x in above if x.strip()], [x.strip() for x in below if x.strip()]
+    first = [k for k in range(min(len(rows) - 1, len(up)), 0, -1) if [x.strip() for x in rows[:k]] == up[-k:]] + [0]
+    last = [k for k in range(min(len(rows) - 1, len(down)), 0, -1) if [x.strip() for x in rows[-k:]] == down[:k]] + [0]
+    for k in first:
+        for n in last:
+            rest = rows[k:len(rows) - n]
+            if rest and coder_kt.open_ends("\n".join(rest)) == ("", ""):
+                return "\n".join(rest)
+    return "\n".join(rows)
+
+
 SAME = "Nothing is different in it."
 
 
@@ -290,7 +303,7 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         return f"There were {len(code)} blocks of code in it, there should be {many}."
     if any(lazy(c, t.ws.read(step["file"])) for c in code):
         return "It leaves lines out and only says so in a comment. Write every line."
-    code = [bare(c, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], o) or c for c, o, (lo, hi) in zip(code, old, at)]
+    code = code if step.get("insert") else [bare(c, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], o) or c for c, o, (lo, hi) in zip(code, old, at)]
     if step.get("insert") and (more := coder_kt.typed_again(rows, at[0][0], step.get("show", 12), fenced(r["content"])[0])):
         ok, told = t.put(step["file"], [more])  # it wrote the whole piece with the new lines in it, and nothing got lost
         log.append({"tool": "Edit", "args": {"file_path": step["file"], "edits": [more]}, "told": told[:3000]})
@@ -299,7 +312,7 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         code = [coder_kt.same_ends(coder_kt.without_copies(c, o, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5]), o) for c, o, (lo, hi) in zip(code, old, at)]
     if step.get("insert"):
         code = [textwrap.indent(textwrap.dedent(code[0]), step.get("dent", re.match(r"\s*", old[0])[0]))]  # as deep as the line it stands in front of
-        new = bare(code[0], rows[max(0, at[0][0] - 13):at[0][0] - 1], rows[at[0][0] - 1:at[0][0] + 6], "")
+        new = edges(code[0], rows[max(0, at[0][0] - 61):at[0][0] - 1], rows[at[0][0] - 1:at[0][0] + 20])
         there = set(re.findall(r'"([^"\n]{3,60})"', "\n".join(rows)))  # words that stand there already only say where or what like
         left = [(x, ns) for x, names in missing(step["change"], new) if (ns := [n for n in names if n not in there])]
         if strict and left:
@@ -751,6 +764,13 @@ def put_new(t, me, ask, new, log, note="", theirs=()):
                 continue
             twice = [w for w in remade(fresh, theirs)]
             again = [w for w in re.findall(r'"([^"\n]{3,})"', fresh) if w in had and w.lower() not in (new["change"] + " " + new["goal"]).lower()]
+            no = forbidden(new.get("all", new["change"]), fresh, base)
+            for w in no:  # such a line of a modifier can go by itself
+                now = t.ws.read(new["file"]).split("\n")
+                bad_ = [i for i, x in enumerate(now, 1) if x not in old and re.fullmatch(rf"\s*\.{re.escape(w)}\w*\([^()]*\)", x)]
+                if bad_ and t.put(new["file"], [(i, i, "") for i in bad_])[0]:
+                    log.append({"tool": "Edit", "args": {"by": "code, not to be used"}, "told": f"Taken out: {w}"})
+                    fresh = "\n".join(x for x in t.ws.read(new["file"]).split("\n") if x not in old)
             no = forbidden(new.get("all", new["change"]), fresh, base)
             if not twice and not again and not no or go == 2 and not twice:
                 return ""

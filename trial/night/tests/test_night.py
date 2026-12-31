@@ -881,6 +881,13 @@ class PlannedTest(unittest.TestCase):
         self.assertIsNone(kt.typed_again(rows, 7, 5, code.replace("        x()\n", "")))
         self.assertIsNone(kt.typed_again(rows, 7, 5, "    Box(2) {\n        y()\n    }"))
 
+    def test_new_lines_lose_only_what_stands_around_them(self):
+        from night import planned
+        above, below = ["Box(", "    Modifier", ") {", "    x()", "}"], ["}", "end()"]
+        new = "Line()\nBox(\n    Modifier\n) {\n    y()\n}"
+        self.assertEqual(new, planned.edges(new, above, below))
+        self.assertEqual("new()", planned.edges("    x()\n}\nnew()\n}\nend()", above, below).strip())
+
     def test_new_lines_have_one_spot(self):
         from night import written
         text = ('fun A() {\n    val c = b(\n        1,\n    )\n    for (s in sections) {\n        Box { }\n    }\n    Heading("Board")\n    Box(\n        Modifier.x { say = "Fit" },\n    ) {\n        Icon()\n    }\n}')
