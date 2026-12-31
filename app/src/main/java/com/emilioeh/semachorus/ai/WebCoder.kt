@@ -57,7 +57,7 @@ internal class WebCoder(
                 appendLine("Your step: ${step.title}\n${step.instructions}")
                 appendLine(when {
                     change -> "Change only what the request needs. Everything else in the app has to stay and keep working. Use <edit> with a <find> and a <replace>: a few lines of old text copied exactly from the files above, and the new text. Leave out every file that stays the same. Add no list, section or button that wasn't asked for."
-                    "app.js" in step.ownedPaths -> "Use <write>, and not <edit>. Write index.html and app.js, both whole, in one reply. First index.html, then app.js. Every id that app.js uses has to be in index.html. Show results on the page and not with alert(). Read what the user types from boxes on the page and never with prompt() or confirm(). What starts hidden, app.js has to show again. Keep it short: only what the request needs. style.css comes in the next step."
+                    "app.js" in step.ownedPaths -> "Use <write>, and not <edit>. Write index.html and app.js, both whole, in one reply. First index.html, then app.js. Every id that app.js uses has to be in index.html. Show results on the page and not with alert(). Read what the user types from boxes on the page and never with prompt() or confirm(). What starts hidden, app.js has to show again. Keep it short: only what the request needs. Give elements a class and set no colors or sizes in app.js, because style.css comes in the next step. Fill the list's own element, and never empty the whole page."
                     else -> "Use <write path=\"${step.ownedPaths.first()}\"> to write ${step.ownedPaths.joinToString()} whole, once, and no other file. Use the ids and classes from the files above, and don't change those files. Large text and buttons, clear results, dark text on a light page or the other way round."
                 })
                 if (told.isNotEmpty()) appendLine("\nYour last try, and what came of it:\n$told")
@@ -369,7 +369,12 @@ internal class WebCoder(
             val unset = reads.findAll(js).map { it.groupValues[1] }.distinct().filter { k -> val dashed = k.replace(Regex("[A-Z]")) { "-" + it.value.lowercase() }
                 !Regex("dataset\\.$k\\s*=[^=]").containsMatchIn(js) && "data-$dashed" !in all && !Regex("dataset\\s*,|\\.\\.\\.\\w*dataset").containsMatchIn(js) }.map { "app.js reads dataset.$it, but nothing ever sets it, so it's always empty. Set it where the element is made, for example el.dataset.$it = item.id" }.toList()
             val unused = if (!Regex("\\bprompt\\(").containsMatchIn(js)) emptyList() else boxes.findAll(page).mapNotNull { idOf.find(it.value)?.groupValues?.get(1) }.filter { id -> id !in all.replace(Regex("\\b(id|for)=[\"']$id[\"']"), "") && !Regex("FormData|\\.elements|querySelector(All)?\\([^)]*(input|textarea|select)|getElementsBy").containsMatchIn(all) }.map { "the box with id “$it” in index.html isn't used by app.js, and app.js asks with prompt() instead, so typing in the box does nothing. Read the box's value there and take the prompt() out" }.toList()
-            return unset + unused
+            // The next gift list knew how to show one person's ideas, and tapping a person did nothing.
+            val shut = Regex("(?:\\blet|\\bvar)\\s+(\\w+)\\s*=\\s*(?:null|undefined)\\s*;").findAll(js).map { it.groupValues[1] }.distinct().filter { v ->
+                val uses = Regex("(?<![\\w.])$v\\b").findAll(js).count(); val sets = Regex("(?<![\\w.])$v\\s*=(?![=>])\\s*([^;\\n}]*)").findAll(all).map { it.groupValues[1].trim() }.toList()
+                uses > sets.size && sets.all { it == "null" || it == "undefined" } }
+                .map { "app.js uses $it, but only ever sets it to null, so what it opens can never be seen. Set it where the user taps the entry, for example nameEl.onclick = () => { $it = item.id; draw it again }" }.toList()
+            return unset + unused + shut
         }
 
         /** A pop-up that asks for a name looks like a warning from the phone, and the page check can't type into it. */

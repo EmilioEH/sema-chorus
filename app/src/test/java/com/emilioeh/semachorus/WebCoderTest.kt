@@ -125,6 +125,13 @@ class WebCoderTest {
         val now = WebCoder.lifted(js); assertTrue(now, now.startsWith("const addBtn = document.getElementById(\"add\");\nlet items")); assertEquals(now, WebCoder.lifted(now))
         val fine = "const go = document.getElementById(\"go\");\ngo.addEventListener(\"click\", run);\ndocument.addEventListener(\"x\", run);"; assertEquals(fine, WebCoder.lifted(fine))
     }
+    @Test fun `what opens one entry has to be set by a tap`() {
+        val ws = Workspace(java.nio.file.Files.createTempDirectory("gifts").toFile()); ws.initWebStarter("Gifts")
+        val js = "let openId = null;\nfunction render() { if (openId === null) people(); else one(items.find(p => p.id === openId)); }\nback.onclick = () => { openId = null; render(); };"
+        ws.write("app.js", js); val wrong = WebCoder.unwired(ws); assertEquals(1, wrong.size); assertTrue(wrong[0], "openId" in wrong[0])
+        for (tap in listOf("name.onclick = () => { openId = person.id; render(); };", "function open(id) { openId = id; render(); }", "row.onclick = () => (openId = p.id, render());")) { ws.write("app.js", js + "\n" + tap); assertEquals(tap, emptyList<String>(), WebCoder.unwired(ws)) }
+        ws.write("app.js", "let timer = null;\ngo.onclick = () => { timer = setInterval(draw, 1000); };\nstop.onclick = () => { clearInterval(timer); timer = null; };\nlet unused = null;"); assertEquals(emptyList<String>(), WebCoder.unwired(ws))
+    }
     @Test fun `someone who asks how old things are gets ages, and no box about saving`() {
         val said = WebCoder.knowHow("make me an app that helps me remember what i put in the freezer, like what it is and when i put it in").joinToString("\n")
         assertTrue("How old things are" in said && "Lists:" in said); assertTrue("A check box shows what is saved" !in said)
