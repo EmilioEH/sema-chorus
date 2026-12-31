@@ -61,7 +61,7 @@ object Kit {
     /** What the coder sees of it. */
     const val SEEN = "===== kit.js =====\n(ready-made parts, loaded before app.js. This file stays as it is.)\nconst kit = { load, save, newId, today, addDays, daysBetween, sayDay, due, money, clock, startTimer, stopTimer, timers, secondsLeft, everySecond };"
 
-    const val SEEN_LOOK = "===== kit.css =====\n(a calm basic look that is there already, loaded before style.css. This file stays as it is. It covers the page, headings, buttons and boxes, and these classes: .row is one entry of a list, .name its words, .time, .total and .age big numbers. style.css adds only what this app needs, and wins.)"
+    const val SEEN_LOOK = "===== kit.css =====\n(a calm basic look that is there already, loaded before style.css. This file stays as it is. It covers the page, headings, buttons and boxes, and these classes: .row is one entry of a list, .row.done one that is checked off, crossed out, .name its words, .time, .total and .age big numbers. style.css adds only what this app needs, and wins.)"
     /** The coder forgot the look of half the parts, so a tea timer had its time in the smallest letters on the page. Everything stands in :where(), so any rule in style.css wins. */
     const val CSS = """/* The look every small app starts with. style.css comes after it and wins. */
 :where(*) { box-sizing: border-box; }
@@ -78,9 +78,11 @@ object Kit {
 :where(input[type=checkbox], input[type=radio]) { width: 24px; height: 24px; min-height: 24px; padding: 0; margin: 0; flex: none; }
 :where(.row) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px; margin: 10px 0; border-radius: 16px; background: color-mix(in srgb, currentColor 6%, transparent); }
 :where(.row button) { min-height: 44px; margin: 0; padding: 8px 10px; font-size: 16px; }
-:where(.row > button:first-child:not(:last-child)) { flex: 1 1 40%; text-align: left; font-size: 19px; }
+:where(.row input:not([type=checkbox], [type=radio], [type=number])) { flex: 1 1 50%; min-width: 0; }
+:where(.row > button:first-child:has(+ button)) { flex: 1 1 40%; text-align: left; font-size: 19px; }
 :where(.name) { font-size: 19px; font-weight: 600; overflow-wrap: anywhere; }
 :where(.row .name) { flex: 1 1 40%; }
+:where(.row.done .name) { text-decoration: line-through; opacity: .6; }
 :where(.age, .due) { font-size: 20px; font-weight: 700; }
 :where(.time, .total, #total) { font-size: 44px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 """
