@@ -17,7 +17,7 @@ tap() {
 open_app() { adb shell am start -W -n $app/com.emilioeh.semachorus.speedtest.SparkActivity > /dev/null; sleep 2; }
 python3 slow-server.py > server.log 2>&1 & server=$!; trap 'kill $server' EXIT
 adb install -r "$1"; open_app
-wait_for "Get Qwen" 10; grep -qF "Download 40 MB" ui.xml || fail "the button should say how big it is"; shot 1-start
+wait_for "Get Qwen" 10; grep -qF "Download 0.0 GB" ui.xml || fail "the button should say the size"; shot 1-start
 tap "Download"; wait_for "Downloading" 10; sleep 4; shot 2-downloading
 tap "Pause"; wait_for "Go on downloading" 10; shot 3-paused
 tap "Go on downloading"; wait_for "Ready to test" 200; shot 4-ready

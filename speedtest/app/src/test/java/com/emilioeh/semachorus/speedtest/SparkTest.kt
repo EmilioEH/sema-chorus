@@ -76,6 +76,8 @@ class SparkTest {
         assertTrue(tooHot(TOO_HOT_PHONE, 30.0)); assertTrue(tooHot(0, 43.5)); assertFalse(tooHot(VERY_HOT_PHONE, 42.0)); assertFalse(tooHot(0, null))
     }
 
+    @Test fun saysHowBigTheDownloadIs() = assertEquals("5.4 GB", gb(MODELS.first { it.id == "9b-q4_0" }.bytes))
+
     @Test fun coolsDownProperly() {
         assertTrue(mayGoOn(2, false)); assertFalse(mayGoOn(3, false)); assertFalse(mayGoOn(2, true)); assertTrue(mayGoOn(1, true))
     }
