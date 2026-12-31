@@ -19,7 +19,7 @@ You do step {k} now, only this one: {goal}
 {where}
 
 What to do there, all of it:
-{change}{wrong}
+{todo}{wrong}
 
 Answer with {answer}: from its first line to its last line, every line that stays and every line that is new. Nothing from above or below it, no explanations."""
 
@@ -138,18 +138,21 @@ def points(change):
 
 
 def missing(change, code):
-    """What the step names and the new code doesn't have: words in quotes, calls like onFold(true), names like ToolIcons.Map or PREF_X."""
-    out = []
+    """What the step names and the new code doesn't have: words in quotes, calls like onFold(true), names like ToolIcons.Map or PREF_X, sizes.
+    [(the sentence, the names)]"""
+    out, flat = [], re.sub(r"\s+", "", code)
     for s in points(change).split("\n"):
         if re.search(r"\b(don't|do not|never|without|instead of|not|stays?|already)\b", s, re.I):
             continue  # it says what not to do, or names something that is there
         names = re.findall(r'"([^"]{3,60})"', s) + re.findall(r"\b[A-Za-z]\w*\((?:true|false|\d+|[A-Z_]{4,}[^()]*)\)", s) + re.findall(r"\b[A-Z]\w+\.[A-Z]\w+\b", s) + re.findall(r"\b[A-Z]+(?:_[A-Z]+)+\b", s) \
             + re.findall(r"\b\d+(?:\.\d+)?f?\.dp\b", s)
-        out += [n for n in dict.fromkeys(names) if re.sub(r"\s+", "", n) not in re.sub(r"\s+", "", code) and n not in out]
+        gone = [n for n in dict.fromkeys(names) if re.sub(r"\s+", "", n) not in flat]
+        if gone:
+            out.append((re.sub(r"^\d+\. ", "", s), gone))
     return out
 
 
-def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, last=False):
+def one_answer(t, me, ask, step, start_text, log, wrong="", think=0):
     """The model writes the places of a step anew. Returns what was wrong with the answer, or ''."""
     at, rows = places(t.ws, start_text, step), t.ws.read(step["file"]).split("\n")
     many, old = len(at), ["\n".join(rows[lo - 1:hi]) for lo, hi in at]
@@ -165,9 +168,6 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, last=False)
         return f"There were {len(code)} blocks of code in it, there should be {many}."
     if any(lazy(c, t.ws.read(step["file"])) for c in code):
         return "It leaves lines out and only says so in a comment. Write every line."
-    gone = missing(step.get("change", ""), "\n".join(code)) if not last else []
-    if gone:
-        return "The step names these, and they are not in it: " + ", ".join(gone[:8])
     edits = [(lo, hi, c) for (lo, hi), c, o in zip(at, code, old) if c != o]
     if not edits:
         return "Nothing is different in it."
@@ -218,11 +218,17 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
     for go in range(fixes + 1):
         me = llms[min(go // 3, len(llms) - 1)]()
         wrong = note
-        for again in range(3):
-            bad = one_answer(t, me, ask, step, start_text, log, wrong, think, last=again == 2)
+        for _ in range(3):
+            bad = one_answer(t, me, ask, step, start_text, log, wrong, think)
             if not bad:
                 break
             wrong = note + f"\n\nAn earlier answer could not be used. {bad[:1500]}"
+        for _ in range(2 if not bad else 0):
+            # What it left out is a small step of its own, with its code so far as the start.
+            rows = t.ws.read(step["file"]).split("\n")
+            gone = missing(step.get("change", ""), "\n".join("\n".join(rows[lo - 1:hi]) for lo, hi in places(t.ws, start_text, step)))
+            if not gone or one_answer(t, me, lambda **k: ask(**{**k, "todo": "Most of it is there already. Only this is still missing:\n" + "\n".join(f"- {s} Not in it yet: {', '.join(n)}" for s, n in gone)}), step, start_text, log, "", think):
+                break
         if not bad:
             bad = t.builds()
             if not t.built[1] or mend_lines(t, me, step, more, bad, log):
@@ -248,7 +254,7 @@ def mend(t, llms, job, plan, first, said, log):
     step = {"goal": d["why"], "file": f, "lines": f"{lo}-{hi}", "change": d["change"]}
     more = used(t.repo, step, [(lo, hi)])
     ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]) + 1, plan=plan + f"\n{len(job['steps']) + 1}. Put right what is still wrong.", k=len(job["steps"]) + 1,
-                                    goal=d["why"], change=points(d["change"]), more=more, **here)
+                                    goal=d["why"], more=more, **{"todo": points(d["change"]), **here})
     return one_step(t, llms, ask, log, step, t.ws.read(f), more, fixes=2)
 
 
@@ -269,7 +275,7 @@ def work(job, task, ws, start, llms, old, log, out, most=3, repairs=4):
         for k, s in enumerate(job["steps"], 1):
             more = "\n" + draft.look_up(t.repo, s["also"]) + "\n" if s.get("also") else ""
             more += used(t.repo, s, places(ws, first[s["file"]], s))
-            ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], change=points(s.get("change", "")), more=more, **here)
+            ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], more=more, **{"todo": points(s.get("change", "")), **here})
             stuck = one_step(t, llms, ask, log, s, first[s["file"]], more)
             rec["steps"].append(stuck or "done")
             if stuck:
