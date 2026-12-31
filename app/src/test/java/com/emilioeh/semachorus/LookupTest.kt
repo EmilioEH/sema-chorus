@@ -442,4 +442,11 @@ class LookupTest {
         assertEquals("In Japan it was the moto g06.", Lookup.onlyThere(ask, "In Japan it was the moto g06.", listOf(jp)))
         assertEquals(us, Lookup.order(listOf(jp, jp, us)).first()); assertEquals("the UK", Lookup.land(Found("t", "https://shop.co.uk/x", "Kettles from nine pounds.")))
     }
+
+    @Test fun `another app's maker is no answer, and what something is worth gets looked up`() {
+        assertEquals(listOf("Tidewell Notes"), Lookup.names("Who is the developer of the Tidewell Notes app?")); assertEquals(emptyList<String>(), Lookup.names("What are good games for the Nintendo Switch 2?"))
+        assertTrue(Lookup.offPage("I couldn't find who the developer of the Tidewell Notes app is. The site is about small notes on coastal walks.")); assertTrue(Lookup.offPage("I couldn't find out if it's out.")); assertFalse(Lookup.offPage("Nintendo makes it. I couldn't find who drew it."))
+        for (t in listOf("is the switch 2 worth it", "Is a heat pump worth the money?", "ok, is the new Pixel any good", "is the pixel 11 out yet")) assertTrue(t, Lookup.isFact(t) && Lookup.asksWorth(t))
+        for (t in listOf("is it worth it", "is life worth it", "is my idea any good", "are you any good", "is this worth it")) assertFalse(t, Lookup.asksWorth(t))
+    }
 }
