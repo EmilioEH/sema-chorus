@@ -110,4 +110,12 @@ class ResearchTest {
         listOf("Blueprint: You need to create a data class to match it.", "Contract: You define an interface (a set of rules) for the app.", "Talk: You use something called Retrofit.", "Guess: It uses K-Nearest Neighbor.", "Set up a contract (interface) for it.").forEach { assertTrue(it, Research.isTrade(it, "how do i make a big app")) }
         listOf("Screens: Keep the interface simple.", "Test: Let three friends try it.", "Weather: Use a weather service that gives the forecast.").forEach { assertFalse(it, Research.isTrade(it, "how do i make a big app")) }
     }
+
+    @Test fun `which would you do first is for Sema, not for the web`() {
+        val old = Study(7, "How do you build a big Android app?", listOf(Point("Write down who the app is for before any code.", WebPage("Planning", "https://plan.example.com/a"), "planning it")))
+        fun w(ask: String) = chat("how do we build a big android app", "Here is how.", ask).let { x -> x.copy(studies = listOf(old), chat = x.chat.map { if (!it.mine) it.copy(study = 7) else it }) }
+        for (t in listOf("which of those would you do first", "what would you try first", "where should i start", "Which one would you pick?")) assertTrue(t, Research.asksMyPick(w(t).chat.last(), w(t)))
+        for (t in listOf("which phone sells best right now", "what about noise", "how do i get red wine out of a white shirt")) assertFalse(t, Research.asksMyPick(w(t).chat.last(), w(t)))
+        val x = chat("hi", "Hey.", "where should i start"); assertFalse(Research.asksMyPick(x.chat.last(), x))
+    }
 }

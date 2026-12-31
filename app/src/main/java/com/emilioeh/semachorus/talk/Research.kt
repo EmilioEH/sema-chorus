@@ -39,6 +39,11 @@ object Research {
     /** What was looked into last, while the talk is still about that. */
     fun last(said: Msg, world: World, within: Int = 10): Study? = world.chat.filter { it.id < said.id }.takeLast(within).lastOrNull { it.study != null }?.let { m -> world.studies.firstOrNull { it.id == m.study } }
 
+    private val picking = Regex("\\b(which|what|where|how)\\b.{0,40}\\b(would|should|do|'d) (you|i|we)\\b.{0,40}\\b(first|start|begin|pick|choose|go with|try)\\b", RegexOption.IGNORE_CASE)
+    /** "Which of those would you do first" wants Sema's own pick out of what it just said. It once went to the web with that, and came back with nothing. */
+    fun asksMyPick(said: Msg, world: World) = said.text.length < 80 && picking.containsMatchIn(said.text.replace('\u2019', '\'')) && last(said, world, 4) != null
+    const val PICK = "They want your own pick out of what you just told them. Don't look anything up. Name one thing from it, in everyday words, and say why in a sentence."
+
     private val bigQuestion = Regex("\\bhow (do|does|did|would|might|could|should|can|to) ?(i|you|we|one|someone|people)? ?(\\w+ )?(build|make|create|design|start|plan|develop|launch|learn|organi[sz]e|train|prepare|choose|pick|set up|run|write)\\b|\\b(steps|stages|guide|plan|process|roadmap|checklist|options|ways|differences?|trade-?offs|advantages|costs) (to|for|of|between|involved)\\b", RegexOption.IGNORE_CASE)
     /** The question itself is too big for one page and two sentences. */
     fun isBig(question: String) = bigQuestion.containsMatchIn(question) && question.length > 24
