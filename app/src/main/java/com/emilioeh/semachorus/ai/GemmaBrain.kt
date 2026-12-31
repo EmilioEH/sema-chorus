@@ -102,7 +102,7 @@ class GemmaBrain(
             if (whose == Learn.Whose.THEIRS) return@let
             if (whose == Learn.Whose.LEARN) learn(said, world)?.let { return it }
             // Nothing in the last pages helps it to make apps. Then it reads something that does, instead of talking about it.
-            if (whose == Learn.Whose.ABOUT_YOU && Learn.asksGot(said)) { world.studies.lastOrNull { it.rules.isNotEmpty() }?.let { return Reply(Learn.keeps(it), from = Lookup.MY_NOTES) }; learn(said, world)?.let { return it } }
+            if (whose == Learn.Whose.ABOUT_YOU && Learn.asksGot(said)) { world.studies.lastOrNull { it.rules.isNotEmpty() }?.let { return Reply(Learn.keeps(it, said), from = Lookup.MY_NOTES) }; learn(said, world)?.let { return it } }
             self = true; try { converse(said, world, Learn.told(said, world, whose))?.let { return it } } finally { self = false }
         }
 

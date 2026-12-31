@@ -16,7 +16,8 @@ class LearnTest {
         assertEquals(Whose.LEARN, says(*his, "What if we web search to learn more about android apps?"))
         assertEquals(Whose.LEARN, says(*his, "What if we web search to learn more about android apps?", "You can find out what apps do.", "Ok, right. But my question was to you building apps"))
         for (t in listOf("I wanna know what kind stuff you can do", "what can you do", "what kinda apps can you make?", "what are you good at")) assertEquals(t, Whose.WHAT, says(t))
-        for (t in listOf("so what's stopping you from bigger ones", "why can't you make bigger ones", "why only small ones?")) assertEquals(t, Whose.WHY, says(*his, t))
+        for (t in listOf("so what's stopping you from bigger ones", "why can't you make bigger ones", "why only small ones?", "why not bigger ones?")) assertEquals(t, Whose.WHY, says(*his, t))
+        assertEquals(Whose.WHY, says(*his, "why not bigger ones?", "I make one good screen first.", "can't you just learn that online?")); assertEquals(Whose.LEARN, says(*his, "can't you just read up on good apps?")); assertEquals(Whose.LEARN, says(*his, "why don't you learn how good ones are made"))
         for (t in listOf("what if we look up apps i could download", "why don't cats like water", "let's search for a gift for my mom", "haha that's useful i guess")) assertNull(t, says(*his, t))
         assertNull(says("why can't dogs eat chocolate")); assertNull(says("let's learn about android apps"))
     }
@@ -35,6 +36,11 @@ class LearnTest {
         assertEquals(listOf("Put one main button on each screen."), Learn.forApp(w, "a tea timer")); assertEquals(listOf("Show the streak big.", "Put one main button on each screen."), Learn.forApp(w, "something to track a habit every day"))
         assertEquals(emptyList<String>(), Learn.forApp(World(), "a tea timer"))
         assertEquals(listOf("Use big buttons.", "Keep it short!"), Learn.lines("Sure:\n- use big buttons\n* **Keep it short!**\n"))
+    }
+
+    @Test fun `what it says about its notes fits the question`() {
+        val s = Study(1, "What makes a workout app good?", listOf(Point("x", page)), rules = listOf("Log a set with one tap."))
+        assertEquals("This is what I'm keeping:\n• Log a set with one tap.\n\nShould I plan it?", Learn.keeps(s, Msg(1, true, "what did you get out of that", 0L))); assertTrue(Learn.keeps(s.copy(craft = true), Msg(1, true, "did you learn anything", 0L)).startsWith("I did. This is what I'm keeping for every app I plan:"))
     }
 
     @Test fun `it never makes itself smaller than it is`() {

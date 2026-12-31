@@ -264,7 +264,7 @@ private fun Messages(ui: Ui, all: List<Msg>, project: String?, back: Color, abov
                 if (before == null || dayWord(before.at, ui.now) != dayWord(msg.at, ui.now)) Heading(dayWord(msg.at, ui.now), Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp, bottom = 8.dp))
                 if (project == null && msg.projectId != null && msg.projectId != before?.projectId)
                     ui.world.project(msg.projectId)?.takeIf { !it.unnamed }?.let { Say(it.name, Type.small, paint.faint, Modifier.padding(start = Inset, top = 4.dp, bottom = 4.dp)) }
-                Line(ui, msg, back, below)
+                Line(ui, msg, back, above, below)
             }
         }
     }
@@ -272,7 +272,7 @@ private fun Messages(ui: Ui, all: List<Msg>, project: String?, back: Color, abov
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Line(ui: Ui, msg: Msg, back: Color, below: Dp) {
+private fun Line(ui: Ui, msg: Msg, back: Color, above: Dp, below: Dp) {
     val focus = LocalFocusManager.current
     val shape = RoundedCornerShape(18.dp)
     // The side says who wrote it. A screen reader can't see that, so it hears the name.
@@ -293,7 +293,7 @@ private fun Line(ui: Ui, msg: Msg, back: Color, below: Dp) {
         if (item != null && item.id != ui.item) ItemCard(ui, item)
         if (msg.chips.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { msg.chips.forEach { c -> Pill(c, { focus.clearFocus(); ui.model.chip(msg, c) }, fill = Fill.OUTLINE) } }
         ui.world.studies.firstOrNull { it.id == msg.study }?.let { StudyCard(ui, it) }
-        if (msg.took != null || msg.from != null) UnderAnswer(ui, msg, below)
+        if (msg.took != null || msg.from != null) UnderAnswer(ui, msg, above, below)
     }
 }
 

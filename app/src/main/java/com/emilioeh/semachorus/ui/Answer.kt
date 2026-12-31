@@ -58,16 +58,16 @@ val OFF = listOf("It's wrong", "Not what I asked", "Too long", "Too short", "Not
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
-fun UnderAnswer(ui: Ui, msg: Msg, below: Dp) {
+fun UnderAnswer(ui: Ui, msg: Msg, above: Dp, below: Dp) {
     val ctx = LocalContext.current; val d = ui.director
     var more by remember(msg.id) { mutableStateOf(false) }
     var copied by remember(msg.id) { mutableStateOf(false) }
     val current = ui.world.chat.any { it.id == msg.id } // or it's from a conversation you left, and shows with its project
     val still = ui.busy != Busy.TALKING && ui.world.chat.none { it.waiting }
-    // "What was off?" once opened behind the bar at the bottom, and nobody saw it. The bar is [below] high.
-    val here = remember { BringIntoViewRequester() }; val room = with(LocalDensity.current) { (below + 12.dp).toPx() }; var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    // "What was off?" once opened behind the bar at the bottom, and nobody saw it. The bar is [below] high, and the pearl takes [above].
+    val here = remember { BringIntoViewRequester() }; val room = with(LocalDensity.current) { (below + 12.dp).toPx() }; val top = with(LocalDensity.current) { above.toPx() }; var size by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
     var first by remember(msg.id) { mutableStateOf(true) }
-    LaunchedEffect(more, msg.good == false, msg.off, size) { if (!first && (more || msg.good == false) && size.height > 0) here.bringIntoView(androidx.compose.ui.geometry.Rect(0f, 0f, size.width.toFloat(), size.height + room)); first = false }
+    LaunchedEffect(more, msg.good == false, msg.off, size) { if (!first && (more || msg.good == false) && size.height > 0) here.bringIntoView(androidx.compose.ui.geometry.Rect(0f, -top, size.width.toFloat(), size.height + room)); first = false }
     Column(Modifier.bringIntoViewRequester(here).onSizeChanged { size = it }) {
     Row(Modifier.padding(start = 2.dp)) {
         Act(if (copied) Mark.CHECK else Mark.COPY, if (copied) "Copied" else "Copy") { (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("Sema", msg.text)); copied = true }

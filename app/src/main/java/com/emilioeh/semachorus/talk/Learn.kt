@@ -21,6 +21,7 @@ object Learn {
 
     private val what = Regex("\\bwhat( all| else| kinda?| kind of| sort of| kinds of| type of)? ?(stuff|things?|apps?)? ?(can|could|do|are) (you|u) (do|make|build|able to do|capable of|good at)\\b|\\bwhat (kinda?|kind of|sort of|kinds of)? ?(stuff|things?|apps?) (you|u) (can|could) (do|make|build)\\b|\\bwhat('s| is| are) (your|you) (skills?|abilities|good at|capable of)\\b", RegexOption.IGNORE_CASE)
     private val why = Regex("\\b(why|how come)\\b.{0,30}\\b(can'?t|cannot|not|only|don'?t|won'?t|small|simple|bigger|big)\\b|\\bwhat('s| is|s)? (stopping|holding|keeping|limiting|missing|in the way)\\b", RegexOption.IGNORE_CASE)
+    private val cantLearn = Regex("\\b(can'?t|cant|couldn'?t|don'?t|why (don'?t|not)) ?(you|u)? (just |even |simply )*(learn|read|teach|look|search|google|study|research)\\w*\\b", RegexOption.IGNORE_CASE)
     private val apps = Regex("\\b(apps?|build(ing)?|making|make|code|coding|program(ming)?)\\b", RegexOption.IGNORE_CASE)
     private val forThem = Regex("\\b(download|install|buy|play store|for me|i (can|could|should|want|need)|to use)\\b", RegexOption.IGNORE_CASE)
     private fun near(said: Msg, world: World) = world.chat.filter { it.id < said.id }.takeLast(6).any { m -> if (m.mine) yourWork.containsMatchIn(flat(m.text)) || what.containsMatchIn(flat(m.text)) else myWork.containsMatchIn(flat(m.text)) }
@@ -32,7 +33,10 @@ object Learn {
         return when {
             what.containsMatchIn(t) && !grows.containsMatchIn(t) -> Whose.WHAT
             !near(said, world) -> null
-            why.containsMatchIn(t) && !proposes.containsMatchIn(t) && (apps.containsMatchIn(t) || Regex("\\b(you|u|big(ger)?|more|small|simple)\\b", RegexOption.IGNORE_CASE).containsMatchIn(t)) -> Whose.WHY
+            why.containsMatchIn(t) && !(proposes.containsMatchIn(t) && grows.containsMatchIn(t)) && (apps.containsMatchIn(t) || Regex("\\b(you|u|big(ger)?|more|small|simple)\\b", RegexOption.IGNORE_CASE).containsMatchIn(t)) -> Whose.WHY
+            // "Why not bigger ones?", and then "can't you just learn that online?"
+            cantLearn.containsMatchIn(t) && world.chat.filter { it.mine && it.id < said.id }.takeLast(2).any { why.containsMatchIn(flat(it.text)) } -> Whose.WHY
+            cantLearn.containsMatchIn(t) -> Whose.LEARN
             // "My question was to you building apps", right after "what if we search to learn more": then that is what to do now.
             setsRight.containsMatchIn(t) && proposes.containsMatchIn(before) && grows.containsMatchIn(before) -> Whose.LEARN
             // "We" learn about apps, in a talk about the apps that Sema makes.
@@ -91,7 +95,7 @@ object Learn {
     fun lead(said: Msg, seed: Int): String = flat(said.text).let { t -> if (asksBack.containsMatchIn(t)) MISSED else if (setsRight.containsMatchIn(t)) "Ah, you meant so that I get better. So I read up on that." else listOf("Good call, that helped.", "Yes, let's. I read up on it.", "Love that. I did, and it helped.")[Math.floorMod(seed, 3)] }
     const val MISSED = "Not from that one, I had searched for the wrong thing. So I just read up on what does help."
     /** It has learned already, so it says what. */
-    fun keeps(s: Study) = "I did. This is what I'm keeping${if (s.craft) " for every app I plan" else ""}:\n" + s.rules.ifEmpty { s.points.take(3).map { it.text } }.joinToString("\n") { "• $it" } + "\n\n$STILL What should we try it on?"
+    fun keeps(s: Study, said: Msg) = "${if (Regex("^\\W*((so|ok|okay|and|well)[, ]+)*what\\b", RegexOption.IGNORE_CASE).containsMatchIn(said.text)) "This" else "I did. This"} is what I'm keeping${if (s.craft) " for every app I plan" else ""}:\n" + s.rules.ifEmpty { s.points.take(3).map { it.text } }.joinToString("\n") { "• $it" } + (if (s.craft) "\n\nWhat should we try it on?" else "\n\nShould I plan it?")
     const val STILL = "One thing reading can't change yet: what I make opens in here, not from your home screen."
     const val EMPTY = "I read up on it, and nothing in there was something I can use in an app. Give me one kind of app that you'd open every day, and I'll look at what makes those good."
 
@@ -110,9 +114,9 @@ object Learn {
     /** For this one message. */
     fun told(said: Msg, world: World, whose: Whose = Whose.ABOUT_YOU): String {
         if (whose == Whose.WHAT) return "They want to know what you can do, so tell them now, in two or three short sentences, like somebody who loves the job. You talk ideas through, look things up online and read several pages, keep notes for them, and make apps that do one job well, like a list, a tracker, a timer or a calculator. Say once that an app often needs a second try. End by asking what they'd open every day."
-        if (whose == Whose.WHY) return "They want to know why you can't make bigger apps. Give them the idea behind it in two or three short everyday sentences: you do all the work on this phone, and you can hold only a few pages of code in your head at once. A big app is hundreds of pages, so you'd lose the thread. That's why you make one good screen first, and it grows from there, one change at a time. Then name one step forward. Don't put yourself down, and don't promise when it changes."
+        if (whose == Whose.WHY) return "They want to know why you can't make bigger apps. Give them the idea behind it in two or three short everyday sentences: you do all the work on this phone, and you can hold only a few pages of code in your head at once. A big app is hundreds of pages, so you'd lose the thread. That's why you make one good screen first, and it grows from there, one change at a time. " + (if (cantLearn.containsMatchIn(flat(said.text))) "They ask if you can't just learn it online, so say first: partly. Reading up makes your plans better, and you do that when they ask. It doesn't make you hold more pages at once. " else "") + "Then name one step forward. Don't put yourself down, and don't promise when it changes."
         val read = world.chat.filter { it.id < said.id }.takeLast(6).lastOrNull { !it.mine && it.pages.isNotEmpty() }; val notes = world.studies.lastOrNull { it.craft }
-        return "They are talking about you and the apps that you make. They don't want a guide, a course or tips for themselves, so give none, and don't look anything up. Answer about yourself in two to four short sentences. " +
+        return "They are talking about you and the apps that you make. They don't want a guide, a course or tips for themselves, so give none, and don't look anything up. Answer about yourself in two to four short sentences, and answer their question first: yes, no, or not yet. " +
             (read?.let { "What you looked up last, from ${it.pages.map { p -> Lookup.site(p.address) }.distinct().take(3).joinToString(", ")}: “${Prompts.plain(it.text, 600)}” Say honestly what of that helps you to make better apps. When it doesn't, say that it was about something else, and don't defend it. " } ?: "") +
             (notes?.let { "What you learned before, and use in every app you plan: " + it.rules.ifEmpty { it.points.map { p -> p.text } }.take(4).joinToString(" ") { p -> Prompts.plain(p, 160) } + ". " } ?: "") +
             "How it is: $HOW End with one step that goes forward: ask which app they'd open every day, so that you read up on what makes that kind good and put it into the plan. Don't put yourself or your apps down."

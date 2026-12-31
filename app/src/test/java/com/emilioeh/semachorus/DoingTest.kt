@@ -108,7 +108,8 @@ class DoingTest {
 
     @Test fun `the buttons under an answer do what they say`() {
         val brain = Slow(); val model = open(brain, world = looked)
-        fun last(what: String) = rule.onAllNodes(hasClickAction() and hasContentDescription(what)).onLast()
+        // The newest answer stands lowest. The one before it has the same buttons.
+        fun last(what: String) = rule.onAllNodes(hasClickAction() and hasContentDescription(what)).let { all -> all[all.fetchSemanticsNodes().withIndex().maxBy { it.value.positionInRoot.y }.index] }
         last("Bad answer").performClick(); rule.waitForIdle(); sees("What was off?"); picture("cover-79-what-was-off"); rule.onNodeWithText("Too long").fetchSemanticsNode().boundsInRoot.let { b -> val bar = rule.onNodeWithContentDescription("Ask Sema or start something").fetchSemanticsNode().boundsInRoot; assertTrue("$b and $bar", b.bottom <= bar.top && b.height > 0) }; rule.onNodeWithText("Too long").performClick(); rule.waitForIdle()
         org.junit.Assert.assertEquals("Too long", model.world.value.chat.last().off); sees("Noted: too long.")
         last("Good answer").performClick(); rule.waitForIdle(); org.junit.Assert.assertEquals(true, model.world.value.chat.last().good); not("Noted: too long.")
