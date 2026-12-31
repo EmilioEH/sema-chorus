@@ -123,7 +123,9 @@ class Atlas:
         rest = [l for l in rest if l not in ('"Undo"', '"Redo"', "the open board, behind everything else")]
         text = "; ".join(first) + ("; " if first and rest else "") + ("it shows " + ", ".join(rest[:5]) + (f" and {len(rest) - 5} more" if len(rest) > 5 else "") if rest else "")
         drawn = [l for l in lines if l.startswith("The drawing")]
-        return (text or ("only the drawing changes" if drawn else "nothing that can be seen"))[:170]
+        boxes = [b.strip().removeprefix("a box is drawn ") for l in drawn for b in l.split(": ", 1)[-1].split(";") if "a box is drawn " in b]
+        text = f"it draws a box {', and one '.join(boxes)}" + "; " * bool(text) + text if boxes else text
+        return (text or ("only the drawing changes" if drawn else "nothing that can be seen"))[:200]
 
     def menu(self):
         """Every way once, the ones that run the same code and do the same together: [(number of the first, words)]."""
@@ -187,8 +189,8 @@ def pick(a, request, llm):
     known = {i for i, _ in menu}
     d["ways"] = [i for i in dict.fromkeys(d["ways"]) if i in known]
     d["part"] = d["part"] if d.get("part") in a.parts else ""
-    if d["ways"] and d["part"]:  # one place to start is better than two
-        d["ways" if d.get("about") == "part" else "part"] = [] if d.get("about") == "part" else ""
+    if d["ways"] and d["part"] and d.get("about") != "part":  # one place to start is better than two
+        d["part"] = ""
     return d
 
 
@@ -244,7 +246,7 @@ def brief(a, d, lines=180):
             weight[(f, x["start"])] += 0.3 / (k + 1) / (rank + 1)
             where.setdefault((f, x["start"]), (x, hit))
         for w, f, x, hit in spots:
-            weight[(f, x["start"])] += w / top / (rank + 1)
+            weight[(f, x["start"])] += w / top / (rank + 1) * (0.5 if d["part"] else 1)
             where[(f, x["start"])] = (x, hit)
     helpers = a.ai() if app.AI else []
     for k, (f, x, hit) in enumerate(helpers[1:], 1):  # the first one only passes the question on
