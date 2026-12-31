@@ -1,0 +1,42 @@
+name: Searches
+
+# Asks the questions in app/src/test/resources/searches.json for real and writes everything down, to be read and given
+# points by a person. The other workflows are left out of this branch on purpose, so that it only uses the computers it needs.
+on:
+  push:
+    branches: ["claude/search-lab*"]
+    paths: ["app/src/**", ".github/workflows/search.yml", "app/search-run.txt"]
+
+permissions:
+  contents: read
+
+jobs:
+  ask:
+    strategy: { fail-fast: false, matrix: { part: [1, 2, 3, 4, 5, 6] } }
+    concurrency: { group: "search-${{ matrix.part }}-${{ github.ref }}", cancel-in-progress: true }
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - name: Get the model
+        run: |
+          sudo rm -rf /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/share/dotnet
+          curl -fsSL --retry 5 --retry-all-errors -o g.gguf https://huggingface.co/unsloth/gemma-4-E4B-it-qat-GGUF/resolve/main/gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf
+          echo "df0fd4ee07072c607c29a0a1cb4f98918426cca12f45a2776bdd6ee6d09a4de3  g.gguf" | sha256sum -c
+      - name: Build the app's engine for this computer
+        run: |
+          app/get-engine.sh phone > /dev/null && app/get-engine.sh computer
+          cmake -S app/src/main/cpp -B talk-build -DCMAKE_BUILD_TYPE=Release && cmake --build talk-build
+      - name: Ask
+        working-directory: app
+        run: |
+          # search-run.txt: which set (open or late), and maybe only some ids
+          export SEARCHES="$(sed -n 1p search-run.txt)" ONLY="$(sed -n 2p search-run.txt)" PART="${{ matrix.part }}of6" OUT="$PWD/search.txt"
+          export TALK="$GITHUB_WORKSPACE/talk-build" ENGINE="$GITHUB_WORKSPACE/app/src/main/cpp/llama/computer" MODEL="$GITHUB_WORKSPACE/g.gguf"
+          touch search.txt
+          LD_LIBRARY_PATH="$ENGINE" gradle --no-daemon testDebugUnitTest --tests '*SearchCheck*' > gradle.log 2>&1 || { tail -60 gradle.log; bad=1; }
+          cat search.txt; exit ${bad:-0}
