@@ -310,7 +310,7 @@ def put_in(t, me, code, change, there=(), rounds=2):
         if not left or sum(len(ns) for _, ns in left) > 3 or len(code.split("\n")) > 60:
             break
         r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": PUT_IN.format(code=code, todo="\n".join(f"- {x} Not in it yet: {', '.join(ns)}" for x, ns in left))}],
-                    max_tokens=3000, role="put in", temperature=0.6, effort="low", watch=True)
+                    max_tokens=3000, think=0, role="put in", temperature=0.6, effort="low", watch=True)
         got = fenced(r["content"])
         if len(got) == 1 and len(open_(got[0])) < len(left) and coder_kt.open_ends(got[0]) == coder_kt.open_ends(code) and \
                 len(set(re.findall(r"\w+", code)) - set(re.findall(r"\w+", got[0]))) < 6:
