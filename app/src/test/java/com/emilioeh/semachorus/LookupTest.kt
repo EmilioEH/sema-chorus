@@ -416,6 +416,7 @@ class LookupTest {
     @Test fun `nobody else knows of any notes`() {
         assertEquals("I couldn't find who made the Tidewell Notes website. I did find Web Ninja.", Lookup.inPerson("The notes don't say who made the Tidewell Notes website. They do mention Web Ninja."))
         assertEquals("I couldn't find out if it rains.", Lookup.inPerson("The pages don't say if it rains.")); assertEquals("I couldn't find a price.", Lookup.inPerson("The notes don\u2019t mention a price."))
+        assertEquals("2P/Encke is visible tonight.", Lookup.inPerson("For example, 2P/Encke is visible tonight.")); assertEquals("There are two. For example, Encke.", Lookup.inPerson("There are two. For example, Encke."))
         assertEquals("It opens at nine.", Lookup.inPerson("According to the notes, it opens at nine."))
         for (t in listOf("Your notes don't sync by themselves.", "It keeps the notes on the phone.", "They mention a fee of $5.")) assertEquals(t, Lookup.inPerson(t))
     }

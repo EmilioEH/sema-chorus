@@ -417,7 +417,7 @@ class GemmaBrain(
             // One sentence that says too much once threw out the right one next to it. So each is asked about by itself, and what holds stays.
             if (usable) {
                 if (steps.last() != What.COMPARE) steps.begin(What.COMPARE)
-                val kept = Lookup.held(text) { one -> (if (!Lookup.numbersHold(one, asked, read)) 0f else talker.choose(Lookup.holds(asked, read, one), "AB")[0]).also { note("[alone %.2f".format(it) + ": $one]") } >= Lookup.HOLDS }
+                val kept = Lookup.inPerson(Lookup.held(text) { one -> (if (!Lookup.numbersHold(one, asked, read)) 0f else talker.choose(Lookup.holds(asked, read, one), "AB")[0]).also { note("[alone %.2f".format(it) + ": $one]") } >= Lookup.HOLDS })
                 if (kept.isNotEmpty() && useful(asked.text, kept) >= .5f) { steps.end("I left out what the pages don't say", text); val part = Reply(Lookup.safely(Lookup.onlyThere(asked.text, kept, read)), searched = words, pages = pages, from = Lookup.from(pages.size))
                     // "You could also look into..." was all that was left of an answer. When most of it is gone, each page gets read by itself first.
                     if (kept.length * 5 < text.length * 2) { spare = part; return null } else return part }

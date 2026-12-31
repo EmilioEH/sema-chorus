@@ -216,6 +216,11 @@ object Lookup {
     private val silent = Regex("\\b$PAPERS (?:don't|do not|doesn't|does not|didn't) (?:really |clearly |actually )?(?:say|mention|tell|state|give|show|specify)(?: anything)?(?: about| me)?(?= (?!that\\b))( (?:if|whether)\\b)?", RegexOption.IGNORE_CASE)
     /** "The notes don't say who made it. They do mention …": nobody but Sema knows of any notes. It says "I". */
     fun inPerson(text: String): String {
+        // The sentence before "For example, 2P/Encke is visible tonight" didn't hold and was taken out.
+        val first = text.trimStart().replace(Regex("^(For example|For instance|However|Also|Additionally|In addition|Besides|Still), (\\S)")) { it.groupValues[2].uppercase() }
+        return fromMe(first)
+    }
+    private fun fromMe(text: String): String {
         val t = text.replace('\u2019', '\''); if (!Regex("\\b$PAPERS\\b", RegexOption.IGNORE_CASE).containsMatchIn(t)) return text
         val said = silent.replace(t) { m -> "I couldn't find" + (if (m.groupValues[1].isNotEmpty()) " out" + m.groupValues[1] else "") }
         val more = if (said == t) said else said.replace(Regex("(?<=[.!?] )They (?:do |also )?(?:mention|say|talk about)\\b(?! that)"), "I did find").replace(Regex("(?<=[.!?] )They only (?:mention|say|talk about)\\b(?! that)"), "I only found")
