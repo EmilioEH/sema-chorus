@@ -1,5 +1,5 @@
 {
-  "name": "series-12",
+  "name": "series-13",
   "parallel": 5,
   "options": {
     "series": true,
@@ -7,7 +7,10 @@
     "checker": "qwen",
     "past": true,
     "limit": 22000,
-    "try_minutes": 200
+    "try_minutes": 100,
+    "atlas": true,
+    "drafts": 5,
+    "tries": 1
   },
   "parts": [
     {
@@ -18,7 +21,7 @@
         "cudo-map-pill"
       ],
       "minutes": 320,
-      "first_seed": 13,
+      "first_seed": 14,
       "jobs": 2
     },
     {
@@ -29,7 +32,7 @@
         "cudo-text-box"
       ],
       "minutes": 320,
-      "first_seed": 13,
+      "first_seed": 14,
       "jobs": 2
     },
     {
@@ -40,7 +43,7 @@
         "cudo-blank-name"
       ],
       "minutes": 320,
-      "first_seed": 13,
+      "first_seed": 14,
       "jobs": 2
     },
     {
@@ -51,8 +54,8 @@
         "cudo-group-box"
       ],
       "minutes": 320,
-      "first_seed": 13,
-      "jobs": 1
+      "first_seed": 14,
+      "jobs": 2
     }
   ]
 }
