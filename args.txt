@@ -1,0 +1,3 @@
+testDebugUnitTest
+--tests
+com.emilioeh.cudo.ItemTest
