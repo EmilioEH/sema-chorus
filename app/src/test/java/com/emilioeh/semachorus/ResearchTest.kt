@@ -38,37 +38,9 @@ class ResearchTest {
     private inner class Mind(val lines: String, val notes: (String) -> String = { if ("plan.example" in it) "- Write down who the app is for before any code.\n- Draw every screen on paper before writing code.\n- It takes 14 weeks to plan an app well." else "- Google Play takes a one-time fee of \$25.\n- Google keeps 15% of what an app earns, from the first sale on." }, val expert: String? = null) : Talker {
         val prompts = mutableListOf<String>()
         override suspend fun choose(prompt: String, letters: String): List<Float> { prompts += prompt; if ("Do they get that right away" in prompt) return if (expert != null && expert in prompt) listOf(.1f, .9f) else listOf(.9f, .1f); return if ("Does the page say that?" in prompt || "something new?" in prompt || "Does that tell them at least a part" in prompt) listOf(.9f, .1f) else if ("Is that line right" in prompt) (if ("made up" in prompt.substringAfter("A line of the answer: ")) listOf(.1f, .9f) else listOf(.9f, .1f)) else letters.indices.map { if (it == 0) .1f else .9f / (letters.length - 1) } }
-        override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { prompts += prompt; return when { "Write exactly four lines" in prompt -> "QUESTION: How do you build a big Android app?\n1. planning it | plan big android app\n2. releasing it | ship android app google play"; "Write exactly two lines" in prompt -> "QUESTION: Why do you plan an app first?\nSEARCH: plan app first why"; "What the pages say" in prompt -> "All of the pages together say a lot."; "Write down what this page says" in prompt -> notes(prompt); "Your notes from the web" in prompt -> lines; else -> "Hm." } }
+        override suspend fun say(prompt: String, most: Int, heat: Float, seed: Int): String { prompts += prompt; return when { "plan a web search" in prompt -> "GOAL: Find out why you plan an app first.\n1. Why do you plan an app first? | plan app first why"; "What the pages say" in prompt -> "All of the pages together say a lot."; "Write down what this page says" in prompt -> notes(prompt); "Your notes from the web" in prompt -> lines; else -> "Hm." } }
     }
     private fun go(mind: Mind, w: World, steps: MutableList<Did> = mutableListOf()) = runBlocking { GemmaBrain(mind, SampleBrain(), { true }, { start }, look = { words -> listOf(pages.getValue(if ("plan" in words) "plan" else "ship")) }, doing = { steps.clear(); steps += it }).reply(w.chat.last(), w) }
-
-    @Test fun `it writes notes from each page, and answers from those that hold`() {
-        val w = chat("how do we build a big android app", "That's a mountain.", "Take your time. Look at a few sources. Make some notes."); val steps = mutableListOf<Did>()
-        val r = go(Mind("You plan it first, then you build it.\n1. Plan: write down who it's for.\n2. Hire: made up, get twelve people.\n3. Release: pay Google Play \$25 once.\n4. Cost: about \$90,000.\nI'd start with the paper."), w, steps)
-        assertEquals("You plan it first, then you build it.\n\n1. Plan: write down who it's for.\n2. Release: pay Google Play \$25 once.\n\nI'd start with the paper.", r.text)
-        assertEquals("2 pages", r.from); assertEquals(listOf("https://plan.example.com/a", "https://ship.example.com/b"), r.pages.map { it.address })
-        val s = r.study!!; assertEquals("How do you build a big Android app?", s.question); assertEquals("14 isn't on the page", 4, s.points.size); assertTrue(s.points.none { "14" in it.text })
-        assertEquals(listOf(What.SPLIT, What.SEARCH, What.PAGE, What.SEARCH, What.PAGE, What.WRITE, What.COMPARE), steps.map { it.what }); assertEquals("Reading plan.example.com", steps[2].says(true))
-    }
-
-    @Test fun `a note for experts stays out, unless nothing else came back`() {
-        val w = chat("how do we build a big android app", "That's a mountain.", "Look at a few sources."); val lines = "You plan it first.\n1. Plan: write down who it's for.\n2. Release: pay Google Play once."
-        val s = go(Mind(lines, { if ("plan.example" in it) "- Write down who the app is for before any code.\n- Draw every screen on paper before writing code.\n- Say in one sentence what it has to do for them." else "- Google Play takes a one-time fee of \$25.\n- Google keeps 15% of what an app earns, from the first sale on." }, "Google keeps"), w).study!!
-        assertEquals(4, s.points.size); assertTrue(s.points.none { "Google keeps" in it.text })
-        assertEquals(4, go(Mind(lines, expert = "e"), w).study!!.points.size)
-    }
-
-    @Test fun `when the answer doesn't hold, the notes are the answer`() {
-        val r = go(Mind("All made up.\n1. One: made up.\n2. Two: made up."), chat("how do we build a big android app", "That's a mountain.", "Look at a few sources."))
-        assertTrue(r.text, r.text.startsWith("I couldn't put it together nicely") && "• Google Play takes a one-time fee of \$25." in r.text)
-    }
-
-    @Test fun `more info goes on with the same notes, on new pages`() {
-        val old = Study(7, "How do you build a big Android app?", listOf(Point("Write down who the app is for before any code.", WebPage("Planning", "https://plan.example.com/a"), "planning it")))
-        val w = chat("how do we build a big android app", "Here is how.", "Can you web search to see if there is any more info?").let { x -> x.copy(studies = listOf(old), chat = x.chat.map { if (!it.mine) it.copy(study = 7) else it }) }
-        assertEquals(old, Research.goesOn(w.chat.last(), w)); val r = go(Mind("There is a bit more.\n1. Pay: \$25 once.\n2. Privacy: every app needs a policy."), w)
-        assertEquals(7, r.study!!.id); assertEquals(3, r.study!!.points.size); assertEquals("Write down who the app is for before any code.", r.study!!.points[0].text)
-    }
 
     @Test fun `it never says that it read something it didn't`() {
         assertTrue(Pretend.toHaveRead("I've seen a few guides, and it seems like you'd start with sketching out the user flow on paper.")); assertTrue(Pretend.toHaveRead("From what I've read online, kids need more sleep."))

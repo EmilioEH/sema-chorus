@@ -92,7 +92,10 @@ object Private {
      * the same check as the words. Nobody's wife or son is in it, and never [IN_A_ROW] words in a row of what you typed. Null
      * when it can't go out: the search then does with the words.
      */
-    fun aim(sentence: String?, said: Msg, world: World): String? {
+    fun aim(sentence: String?, said: Msg, world: World, words: List<String> = emptyList()): String? = checked(sentence, said, world)
+        // A short question is hard to say in other words. The search words are Sema's own, so they make a sentence too.
+        ?: words.mapNotNull { safe(it, said, world) }.takeIf { it.isNotEmpty() }?.let { checked("Pages for somebody who is curious and no expert, about: ${it.joinToString(", and ")}", said, world) }
+    private fun checked(sentence: String?, said: Msg, world: World): String? {
         val t = sentence?.replace(whom, "somebody")?.replace(Regex("\\bthe user('s)?\\b", RegexOption.IGNORE_CASE)) { if (it.value.endsWith("s", true) && "'" in it.value) "somebody's" else "somebody" } ?: return null
         val clean = safe(t, said, world, 420) ?: return null
         val out = row(clean).windowed(IN_A_ROW).map { it.joinToString(" ") }.toSet()
@@ -132,7 +135,7 @@ object Lookup {
     fun isFresh(text: String) = fresh.containsMatchIn(text) && !isYours(text) && !writing.containsMatchIn(text.trim())
 
     const val YES = "Look it up"; const val NO = "Don't search"
-    const val ASK = "I'd rather look that up than guess. Only search words and a line I write about what they're for leave your phone, never your own message. I check them for private things first. They go to Parallel, Google, or Open-Meteo for weather, who may keep them. OK?"
+    const val ASK = "I'd rather look that up. Only search words and a line I write about what they're for leave your phone, and I check them for private things first. Parallel, Google or Open-Meteo may keep them. OK?"
     const val OFF = "I don't know that one, and you told me not to search. You can change that in Settings."
     const val CANT = "I can't do that one. I can look things up and build your apps, but I can't call, send, play or remind."
     const val PRIVATE = "To look that up I'd have to send something private, so I won't. Ask it without that part, and I'll search."
@@ -148,7 +151,7 @@ object Lookup {
     private val worth = Regex("^((so|ok|okay|hey|and|but|well|wait|sema|hm+)[, ]+)*(is|are) (?!(it|this|that|these|those|they|life|living|anything|everything|he|she|we|you|i|my|our|your)\\b)[^?.!]{2,50} (worth (it|buying|getting|the (money|price|upgrade|hype))|any good|out yet|still worth (it|buying|getting)|coming out( soon)?)\\b", RegexOption.IGNORE_CASE)
     /** "Is it better to learn Kotlin or Flutter" was answered from memory with "Kotlin is super solid". Two things out in the world get compared by pages. What you should do in your own app is a talk. */
     private val versus = Regex("^((so|ok|okay|hey|and|but|well|wait|sema|hm+)[, ]+)*(is it (better|cheaper|healthier|safer|faster|easier) to|should i|do i|would you) (learn|buy|get|use|take|eat|drink|rent|lease|order|switch to|go with|study|grow|cook|run)\\b[^?.!]{2,70}\\b(or|instead of|over|than)\\b", RegexOption.IGNORE_CASE)
-    fun asksWorth(text: String) = text.trim().replace('’', '\'').let { worth.containsMatchIn(it) || versus.containsMatchIn(it) && !Regex("\\b(my|our|the|your) (app|screen|button|page|settings|design|build|plan|list)\\b", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+    fun asksWorth(text: String) = text.trim().replace('’', '\'').let { worth.containsMatchIn(it) || versus.containsMatchIn(it) && !Regex("\\b(my|our|the|your) (app|screen|page|settings|design|build|plan|list)\\b|\\b(button|icon|screen|one)s?\\b", RegexOption.IGNORE_CASE).containsMatchIn(it) }
     fun isFact(text: String) = text.replace('’', '\'').trim().let { t -> (isHowTo(t) || fact.containsMatchIn(t) && !pointing.containsMatchIn(t) && !isYours(t) || worth.containsMatchIn(t) && !pointing.containsMatchIn(t) && !isYours(t) || versus.containsMatchIn(t) && asksWorth(t)) && Gist.hasSubject(t) && !Gist.isSum(t) }
     // "How do I ask for a raise?" is for a friend, and "do the icons first" is work.
     private val people = Regex("\\bhow (do|can|would|should) (i|you|we|people) (even |ever |just )?(ask|tell|talk|say|deal|get over|stop (feeling|being|thinking)|make (him|her|them|it up)|convince|break up|feel|forgive|apologi[sz]e|cope|move on)\\b", RegexOption.IGNORE_CASE)
