@@ -35,7 +35,9 @@ If two files disagree, go by the newer dated decision and fix the older file in 
 ## Rules
 
 - This repo is public. No keys, private details, or links to private chats.
-- Merging app work and publishing releases wait for Emilio's yes. He tests on his own Fold 8 first.
+- Merging app work waits for Emilio's yes. He tests on his own Fold 8 first.
+- Test versions of the app (pre-releases) may go out when all checks pass, through the workflow "Test version" only (Emilio's yes, December 31, 2026). A main release waits for his own word.
+- The signing key is the Actions secret `SEMA_SIGNING_KEY`. Only `.github/workflows/release.yml` may use it. See "Signed builds" in `app/README.md`.
 - Say what was measured on the real phone and what was only tried on an emulator.
 - Explain things to Emilio in short, plain words.
 

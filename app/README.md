@@ -152,9 +152,10 @@ To build it yourself, run `./get-engine.sh phone` first. It gets llama.cpp.
 
 Since December 29, 2026 the builds for Emilio's phone are signed with one permanent key, on his "Add the key". So a new build installs over the old one and keeps the app's data and the downloaded model.
 
-- **The key is not on GitHub, and never goes there:** not in a file, a secret, a log, a cache or an artifact. Claude keeps it in the project's private files and signs there.
-- GitHub builds the app **without a signature** and puts it on the `app-unsigned` branch, with its checksum and commit. Android refuses to install that file as it is.
-- Claude takes that file, checks the checksum, signs it and hands it to Emilio.
+- **Test versions come from GitHub** (his "Yes, set it up", December 31, 2026). The workflow "Test version" (`.github/workflows/release.yml`) takes the very file that an App run made and tested, signs it, compares the certificate with `.github/release/certificate-sha256.txt`, and posts it under Releases as `build-<number>`, always as a pre-release. **A main release still needs Emilio's own word.**
+- It runs by hand, on `main` only, and only for a build whose App run passed completely, whose code is on `main`, and whose number is higher than the last one. Run it once with "publish" off first.
+- **The key is in one place on GitHub:** the Actions secret `SEMA_SIGNING_KEY` (the key's password, a colon, the key file in base64, on one line). Only that workflow may name it. Never put it in a file, a log, a cache or an artifact, and never add a `pull_request_target` workflow. A copy stays in the project's private files, because GitHub never shows a secret again.
+- The App run itself still makes the app **without a signature** and puts it on the `app-unsigned` branch. Android refuses to install that file as it is.
 
 **Antigravity:** a build that you sign with another key can't install over his. Android will say that the app is not installed, and removing the old one to make room deletes his data and the 3.3 GB model. For a build he should try, push your branch and leave a note in [docs/HANDOFF.md](../docs/HANDOFF.md). To test your own next to his, change `applicationId`.
 
