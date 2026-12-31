@@ -51,7 +51,8 @@ class SearchCheck {
         val web = Kept(System.getenv("PAGES")?.let { Saved(File(it)) } ?: Looks())
         val brain = GemmaBrain(talker, SampleBrain(), { true }, { now }, { notes += it }, { Able(code = true, github = true, online = true) }, look = web, clocks = true, fahrenheit = true)
         val cases = Json.parseToJsonElement(javaClass.getResource("/searches.json")!!.readText()).jsonArray.map { it.jsonObject }.filter { it.getValue("late").jsonPrimitive.boolean == late }
-        fun JsonObject.word(key: String) = getValue(key).jsonPrimitive.content; fun JsonObject.words(key: String) = getValue(key).jsonArray.map { it.jsonPrimitive.content }
+        fun JsonObject.word(key: String) = getValue(key).jsonPrimitive.content
+        fun JsonObject.words(key: String) = getValue(key).jsonArray.map { it.jsonPrimitive.content }
         runBlocking { for ((i, c) in cases.withIndex()) { val id = c.word("id")
             if (only.isNotEmpty() && id !in only || System.getenv("PART")?.let { val (n, of) = it.split("of").map(String::toInt); i % of != n - 1 } == true) continue
             var w = World(welcomed = true).let { it.copy(settings = it.settings.copy(online = true)) }
