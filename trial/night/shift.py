@@ -79,7 +79,7 @@ def series_job(job, server):
         out = series.run(task, ws, start, server, job["models"], job["minutes"] * 60, job["seed"], job["options"], on_try=keep)
         server.stop()
         for t in out["tries"]:
-            if t["diff"]:
+            if t["diff"] and task["hidden_checks"]:
                 ws.restore({**start, **t["files"]})
                 for f in set(start) - set(t["files"]):
                     (ws.work / f).unlink(missing_ok=True)

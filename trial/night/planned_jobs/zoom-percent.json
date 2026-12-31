@@ -1,0 +1,194 @@
+{
+ "wish": "Remove zoom percent. It isn't needed.",
+ "repo": "EmilioEH/cudo",
+ "commit": "9fe4b0e4f48416180078b9f8e951f5f821992382",
+ "steps": [
+  {
+   "goal": "The zoom percent is gone from the mini map and from its folded pill; all the other map buttons stay.",
+   "file": "app/src/main/java/com/emilioeh/cudo/ui/MiniMap.kt",
+   "lines": "177-203, 220-252",
+   "change": "In FullMap, take out the whole first Box of the button row (the one with the description \"Zoom ...%, tap for 100%\" and the percent Text) and the thin 1.dp divider Box right after it, so the row starts with the Fit board Box. The other buttons keep weight(1f), so they share the width by themselves; change the comment above the row to match. In MapPill, take out the percent Text and make the button that holds it an icon button like the Fit board Box below it: width 48.dp, fillMaxHeight, contentAlignment Center, still clickable with onOpen, with only the ToolIcons.Map icon in it and exactly \"Show map\" as its contentDescription. Keep the divider after it, Fit board and FramesButton, and take the zoom level out of the comment above MapPill. Leave zoomPercent in Camera.kt alone, a test uses it.",
+   "also": [
+    "FramesButton"
+   ]
+  }
+ ],
+ "tests": [
+  {
+   "name": "The open map shows no percent, and its other buttons share the room",
+   "do": [],
+   "then": [
+    {
+     "gone": "Zoom"
+    },
+    {
+     "gone": "100%"
+    },
+    {
+     "see": "Mini map"
+    },
+    {
+     "see": "Fit board",
+     "min_w": 40,
+     "max_w": 60,
+     "max_h": 48,
+     "clear_of": [
+      "Hide map",
+      "Undo"
+     ]
+    },
+    {
+     "see": "Hide map",
+     "min_w": 40,
+     "max_w": 60,
+     "max_h": 48
+    }
+   ]
+  },
+  {
+   "name": "The folded pill shows only icons",
+   "do": [
+    {
+     "do": "tap",
+     "target": "Hide map"
+    }
+   ],
+   "then": [
+    {
+     "gone": "100%"
+    },
+    {
+     "gone": "zoom"
+    },
+    {
+     "see": "Show map",
+     "min_w": 40,
+     "max_w": 56,
+     "max_h": 48,
+     "clear_of": [
+      "Fit board",
+      "Undo"
+     ]
+    },
+    {
+     "see": "Fit board"
+    }
+   ]
+  },
+  {
+   "name": "The pill still opens the map again",
+   "do": [
+    {
+     "do": "tap",
+     "target": "Hide map"
+    },
+    {
+     "do": "tap",
+     "target": "Show map"
+    }
+   ],
+   "then": [
+    {
+     "see": "Mini map"
+    },
+    {
+     "see": "Hide map"
+    },
+    {
+     "gone": "Show map"
+    },
+    {
+     "gone": "Zoom"
+    },
+    {
+     "saved": "mini_map_folded",
+     "is": false
+    }
+   ]
+  },
+  {
+   "name": "The map stays folded, without a percent, after the app is opened again",
+   "do": [
+    {
+     "do": "tap",
+     "target": "Hide map"
+    },
+    {
+     "do": "reopen"
+    }
+   ],
+   "then": [
+    {
+     "see": "Show map",
+     "max_w": 56
+    },
+    {
+     "gone": "100%"
+    },
+    {
+     "saved": "mini_map_folded",
+     "is": true
+    }
+   ]
+  },
+  {
+   "name": "No percent on the big screen, map open",
+   "do": [
+    {
+     "do": "unfold"
+    }
+   ],
+   "then": [
+    {
+     "gone": "Zoom"
+    },
+    {
+     "gone": "100%"
+    },
+    {
+     "see": "Mini map"
+    },
+    {
+     "see": "Fit board",
+     "min_w": 48,
+     "max_w": 70,
+     "max_h": 48,
+     "clear_of": [
+      "Hide map",
+      "Undo"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "No percent on the big screen, map folded",
+   "do": [
+    {
+     "do": "unfold"
+    },
+    {
+     "do": "tap",
+     "target": "Hide map"
+    }
+   ],
+   "then": [
+    {
+     "gone": "100%"
+    },
+    {
+     "gone": "zoom"
+    },
+    {
+     "see": "Show map",
+     "min_w": 40,
+     "max_w": 56,
+     "max_h": 48,
+     "clear_of": [
+      "Fit board",
+      "Undo"
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,11 @@
+{
+  "kind": "android",
+  "category": "screen",
+  "size": "small",
+  "title": "Cudo: drawing opens the rail, with a stop icon",
+  "repo": "EmilioEH/cudo",
+  "start_commit": "9fe4b0e4f48416180078b9f8e951f5f821992382",
+  "real_commit": "63540e5",
+  "planned": true,
+  "hidden_checks": 0
+}
