@@ -134,6 +134,8 @@ class Project:
         over the lines of another. Returns (changed, what to tell the model)."""
         text = self.ws.read(path)
         rows, edits = text.split("\n"), sorted(edits)
+        ends = [a - 1 for a, _, _ in edits[1:]] + [len(rows)]
+        edits = [(a, self._goes_to(rows, b, end, n), n) for (a, b, n), end in zip(edits, ends)]
         news = [n.rstrip("\n") for _, _, n in edits]
         olds = ["\n".join(rows[a - 1:b]) for a, b, _ in edits]
 
@@ -163,6 +165,20 @@ class Project:
             fixed, b = self._close_if(around, a, b, news[i])
             after = fixed[:a] + news[i] + fixed[b:]
         return self._save(path, text, after)
+
+    @staticmethod
+    def _goes_to(rows, b, end, new):
+        """A model names one line and then writes that line and the next ones again, with something new among them. The lines that it wrote
+        again, two or more in their order, belong to what it replaces. Returns the real last line."""
+        mine, at, last, n = [l.strip() for l in new.split("\n")], 0, b, 0
+        for i in range(b + 1, end + 1):
+            r = rows[i - 1].strip()
+            if len(r) <= 3:
+                continue
+            if r not in mine[at:]:
+                break
+            at, last, n = mine.index(r, at) + 1, i, n + 1
+        return last if n >= 2 else b
 
     def write(self, path, content):
         exists = path in self.ws.files()

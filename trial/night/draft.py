@@ -109,7 +109,7 @@ def put_in(t, edits, log, within=None):
                 last = b
         ok, told = t.put(p, mine)
         if not ok:
-            refused.append(f"The edits in {p} were not made. {told}")
+            refused.append(f"The edits in {p} were not made. {told}\nAn edit replaces only first_line to last_line. All lines below stay in the file: never write them again.")
         log.append({"tool": "Edit", "args": {"file_path": p, "edits": mine}, "told": told[:3000]})
     return refused
 

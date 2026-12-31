@@ -413,6 +413,19 @@ class LinesTest(unittest.TestCase):
         self.assertIn("if (open) {\n        Text(label)\n        }\n", p.ws.read("app/src/main/java/a/b/ui/MiniMap.kt"))
 
 
+    def test_lines_written_again_are_replaced(self):
+        """It names one line, and writes that line and the two after it again, with something new behind them."""
+        p, path = Project(project()), "app/src/main/java/a/b/ui/MiniMap.kt"
+        rows = SCREEN.split("\n")
+        n = rows.index("fun MiniMap(modifier: Modifier = Modifier) {") + 1
+        new = "fun MiniMap(modifier: Modifier = Modifier, small: Boolean = false) {\n" + rows[n] + "\n" + rows[n + 1] + "\n        if (small) return@Box"
+        ok, told = p.put(path, [(n, n, new)])
+        self.assertTrue(ok, told)
+        text = p.ws.read(path)
+        self.assertEqual((text.count("val label"), text.count("Box(modifier) {")), (1, 1))
+        self.assertIn("if (small) return@Box\n        // a stray", text)
+
+
 class EchoTest(unittest.TestCase):
     FILE = "fun a(x: Int): Int {\n    var n = x\n    if (x > 1) {\n        n = 2\n    } else if (x < 0) {\n        val k = 3\n        n = k * 2\n    }\n    return n\n}\n"
 
