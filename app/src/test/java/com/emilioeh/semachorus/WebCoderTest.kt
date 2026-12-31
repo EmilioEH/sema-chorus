@@ -125,6 +125,11 @@ class WebCoderTest {
         val now = WebCoder.lifted(js); assertTrue(now, now.startsWith("const addBtn = document.getElementById(\"add\");\nlet items")); assertEquals(now, WebCoder.lifted(now))
         val fine = "const go = document.getElementById(\"go\");\ngo.addEventListener(\"click\", run);\ndocument.addEventListener(\"x\", run);"; assertEquals(fine, WebCoder.lifted(fine))
     }
+    @Test fun `someone who asks how old things are gets ages, and no box about saving`() {
+        val said = WebCoder.knowHow("make me an app that helps me remember what i put in the freezer, like what it is and when i put it in").joinToString("\n")
+        assertTrue("How old things are" in said && "Lists:" in said); assertTrue("A check box shows what is saved" !in said)
+        assertTrue(WebCoder.knowHow("a tea timer").none { "How old" in it }); assertTrue(WebCoder.knowHow("keep my shopping going").none { "How old" in it })
+    }
     @Test fun `people with their own ideas are a list inside a list, and nothing pops up`() {
         assertTrue(WebCoder.knowHow("somewhere to keep gift ideas for people").any { "Lists inside a list" in it }); assertTrue(WebCoder.knowHow("split a bill").none { "Lists inside a list" in it })
         val ws = Workspace(java.nio.file.Files.createTempDirectory("gifts").toFile()); ws.initWebStarter("Gifts"); ws.write("app.js", "add.onclick = () => save(prompt('Name?'));")
