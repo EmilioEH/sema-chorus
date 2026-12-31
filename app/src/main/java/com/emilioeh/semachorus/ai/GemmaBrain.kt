@@ -407,12 +407,12 @@ class GemmaBrain(
             if (holds >= Lookup.HOLDS) { val fits = talker.choose(Lookup.fits(asked.text, text), "AB")[0]; note("[fits %.2f]".format(fits))
                 // Last month's best seller isn't this month's, and still it helps.
                 if (fits < Lookup.FITS && talker.choose(Lookup.helps(asked.text, text), "AB")[0] < .9f && !newsFits(asked.text, text)) { steps.end("The pages say so, but it's beside your question", text); beside = true; return null } }
-            if (holds >= Lookup.HOLDS) { if (steps.last() == What.COMPARE) steps.end("The pages say so, ${sure(holds)}"); return Reply(Lookup.onlyThere(asked.text, text, read), searched = words, pages = pages, from = Lookup.from(pages.size)) }
+            if (holds >= Lookup.HOLDS) { if (steps.last() == What.COMPARE) steps.end("The pages say so, ${sure(holds)}"); return Reply(Lookup.safely(Lookup.onlyThere(asked.text, text, read)), searched = words, pages = pages, from = Lookup.from(pages.size)) }
             // One sentence that says too much once threw out the right one next to it. So each is asked about by itself, and what holds stays.
             if (usable) {
                 if (steps.last() != What.COMPARE) steps.begin(What.COMPARE)
                 val kept = Lookup.held(text) { one -> (if (!Lookup.numbersHold(one, asked, read)) 0f else talker.choose(Lookup.holds(asked, read, one), "AB")[0]).also { note("[alone %.2f".format(it) + ": $one]") } >= Lookup.HOLDS }
-                if (kept.isNotEmpty() && useful(asked.text, kept) >= .5f) { steps.end("I left out what the pages don't say", text); val part = Reply(Lookup.onlyThere(asked.text, kept, read), searched = words, pages = pages, from = Lookup.from(pages.size))
+                if (kept.isNotEmpty() && useful(asked.text, kept) >= .5f) { steps.end("I left out what the pages don't say", text); val part = Reply(Lookup.safely(Lookup.onlyThere(asked.text, kept, read)), searched = words, pages = pages, from = Lookup.from(pages.size))
                     // "You could also look into..." was all that was left of an answer. When most of it is gone, each page gets read by itself first.
                     if (kept.length * 5 < text.length * 2) { spare = part; return null } else return part }
             }
@@ -469,7 +469,7 @@ class GemmaBrain(
         if (kept.isEmpty() || useful(asked.text, kept) < .5f) { steps.end("Not sent: my notes don't answer it", text.ifBlank { null }); return null }
         steps.end(if (kept.length >= text.length - 2) "My notes say all of it" else "I left out what my notes don't say", text.takeIf { kept.length < it.length - 2 })
         val pages = points.map { it.page }.distinctBy { it.address }
-        return Reply(kept, searched = words, pages = pages, from = Lookup.from(pages.size), study = Study(0, asked.text, points))
+        return Reply(Lookup.safely(kept), searched = words, pages = pages, from = Lookup.from(pages.size), study = Study(0, asked.text, points))
     }
 
     /**
@@ -535,7 +535,7 @@ class GemmaBrain(
             if (kept.count(Research::isPoint) >= 2 && kept.size * 3 >= lines.size * 2) { out = Research.put(easy, missing); break }
         }
         val text = out ?: if (spare.count(Research::isPoint) >= 3) Research.put(spare, missing) else Research.plainly(question, fresh)
-        return Reply(text, searched = parts.joinToString("”, “") { it.words }, pages = pagesUsed, from = Lookup.from(pagesUsed.size), study = Study(known?.id ?: 0, question, points, missing))
+        return Reply(Lookup.safely(text), searched = parts.joinToString("”, “") { it.words }, pages = pagesUsed, from = Lookup.from(pagesUsed.size), study = Study(known?.id ?: 0, question, points, missing))
     }
 
     private suspend fun searched(look: Looker, words: String): List<Found> { val from = System.nanoTime(); try { return try { look.find(words) } catch (e: java.io.IOException) { if ("too many" !in e.message.orEmpty()) throw e; kotlinx.coroutines.delay(BREATH); look.find(words) } } finally { clock.search += System.nanoTime() - from } }

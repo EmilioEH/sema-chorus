@@ -381,6 +381,11 @@ class LookupTest {
         assertEquals("https://plain.example/z", Lookup.order(f).first().address)
     }
 
+    @Test fun `bleach always comes with its warning`() {
+        val tip = "Mix a quarter cup of bleach with water, and rinse the stain."
+        assertEquals("$tip Never mix bleach with vinegar, ammonia or other cleaners. That makes a toxic gas.", Lookup.safely(tip))
+        for (t in listOf("Rinse it with cold water.", "Wash it with bleach, but never mix bleach with vinegar.", "She has bleach blonde hair.")) assertEquals(t, Lookup.safely(t))
+    }
     @Test fun `no stray backslash before a price`() = assertEquals("Nurses get \$25 to \$175.", Prompts.clean("Nurses get \\\$25 to \\\$175."))
     @Test fun `what holds in one country only says so`() {
         val jp = Found("BCN", "https://bcnretail.com/a", "「BCNランキング」2026年11月の月次集計データによると、スマートフォンの実売台数ランキングは以下の通りとなった。1位 moto g06（Motorola Mobility）"); val us = Found("Phones", "https://a.example.com/b", "The iPhone 18 sold best in November, says a count of American stores.")
