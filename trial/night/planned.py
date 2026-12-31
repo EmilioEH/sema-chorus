@@ -433,7 +433,7 @@ def by_edits(t, me, step, start_text, log, more="", rounds=3):
                 break
         if not bad:
             bad = t.builds()
-            if not t.built[1]:
+            if not t.built[1] or mend_lines(t, me, step, more, bad, log):
                 return True
             bad = "It did not build:\n" + bad[:1500]
         t.ws.restore(before)
