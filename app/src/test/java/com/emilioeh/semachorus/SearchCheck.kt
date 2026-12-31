@@ -33,14 +33,16 @@ class SearchCheck {
     /** The real web, and everything it answered goes into the log, so that the same question can be asked again without a web. */
     private class Kept(private val web: Looker) : Looker {
         val all = mutableListOf<JsonElement>(); var ms = 0L; val sent = mutableListOf<String>()
-        override suspend fun find(words: String): List<Found> { sent += words; val from = System.nanoTime(); return try { web.find(words).also { f -> all += buildJsonObject { put("words", words); putJsonArray("found") { f.forEach { addJsonObject { put("t", it.title); put("a", it.address); put("x", it.text.take(8000)) } } } } } } finally { ms += (System.nanoTime() - from) / 1_000_000 } }
+        override suspend fun find(words: String) = find(words, null)
+        override suspend fun find(words: String, aim: String?, more: List<String>): List<Found> { sent += (listOf(words) + more).joinToString(" + ") + (aim?.let { "   FOR: $it" } ?: ""); val from = System.nanoTime(); return try { web.find(words, aim, more).also { f -> all += buildJsonObject { put("words", (listOf(words) + more).joinToString(" ")); putJsonArray("found") { f.forEach { addJsonObject { put("t", it.title); put("a", it.address); put("x", it.text.take(8000)) } } } } } } finally { ms += (System.nanoTime() - from) / 1_000_000 } }
         fun packed(): String { val o = java.io.ByteArrayOutputStream(); java.util.zip.GZIPOutputStream(o).use { it.write(JsonArray(all).toString().toByteArray()) }; return java.util.Base64.getEncoder().encodeToString(o.toByteArray()) }
     }
     /** What the web answered some other time, to the search that is most like this one. */
     private class Saved(file: File) : Looker {
         private val all = Json.parseToJsonElement(file.readText()).jsonArray.map { it.jsonObject.let { o -> o.getValue("words").jsonPrimitive.content to o.getValue("found").jsonArray.map { f -> f.jsonObject.let { Found(it.getValue("t").jsonPrimitive.content, it.getValue("a").jsonPrimitive.content, it.getValue("x").jsonPrimitive.content) } } } }
         private fun words(s: String) = Regex("[a-z\\d]{3,}").findAll(s.lowercase()).map { it.value.take(6) }.toSet()
-        override suspend fun find(words: String): List<Found> { val w = words(words); val (q, f, n) = all.map { (q, f) -> Triple(q, f, words(q).let { x -> x.count { it in w }.toFloat() / (x + w).size }) }.maxByOrNull { it.third }!!
+        override suspend fun find(words: String) = find(words, null)
+        override suspend fun find(words: String, aim: String?, more: List<String>): List<Found> { val w = words((listOf(words) + more).joinToString(" ")); val (q, f, n) = all.map { (q, f) -> Triple(q, f, words(q).let { x -> x.count { it in w }.toFloat() / (x + w).size }) }.maxByOrNull { it.third }!!
             if (n < .25f) throw java.io.IOException("nothing saved like “$words”"); println("[saved: “$words” -> “$q”]"); return f }
     }
 
