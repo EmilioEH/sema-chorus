@@ -761,6 +761,13 @@ class PlannedTest(unittest.TestCase):
         self.assertIn("- a wrong", asked[2])
         self.assertEqual([t[:2] for t in out["rounds"][0]["tests"]], [[1, 2], [2, 2]])
 
+    def test_neighbors_may_share_an_edge_and_things_in_a_menu_are_not_covered(self):
+        from .. import jobs
+        thing = lambda d, x, **k: {"kind": "button", "text": "", "desc": d, "x": x, "y": 10, "w": 50, "h": 40, **k}
+        shot = {"width": 400, "height": 600, "screen": [thing("Left", 0, over=True), thing("Right", 49), thing("Wide", 20)]}
+        self.assertIsNone(jobs.check({"see": "Left", "clear_of": ["Right"]}, [shot], [shot]))
+        self.assertIn("lies over", jobs.check({"see": "Left", "clear_of": ["Wide"]}, [shot], [shot]))
+
 
 if __name__ == "__main__":
     unittest.main()

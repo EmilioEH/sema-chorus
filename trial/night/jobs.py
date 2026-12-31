@@ -115,11 +115,9 @@ def check(e, new, old):
                 return f"{e['see']!r} is {n[side]} {name}, it should be {e[f'min_{side}']} at least"
         if n["x"] < -2 or n["y"] < -2 or n["x"] + n["w"] > end["width"] + 2 or n["y"] + n["h"] > end["height"] + 2:
             return f"{e['see']!r} sticks out of the screen"
-        if n.get("over"):
-            return f"something lies over {e['see']!r}, so he can't see all of it"
         for other in e.get("clear_of") or []:
             for o in _find(end, other):
-                if n["x"] < o["x"] + o["w"] and o["x"] < n["x"] + n["w"] and n["y"] < o["y"] + o["h"] and o["y"] < n["y"] + n["h"]:
+                if n["x"] + 2 < o["x"] + o["w"] and o["x"] + 2 < n["x"] + n["w"] and n["y"] + 2 < o["y"] + o["h"] and o["y"] + 2 < n["y"] + n["h"]:  # neighbors may share an edge
                     return f"{e['see']!r} lies over {other!r}"
         for key, field, flip in (("enabled", "disabled", True), ("selected", "selected", False)):
             if e.get(key) is not None and bool(n.get(field)) != (not e[key] if flip else e[key]):
@@ -158,7 +156,7 @@ def run(job, new, old):
     got, wrong = app.play(new, [_ways(t) for t in tests], timeout=900)
     if wrong and not got:
         return 0, len(tests), "It does not build: " + wrong[:1500]
-    need = [i for i, t in enumerate(tests) if any("like_before" in e for e in t["then"])]
+    need = [i for i, t in enumerate(tests) if any("like_before" in e for e in t["then"]) or i < len(got) and got[i][-1].get("cut")]
     was = dict(zip(need, app.play(old, [_ways(tests[i]) for i in need], timeout=900)[0])) if need else {}
     out, fine = [], 0
     for i, (t, shots) in enumerate(zip(tests, got)):
@@ -166,7 +164,8 @@ def run(job, new, old):
         lost = next((s for s in shots if s.get("crash") or not s.get("ok", True)), None)
         bad = [lost["note"]] if lost else [w for e in t["then"] if (w := check(e, shots, was.get(i, shots)))]
         if not lost:
-            bad += [f"the words {c['text']!r} don't fit, he only reads {c['seen']!r}" for c in shots[-1].get("cut") or []][:2]
+            bad += [f"the words {c['text']!r} don't fit, he only reads {c['seen']!r}" for c in shots[-1].get("cut") or []
+                    if c["text"] not in {b["text"] for o in was.get(i) or [] for b in o.get("cut") or []}][:2]  # not his change when it was so before
         if bad:
             out.append(f"- {t.get('name') or way}\n  How: {way}\n" + "\n".join(f"  Wrong: {b}" for b in bad))
         else:
