@@ -840,6 +840,23 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual(ok, kt.hoist_consts("", ok))
         self.assertEqual('const val S = 1\nfun a() {\n}', kt.hoist_consts("", 'const val S = 1\nfun a() {\n    const val S = 1\n}'))
 
+    def test_a_test_that_looks_for_what_the_plan_takes_away_is_outdated(self):
+        import subprocess
+        import tempfile
+        from sema_trial import checks
+        with tempfile.TemporaryDirectory() as d:
+            root = pathlib.Path(d)
+            (root / "app/src/main").mkdir(parents=True)
+            (root / "app/src/test").mkdir(parents=True)
+            (root / "app/src/main/A.kt").write_text('fun a() { say("Zoom ${z}%"); say("Lock") }\n')
+            (root / "app/src/test/T.kt").write_text('class T {\n    @Test fun one() { find("Zoom 100%") }\n    @X @Test fun two() { find("Lock") }\n}\n')
+            for c in (["init", "-q"], ["add", "-A"], ["-c", "user.name=a", "-c", "user.email=a@a", "commit", "-qm", "a"]):
+                subprocess.run(["git", "-C", d, *c], check=True)
+            (root / "app/src/main/A.kt").write_text("fun a() { }\n")
+            task = {"bare": d, "start_commit": "HEAD", "takes_away": "Remove the zoom percent."}
+            self.assertEqual(["x.T.one"], checks.outdated(task, d, ["x.T.one", "x.T.two"]))
+            self.assertEqual([], checks.outdated({**task, "takes_away": ""}, d, ["x.T.one"]))
+
     def test_a_value_that_stays_is_made_as_before(self):
         from night import planned
         was = "    var a by remember { state(1) }\n    var fold by remember { state(p) }\n    val h = 30.dp"
