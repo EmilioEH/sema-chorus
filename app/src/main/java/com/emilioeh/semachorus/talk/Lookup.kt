@@ -212,6 +212,15 @@ object Lookup {
     fun otherWords(question: String, words: String) = Prompts.turn("user", "Question: ${Prompts.plain(question, 300)}\nA web search for “$words” found nothing that answers it. Write other words for a new search, 3 to 8 of them, the way somebody would type them. Only the words. Keep the name of the thing that it is about. Leave out names of private people, places they live, numbers and codes.") + Prompts.ANSWER
     /** Measured on fourteen answers: right ones get .92 and more, and the six about something close to it .66 at most, five of them .19. */
     const val FITS = .3f
+    private const val PAPERS = "(?:the|these|my|those) (?:notes|pages|texts?|sources?|results|articles?|snippets)"
+    private val silent = Regex("\\b$PAPERS (?:don't|do not|doesn't|does not|didn't) (?:really |clearly |actually )?(?:say|mention|tell|state|give|show|specify)(?: anything)?(?: about| me)?(?= (?!that\\b))( (?:if|whether)\\b)?", RegexOption.IGNORE_CASE)
+    /** "The notes don't say who made it. They do mention …": nobody but Sema knows of any notes. It says "I". */
+    fun inPerson(text: String): String {
+        val t = text.replace('\u2019', '\''); if (!Regex("\\b$PAPERS\\b", RegexOption.IGNORE_CASE).containsMatchIn(t)) return text
+        val said = silent.replace(t) { m -> "I couldn't find" + (if (m.groupValues[1].isNotEmpty()) " out" + m.groupValues[1] else "") }
+        val more = if (said == t) said else said.replace(Regex("(?<=[.!?] )They (?:do |also )?(?:mention|say|talk about)\\b(?! that)"), "I did find").replace(Regex("(?<=[.!?] )They only (?:mention|say|talk about)\\b(?! that)"), "I only found")
+        return more.replace(Regex("\\b(according to|going by|based on) $PAPERS, ?(\\w)", RegexOption.IGNORE_CASE)) { m -> if (m.range.first == 0 || more.substring(0, m.range.first).trimEnd().lastOrNull() in listOf('.', '!', '?')) m.groupValues[2].uppercase() else m.groupValues[2] }
+    }
     /** "Some flights take a little longer" stood in one answer twice, with other times. The second one goes. */
     fun once(text: String): String { val seen = mutableSetOf<String>(); return text.split(Regex("(?<=[.!?])\\s+")).filter { s -> val w = s.lowercase().split(Regex("[^\\p{L}\\d']+")).filter { it.isNotEmpty() }; w.size < 6 || seen.add(w.take(5).joinToString(" ")) }.joinToString(" ") }
     /** What it learned ends before today. "Kimi Antonelli won the 2026 title" was right, on four pages, and got thrown away because it had never heard of it. So with news it's told the day, and that the pages know more. */

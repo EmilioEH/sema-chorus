@@ -413,6 +413,13 @@ class LookupTest {
         assertEquals(null, Private.safe("normal fever for Nora", Msg(9, true, "whats a normal fever for my daughter Nora, she's 4", 0L), world())); assertEquals("normal fever 4 year old", Private.safe("normal fever 4 year old", Msg(9, true, "whats a normal fever for my daughter Nora, she's 4", 0L), world()))
     }
 
+    @Test fun `nobody else knows of any notes`() {
+        assertEquals("I couldn't find who made the Tidewell Notes website. I did find Web Ninja.", Lookup.inPerson("The notes don't say who made the Tidewell Notes website. They do mention Web Ninja."))
+        assertEquals("I couldn't find out if it rains.", Lookup.inPerson("The pages don't say if it rains.")); assertEquals("I couldn't find a price.", Lookup.inPerson("The notes don\u2019t mention a price."))
+        assertEquals("It opens at nine.", Lookup.inPerson("According to the notes, it opens at nine."))
+        for (t in listOf("Your notes don't sync by themselves.", "It keeps the notes on the phone.", "They mention a fee of $5.")) assertEquals(t, Lookup.inPerson(t))
+    }
+
     @Test fun `a question about cooking rice is not about the recipe app`() {
         val w = SampleWorld.make(0L); val about = w.jobs.first().title; fun means(t: String) = Truth.means(Msg(w.nextId, true, t, 0L), w)
         val word = Prompts.words(w.jobs.joinToString(" ") { it.title }).first { it.length > 5 }
