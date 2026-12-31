@@ -279,6 +279,7 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
     if any(lazy(c, t.ws.read(step["file"])) for c in code):
         return "It leaves lines out and only says so in a comment. Write every line."
     code = [bare(c, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], o) or c for c, o, (lo, hi) in zip(code, old, at)]
+    code = [coder_kt.same_ends(c, o) for c, o in zip(code, old)] if not step.get("insert") else code
     if step.get("insert"):
         code = [textwrap.indent(textwrap.dedent(code[0]), re.match(r"\s*", old[0])[0])]  # as deep as the line it stands in front of
         new = bare(code[0], rows[max(0, at[0][0] - 13):at[0][0] - 1], rows[at[0][0] - 1:at[0][0] + 6], "")
@@ -335,12 +336,60 @@ def mend_lines(t, me, step, more, said, log, most=24):
     return False
 
 
+CUT = """A step of a plan for this app says that something goes away. The step:
+{change}
+
+This is the code, with its line numbers:
+{code}
+
+Which lines go away completely, with nothing in their place? Only what the step says to take out, as whole pieces with all their brackets. Not lines that only change, and nothing that the step doesn't name. Answer as JSON:
+"why": one sentence, what goes and what stays.
+"cut": the lines, like [{{"first": 12, "last": 20}}]. An empty list when nothing goes away as a whole."""
+
+CUT_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["why", "cut"], "properties": {"why": {"type": "string", "maxLength": 400}, "cut": {"type": "array", "maxItems": 6, "items": {
+    "type": "object", "additionalProperties": False, "required": ["first", "last"], "properties": {"first": {"type": "integer"}, "last": {"type": "integer"}}}}}}
+
+AWAY = r"\b(take out|take away|remove|delete|drop|cut out|get rid of)\b"
+
+
+def cut_out(t, me, step, start_text, log):
+    """To take something out, a small model would have to write everything else once more. So it only names the lines, and code takes them out.
+    Returns True when something went and the brackets still fit."""
+    change = " ".join(s for s in re.split(r"(?<=[\w)\"}][.!?])\s+", step.get("change", "")) if re.search(AWAY, s, re.I))
+    if not change or step.get("insert"):
+        return False
+    rows, at = t.ws.read(step["file"]).split("\n"), places(t.ws, start_text, step)
+    code = "\n...\n".join("\n".join(f"{n:5}\t{rows[n - 1]}" for n in range(lo, hi + 1)) for lo, hi in at)
+    d = M.load(me.chat([{"role": "user", "content": CUT.format(change=step["change"], code=code)}], schema=CUT_SCHEMA, max_tokens=500, think=1200, role="cut", temperature=0.3)["content"])
+    gone = []
+    for c in (d or {}).get("cut") or []:
+        a, b = c["first"], c["last"]
+        # One line too few at the end is the usual slip: go on to where the piece ends.
+        while b < len(rows) and b - c["last"] < 3 and coder_kt.open_ends("\n".join(rows[a - 1:b]))[1]:
+            b += 1
+        if a <= b and any(lo <= a and b <= hi for lo, hi in at) and coder_kt.open_ends("\n".join(rows[a - 1:b])) == ("", ""):
+            gone.append((a, b))
+    gone = [g for i, g in enumerate(sorted(gone)) if not any(g[0] <= h[1] and h[0] <= g[1] for h in sorted(gone)[:i])]
+    if not gone or sum(b - a + 1 for a, b in gone) >= sum(hi - lo + 1 for lo, hi in at):
+        return False
+    ok, told = t.put(step["file"], [(a, b, "") for a, b in gone])
+    log.append({"tool": "cut", "args": {"file_path": step["file"], "lines": gone, "why": (d or {}).get("why")}, "told": told[:2000]})
+    return bool(ok)
+
+
 def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
     """Lets the models write a step until it builds. Returns what is still wrong, or ''. Every answer is written from a clean page and the code
     as it was: with its own wrong answer in front of it, a small model writes the same thing again. llms: who writes, one after the other."""
     before, note, bad = t.ws.snapshot(), "", ""
+    whole, less = before, cut_out(t, llms[-1](), step, start_text, log)
+    if less:
+        before = t.ws.snapshot()
+        ask = (lambda old: lambda **k: old(**{**k, "todo": k.get("todo") or points(step.get("change", "")) + "\n\nWhat has to go away is gone from the lines already. Do what is left of this."}))(ask)
     for go in range(fixes + 1):
         me = llms[min(go // 3, len(llms) - 1)]()
+        if less and go == 3:  # maybe the wrong lines went
+            before = whole
+            t.ws.restore(whole)
         wrong, same = note, 0
         for i in range(3):
             bad = one_answer(t, me, ask, step, start_text, log, wrong, think, strict=i < 2)  # the third time it may be right after all

@@ -768,6 +768,37 @@ class PlannedTest(unittest.TestCase):
         self.assertIsNone(jobs.check({"see": "Left", "clear_of": ["Right"]}, [shot], [shot]))
         self.assertIn("lies over", jobs.check({"see": "Left", "clear_of": ["Wide"]}, [shot], [shot]))
 
+    def test_the_brackets_of_the_old_place_say_where_the_new_one_ends(self):
+        old = "Row {\n    A()\n    if (x) {\n        B()\n    }"
+        self.assertEqual(("", "{"), kt.open_ends(old))
+        self.assertEqual("Row {\n    A()", kt.same_ends("Row {\n    A()\n}\n  }\n}", old))
+        self.assertEqual("Row {\n    A(f = {\n        1\n    })", kt.same_ends("Row {\n    A(f = {\n        1\n    })", old))
+        self.assertEqual("f {\n    g(\n    )\n}", kt.same_ends("f {\n    g(", "f { }"))
+        self.assertEqual("}\nA {", kt.same_ends("}\nA {", old))  # other trouble is left as it is
+
+    def test_what_goes_away_is_only_named(self):
+        from .. import planned
+        rows = ["fun a() {", "    Row {", "        Box {", "            Text(zoom)", "        }", "        Box { Fit() }", "    }", "}"]
+
+        class Ws:
+            def read(self, p):
+                return "\n".join(rows)
+
+        class T:
+            ws, got = Ws(), None
+
+            def put(self, path, edits):
+                self.got = edits
+                return True, "Saved."
+
+        class Me:
+            def chat(self, *a, **k):
+                return {"content": json.dumps({"why": "x", "cut": [{"first": 3, "last": 4}, {"first": 6, "last": 6}, {"first": 1, "last": 2}]})}
+        t, step = T(), {"file": "a.kt", "lines": "2-7", "change": "Take out the zoom Box. Keep the others."}
+        self.assertTrue(planned.cut_out(t, Me(), step, "\n".join(rows), []))
+        self.assertEqual([(3, 5, ""), (6, 6, "")], t.got)  # one line too few is put right, what lies outside of the place isn't touched
+        self.assertFalse(planned.cut_out(t, Me(), {**step, "change": "Make it blue."}, "\n".join(rows), []))
+
 
 if __name__ == "__main__":
     unittest.main()
