@@ -162,10 +162,31 @@ def forbidden(change, code, old):
     return out
 
 
+def lines_kept(change, code, start_text):
+    """The step names lines by their numbers: "Remove lines 480-484. Keep the photo part in lines 485-489." Did that happen?"""
+    rows, now = start_text.split("\n"), {re.sub(r"\s+", " ", l).strip() for l in code.split("\n")}
+    for s in re.findall(r"[^.;]+", change):
+        what = re.match(r"\s*(remove|delete|keep|leave)\b", s, re.I)
+        ns = [n for a, b in re.findall(r"\blines? (\d+)(?:\s*(?:-|to)\s*(\d+))?", s) for n in range(int(a), int(b or a) + 1) if n <= len(rows)]
+        # Only lines that stand there once say anything.
+        told = [r for r in (re.sub(r"\s+", " ", rows[n - 1]).strip() for n in ns) if len(r) > 14 and sum(re.sub(r"\s+", " ", x).strip() == r for x in rows) == 1]
+        if not what or not told:
+            continue
+        if what[1].lower() in ("remove", "delete"):
+            still = [r for r in told if r in now]
+            if still:
+                return f"The step says: {s.strip()}. But it still has: {still[0]}"
+        else:
+            gone = [r for r in told if r not in now]
+            if len(gone) > 0.34 * len(told):
+                return f"The step says: {s.strip()}. But these lines are gone: " + " / ".join(gone[:4])
+    return ""
+
+
 SAME = "Nothing is different in it."
 
 
-def one_answer(t, me, ask, step, start_text, log, wrong="", think=0):
+def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=False):
     """The model writes the places of a step anew. Returns what was wrong with the answer, or ''."""
     at, rows = places(t.ws, start_text, step), t.ws.read(step["file"]).split("\n")
     many, old = len(at), ["\n".join(rows[lo - 1:hi]) for lo, hi in at]
@@ -173,7 +194,7 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0):
                                        below="\n".join(rows[hi:hi + 5]), code=c) for i, ((lo, hi), c) in enumerate(zip(at, old), 1))
     answer = "the whole place as it reads after this step, in one ```kotlin block" if many == 1 else \
         f"{many} ```kotlin blocks, one for each place in their order. A block is the whole place as it reads after this step, and nothing of the other places"
-    r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=4500, think=think, role="step", temperature=0.6, effort="low", watch=True)
+    r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=4500, think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
     code = fenced(r["content"])
     if r["finish"] == "loop" or not code:
         return "It said the same words over and over." if code else "There was no code in it."
@@ -184,6 +205,8 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0):
     edits = [(lo, hi, c) for (lo, hi), c, o in zip(at, code, old) if c != o]
     if not edits:
         return SAME
+    if strict and (bad := lines_kept(step.get("change", ""), "\n".join(code + ["\n".join(rows[max(0, lo - 16):lo - 1] + rows[hi:hi + 15]) for lo, hi in at]), start_text)):
+        return bad
     ok, told = t.put(step["file"], edits)
     log.append({"tool": "Edit", "args": {"file_path": step["file"], "edits": edits}, "told": told[:3000]})
     return "" if ok else told
@@ -210,7 +233,7 @@ def mend_lines(t, me, step, more, said, log, most=24):
         lo, hi = max(1, at[0] - 2), min(len(rows), at[-1] + 2)
         old = "\n".join(rows[lo - 1:hi])
         r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": MEND.format(file=step["file"], code=old, said=said[:2500], goal=step["goal"], more=more)}],
-                    max_tokens=1200, think=0, role="lines", temperature=0.6, effort="low", watch=True)
+                    max_tokens=1200, think=0, role="lines", temperature=0.6, effort="low", watch=True, blocks=1)
         code = fenced(r["content"])
         if len(code) != 1 or code[0] == old or lazy(code[0], old):
             return False
@@ -231,8 +254,8 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
     for go in range(fixes + 1):
         me = llms[min(go // 3, len(llms) - 1)]()
         wrong, same = note, 0
-        for _ in range(3):
-            bad = one_answer(t, me, ask, step, start_text, log, wrong, think)
+        for i in range(3):
+            bad = one_answer(t, me, ask, step, start_text, log, wrong, think, strict=i < 2)  # the third time it may be right after all
             same += bad == SAME
             if not bad:
                 break

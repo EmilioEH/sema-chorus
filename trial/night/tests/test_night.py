@@ -585,8 +585,41 @@ class PlannerTest(unittest.TestCase):
         self.assertNotIn("Other.kt", text)  # it is there already
 
 
+    def test_a_step_that_speaks_about_another_place(self):
+        from night import planner
+
+        class T:
+            class ws:
+                clean = staticmethod(lambda p: p)
+                read = staticmethod(lambda p: "x\n" * 2000)
+            _path = staticmethod(lambda p: (p, ""))
+        plan = {"steps": [{"file": "a/B.kt", "first": 989, "last": 990, "change": "Add a constant after line 989. Add a state after line 458."},
+                          {"file": "a/B.kt", "first": 480, "last": 490, "change": "Remove lines 480-484. Keep the final copy at line 491."}]}
+        self.assertEqual([w[:7] for w in planner.wrong_with(plan, T)], ["Step 1:"])
+
+
 class PlannedTest(unittest.TestCase):
     """The way through a planned job, with a model and an app made of paper."""
+
+    def test_reading_stops_after_the_block_that_was_asked_for(self):
+        import io, time
+        from unittest import mock
+        from night import model
+        words = ["```", "kotlin\n", "val a = `b`", "\n", "```", "\n\nMore:\n", "```kotlin\n", "x\n", "```"]
+        rows = "".join("data: " + json.dumps({"choices": [{"delta": {"content": w}}]}) + "\n" for w in words) + "data: [DONE]\n"
+        m = model.Model("http://x", {}, "m", time.time() + 999, [])
+        for blocks, end in ((1, "`b`\n```"), (2, "x\n```")):
+            with mock.patch("urllib.request.urlopen", return_value=io.BytesIO(rows.encode())):
+                self.assertTrue(m.chat([{"role": "user", "content": "?"}], think=0, watch=True, blocks=blocks)["content"].endswith(end))
+
+    def test_lines_that_go_and_lines_that_stay(self):
+        from night import planned
+        was = "var width = one()\nif (kind == Text) {\n    width = scale(width)\n} else if (kind == Photo) {\n    width = photo(width)\n}\nreturn copy(width)"
+        change = "Remove the text part in lines 2-3. Keep the photo part in lines 4-5."
+        right = "var width = one()\nif (kind == Photo) {\n    width = photo(width)\n}\nreturn copy(width)"
+        self.assertEqual(planned.lines_kept(change, right.replace("if (kind == Photo)", "} else if (kind == Photo)"), was), "")
+        self.assertIn("still has", planned.lines_kept(change, was, was))
+        self.assertIn("are gone", planned.lines_kept(change, "var width = one()\nreturn copy(width)", was))
 
     def test_steps_then_tests_then_repair(self):
         from unittest import mock

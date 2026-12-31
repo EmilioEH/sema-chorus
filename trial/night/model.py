@@ -22,7 +22,7 @@ class Model:
         self.calls = self.wrote = self.read = self.cached = 0
         self.busy = 0.0
 
-    def chat(self, messages, tools=None, max_tokens=6000, think=3000, schema=None, temperature=None, role="coder", choice="auto", effort=None, watch=False):
+    def chat(self, messages, tools=None, max_tokens=6000, think=3000, schema=None, temperature=None, role="coder", choice="auto", effort=None, watch=False, blocks=0):
         """Returns the reply as {content, thoughts, tool_calls, finish, used}. used = tokens in memory after it."""
         left = self.deadline - time.time()
         if left < 60:
@@ -43,7 +43,7 @@ class Model:
         if schema:
             body["response_format"] = {"type": "json_schema", "json_schema": {"name": "reply", "strict": True, "schema": schema}}
         t0 = time.time()
-        r = self._stream(body, left) if (schema or watch) and not tools else self._post(body, left)
+        r = self._stream(body, left, blocks) if (schema or watch) and not tools else self._post(body, left)
         ch, u, tm = r["choices"][0], r.get("usage") or {}, r.get("timings") or {}
         msg = ch["message"]
         out = {"content": msg.get("content") or "", "thoughts": msg.get("reasoning_content") or "",
@@ -63,8 +63,8 @@ class Model:
                          "calls": [[c["function"]["name"], c["function"]["arguments"]] for c in out["tool_calls"]]})
         return out
 
-    def _stream(self, body, left):
-        """Like _post, but reads along and stops the model when it says the same thing over and over."""
+    def _stream(self, body, left, blocks=0):
+        """Like _post, but reads along and stops the model when it says the same thing over and over, or when it has written so many blocks of code."""
         data = json.dumps({**body, "stream": True, "stream_options": {"include_usage": True}}).encode()
         said, thoughts, seen, end, stop = [], [], 0, {}, None
         req = urllib.request.Request(self.url + "/v1/chat/completions", data=data, headers={"Content-Type": "application/json"})
@@ -84,6 +84,9 @@ class Model:
                     seen += 1
                     if seen % 64 == 0 and going_round("".join(said)[-900:]):
                         stop = "loop"
+                        break
+                    if blocks and "`" in said[-1] + "".join(said[-3:]) and len(re.findall(r"^[ \t]*```", "".join(said), re.M)) >= 2 * blocks:
+                        stop = "stop"
                         break
         except (urllib.error.URLError, ConnectionError, TimeoutError):
             return self._post(body, left)  # knows what each kind of trouble means

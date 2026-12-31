@@ -98,6 +98,8 @@ def wrong_with(d, t):
         n = t.ws.read(p).count("\n") + 1
         if not 1 <= s["first"] <= s["last"] <= n:
             out.append(f"Step {i}: {p} has {n} lines, there are no lines {s['first']} to {s['last']}.")
+        elif far := [n for a, b in re.findall(r"\blines? (\d+)(?:\s*(?:-|to|and)\s*(\d+))?", s.get("change", "")) for n in (int(a), int(b or a)) if not s["first"] - 15 <= n <= s["last"] + 15]:
+            out.append(f"Step {i}: it speaks about line {far[0]}, but the helper sees only lines {s['first']} to {s['last']} there. One step is one place. Make a step of its own for the other place, or say in words what has to be known about it.")
         elif s["last"] - s["first"] > 80:
             out.append(f"Step {i}: {s['last'] - s['first'] + 1} lines are too many for one step, take only the piece that changes.")
     return out
