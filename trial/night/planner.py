@@ -137,6 +137,8 @@ def wrong_with(d, t, soft=True):
             continue
         elif far := [n for a, b in re.findall(r"\blines? (\d+)(?:\s*(?:-|to|and)\s*(\d+))?", ". ".join(x for x in re.split(r"(?<=[.;]) ", s.get("change", "")) if not re.search(r"\b(keep|stays?|remains?|unchanged|untouched|as it is|like|same as|see)\b", x, re.I))) for n in (int(a), int(b or a)) if not s["first"] - 15 <= n <= s["last"] + 15]:
             out.append((i, f"Step {i}: it speaks about line {far[0]}, but the helper sees only lines {s['first']} to {s['last']} there. One step is one place. Make a step of its own for the other place, or say in words what has to be known about it."))
+        elif same := next((j for j, o in enumerate(d["steps"][:i - 1], 1) if o["file"] == s["file"] and o["first"] <= s["last"] and s["first"] <= o["last"]), 0):
+            out.append((i, f"Step {i} is about the same lines as step {same}. Say only what step {same} doesn't do, at lines that no other step has."))
         elif vague := OPEN.search(s.get("change", "")):
             out.append((i, f"Step {i} leaves something open: \"{vague[0].strip()}\". The helper can't decide. Say the one way, with the names and values."))
         elif s["last"] - s["first"] > 60:

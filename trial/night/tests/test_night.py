@@ -649,6 +649,21 @@ class PlannedTest(unittest.TestCase):
             with mock.patch("urllib.request.urlopen", return_value=io.BytesIO(rows.encode())):
                 self.assertTrue(m.chat([{"role": "user", "content": "?"}], think=0, watch=True, blocks=blocks)["content"].endswith(end))
 
+    def test_no_more_steps_when_the_app_does_it_already(self):
+        from unittest import mock
+        from night import planned
+        job, done, log = {"wish": "w", "steps": [{"goal": f"g{i}", "file": "A.kt", "lines": "1-1", "change": "c"} for i in range(4)]}, [], []
+
+        class T:
+            repo = None
+            class ws:
+                read = staticmethod(lambda f: "a\nb")
+        with mock.patch.object(planned, "used", return_value=""), mock.patch.object(planned, "icons", return_value=""), \
+                mock.patch.object(planned, "one_step", side_effect=lambda t, l, a, g, s, *x, **k: done.append(s["goal"]) or ("no" if s["goal"] == "g0" else "")):
+            stuck, _, _ = planned.carry_out(job, T, [], log, skip=True, enough=lambda: len(done) == 3)
+        self.assertEqual((stuck, done), ("", ["g0", "g1", "g2"]))
+        self.assertEqual([x["tool"] for x in log], ["left out", "enough"])
+
     def test_a_written_out_line_needs_no_model(self):
         from night import planned
         rows = ["x"] * 987 + ['private const val PREFS = "p"', 'private const val PREF_A = "a"', "", "    var arc by remember { a() }", "    var open by b()"]

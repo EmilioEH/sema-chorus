@@ -400,9 +400,10 @@ def mend(t, llms, job, plan, first, said, log, near=()):
     return one_step(t, llms, ask, log, step, t.ws.read(f), more, fixes=2)
 
 
-def carry_out(job, t, llms, log, skip=False):
+def carry_out(job, t, llms, log, skip=False, enough=None):
     """All steps of a plan, one after the other. Returns (what is still wrong or '', the files as they were, the plan as text).
-    skip: a step that never builds is left out, as long as another one does. A plan that Sema made may have steps that nobody needs."""
+    skip: a step that never builds is left out, as long as another one does. A plan that Sema made may have steps that nobody needs.
+    enough: looks at the app after each step. When it is right already, the steps that are left would only make it worse."""
     plan = "\n".join(f"{i}. {s['goal']}" for i, s in enumerate(job["steps"], 1))
     first, lost = {s["file"]: t.ws.read(s["file"]) for s in job["steps"]}, []
     later = []
@@ -422,6 +423,9 @@ def carry_out(job, t, llms, log, skip=False):
                 return lost[0], first, plan
             later.append((k, s))
             log.append({"tool": "left out", "args": {"step": k}, "told": stuck[:1000]})
+        elif enough and k < len(job["steps"]) and enough():
+            log.append({"tool": "enough", "args": {"step": k, "of": len(job["steps"])}, "told": "The app does it already, the other steps are left out."})
+            return "", first, plan
     for k, s in later:
         if k < len(job["steps"]):  # maybe it needed what came after it
             do(k, s, fixes=1)

@@ -150,9 +150,17 @@ def by_plan(task, ws, start, llms, checker_for, brief, ways, old, log, out, most
         job = given if given and not n else planner.make(t, task, brief, llms[-1](), lessons, memory=memory)  # given: a plan of an earlier run, to test what comes after it
         if job:
             v.sees = job["sees"]
-            stuck, first, text = planned.carry_out(job, t, llms, log, skip=True)
+            def enough():
+                v.ok, _, v.told = _try_out(t, old, ways, log)
+                if v.ok:
+                    judge.closer(t, v)
+                return v.yes
+
+            stuck, first, text = planned.carry_out(job, t, llms, log, skip=True, enough=enough)
             said = stuck
-            for r in range(fixes + 1 if not stuck else 0):
+            if v.yes:
+                v.rounds, v.files, v.diff, v.problems = 1, ws.snapshot(), ws.diff(), []
+            for r in range(fixes + 1 if not stuck and not v.yes else 0):
                 v.rounds = r + 1
                 v.ok, said, v.told = _try_out(t, old, ways, log)
                 if v.ok:
