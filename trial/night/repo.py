@@ -410,7 +410,7 @@ class Project:
                 owner = next((d["name"] for d in self.decls(path) if d["kind"] in ("fun", "class") and re.search(r"\b" + name + r":", d["sig"])), "")
                 calls = [self._inside(t, m.end()) for t in whole.values() for m in re.finditer(r"(?<!fun )(?<!class )\b" + owner + r"\(", t)] if owner else []
                 if calls and not any(re.search(r"\b" + name + r"\s*=(?!=)", c) for c in calls):
-                    out.append(f"no place that calls {owner} hands over {name} yet, so it always stays at its default")
+                    out.append(f"no place that calls {owner} hands over {name} yet, so it always stays at its default. Hand it over there, or take it out if you do it another way")
         return self.one_way(diff) + out
 
     def one_way(self, diff):
