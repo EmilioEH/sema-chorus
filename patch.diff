@@ -1,0 +1,127 @@
+diff --git a/app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt b/app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt
+index 92384c2..35a629f 100644
+--- a/app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt
++++ b/app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt
+@@ -280,6 +280,13 @@ class BoardEditor(
+             return if (members == ids) g else null
+         }
+ 
++    /**
++     * What gets an outline of its own on the board: each picked item, except that the items of a
++     * group come together, since a group shows one box around it and none on its items.
++     */
++    val pickedPieces: List<List<Item>>
++        get() = picked.groupBy { it.group.ifEmpty { it.id } }.values.toList()
++
+     /** True when two or more items are picked and they aren't already one group. */
+     val canGroup: Boolean get() = selectedIds.size >= 2 && pickedGroup == null
+ 
+diff --git a/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt b/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt
+index a07a010..2188780 100644
+--- a/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt
++++ b/app/src/test/java/com/emilioeh/cudo/BoardEditorTest.kt
+@@ -399,6 +399,32 @@ class BoardEditorTest {
+         assertEquals(setOf("a", "b"), e.selectedIds)
+     }
+ 
++    @Test fun aPickedGroupIsOutlinedAsOnePiece() {
++        val e = editor(listOf(
++            Item("a", ItemKind.Box, 0f, 0f, 100f, 100f, filled = true, group = "g"),
++            Item("b", ItemKind.Box, 200f, 0f, 100f, 100f, filled = true, group = "g"),
++            Item("t", ItemKind.Text, 400f, 0f, 100f, 30f, fontSize = 24f, text = "Hi", group = "h"),
++            Item("d", ItemKind.Box, 600f, 0f, 100f, 100f, filled = true, group = "h"),
++            Item("x", ItemKind.Box, 0f, 300f, 100f, 100f, filled = true),
++            Item("y", ItemKind.Box, 200f, 300f, 100f, 100f, filled = true),
++        ))
++        fun pieces() = e.pickedPieces.map { piece -> piece.map { it.id } }
++        assertEquals(emptyList<List<String>>(), pieces())
++        e.select("a")
++        assertEquals(listOf(listOf("a", "b")), pieces())
++        // Loose items keep an outline each, next to one for each group.
++        e.pickAll(listOf("a", "d", "x", "y"))
++        assertEquals(listOf(listOf("a", "b"), listOf("t", "d"), listOf("x"), listOf("y")), pieces())
++        // Typing in a group's text outlines just that text.
++        e.startEditing("t")
++        assertEquals(listOf(listOf("t")), pieces())
++        e.finishEditing()
++        // Ungrouped, the items are on their own again.
++        e.select("a")
++        e.ungroup()
++        assertEquals(listOf(listOf("a"), listOf("b")), pieces())
++    }
++
+     @Test fun aGroupsCornerSizesTheWholeGroup() {
+         val e = editor(listOf(
+             Item("a", ItemKind.Box, 0f, 0f, 100f, 100f, filled = true, group = "g"),
+diff --git a/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt b/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
+index c206c46..4cd5ffa 100644
+--- a/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
++++ b/app/src/testDebug/java/com/emilioeh/cudo/ScreenshotTest.kt
+@@ -22,6 +22,7 @@ import com.emilioeh.cudo.ui.BoardScreen
+ import com.emilioeh.cudo.ui.BoardsScreen
+ import com.emilioeh.cudo.ui.CudoTheme
+ import com.emilioeh.cudo.ui.PhotoSource
++import com.emilioeh.cudo.ui.SelectionColor
+ import com.emilioeh.cudo.ui.StitchScreen
+ import com.emilioeh.cudo.model.StitchPart
+ import androidx.compose.runtime.getValue
+@@ -38,8 +39,11 @@ import androidx.compose.ui.text.rememberTextMeasurer
+ import androidx.compose.ui.graphics.asAndroidBitmap
+ import androidx.compose.ui.graphics.ImageBitmap
+ import androidx.compose.ui.graphics.asImageBitmap
++import androidx.compose.ui.graphics.toArgb
+ import com.github.takahirom.roborazzi.captureRoboImage
+ import com.github.takahirom.roborazzi.captureScreenRoboImage
++import org.junit.Assert.assertFalse
++import org.junit.Assert.assertTrue
+ import org.junit.Rule
+ import org.junit.Test
+ import org.junit.runner.RunWith
+@@ -579,6 +583,47 @@ class ScreenshotTest {
+         compose.onNodeWithText("Group of 2").assertExists()
+         compose.onNodeWithContentDescription("Ungroup picked items").assertExists()
+         shot("62-grouped-cover")
++        val board = boardPixels("62b-grouped-board")
++        assertTrue("One box around the group", board.outlined(-46f, 0f))
++        assertFalse("No box on the triangle", board.outlined(75f, 15f))
++        assertFalse("No box on the ring", board.outlined(-40f, 0f))
++    }
++
++    /** A group picked along with a loose shape: one box on the group, one on the shape. */
++    @Config(qualifiers = COVER) @Test fun groupAndLooseCover() {
++        board(items = groupAndLoose, picked = listOf("ring", "loose"))
++        compose.onNodeWithText("3 picked").assertExists()
++        shot("64-group-and-loose-cover")
++        val board = boardPixels("64b-group-and-loose-board")
++        assertTrue("One box around the group", board.outlined(-40f, 0f))
++        assertFalse("No box on the triangle", board.outlined(75f, 15f))
++        assertTrue("The loose shape keeps its box", board.outlined(60f, -140f))
++    }
++
++    /** A locked group has one gray dashed box and no corners to size it by. */
++    @Config(qualifiers = COVER) @Test fun lockedGroupCover() {
++        board(items = playButton.map { it.copy(locked = it.group.isNotEmpty()) }, picked = listOf("ring"))
++        compose.onNodeWithText("Group of 2").assertExists()
++        compose.onNodeWithText("Unlock").assertExists()
++        shot("65-locked-group-cover")
++    }
++
++    private val groupAndLoose = playButton.filter { it.group.isNotEmpty() } +
++        Item("loose", ItemKind.Box, 60f, -100f, 120f, 80f, filled = true, color = Palette.YELLOW)
++
++    /** Just the board as drawn, to look at single points of it. */
++    private fun boardPixels(name: String): android.graphics.Bitmap {
++        val file = java.io.File("$OUT/$name.png")
++        compose.onNodeWithContentDescription("Board").captureRoboImage(file)
++        return android.graphics.BitmapFactory.decodeFile(file.path)
++    }
++
++    /** True when the purple of a picked item's outline is at a board point, seen with [board]'s camera. */
++    private fun android.graphics.Bitmap.outlined(wx: Float, wy: Float): Boolean {
++        val density = compose.density.density
++        val x = (width / 2f + (wx - 30f) * density).toInt()
++        val y = (height / 2f + (wy - 20f) * density).toInt()
++        return (-2..2).any { dx -> (-2..2).any { dy -> getPixel(x + dx, y + dy) == SelectionColor.toArgb() } }
+     }
+ 
+     /** Two loose shapes picked together offer Group. */
