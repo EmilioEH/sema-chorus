@@ -12,7 +12,7 @@ Plan, December 31, 2026. Nothing in here is built yet. The way of working it mov
 | 1. Draw the map of the app | GitHub | Code uses every button of today's app and notes which lines run. Once for each version of Cudo, so it can be made ahead |
 | 2. Point at the place | Phone, Qwen3.5 9B | One question, about 640 tokens to write |
 | 3a. Plan the steps | Phone, Qwen3.5 9B | One answer, about 3,500 tokens with thinking. Left out when Claude or another app made the plan ("Plan for Sema") |
-| 3b. Write each step | Phone, Spark X2.6 4B | One answer for each step: that place of the file, written anew. 100 to 650 tokens, no thinking first |
+| 3b. Write each step | Phone, Qwen3.5 9B when the plan comes from outside, else Spark X2.6 4B | One answer for each step: that place of the file, written anew. 100 to 650 tokens, no thinking first |
 | 4. Put it in, build it, do the touch in the old and the new app | GitHub | Code only |
 | 5. Look at what is different and judge it | Phone, Qwen3.5 9B | About 9 small questions, together about 340 tokens to write |
 | 6. The app's own tests, and everything else in the app tried once more | GitHub | Code only |
@@ -75,7 +75,7 @@ On test computers, thinking and building together, a finished change took 14 to 
 ## What nobody knows yet
 
 1. **Do both models give right answers on the AI chip to questions of this size?** Qwen3.5 had a fault there until shared memory was turned off.
-2. **If Spark is needed at all** when the plan comes from outside.
+2. ~~If Spark is needed at all when the plan comes from outside.~~ No: on a computer the same job took 18 minutes with Spark and Qwen in turns, and 14 with Qwen alone (one run each).
 3. **Heat.** Ten minutes of steady work brought Qwen to "very hot". Here the phone rests while GitHub builds, about a third of the time.
 4. **How long loading takes.** Two to four loads for each round.
 5. **If Android lets the app work for half an hour** with the screen off.
