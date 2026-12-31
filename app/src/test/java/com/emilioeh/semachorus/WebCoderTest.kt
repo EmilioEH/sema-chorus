@@ -98,6 +98,37 @@ class WebCoderTest {
         assertEquals(Work.Done, shop.run(shop.change).last()); assertTrue("Split" in shop.file("index.html"))
     }
 
+    @Test fun `what a script makes and forgets goes on the page`() {
+        val card = """
+            |items.forEach(item => {
+            |  const card = document.createElement("div");
+            |const water = document.createElement("button");
+            |  water.textContent = "Watered";
+            |  const gone = document.createElement("button");
+            |  gone.textContent = "Delete";
+            |  gone.onclick = () => { items = items.filter(i => i !== item); render(); };
+            |  const box = document.createElement("input");
+            |  card.appendChild(water);
+            |  card.appendChild(box);
+            |  list.appendChild(card);
+            |});""".trimMargin()
+        val now = WebCoder.placed(card)
+        assertTrue(now, "  card.appendChild(water);\n  card.appendChild(gone);\n  card.appendChild(box);" in now)
+        assertEquals(now, WebCoder.placed(now))
+        val fine = listOf("const b = document.createElement('button');\nrow.append(a, b);", "const d = document.createElement('div');\nd.textContent = s;\nreturn d.innerHTML;", "const a = document.createElement('a');\na.href = u;\na.click();",
+            "const b = document.createElement('button');\n[a, b].forEach(x => row.append(x));", "function make() {\n  const b = document.createElement('li');\n  return b;\n}")
+        fine.forEach { assertEquals(it, WebCoder.placed(it)) }
+    }
+
+    @Test fun `what is read has to be set, and every box has to do something`() {
+        val ws = Workspace(java.nio.file.Files.createTempDirectory("gifts").toFile()); ws.initWebStarter("Gifts")
+        ws.write("index.html", "<input type=\"text\" id=\"add-person-input\"><button id=\"add\">Add</button><div id=\"list\"></div><script src=\"kit.js\"></script><script src=\"app.js\"></script>")
+        ws.write("app.js", "document.getElementById('add').onclick = () => save(prompt('Name?'));\ndocument.getElementById('list').onclick = e => open(e.target.dataset.id);")
+        val wrong = WebCoder.unwired(ws); assertEquals(wrong.toString(), 2, wrong.size); assertTrue("dataset.id" in wrong[0] && "add-person-input" in wrong[1])
+        ws.write("app.js", "const box = document.getElementById('add-person-input');\nrow.dataset.id = item.id;\ndocument.getElementById('list').onclick = e => open(e.target.dataset.id);")
+        assertEquals(emptyList<String>(), WebCoder.unwired(ws))
+    }
+
     @Test fun `a page that uses the ready-made parts gets them, before its own code`() {
         assertTrue(Kit.names.toString(), Kit.names.containsAll(listOf("load", "save", "today", "due", "startTimer", "everySecond", "money"))); assertEquals(14, Kit.names.size)
         val ws = Workspace(tmp.newFolder()); ws.initWebStarter("Plants"); assertTrue(File(ws.workDir, "kit.js").exists()); assertTrue(Kit.SEEN in WebCoder.files(ws) && "localStorage" !in WebCoder.files(ws))
@@ -326,36 +357,5 @@ class LifeTest {
     @Test fun `today is the day on this phone`() {
         for (t in listOf("new Date().toISOString().split('T')[0]", "new Date().toISOString().slice(0, 10)", "new Date().toISOString().substring(0,10)", "new Date().toISOString().split(\"T\")[0]")) assertEquals("const today = new Date().toLocaleDateString('sv');", WebCoder.ownDay("const today = $t;"))
         for (t in listOf("item.at = new Date().toISOString();", "new Date(item.date).toISOString().slice(0, 10)", "Date.now()")) assertEquals(t, WebCoder.ownDay(t))
-    }
-
-    @Test fun `what a script makes and forgets goes on the page`() {
-        val card = """
-            |items.forEach(item => {
-            |  const card = document.createElement("div");
-            |const water = document.createElement("button");
-            |  water.textContent = "Watered";
-            |  const gone = document.createElement("button");
-            |  gone.textContent = "Delete";
-            |  gone.onclick = () => { items = items.filter(i => i !== item); render(); };
-            |  const box = document.createElement("input");
-            |  card.appendChild(water);
-            |  card.appendChild(box);
-            |  list.appendChild(card);
-            |});""".trimMargin()
-        val now = WebCoder.placed(card)
-        assertTrue(now, "  card.appendChild(water);\n  card.appendChild(gone);\n  card.appendChild(box);" in now)
-        assertEquals(now, WebCoder.placed(now))
-        val fine = listOf("const b = document.createElement('button');\nrow.append(a, b);", "const d = document.createElement('div');\nd.textContent = s;\nreturn d.innerHTML;", "const a = document.createElement('a');\na.href = u;\na.click();",
-            "const b = document.createElement('button');\n[a, b].forEach(x => row.append(x));", "function make() {\n  const b = document.createElement('li');\n  return b;\n}")
-        fine.forEach { assertEquals(it, WebCoder.placed(it)) }
-    }
-
-    @Test fun `what is read has to be set, and every box has to do something`() {
-        val ws = Workspace(java.nio.file.Files.createTempDirectory("gifts").toFile()); ws.initWebStarter("Gifts")
-        ws.write("index.html", "<input type=\"text\" id=\"add-person-input\"><button id=\"add\">Add</button><div id=\"list\"></div><script src=\"kit.js\"></script><script src=\"app.js\"></script>")
-        ws.write("app.js", "document.getElementById('add').onclick = () => save(prompt('Name?'));\ndocument.getElementById('list').onclick = e => open(e.target.dataset.id);")
-        val wrong = WebCoder.unwired(ws); assertEquals(wrong.toString(), 2, wrong.size); assertTrue("dataset.id" in wrong[0] && "add-person-input" in wrong[1])
-        ws.write("app.js", "const box = document.getElementById('add-person-input');\nrow.dataset.id = item.id;\ndocument.getElementById('list').onclick = e => open(e.target.dataset.id);")
-        assertEquals(emptyList<String>(), WebCoder.unwired(ws))
     }
 }
