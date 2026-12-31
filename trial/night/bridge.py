@@ -224,7 +224,7 @@ def real(task, job, phone, options):
         plan.write_text(json.dumps({**job["plan"], "wish": task["request"]}), encoding="utf-8")
         o["job"] = str(plan)
     try:
-        out = series.run(task, ws, start, phone, ["spark"], o.pop("minutes", 330) * 60, 1, o)
+        out = series.run(task, ws, start, phone, ["qwen" if job.get("plan") else "spark"], o.pop("minutes", 330) * 60, 1, o)
         phone.tell("building", "Taking pictures")
         best = next((t for t in out["tries"] if t["n"] == out["picked"]), None)
         pictures = {}
