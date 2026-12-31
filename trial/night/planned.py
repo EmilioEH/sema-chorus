@@ -781,7 +781,16 @@ def mend(t, llms, job, plan, first, said, log, near=()):
         if not any(f == g and lo <= y and x <= hi for g, x, y in at):
             at.append((f, lo, hi))
     rows = {f: t.ws.read(f).split("\n") for f, _, _ in at}
-    code = "\n\n".join(f"PLACE {i}, {f}{' (not changed yet, runs at this touch)' if i > changed else ''}:\n```kotlin\n" + "\n".join(rows[f][lo - 1:hi]) + "\n```" for i, (f, lo, hi) in enumerate(at, 1))
+
+    def went(f, lo, hi):
+        """What stood there before the change and doesn't now: often it is the reason."""
+        now = {x.strip() for x in rows[f][lo - 1:hi]}
+        old = [x.strip() for s in job["steps"] if s["file"] == f for a, b in _spans(s["lines"]) if any(lo <= y and x <= hi for x, y in places(t.ws, first[f], {**s, "lines": f"{a}-{b}"}))
+               for x in first[f].split("\n")[a - 1:b]]
+        gone = [x for x in dict.fromkeys(old) if len(x) > 4 and x not in now and not x.startswith(("//", "*", "/*"))]
+        return "\nThese lines stood there before and are gone or changed:\n```\n" + "\n".join(gone[:14]) + "\n```" if gone else ""
+
+    code = "\n\n".join(f"PLACE {i}, {f}{' (not changed yet, runs at this touch)' if i > changed else ''}:\n```kotlin\n" + "\n".join(rows[f][lo - 1:hi]) + "\n```" + went(f, lo, hi) for i, (f, lo, hi) in enumerate(at, 1))
     d = M.load(llms[-1]().chat([{"role": "user", "content": REPAIR.format(wish=job["wish"], plan="\n".join(f"{i}. {s['goal']} {s.get('change', '')}" for i, s in enumerate(job["steps"], 1)), said=said[:5000], code=code, others=", and others that run when he does this" if len(at) > changed else "")}], schema=REPAIR_SCHEMA, max_tokens=900, think=2000,
                                role="reason", temperature=0.6, effort="low")["content"])
     if not isinstance(d, dict) or not 1 <= d.get("place", 0) <= len(at):
