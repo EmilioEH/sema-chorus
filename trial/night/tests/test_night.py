@@ -566,7 +566,7 @@ class PlannerTest(unittest.TestCase):
         wrong = planner.wrong_with(plan, T)
         self.assertEqual(len(plan["steps"]), 3)
         self.assertEqual(plan["steps"][0]["file"], "a/B.kt")
-        self.assertEqual([w[:7] for w in wrong], ["Step 2:", "Step 3:"])
+        self.assertEqual([w[:7] for _, w in wrong], ["Step 2:", "Step 3:"])
 
 
     def test_shows_the_code_of_a_name_and_where_it_is_set(self):
@@ -585,6 +585,25 @@ class PlannerTest(unittest.TestCase):
         self.assertNotIn("Other.kt", text)  # it is there already
 
 
+    def test_only_the_wrong_step_is_written_again(self):
+        from night import planner
+
+        class T:
+            class ws:
+                clean = staticmethod(lambda p: p)
+                read = staticmethod(lambda p: "x\n" * 2000)
+            class repo:
+                kotlin = staticmethod(lambda main: [])
+            _path = staticmethod(lambda p: (p, ""))
+            facts = staticmethod(lambda: "")
+        one = lambda first, change: {"goal": "goal", "file": "a/B.kt", "first": first, "last": first + 1, "change": change}
+        answers = [{"today": "t", "sees": "s", "steps": [one(10, "Add a state here. Add a constant after line 900."), one(50, "Hand it on.")]}, {"steps": [one(10, "Add a state here."), one(900, "Add a constant.")]}]
+
+        class Paper:
+            chat = staticmethod(lambda m, **k: {"content": json.dumps(answers.pop(0)), "thoughts": ""})
+        job = planner.make(T, {"request": "wish"}, ("", ""), Paper)
+        self.assertEqual([s["lines"] for s in job["steps"]], ["10-11", "900-901", "50-51"])
+
     def test_what_is_made_comes_before_what_uses_it(self):
         from night import planner
         steps = [{"change": "Add var mapFolded, it starts with prefs.getBoolean(PREF_MAP, false)."}, {"change": "Hand folded = mapFolded to MiniMap, and onFold = { mapFolded = !mapFolded }."},
@@ -601,9 +620,9 @@ class PlannerTest(unittest.TestCase):
             _path = staticmethod(lambda p: (p, ""))
         plan = {"steps": [{"file": "a/B.kt", "first": 989, "last": 990, "change": "Add a constant after line 989. Add a state after line 458."},
                           {"file": "a/B.kt", "first": 480, "last": 490, "change": "Remove lines 480-484. Keep the final copy at line 491."}]}
-        self.assertEqual([w[:7] for w in planner.wrong_with(plan, T)], ["Step 1:"])
+        self.assertEqual([w[:7] for _, w in planner.wrong_with(plan, T)], ["Step 1:"])
         vague = {"steps": [{"file": "a/B.kt", "first": 1, "last": 9, "change": "Check if the title is empty. Use a helper property or inline check for that."}]}
-        self.assertIn("leaves something open", planner.wrong_with(vague, T)[0])
+        self.assertIn("leaves something open", planner.wrong_with(vague, T)[0][1])
 
 
 class PlannedTest(unittest.TestCase):
