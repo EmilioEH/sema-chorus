@@ -337,6 +337,8 @@ class Project:
             name = m.group(1)
             if name in ("weight", "align", "matchParentSize") and re.search(r"\." + name + r"\(", line):
                 return f".{name}(...) only works on something that stands directly in the {{ ... }} of a {'Box' if name == 'matchParentSize' else 'Row or Column'}. It needs no import. Here, take it out"
+            if name in ("toPx", "toDp", "roundToPx"):
+                return f"{name}() needs to know the screen: with(LocalDensity.current) {{ 5.dp.toPx() }}, in a @Composable function, or without the with(...) directly inside a Canvas {{ ... }}"
             owner = re.search(r"(\w+)\s*\.\s*" + name + r"\b", line)
             if owner:
                 members = self.members(owner.group(1))
@@ -361,6 +363,8 @@ class Project:
             if same:
                 return f"it is written {same[0]}, with these capitals"
             near = difflib.get_close_matches(name, names, 4, 0.6)
+            if not owner and re.search(r"\b" + name + r"\s*\(", line):
+                return f"there is no {name} yet. If you mean to make it, write that function now, as an edit of its own" + (f". If not, these exist: {', '.join(near)}" if near else "")
             return f"nothing here is called {name}." + (f" Close names: {', '.join(near)}" if near else "")
         if "Mixing named and positional" in msg or "parameter 'content'" in msg:
             return "the { ... } with what goes inside comes after the closing bracket, like Row(modifier = Modifier.padding(4.dp)) { ... }, not between the brackets"
