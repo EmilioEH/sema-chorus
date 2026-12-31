@@ -326,16 +326,25 @@ def carry_out(job, t, llms, log, skip=False):
     skip: a step that never builds is left out, as long as another one does. A plan that Sema made may have steps that nobody needs."""
     plan = "\n".join(f"{i}. {s['goal']}" for i, s in enumerate(job["steps"], 1))
     first, lost = {s["file"]: t.ws.read(s["file"]) for s in job["steps"]}, []
-    for k, s in enumerate(job["steps"], 1):
+    later = []
+
+    def do(k, s, **how):
         more = "\n" + draft.look_up(t.repo, s["also"]) + "\n" if s.get("also") else ""
         more += used(t.repo, s, places(t.ws, first[s["file"]], s))
         ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], more=more, **{"todo": points(s.get("change", "")), **here})
-        stuck = one_step(t, llms, ask, log, s, first[s["file"]], more, **({"fixes": 3} if skip else {}))
+        return one_step(t, llms, ask, log, s, first[s["file"]], more, **how)
+
+    for k, s in enumerate(job["steps"], 1):
+        stuck = do(k, s, **({"fixes": 3} if skip else {}))
         if stuck:
             lost.append(f"Step {k} never built. {stuck}")
             if not skip or len(lost) == len(job["steps"]):
                 return lost[0], first, plan
+            later.append((k, s))
             log.append({"tool": "left out", "args": {"step": k}, "told": stuck[:1000]})
+    for k, s in later:
+        if k < len(job["steps"]):  # maybe it needed what came after it
+            do(k, s, fixes=1)
     return "", first, plan
 
 
