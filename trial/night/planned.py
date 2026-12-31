@@ -161,7 +161,8 @@ AWAY = r"\b(take out|take away|remove|delete|drop|cut out|get rid of)\b"
 
 def points(change):
     """The change as a numbered list, one sentence each: a small model skips less then."""
-    said = [s.strip() for s in re.split(r"(?<=[\w)\"}][.!?])\s+", change.strip()) if s.strip()]
+    held = re.sub(r"`[^`\n]*`", lambda m: re.sub(r"\s", "\0", m[0]), change.strip())  # what stands in `...` stays in one piece
+    said = [s.strip().replace("\0", " ") for s in re.split(r"(?<=[\w)\"}`][.!?])\s+", held) if s.strip()]
     return "\n".join(f"{i}. {s}" for i, s in enumerate(said, 1))
 
 
@@ -592,10 +593,12 @@ def put_back(was, now, gone):
     return "\n".join(new)
 
 
-def again_made(was, now, outside):
+def again_made(was, now, outside, made=()):
     """The new place without lines that make a value that the file makes elsewhere, in the same depth or less: the model wrote it because it didn't see it."""
-    out = []
-    for line in now.split("\n"):
+    out, rows, known = [], now.split("\n"), {x.strip() for x in made} - {x.strip() for x in was.split("\n")}
+    while rows and (not rows[0].strip() or rows[0].strip() in known) and any(r.strip() in known for r in rows):  # it began with the lines it was only shown
+        rows.pop(0)
+    for line in rows:
         m = re.match(r"([ \t]+)(?:private )?va[lr] (\w+)\b.*[=:]", line)
         if m and not remade(was, [m[2]]) and coder_kt.open_ends(line) == ("", "") and \
                 any(len(x) <= len(m[1]) for x in re.findall(rf"^([ \t]+)(?:private )?va[lr] {m[2]}\b", outside, re.M)):
@@ -637,7 +640,7 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                 if not bad and go < 2 and (twice := [w for w in remade(now, theirs) if w not in remade(was, theirs)]):
                     t.ws.restore(here)
                     bad = f"It makes {', '.join(twice)}. That is done at another place, leave it out here."
-                elif not bad and (again := again_made(was, now, outside)) != now and coder_kt.open_ends(again) == coder_kt.open_ends(now):
+                elif not bad and (again := again_made(was, now, outside, made)) != now and coder_kt.open_ends(again) in (coder_kt.open_ends(now), coder_kt.open_ends(was)):
                     t.put(step["file"], [(lo, lo + now.count("\n"), again)])
                     log.append({"tool": "Edit", "args": {"by": "code, made twice"}, "told": "Taken out: " + " / ".join(x.strip() for x in now.split("\n") if x not in again.split("\n"))})
                     now = again

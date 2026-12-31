@@ -826,6 +826,11 @@ class PlannedTest(unittest.TestCase):
         self.assertIn("solid { moveTo(1f, 2f); close() }", repo.Project._same_block(None, rows, 2, "Unresolved reference 'box'."))
         self.assertEqual("", repo.Project._same_block(None, ["Row { box() }"], 1, "Unresolved reference 'box'."))
 
+    def test_lines_that_were_only_shown_go_from_the_top(self):
+        from night import planned
+        self.assertEqual("    Row()\n    x()", planned.again_made("    Row()", "const val A = 1\n\n    onStop: X,\n    Row()\n    x()", "", ["const val A = 1", "    onStop: X,"]))
+        self.assertEqual(["1. Give it `onStop: (() -> Unit)? = null` as its last one.", "2. After that, stop."], planned.points("Give it `onStop: (() -> Unit)? = null` as its last one. After that, stop.").split("\n"))
+
     def test_a_part_of_a_short_function_becomes_the_whole_one(self):
         text = "fun a() {\n    b()\n}\n\n/** x */\nfun c() {\n    Row {\n        d()\n    }\n    e()\n}\n"
         self.assertEqual((5, 11), kt.whole(text, 5, 9))
