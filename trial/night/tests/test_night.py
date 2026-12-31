@@ -857,6 +857,32 @@ class PlannedTest(unittest.TestCase):
             self.assertEqual(["x.T.one"], checks.outdated(task, d, ["x.T.one", "x.T.two"]))
             self.assertEqual([], checks.outdated({**task, "takes_away": ""}, d, ["x.T.one"]))
 
+    RAIL = ("/** A */\nfun Rail(\n    a: B,\n    on: Boolean = true,\n) {\n    val c = 1\n    val titles = a.map { it.title }\n    Style(\n        a = a,\n    )\n}\n\n"
+            'private const val P_A = "a"\n\nfun Small(x: Int, content: @Composable () -> Unit) { }')
+
+    def test_code_writes_what_the_plan_says_word_for_word(self):
+        from night import written
+        def new(said):
+            text, left = written.do(self.RAIL, 6, said)
+            return [x for x in text.split("\n") if x not in self.RAIL.split("\n")], left
+        self.assertEqual((['private const val P_B = "b"'], ""), new('Under P_A add private const val P_B = "b".'))
+        self.assertEqual((["    onStop: (() -> Unit)? = null,", "        onStop = onStop,"], ""), new("Give Rail a new last parameter `onStop: (() -> Unit)? = null` and pass it to Style as `onStop = onStop`."))
+        self.assertEqual((["    folded: Boolean = false,", "    onFold: (Boolean) -> Unit = {},"], ""), new("Add two parameters at the end of Rail: folded: Boolean = false and onFold: (Boolean) -> Unit = {}."))
+        self.assertEqual((["    val c = settings.c"], ""), new("Make c a plain `val c = settings.c` instead of its own remembered state, so the board moves."))
+        self.assertEqual((["fun Small(x: Int, y: Int = 2, content: @Composable () -> Unit) { }"], ""), new("Give Small a parameter `y: Int = 2`."))
+        self.assertEqual((['internal const val R = "r"'], ""), new('Add a top-level `internal const val R = "r"`.'))
+        for hard in ("Where Style is called, pass onStop: when a.on is true a function that stops, otherwise null.", "Under c add var d, done exactly like c.", "Give Nobody a parameter `y: Int = 2`."):
+            self.assertEqual(([], hard), new(hard))
+
+    def test_a_sentence_says_its_place(self):
+        from night import written
+        spots = lambda s: written.spots(self.RAIL, s)
+        self.assertEqual([(7, 7)], spots("Where `titles` is made from the sections, add R at its end."))
+        self.assertEqual([(8, 10)], spots("Where Style is called, pass onStop: when a.on is true a function."))
+        self.assertEqual([(6, 6)], spots("Under c add var d, done exactly like c."))
+        self.assertEqual([(1, 11)], spots("In Rail, take out the first Box."))
+        self.assertEqual([], spots("Its name is Menu side."))
+
     def test_a_value_that_stays_is_made_as_before(self):
         from night import planned
         was = "    var a by remember { state(1) }\n    var fold by remember { state(p) }\n    val h = 30.dp"
