@@ -812,6 +812,29 @@ def again_made(was, now, outside, made=()):
 COMMON = {"null", "true", "false", "unit", "modifier", "when", "else", "this", "with", "then", "that", "from", "only", "last", "first", "given"}
 
 
+def without_made(now, had, names):
+    """The new place without the values of these names, each with its get() and set(): they are made at another place."""
+    out, rows, i = [], now.split("\n"), 0
+    while i < len(rows):
+        x = rows[i]
+        m = re.match(r"(\s*)(?:\w+ )*va[lr] (\w+)\b", x)
+        i += 1
+        if x in had or not m or m[2] not in names or coder_kt.open_ends(x) != ("", ""):
+            out.append(x)
+            continue
+        while i < len(rows):
+            j = i
+            while j < len(rows) and not rows[j].strip():
+                j += 1
+            if j == len(rows) or not re.match(rf"{m[1]}\s+(?:private )?[gs]et\b", rows[j]):
+                break
+            end = next((k for k in range(j, len(rows)) if coder_kt.open_ends("\n".join(rows[j:k + 1])) == ("", "")), None)
+            if end is None:
+                break
+            i = end + 1
+    return "\n".join(out)
+
+
 def copied(was, now, shown, mine):
     """The new place without a block that was copied from an example, when the points don't name what it calls."""
     seen, old = {x.strip() for x in shown.split("\n")}, {x.strip() for x in was.split("\n")}
@@ -938,7 +961,7 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                 now = "\n".join(t.ws.read(step["file"]).split("\n")[lo - 1:end])
                 if not bad and (twice := [w for w in remade(now, theirs) if w not in remade(was, theirs)]):  # made at another place: on one line, code takes it out
                     had = was.split("\n")
-                    less = "\n".join(x for x in now.split("\n") if x in had or not (m := re.match(r"\s*(?:\w+ )*va[lr] (\w+)\b", x)) or m[1] not in twice or coder_kt.open_ends(x) != ("", ""))
+                    less = without_made(now, had, twice)
                     if less != now and not remade(less, twice):
                         t.put(step["file"], [(lo, lo + now.count("\n"), less)])
                         log.append({"tool": "Edit", "args": {"by": "code, made at another place"}, "told": "Taken out: " + ", ".join(twice)})

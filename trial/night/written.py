@@ -175,9 +175,20 @@ def _clause(text, line, s):
     return None
 
 
+CONST = re.compile(r"(?:the |a )?new (?:private |String |Int )?const(?:ant)? `?([A-Z][A-Z0-9]*_[A-Z0-9_]+)`?,? with the value `?(\"[^\"\n]*\"|-?\d[\w.]*)`?", re.I)
+
+
 def do(text, line, sentence):
     """What code can do of one sentence. line: where the step works, for what belongs outside of everything. Returns (new text, the sentence with what
     is left of it or '')."""
+    if (m := CONST.search(sentence)) and not re.search(rf"\b{m[1]}\b", text):
+        rows = text.split("\n")
+        same = [i for i, r in enumerate(rows) if re.match(rf"\s*(?:\w+ )*const val {m[1].split('_')[0]}_\w+ = ", r)]
+        # Where others of its kind stand close together, a constant with its value has one place and one way to be written.
+        if len(same) > 1 and same[-1] - same[0] <= len(same) + 6 and rows[same[-1]].count('"') == m[2].count('"'):
+            rows.insert(same[-1] + 1, re.match(r"(.*const val )", rows[same[-1]])[1] + f"{m[1]} = {m[2]}")
+            rest = sentence[:m.start()] + f"{m[1]}, which is made already" + sentence[m.end():]
+            return "\n".join(rows), rest if len(re.findall(r"\w+", sentence[:m.start()] + sentence[m.end():])) > 3 else ""
     held = re.sub(r"`[^`\n]*`|\"[^\"\n]*\"", lambda m: re.sub(r"\s", "\0", m[0]), sentence)
     parts = [p.replace("\0", " ") for p in re.split(r",? and (?=(?:add|put|give|pass|make|write|set|call|use|show|let|take|change)\b)", held)]
     left = []
