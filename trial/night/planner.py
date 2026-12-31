@@ -1,5 +1,6 @@
 """Sema plans for itself: the bigger model of the phone reads the place in the app and splits the change into small steps, the way somebody
 else's plan does (jobs.py). The faster one writes them (planned.py)."""
+import json
 import re
 
 from . import draft, glossary, model as M
@@ -19,8 +20,25 @@ Then write the plan as JSON:
 "steps": 1 to 4 steps, as few as it takes, in an order in which the app builds after each one. Every step changes code. Leave out what only checks or keeps something, code does that afterwards. Names that a later step uses are made in an earlier one.
   "goal": what is different after this step. One sentence.
   "file": as it is written above.
-  "first", "last": the lines that the helper writes anew, both included, by the numbers above. A whole piece of code that stands by itself, like a whole if, loop or call, 3 to 40 lines.
-  "change": what to do there, 2 to 6 short sentences. The real names from the code, the new names, the exact values. Say what stays. Decide everything, never leave it open with "or" or "if needed": the helper takes the wrong one. Say it as a change to these lines, don't write the finished code."""
+  "first", "last": the lines that the helper writes anew, both included, by the numbers above. A whole piece of code that stands by itself, like a whole if, loop or call, 3 to 60 lines. Two places far apart are two steps, even in the same file.
+  "change": what to do there, 2 to 6 short sentences. The real names from the code, the new names, the exact values. Say what stays. Decide everything, never leave it open with "or" or "if needed": the helper takes the wrong one. Say it as a change to these lines, don't write the finished code.
+
+This is how good a plan has to be. It is from another app, for the wish "I want to turn the ticking off":
+{example}"""
+
+# Made up, for the form only: one place for each step, every name and value decided, the state and where it is remembered before the button that uses it.
+EXAMPLE = {
+    "today": "TimerScreen (TimerScreen.kt) starts ticker.play() in the LaunchedEffect at line 88 whenever running is true. Nothing asks whether he wants to hear it. TimerBar draws the buttons and gets only onPause and onStop.",
+    "sees": "A speaker button in the bar of the timer turns the ticking off and on. It stays that way after the app was closed.",
+    "steps": [
+        {"goal": "The screen knows whether the ticking is off, and remembers it.", "file": "app/src/main/java/com/example/timer/ui/TimerScreen.kt", "first": 41, "last": 43,
+         "change": "Keep the three lines that are there. Below val prefs add var tickOff, a remembered mutableStateOf that starts with prefs.getBoolean(\"tick_off\", false)."},
+        {"goal": "No ticking when it is off.", "file": "app/src/main/java/com/example/timer/ui/TimerScreen.kt", "first": 88, "last": 92,
+         "change": "Add tickOff as a second key of the LaunchedEffect. Call ticker.play() only when running is true and tickOff is false, else ticker.stop(). The rest stays."},
+        {"goal": "TimerBar has a speaker button.", "file": "app/src/main/java/com/example/timer/ui/TimerBar.kt", "first": 20, "last": 47,
+         "change": "Add two parameters behind onStop: tickOff: Boolean = false and onTick: () -> Unit = {}. Behind the stop button, in the same Row, add an IconButton that calls onTick. Its Icon is Icons.Default.VolumeOff when tickOff is true, else Icons.Default.VolumeUp, with the contentDescription \"Turn ticking on\" or \"Turn ticking off\". All that is there stays."},
+        {"goal": "The bar gets both.", "file": "app/src/main/java/com/example/timer/ui/TimerScreen.kt", "first": 131, "last": 135,
+         "change": "Hand tickOff = tickOff to TimerBar. Hand it onTick, which turns tickOff around and saves it with prefs.edit().putBoolean(\"tick_off\", tickOff).apply(). onPause and onStop stay."}]}
 
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["today", "sees", "steps"], "properties": {
     "today": {"type": "string", "minLength": 40, "maxLength": 700},
@@ -117,7 +135,7 @@ def wrong_with(d, t):
             out.append(f"Step {i}: it speaks about line {far[0]}, but the helper sees only lines {s['first']} to {s['last']} there. One step is one place. Make a step of its own for the other place, or say in words what has to be known about it.")
         elif vague := OPEN.search(s.get("change", "")):
             out.append(f"Step {i} leaves something open: \"{vague[0].strip()}\". The helper can't decide. Say the one way, with the names and values.")
-        elif s["last"] - s["first"] > 80:
+        elif s["last"] - s["first"] > 120:
             out.append(f"Step {i}: {s['last'] - s['first'] + 1} lines are too many for one step, take only the piece that changes.")
     return out
 
@@ -133,7 +151,7 @@ def make(t, task, brief, llm, lessons=(), think=3000, memory=None):
             memory["more"] += "\n" + shown(t.repo, [w], where + "\n" + memory["more"], 1500, uses=0)
     if memory["more"]:
         where += "\n\nMore code that this has to do with:\n" + memory["more"]
-    ask = ASK.format(request=task["request"], facts=t.facts(), where=where)
+    ask = ASK.format(example=json.dumps(EXAMPLE, ensure_ascii=False, indent=1), request=task["request"], facts=t.facts(), where=where)
     if lessons:
         ask += "\n\nEarlier plans were carried out. Someone used the app then and said:\n" + "\n".join("- " + p for p in lessons[-5:]) + "\nThink of that in your plan."
     note = ""
