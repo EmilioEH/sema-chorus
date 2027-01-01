@@ -271,20 +271,28 @@ def by_code(change, rows, first, last):
 
 def bare(code, above, below, old):
     """The answer without the lines around the place: a small model likes to copy them, two or more in a row. They are in the file already."""
-    near, own, out, run = {l.strip() for l in above + below}, {l.strip() for l in old.split("\n")}, [], []
-    for l in code.split("\n") + [None]:
-        if l is not None and l.strip() and l.strip() in near and l.strip() not in own:
-            run.append(l)
-            continue
-        if l is not None and not l.strip() and run:
-            run.append(l)
-            continue
-        if len([r for r in run if r.strip()]) < 2:
-            out += run
-        run = []
-        if l is not None:
-            out.append(l)
-    return "\n".join(out).strip("\n")
+    near, own = {l.strip() for l in above + below}, {l.strip() for l in old.split("\n")}
+
+    def without(fits):
+        out, run = [], []
+        for l in code.split("\n") + [None]:
+            if l is not None and l.strip() and l.strip() in near and l.strip() not in own:
+                run.append(l)
+                continue
+            if l is not None and not l.strip() and run:
+                run.append(l)
+                continue
+            if len([r for r in run if r.strip()]) < 2 or not fits(run):
+                out += run
+            run = []
+            if l is not None:
+                out.append(l)
+        return "\n".join(out).strip("\n")
+
+    less, whole = without(lambda run: True), lambda c: coder_kt.open_ends(c) == ("", "")
+    if whole(code) and not whole(less):  # the "}" lines in a new function look like those around it, but they are its own
+        less = without(lambda run: whole("\n".join(run)) and any(re.search(r"\w", r) for r in run))
+    return less
 
 
 def edges(code, above, below):

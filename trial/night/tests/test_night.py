@@ -169,6 +169,12 @@ class PlainSentences(unittest.TestCase):
         self.assertEqual(planned.built_again(was, now, "StepTap(Minus, \"Less corners\", enabled = y) { nudge() }"), was)
         self.assertEqual(planned.built_again(was, now, "Other(\"Less corners\")"), now)
 
+    def test_the_end_of_a_new_function_is_its_own(self):
+        from night import planned
+        code = "fun tapped() {\n    if (a) {\n        close()\n        open = false\n    }\n}\nBackHandler(b)"
+        self.assertEqual(planned.bare(code, ["        open = false", "    }", "}"], [""], "BackHandler(b)"), code)
+        self.assertEqual(planned.bare("val a = 1\nval b = 2\nval c = 3", ["val a = 1", "val b = 2"], [""], "val d = 4"), "val c = 3")
+
     def test_work_out_is_something_to_do_and_leave_alone_is_not(self):
         from night import planned
         self.assertFalse(planned.idle("1. In nudge, work out v from the number, then the same coerceIn as now."))
