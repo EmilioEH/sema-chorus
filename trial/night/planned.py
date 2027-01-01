@@ -339,7 +339,7 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         where = INSERT.format(file=step["file"], above="\n".join(rows[max(0, lo - 1 - step.get("show", 12)):lo - 1]), line=rows[lo - 1], below="\n".join(rows[lo:lo + 6]))
         answer = "only your new lines, in one ```kotlin block. Don't write any line again that stands there already, not above them and not below them"
     r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=4500, think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
-    code = fenced(r["content"])
+    code = [re.sub(r"[ \t]*// <- your new lines.*", "", c) for c in fenced(r["content"])]
     if r["finish"] == "loop" or not code:
         return "It said the same words over and over." if code else "There was no code in it."
     if len(code) != many:
@@ -347,7 +347,7 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
     if any(lazy(c, t.ws.read(step["file"])) for c in code):
         return "It leaves lines out and only says so in a comment. Write every line."
     code = code if step.get("insert") else [bare(c, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], o) or c for c, o, (lo, hi) in zip(code, old, at)]
-    if step.get("insert") and (more := coder_kt.typed_again(rows, at[0][0], step.get("show", 12), fenced(r["content"])[0])):
+    if step.get("insert") and (more := coder_kt.typed_again(rows, at[0][0], step.get("show", 12), code[0])):
         ok, told = t.put(step["file"], [more])  # it wrote the whole piece with the new lines in it, and nothing got lost
         log.append({"tool": "Edit", "args": {"file_path": step["file"], "edits": [more]}, "told": told[:3000]})
         return "" if ok else told
