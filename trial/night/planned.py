@@ -338,8 +338,10 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         lo, hi = at[0]
         where = INSERT.format(file=step["file"], above="\n".join(rows[max(0, lo - 1 - step.get("show", 12)):lo - 1]), line=rows[lo - 1], below="\n".join(rows[lo:lo + 6]))
         answer = "only your new lines, in one ```kotlin block. Don't write any line again that stands there already, not above them and not below them"
-    r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=4500, think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
+    r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=min(4500, int(len(where) / 2.5) + 1200), think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
     code = [re.sub(r"[ \t]*// <- your new lines.*", "", c) for c in fenced(r["content"])]
+    if r["finish"] == "length":
+        return "It was much too long. Write only what was asked for, no imports and nothing of the rest of the file."
     if r["finish"] == "loop" or not code:
         return "It said the same words over and over." if code else "There was no code in it."
     if len(code) != many:
