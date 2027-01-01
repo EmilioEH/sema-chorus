@@ -1,3 +1,7 @@
 testDebugUnitTest
 --tests
-*HiddenTest
+*FreshAHiddenTest
+--tests
+*FreshBHiddenTest
+--tests
+*FreshCHiddenTest
