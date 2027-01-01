@@ -8,6 +8,8 @@
     "temperature": 1.0, "kwargs": {"enable_thinking": true, "reasoning_effort": "high"}},
   "qwen": {"file": "Qwen3.5-9B-Q4_0.gguf", "url": "https://huggingface.co/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf", "bytes": 5379417312,
     "temperature": 0.6, "kwargs": {"enable_thinking": true}},
+  "qwen4": {"file": "Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf", "url": "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ1_S/Qwen4-35B-A3B-UD-IQ1_S-00001-of-00002.gguf", "bytes": 10373881952,
+    "temperature": 1.0, "keep_effort": true, "kwargs": {"enable_thinking": true, "reasoning_effort": "high"}, "args": "--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU --min-p 0.01 --presence-penalty 1.5"},
   "k2": {"file": "K2-Horizon-7B-Q4_K_M.gguf", "url": "https://huggingface.co/IFM/K2-Horizon-7B-GGUF/resolve/main/K2-Horizon-7B-Q4_K_M.gguf", "bytes": 5592217984,
     "temperature": 1.0, "kwargs": {"reasoning_effort": "high"}},
   "k2-small": {"file": "K2-Horizon-4B-Q4_K_M.gguf", "url": "https://huggingface.co/IFM/K2-Horizon-3.7B-GGUF/resolve/main/K2-Horizon-4B-Q4_K_M.gguf", "bytes": 3156598144,
