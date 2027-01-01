@@ -1,5 +1,5 @@
 {
-  "name": "closed-no",
+  "name": "closed-yes",
   "parallel": 2,
   "options": {
     "series": true,
@@ -18,9 +18,16 @@
       "tasks": [
         "cudo-map-pill"
       ],
-      "minutes": 200,
+      "minutes": 201,
       "first_seed": 7,
-      "jobs": 1
+      "jobs": 1,
+      "options": {
+        "closes": 5,
+        "closes_s": [
+          200,
+          700
+        ]
+      }
     }
   ]
 }
