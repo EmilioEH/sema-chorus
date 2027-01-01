@@ -200,7 +200,7 @@ def forbidden(change, code, old):
 
 def same_head(was, now, mine):
     """The line that begins a function stays as it was when nobody asked for other parameters."""
-    if re.search(r"\b(parameters?|returns?|rename|type)\b", mine, re.I):
+    if re.search(r"\b(parameters?|returns?|rename|type)\b", mine.split("\nGood to know:")[0], re.I):
         return now
     rows = now.split("\n")
     for old in was.split("\n"):

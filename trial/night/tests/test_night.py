@@ -153,6 +153,15 @@ class PlainSentences(unittest.TestCase):
         from night import written
         self.assertEqual(written.do("a(x)\na(x)\n", 1, "Call b(x) instead of a(x).")[1], "Call b(x) instead of a(x).")
 
+    def test_a_function_keeps_its_first_line_and_without_is_checked(self):
+        from night import planned
+        was = "    fun nudge(by: Float) {\n        val v = (round(start / prop.step) * prop.step + by)\n    }"
+        now = was.replace("by: Float", "by: Int").replace("val v", "val w")
+        mine = "1. In nudge, work out w without prop.step: start plus by.\nGood to know:\n2. The return for a missing value stays."
+        self.assertIn("fun nudge(by: Float) {", planned.same_head(was, now, mine))
+        self.assertEqual(planned.forbidden(mine.split("\n")[0], now, was), ["prop.step"])
+        self.assertEqual(planned.same_head(was, now, "Give nudge a parameter by of type Int."), now)
+
     def test_work_out_is_something_to_do_and_leave_alone_is_not(self):
         from night import planned
         self.assertFalse(planned.idle("1. In nudge, work out v from the number, then the same coerceIn as now."))
