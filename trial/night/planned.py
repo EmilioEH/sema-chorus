@@ -106,7 +106,7 @@ def fenced(text):
 def lazy(code, had):
     """Does it leave lines out and only say so?"""
     had = {l.strip() for l in had.split("\n")}
-    return any(re.match(r"(//\s*)?(\.\.\.|…)|//.*\b(rest of|existing code|unchanged|as before|remaining)\b", l.strip(), re.I) for l in code.split("\n") if l.strip() not in had)
+    return any(re.match(r"(//\s*)?(\.\.\.|…)|//.*\b(rest of|existing (?:\w+ ){0,3}(?:code|logic|here)|unchanged|as before|remaining)\b", l.strip(), re.I) for l in code.split("\n") if l.strip() not in had)
 
 
 def icons(repo, text):
@@ -400,7 +400,9 @@ def set_later(t, step, said, log):
     for n in re.findall(re.escape(step["file"].rsplit("/", 1)[-1]) + r":(\d+):\d+[: ]+'val' cannot be reassigned", said):
         for w in re.findall(r"\b(\w+) (?:[-+]?=)(?!=)", rows[int(n) - 1])[:2]:
             made = re.findall(rf"^[ \t]*(?:private )?val {w}\b.* by (?:remember|mutable\w*StateOf).*$", now, re.M)
-            if len(made) == 1:
+            if not made:  # a plain value of the same function, a few lines further up
+                made = [x for x in rows[max(0, int(n) - 30):int(n) - 1] if re.match(rf"[ \t]+val {w}\b[^=]* = ", x)]
+            if len(made) == 1 and now.count(made[0]) == 1:
                 now = now.replace(made[0], made[0].replace("val ", "var ", 1))
     if now == text:
         return False
@@ -1012,6 +1014,10 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                 bad = one_answer(t, me, tell, part, start_text, log, wrong)
                 lo, end = places(t.ws, start_text, part)[0]
                 now = "\n".join(t.ws.read(step["file"]).split("\n")[lo - 1:end])
+                had, asked_ = was.count("\n") + 1, len([x for x in mine.split("\nGood to know:")[0].split("\n") if x.strip()])
+                if not bad and go < 2 and now.count("\n") + 1 > 3 * had + 8 + 6 * asked_:
+                    t.ws.restore(here)
+                    bad = f"It writes much more than this place. The place has {had} lines, and there is {'one thing' if asked_ == 1 else str(asked_) + ' things'} to do. Leave out everything that wasn't asked for."
                 if not bad and (twice := [w for w in remade(now, theirs) if w not in remade(was, theirs)]):  # made at another place: on one line, code takes it out
                     had = was.split("\n")
                     less = without_made(now, had, twice)
