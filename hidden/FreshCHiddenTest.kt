@@ -78,12 +78,13 @@ class FreshCHiddenTest {
     }
 
     @Config(qualifiers = INNER) @Test fun aTapOnTheBoardClosesTheRightPanel() {
-        board(one, listOf("b1"))
+        val far = one.map { it.copy(x = -178f, y = -138f) } // at the top left, far from the panel and the tap
+        board(far, listOf("b1"))
         tap("Style, arrange and align")
         assertTrue("The right panel did not open", shows("Hide style panel"))
-        tapBoard(330, 400)
+        tapBoard(330, 430)
         assertTrue("The right panel is still open", !shows("Hide style panel"))
-        assertEquals("The tap changed the board", one, saved)
+        assertEquals("The tap changed the board", far, saved)
     }
 
     private fun arc(x: Int, y: Int) {
@@ -99,8 +100,8 @@ class FreshCHiddenTest {
     @Config(qualifiers = INNER) @Test fun aTapOnTheBoardClosesTheMenuInner() = arc(400, 250)
 
     @Config(qualifiers = INNER) @Test fun aTapOnAnItemStillPicksIt() {
-        board(one.map { it.copy(y = 200f, w = 200f, h = 160f, filled = true) }) // an outlined box lets a tap inside it through
-        tapBoard(300, 200)
+        board(one.map { it.copy(x = 30f, y = 20f, w = 160f, h = 120f, filled = true) }) // an outlined box lets a tap inside it through
+        tapBoard(408, 308)
         assertTrue("The item was not picked", shows("Delete"))
     }
 }
