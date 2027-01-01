@@ -21,8 +21,8 @@ def problems(job):
         for key in ("goal", "file", "lines"):
             if not s.get(key):
                 out.append(f"Step {i} has no {key}.")
-        if s.get("lines") and not re.fullmatch(r"\d+-\d+(, ?\d+-\d+)*", str(s["lines"])):
-            out.append(f"Step {i}: lines should read like 120-148.")
+        if s.get("lines") and not re.fullmatch(r"\d+(-\d+)?(, ?\d+(-\d+)?)*", str(s["lines"])):
+            out.append(f"Step {i}: lines should read like 120-148, 163.")
     for i, t in enumerate(job.get("tests") or [], 1):
         for s in t.get("do") or []:
             if s.get("do") not in DOES:

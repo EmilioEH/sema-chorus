@@ -68,7 +68,7 @@ REPAIR_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["
 
 
 def _spans(text):
-    return [tuple(map(int, s.split("-"))) for s in re.findall(r"\d+-\d+", str(text))]
+    return [(int(a), int(b or a)) for a, b in re.findall(r"(\d+)(?:-(\d+))?", str(text))]
 
 
 def moved(before, after, line):
