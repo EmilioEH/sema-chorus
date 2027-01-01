@@ -31,7 +31,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
-class FreshCHiddenTest {
+class FreshAHiddenTest {
     @get:Rule val compose = createComposeRule()
     private var saved: List<Item> = emptyList()
 
@@ -59,50 +59,26 @@ class FreshCHiddenTest {
         try { compose.waitUntil(5_000) { ok() } } catch (e: Throwable) { throw AssertionError(what + ". Saved: " + saved, e) }
     }
 
-    private val one = listOf(Item("b1", ItemKind.Box, 300f, 100f, 80f, 60f))
+    private val two = listOf(Item("b1", ItemKind.Box, 100f, 120f, 80f, 80f), Item("b2", ItemKind.Box, 220f, 120f, 80f, 80f))
+    private fun grouped() = find("b1").group.isNotEmpty() && find("b1").group == find("b2").group
 
-    /** A tap on the board itself, well away from the item, the panels, the map and the menu. */
-    private fun tapBoard(x: Int, y: Int) {
-        compose.onRoot().performTouchInput { click(Offset(x.dp.toPx(), y.dp.toPx())) }
-        compose.mainClock.advanceTimeBy(1_000)
-        compose.waitForIdle()
+    private fun groupFromMenu() {
+        board(two, listOf("b1", "b2"))
+        menu()
+        assertTrue("Group is not in the menu for picked items", shows("Group"))
+        tap("Group")
+        until("Group did not put both items in one group") { grouped() }
     }
 
-    @Config(qualifiers = INNER) @Test fun aTapOnTheBoardClosesTheLeftPanel() {
-        board(one)
-        tap("Frames and layers")
-        assertTrue("The left panel did not open", shows("Hide frames and layers"))
-        tapBoard(450, 380)
-        assertTrue("The left panel is still open", !shows("Hide frames and layers"))
-        assertTrue("The way back in is gone", shows("Frames and layers"))
-    }
+    @Config(qualifiers = COVER) @Test fun groupFromTheMenuCover() = groupFromMenu()
+    @Config(qualifiers = INNER) @Test fun groupFromTheMenuInner() = groupFromMenu()
 
-    @Config(qualifiers = INNER) @Test fun aTapOnTheBoardClosesTheRightPanel() {
-        val far = one.map { it.copy(x = -178f, y = -138f) } // at the top left, far from the panel and the tap
-        board(far, listOf("b1"))
-        tap("Style, arrange and align")
-        assertTrue("The right panel did not open", shows("Hide style panel"))
-        tapBoard(330, 430)
-        assertTrue("The right panel is still open", !shows("Hide style panel"))
-        assertEquals("The tap changed the board", far, saved)
-    }
-
-    private fun arc(x: Int, y: Int) {
-        board(one)
-        tap("Open menu")
-        assertTrue("The menu did not open", shows("Add items"))
-        tapBoard(x, y)
-        assertTrue("The menu is still open", !shows("Add items") && shows("Open menu"))
-        assertEquals("The tap changed the board", one, saved)
-    }
-
-    @Config(qualifiers = COVER) @Test fun aTapOnTheBoardClosesTheMenuCover() = arc(90, 260)
-    @Config(qualifiers = INNER) @Test fun aTapOnTheBoardClosesTheMenuInner() = arc(400, 250)
-
-    @Config(qualifiers = INNER) @Test fun aTapOnAnItemStillPicksIt() {
-        board(one.map { it.copy(x = 30f, y = 20f, w = 160f, h = 120f, filled = true) }) // an outlined box lets a tap inside it through
-        tapBoard(408, 308)
-        assertTrue("The item was not picked", shows("Delete"))
+    @Config(qualifiers = COVER) @Test fun aGroupCanBeTakenApartFromTheMenu() {
+        board(two.map { it.copy(group = "g") }, listOf("b1", "b2"))
+        menu()
+        assertTrue("Ungroup is not in the menu for a picked group", shows("Ungroup"))
+        tap("Ungroup")
+        until("Ungroup did not let the items go") { saved.all { it.group.isEmpty() } }
     }
 }
 
