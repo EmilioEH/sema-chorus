@@ -538,6 +538,21 @@ def misnamed(t, step, said, log):
     return ok
 
 
+def own_place(t, step, said, log):
+    """StyleRail.RAIL_STOP, when RAIL_STOP stands outside of everything in one of the app's files: the name in front of it goes."""
+    rows, edits = t.ws.read(step["file"]).split("\n"), {}
+    for n, x in re.findall(re.escape(step["file"].rsplit("/", 1)[-1]) + r":(\d+):\d+[: ]+Unresolved reference '(\w+)'", said):
+        line = edits.get(int(n), rows[int(n) - 1])
+        top = re.compile(rf"^(?:(?:internal|public|const) )*(?:val|var|fun) {x}\b", re.M)
+        if re.search(rf"\b[A-Z]\w*\.{x}\b", line) and any(top.search(t.ws.read(f)) for f in t.repo.kotlin(True)):
+            edits[int(n)] = re.sub(rf"\b(?:[A-Z]\w*\.)+{x}\b", x, line)
+    if not edits:
+        return False
+    ok, _ = t.put(step["file"], [(n, n, line) for n, line in edits.items()])
+    log.append({"tool": "Edit", "args": {"by": "code, stands outside of everything"}, "told": " / ".join(x.strip() for x in edits.values())})
+    return ok
+
+
 def made_twice(t, step, said, log):
     """Two lines that make the same thing in the same words: one of them goes."""
     rows, seen, out = t.ws.read(step["file"]).split("\n"), {}, []
@@ -556,7 +571,7 @@ def made_twice(t, step, said, log):
 
 def mend_lines(t, me, step, more, said, log, most=24):
     """The compiler names the lines. So the model gets only those, with a line around them, and writes them anew. Returns True when it builds."""
-    if misnamed(t, step, said, log) or made_twice(t, step, said, log) or no_such_argument(t, step, said, log) | set_later(t, step, said, log):
+    if misnamed(t, step, said, log) or own_place(t, step, said, log) or made_twice(t, step, said, log) or no_such_argument(t, step, said, log) | set_later(t, step, said, log):
         said = t.builds()
         if not t.built[1]:
             return True

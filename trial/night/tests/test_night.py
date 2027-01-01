@@ -214,6 +214,16 @@ class PlainSentences(unittest.TestCase):
         both = now + "\n    fun helper() {\n    }"
         self.assertEqual(planned.own_function(was, both, ["helper"]), both)
 
+    def test_a_name_outside_of_everything_needs_nothing_in_front(self):
+        import types
+        from night import planned
+        files = {"ui/A.kt": "val t = a + StyleRail.STOP\nval u = Icons.Stop", "ui/B.kt": "internal const val STOP = 1\nfun StyleRail() {\n}"}
+        put = []
+        t = types.SimpleNamespace(ws=types.SimpleNamespace(read=files.get), repo=types.SimpleNamespace(kotlin=lambda m: list(files)), put=lambda f, e: (put.extend(e) or True, "ok"))
+        self.assertTrue(planned.own_place(t, {"file": "ui/A.kt"}, "e: ui/A.kt:1:5 Unresolved reference 'STOP'.", []))
+        self.assertEqual(put, [(1, 1, "val t = a + STOP")])
+        self.assertFalse(planned.own_place(t, {"file": "ui/A.kt"}, "e: ui/A.kt:2:5 Unresolved reference 'Stop'.", []))
+
     def test_work_out_is_something_to_do_and_leave_alone_is_not(self):
         from night import planned
         self.assertFalse(planned.idle("1. In nudge, work out v from the number, then the same coerceIn as now."))
