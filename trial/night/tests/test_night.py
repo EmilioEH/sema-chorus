@@ -110,6 +110,127 @@ class Editing(unittest.TestCase):
         self.assertIn("Icons has no Folded. It has: Fold, Map", self.p.explain(f"e: {self.f}:13:20 Unresolved reference 'Folded'."))
 
 
+class OneLine(unittest.TestCase):
+    def test_a_place_may_be_a_single_line(self):
+        from night import jobs, planned
+        self.assertEqual(planned._spans("52-55, 108"), [(52, 55), (108, 108)])
+        job = lambda lines: {"wish": "x", "steps": [{"goal": "g", "file": "f", "lines": lines}], "tests": [{"name": "t", "do": []}]}
+        said = lambda lines: [p for p in jobs.problems(job(lines)) if "lines" in p]
+        self.assertEqual([said("673"), said("52-55, 108"), said("120-148")], [[], [], []])
+        self.assertTrue(said("around 673"))
+
+
+class Unfolded(unittest.TestCase):
+    def test_a_box_is_looked_for_from_the_first_look_of_the_same_size(self):
+        from unittest import mock
+        from night import jobs
+        shots = [{"width": 416}, {"width": 711, "n": 1}, {"width": 711, "n": 2}]
+        with mock.patch.object(jobs.app, "drawn_changes", side_effect=lambda a, b: ["a box is drawn around s1 and p1 together"] if a["width"] == b["width"] else []):
+            self.assertEqual(jobs._boxes(shots), ["s1 and p1 together"])
+
+
+class Cut(unittest.TestCase):
+    def test_old_words_that_the_old_app_does_not_show_there_are_no_fault(self):
+        import pathlib, tempfile
+        from night import jobs
+        with tempfile.TemporaryDirectory() as d:
+            f = pathlib.Path(d) / "app/src/main/A.kt"; f.parent.mkdir(parents=True); f.write_text('Text("A long hint")')
+            at = lambda text, w: [{"screen": [{"text": text, "w": w}]}]
+            self.assertTrue(jobs._always("A long hint", at("A long hint", 300), at("Other", 9), d))
+            self.assertTrue(jobs._always("A long hint", at("A long hint", 300), at("A long hint", 280), d))
+            self.assertFalse(jobs._always("A long hint", at("A long hint", 200), at("A long hint", 280), d))
+            self.assertFalse(jobs._always("A new hint", at("A new hint", 200), at("Other", 9), d))
+
+
+class PlainSentences(unittest.TestCase):
+    BOARD = "fun Board(a: Int, modifier: Modifier = Modifier) {\n    val density = 1\n    when (how) {\n        Start.Tap -> editor.tap(start.x, start.y)\n        else -> Unit\n    }\n    Plus { nudge(prop.step) }\n    Minus { nudge(-prop.step) }\n}\n\nfun Other() {\n    val density = 2\n}\n"
+
+    def do(self, *said):
+        from night import written
+        text = self.BOARD
+        for s in said:
+            text, left = written.do(text, 1, s)
+            self.assertEqual(left, "", s)
+        return text
+
+    def test_code_without_ticks_is_written_by_code(self):
+        t = self.do("In the function line of Board, add a last parameter onTap: (Float, Float) -> Unit = { _, _ -> } after modifier.",
+                    "In the lines below it, next to val density, add val latest by rememberUpdatedState(onTap), because the block keeps old values.",
+                    "In the when branch Start.Tap, first call latest(start.x, start.y) and then editor.tap(start.x, start.y) as now.",
+                    "In the Plus button, call nudge(1f) instead of nudge(prop.step).")
+        self.assertIn("modifier: Modifier = Modifier, onTap: (Float, Float) -> Unit = { _, _ -> }) {\n    val density = 1\n    val latest by rememberUpdatedState(onTap)\n", t)
+        self.assertIn("        Start.Tap -> {\n            latest(start.x, start.y)\n            editor.tap(start.x, start.y)\n        }\n", t)
+        self.assertIn("Plus { nudge(1f) }\n    Minus { nudge(-prop.step) }", t)
+
+    def test_what_stands_there_twice_is_left_to_the_model(self):
+        from night import written
+        self.assertEqual(written.do("a(x)\na(x)\n", 1, "Call b(x) instead of a(x).")[1], "Call b(x) instead of a(x).")
+
+    def test_a_function_keeps_its_first_line_and_without_is_checked(self):
+        from night import planned
+        was = "    fun nudge(by: Float) {\n        val v = (round(start / prop.step) * prop.step + by)\n    }"
+        now = was.replace("by: Float", "by: Int").replace("val v", "val w")
+        mine = "1. In nudge, work out w without prop.step: start plus by.\nGood to know:\n2. The return for a missing value stays."
+        self.assertIn("fun nudge(by: Float) {", planned.same_head(was, now, mine))
+        self.assertEqual(planned.forbidden(mine.split("\n")[0], now, was), ["prop.step"])
+        self.assertEqual(planned.same_head(was, now, "Give nudge a parameter by of type Int."), now)
+
+    def test_what_stands_at_another_place_is_not_built_again(self):
+        from night import planned
+        was = "fun nudge() {\n    a()\n}"
+        now = was + "\nif (x) {\n    StepTap(Minus, \"Less corners\") { nudge() }\n}"
+        self.assertEqual(planned.built_again(was, now, "StepTap(Minus, \"Less corners\", enabled = y) { nudge() }"), was)
+        self.assertEqual(planned.built_again(was, now, "Other(\"Less corners\")"), now)
+
+    def test_the_end_of_a_new_function_is_its_own(self):
+        from night import planned
+        code = "fun tapped() {\n    if (a) {\n        close()\n        open = false\n    }\n}\nBackHandler(b)"
+        self.assertEqual(planned.bare(code, ["        open = false", "    }", "}"], [""], "BackHandler(b)"), code)
+        self.assertEqual(planned.bare("val a = 1\nval b = 2\nval c = 3", ["val a = 1", "val b = 2"], [""], "val d = 4"), "val c = 3")
+
+    def test_new_lines_may_follow_the_whole_place(self):
+        import types
+        from night import planned
+        t = types.SimpleNamespace(ws=types.SimpleNamespace(read=lambda f: "a()\n    Back(x)\n    Back(y)\n\n    b()"))
+        said = "Right after the two Back lines, add a local function fun tapped(). It doesn't change what is picked, and the Back lines stay."
+        new = planned.only_new(t, {"file": "f", "lines": "2-3"}, planned.points(said), 2, 3)
+        self.assertEqual((new["lines"], new["dent"]), ("4-4", "    "))
+
+    def test_slips_and_only_the_function_that_was_asked_for(self):
+        from night import planned
+        code = "fun tapped(x: Float) {\n    when {\n        a -> return\n        else {\n            close()\n        }\n    }\n}\nModifier.clickable { tapped(1f) }"
+        fine = planned.slips(code)
+        self.assertIn("else -> {", fine); self.assertNotIn("clickable", fine)
+        self.assertEqual(planned.slips("Row(\n    Modifier.size(3.dp)\n)"), "Row(\n    Modifier.size(3.dp)\n)")
+        self.assertEqual(planned.only_made("fun tapped(x: Float) {\n    close()\n}\nBox(y) {\n}", "Add a local function fun tapped(x: Float)."), "fun tapped(x: Float) {\n    close()\n}")
+
+    def test_a_place_that_is_one_function_gets_only_that_function(self):
+        from night import planned
+        was = "    fun nudge(by: Float) {\n        a()\n    }"
+        now = "    fun nudge(by: Float) {\n        b()\n    }"
+        self.assertEqual(planned.own_function(was, now + "\n    Row(x) {\n        c()\n    }\n}"), now)
+        self.assertIsNone(planned.own_function(was, "    Row(x) {\n    }"))
+        self.assertEqual(planned.own_function("    a()\n    b()", "    c()"), "    c()")
+        both = now + "\n    fun helper() {\n    }"
+        self.assertEqual(planned.own_function(was, both, ["helper"]), both)
+
+    def test_a_name_outside_of_everything_needs_nothing_in_front(self):
+        import types
+        from night import planned
+        files = {"ui/A.kt": "val t = a + StyleRail.STOP\nval u = Icons.Stop", "ui/B.kt": "internal const val STOP = 1\nfun StyleRail() {\n}"}
+        put = []
+        t = types.SimpleNamespace(ws=types.SimpleNamespace(read=files.get), repo=types.SimpleNamespace(kotlin=lambda m: list(files)), put=lambda f, e: (put.extend(e) or True, "ok"))
+        self.assertTrue(planned.own_place(t, {"file": "ui/A.kt"}, "e: ui/A.kt:1:5 Unresolved reference 'STOP'.", []))
+        self.assertEqual(put, [(1, 1, "val t = a + STOP")])
+        self.assertFalse(planned.own_place(t, {"file": "ui/A.kt"}, "e: ui/A.kt:2:5 Unresolved reference 'Stop'.", []))
+
+    def test_work_out_is_something_to_do_and_leave_alone_is_not(self):
+        from night import planned
+        self.assertFalse(planned.idle("1. In nudge, work out v from the number, then the same coerceIn as now."))
+        self.assertTrue(planned.idle("5. Leave the class and all the places that make one alone."))
+        self.assertFalse(planned.idle("5. Leave out the second row."))
+
+
 class Commas(unittest.TestCase):
     def test_a_comma_too_much_at_the_end_does_not_stop_an_edit(self):
         t = coder.Try({"request": "x"}, project(), None, [])

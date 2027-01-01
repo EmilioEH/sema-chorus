@@ -44,7 +44,7 @@ Sema is a pair of small AI models that run on a phone. They cost nothing to use,
 
 **Steps**
 - 1 to 5 steps, in an order in which the app still builds after each one. What others use comes first.
-- One step is about one thing in one file. `lines` may name up to four places in that file, for example where a setting gets its key, is read and is used: `"120-148, 610-624, 987-989"`. At most 80 lines all together. Name only lines that change. What Sema just has to see goes in `also`.
+- One step is about one thing in one file. `lines` may name up to four places in that file, for example where a setting gets its key, is read and is used: `"120-148, 610-624, 987"`. A single line is just its number. At most 80 lines all together. Name only lines that change. What Sema just has to see goes in `also`.
 - Best is one place for each step. Steps with three places, and steps that take a lot of old code out, failed most often so far (December 31: "zoom percent" and "menu side", both not finished).
 - When something goes away, say its kind and its name, in a sentence of its own: "Take out the constant PREF_X, the onFlip parameter of TopPill, the onFlip argument where TopPill is called, and the DropdownMenuItem "Move menu"." Code does such sentences by itself, no model needed.
 - Small things that you know word for word, say word for word, in backticks and in a sentence of their own. Code writes these by itself, so they can't go wrong:
@@ -52,6 +52,11 @@ Sema is a pair of small AI models that run on a phone. They cost nothing to use,
   - "Add a top-level `internal const val STOP = "Stop"`."
   - "Give MyRail a new last parameter `onStop: (() -> Unit)? = null` and pass it to MyStyle as `onStop = onStop`."
   - "Make left a plain `val left = settings.left`."
+  - "In the minus button, call `nudge(-1f)` instead of `nudge(-prop.step)`." The old code has to stand in the file only once.
+  - "In the when branch Start.Tap, first call `latestTap(x, y)` and then `editor.tap(x, y)` as now."
+  - "In the function line of BoardCanvas, add a last parameter `onTap: () -> Unit = {}`." and "In the call of BoardCanvas, add the argument `onTap = { close() }`."
+  - "Next to val density, add `val latest by rememberUpdatedState(onTap)`."
+- A new function is best as a step of its own: "Right after the three BackHandler lines, add a local function fun boardTapped(x: Float, y: Float). It returns at once when ..., then ...". `lines` are then the lines that it comes after. Sema writes only the new function, and nothing around it can break.
 - Say where in words that code can find: "Under X", "Where X is made", "Where MyRail is called", "In MapPill, ...".
 - With several places, begin the sentence with the place: "In MapPill, ...". One sentence for one place.
 - Name things exactly: the function, the setting's key, the icon, the color. If the app has done the same kind of thing before, point there with `also` and say "do it like X".

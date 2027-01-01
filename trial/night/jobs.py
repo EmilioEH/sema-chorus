@@ -3,6 +3,7 @@
 The tests are not code. Each one says what to do in the app and what has to be true then, and plain code uses the app and looks.
 So anybody can write them, Sema can run them and can't change them, and what fails is told in plain words."""
 import json
+import pathlib
 import re
 
 from . import app, tour
@@ -21,8 +22,8 @@ def problems(job):
         for key in ("goal", "file", "lines"):
             if not s.get(key):
                 out.append(f"Step {i} has no {key}.")
-        if s.get("lines") and not re.fullmatch(r"\d+-\d+(, ?\d+-\d+)*", str(s["lines"])):
-            out.append(f"Step {i}: lines should read like 120-148.")
+        if s.get("lines") and not re.fullmatch(r"\d+(-\d+)?(, ?\d+(-\d+)?)*", str(s["lines"])):
+            out.append(f"Step {i}: lines should read like 120-148, 163.")
     for i, t in enumerate(job.get("tests") or [], 1):
         for s in t.get("do") or []:
             if s.get("do") not in DOES:
@@ -73,8 +74,9 @@ def _number(v):
 
 
 def _boxes(shots):
-    """The boxes that are drawn at the end and weren't when it started."""
-    return [l.removeprefix("a box is drawn around ") for l in app.drawn_changes(shots[0], shots[-1]) if l.startswith("a box is drawn around ")]
+    """The boxes that are drawn at the end and weren't when it started. After unfolding the picture has another size, so the start is the first look of that size."""
+    first = next(s for s in shots if s.get("width") == shots[-1].get("width"))
+    return [l.removeprefix("a box is drawn around ") for l in app.drawn_changes(first, shots[-1]) if l.startswith("a box is drawn around ")]
 
 
 def _unlike(new, old):
@@ -150,6 +152,16 @@ def check(e, new, old):
     return "this line of the test can't be read"
 
 
+def _always(text, new, shots, old):
+    """Words of the old app that don't fit are only a fault when there was more room for them after the same steps. With a panel closed they may
+    stand in another place and never have fitted there."""
+    wide = lambda ss: [n["w"] for s in ss for n in s.get("screen") or [] if text in (n.get("text"), n.get("desc"))]
+    here, there = wide(new[-1:]), wide(shots[-1:])
+    if here and there:
+        return min(here) >= min(there)
+    return any(json.dumps(text, ensure_ascii=False) in f.read_text(errors="replace") for f in pathlib.Path(old).glob("app/src/main/**/*.kt"))
+
+
 def run(job, new, old):
     """Uses both apps the way the tests say. Returns (how many hold, how many there are, what is wrong as text)."""
     tests = job["tests"]
@@ -165,7 +177,7 @@ def run(job, new, old):
         bad = [lost["note"]] if lost else [w for e in t["then"] if (w := check(e, shots, was.get(i, shots)))]
         if not lost:
             bad += [f"the words {c['text']!r} don't fit, he only reads {c['seen']!r}" for c in shots[-1].get("cut") or []
-                    if c["text"] not in {b["text"] for o in was.get(i) or [] for b in o.get("cut") or []}][:2]  # not his change when it was so before
+                    if c["text"] not in {b["text"] for o in was.get(i) or [] for b in o.get("cut") or []} and not _always(c["text"], shots, was.get(i) or [], old)][:2]  # not his change when it was so before
         if bad:
             out.append(f"- {t.get('name') or way}\n  How: {way}\n" + "\n".join(f"  Wrong: {b}" for b in bad))
         else:
