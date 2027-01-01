@@ -1,25 +1,83 @@
-diff --git a/app/src/main/java/com/emilioeh/cudo/ui/BoardArc.kt b/app/src/main/java/com/emilioeh/cudo/ui/BoardArc.kt
-index 4e9190c..3088adb 100644
---- a/app/src/main/java/com/emilioeh/cudo/ui/BoardArc.kt
-+++ b/app/src/main/java/com/emilioeh/cudo/ui/BoardArc.kt
-@@ -161,7 +161,7 @@ fun arcItems(arc: ArcState, editor: BoardEditor, hooks: ArcHooks): List<ArcItem>
-     }
- }
+diff --git a/app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt b/app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt
+index 87cdeaf..4f38917 100644
+--- a/app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt
++++ b/app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt
+@@ -1,5 +1,7 @@
+ package com.emilioeh.cudo.ui
  
--/** With something picked: select more, duplicate, export, lock and delete. */
-+/** With something picked: select more, group, duplicate, export, lock and delete. */
- private fun itemActions(arc: ArcState, editor: BoardEditor, hooks: ArcHooks): List<ArcItem> {
-     val picked = editor.picked
-     val locked = picked.isNotEmpty() && picked.all { it.locked }
-@@ -169,6 +169,11 @@ private fun itemActions(arc: ArcState, editor: BoardEditor, hooks: ArcHooks): Li
-         ArcItem("Select more", ToolIcons.SelectMore, "Select more", on = editor.addMode) {
-             editor.addMode = !editor.addMode
-         },
-+        if (editor.pickedGroup != null) {
-+            ArcItem("Ungroup", ToolIcons.Ungroup, "Ungroup") { editor.ungroup() }
-+        } else {
-+            ArcItem("Group", ToolIcons.Group, "Group", enabled = editor.canGroup) { editor.group() }
-+        },
-         ArcItem("Duplicate", ToolIcons.Copy, "Duplicate") { editor.duplicate() },
-         ArcItem("Export", ToolIcons.Export, "Export") { hooks.export() },
-         if (locked) {
++import androidx.compose.runtime.getValue
++import androidx.compose.runtime.rememberUpdatedState
+ import androidx.compose.ui.graphics.luminance
+ import androidx.compose.material3.MaterialTheme
+ import androidx.compose.foundation.Canvas
+@@ -49,10 +51,11 @@ private enum class Start { Tap, Drag, Multi, LongPress }
+  * item, locked ones too.
+  */
+ @Composable
+-fun BoardCanvas(editor: BoardEditor, painter: ItemPainter, modifier: Modifier = Modifier) {
++fun BoardCanvas(editor: BoardEditor, painter: ItemPainter, modifier: Modifier = Modifier, onTap: (Float, Float) -> Unit = { _, _ -> }) {
+     val colors = LocalCanvasColors.current
+     val density = LocalDensity.current.density
+     val labels = rememberTextMeasurer(cacheSize = 8)
++    val latestTap by rememberUpdatedState(onTap)
+     Canvas(
+         modifier
+             .clipToBounds()
+@@ -105,7 +108,20 @@ fun BoardCanvas(editor: BoardEditor, painter: ItemPainter, modifier: Modifier =
+                     } ?: Start.LongPress
+ 
+                     when (how) {
+-                        Start.Tap -> editor.tap(start.x, start.y)
++                        Start.Tap -> {
++                            latestTap(start.x, start.y)
++                            editor.tap(start.x, start.y)
++                            if (editor.isSelectingMore) {
++                                editor.closeMenu()
++                                onChange { rightOpen = false }
++                            } else if (arc?.isOpen == false) {
++                                onChange { rightOpen = false }
++                            } else if (editor.widePanel != WidePanel.Icons) {
++                                onChange { rightOpen = false }
++                            }
++                            onChange { layersOpen = false }
++                            boardTapped(start.x, start.y)
++                        }
+                         Start.LongPress -> {
+                             editor.longPress(start.x, start.y)
+                             waitForAllUp()
+diff --git a/app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt b/app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt
+index cfd4245..fd54081 100644
+--- a/app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt
++++ b/app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt
+@@ -526,6 +526,16 @@ fun BoardScreen(
+     BackHandler(enabled = rightOpen) { if (wide != null) closeWide() else rightOpen = false }
+     BackHandler(enabled = arc.open) { arc.back() }
+ 
++    fun boardTapped(x: Float, y: Float) {
++        if (editor.editingId != null || editor.croppingId != null) return
++        val empty = editor.placing == null || editor.itemAt(x, y) == null
++        layersOpen = false
++        if (empty || wide == WidePanel.Icons) {
++            closeWide()
++        if (empty) arc.close()
++    }
++    }
++
+     TypingRoom(editor)
+     BoxWithConstraints(Modifier.fillMaxSize().background(LocalCanvasColors.current.background)) {
+         val openScreen = maxWidth >= WIDE_LAYOUT
+@@ -670,7 +680,13 @@ fun BoardScreen(
+         }
+         val topRoom = 76.dp
+         Box(Modifier.fillMaxSize()) {
+-            BoardCanvas(editor, painter, Modifier.fillMaxSize())
++            val boardTapped = { x: Float, y: Float -> }
++            BoardCanvas(
++                editor,
++                painter,
++                Modifier.fillMaxSize(),
++                onTap = { x, y -> boardTapped(x, y) }
++            )
+             EditOverlay(editor, painter)
+             if (showHint) EmptyHint(Modifier.align(Alignment.Center).padding(horizontal = if (openScreen) 96.dp else 32.dp))
+             if (editor.colorPick != null) {
