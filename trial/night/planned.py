@@ -193,9 +193,22 @@ def forbidden(change, code, old):
     new = "\n".join(l for l in code.split("\n") if l.strip() not in had and not l.strip().startswith(("//", "*", "/*")))
     out, wanted = [], " ".join(s for s in re.split(r"(?<=[\w)\"}][.!?])\s+", change) if not re.search(r"\b(don't|do not|never|without)\b", s, re.I))
     # "Do not set nameBy to NameBy.YOU" is about a case, only "don't use X" is about the word.
-    for part in re.findall(r"\b(?:(?:don't|do not|never) (?:use|call|add)|without(?: using| calling)?) ([^.:;]+)", change, re.I):
-        out += [w for w in re.findall(r"\b[a-z]+[A-Z]\w*\b|\b[A-Z]\w*[a-z]\w*[A-Z]\w*\b", part) if re.search(rf"\b{w}", new) and w not in out and not re.search(rf"\b{w}\b", wanted)]
+    for part in re.findall(r"\b(?:(?:don't|do not|never) (?:use|call|add)|without(?: using| calling)?) ((?:[^.:;]|\.(?=\w))+)", change, re.I):
+        out += [w for w in re.findall(r"\b[a-z]\w*(?:\.[a-zA-Z]\w*)+\b(?!\()|\b[a-z]+[A-Z]\w*\b|\b[A-Z]\w*[a-z]\w*[A-Z]\w*\b", part) if re.search(rf"\b{re.escape(w)}", new) and w not in out and not re.search(rf"\b{re.escape(w)}\b", wanted)]
     return out
+
+
+def same_head(was, now, mine):
+    """The line that begins a function stays as it was when nobody asked for other parameters."""
+    if re.search(r"\b(parameters?|returns?|rename|type)\b", mine, re.I):
+        return now
+    rows = now.split("\n")
+    for old in was.split("\n"):
+        if (m := re.match(r"\s*(?:\w+ )*fun (?:\w+\.)?(\w+)\(.*[{=]\s*$", old)) and coder_kt.open_ends(old)[0] == "":
+            hits = [i for i, r in enumerate(rows) if re.match(rf"\s*(?:\w+ )*fun (?:\w+\.)?{m[1]}\(.*[{{=]\s*$", r)]
+            if len(hits) == 1 and rows[hits[0]][-1:] == old[-1:]:
+                rows[hits[0]] = old
+    return "\n".join(rows)
 
 
 def lines_kept(change, code, start_text):
@@ -1056,6 +1069,13 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                     t.put(step["file"], [(lo, lo + now.count("\n"), again)])
                     log.append({"tool": "Edit", "args": {"by": "code, made twice"}, "told": "Taken out: " + " / ".join(x.strip() for x in now.split("\n") if x not in again.split("\n"))})
                     now = again
+                if not bad and (same := same_head(was, now, mine)) != now:
+                    t.put(step["file"], [(lo, lo + now.count("\n"), same)])
+                    log.append({"tool": "Edit", "args": {"by": "code, stays as it was"}, "told": "As it was: " + " / ".join(x.strip() for x in same.split("\n") if x not in now.split("\n"))})
+                    now = same
+                if not bad and go < 2 and (no := forbidden(mine.split("\nGood to know:")[0], now, was)):
+                    t.ws.restore(here)
+                    bad = f"The step says to do it without {', '.join(no)}. Leave that out of the lines you change."
                 if not bad and (same := miscopied(was, as_it_was(was, now, step["change"]), step["change"])) != now:
                     t.put(step["file"], [(lo, lo + now.count("\n"), same)])
                     log.append({"tool": "Edit", "args": {"by": "code, stays as it was"}, "told": "As it was: " + " / ".join(x.strip() for x in same.split("\n") if x not in now.split("\n"))})
