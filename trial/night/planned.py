@@ -172,7 +172,7 @@ def missing(change, code):
     [(the sentence, the names)]"""
     out, flat = [], re.sub(r"\s+", "", code)
     for s in points(change).split("\n"):
-        if re.search(r"\b(don't|do not|never|without|instead of|not|stays?|already)\b", s, re.I):
+        if re.search(r"\b(don't|do not|never|without|instead of|not|stays?|already)\b", re.sub(r"\b(?:is|are|isn't) not (?:null|empty)\b", "", s), re.I):
             continue  # it says what not to do, or names something that is there
         if re.search(AWAY, s, re.I):  # what goes away is named too: only what comes instead of it counts
             whole, also = s, re.search(r"\band (?:make|put|add|give|show|use|let)\b.*", s, re.I)
@@ -425,6 +425,21 @@ def no_such_argument(t, step, said, log):
     return ok
 
 
+def misnamed(t, step, said, log):
+    """A constant that the plan names, written with another name: when the plan has just one that could be meant, code puts the right one in."""
+    rows, edits, names = t.ws.read(step["file"]).split("\n"), {}, set(re.findall(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b", step.get("all", step.get("change", ""))))
+    for n, x in re.findall(re.escape(step["file"].rsplit("/", 1)[-1]) + r":(\d+):\d+[: ]+Unresolved reference '([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)'", said):
+        line = edits.get(int(n), rows[int(n) - 1])
+        could = [y for y in names if y not in line]
+        if x not in names and len(could) == 1:
+            edits[int(n)] = re.sub(rf"\b{x}\b", could[0], line)
+    if not edits:
+        return False
+    ok, _ = t.put(step["file"], [(n, n, line) for n, line in edits.items()])
+    log.append({"tool": "Edit", "args": {"by": "code, the name from the plan"}, "told": " / ".join(x.strip() for x in edits.values())})
+    return ok
+
+
 def made_twice(t, step, said, log):
     """Two lines that make the same thing in the same words: one of them goes."""
     rows, seen, out = t.ws.read(step["file"]).split("\n"), {}, []
@@ -443,7 +458,7 @@ def made_twice(t, step, said, log):
 
 def mend_lines(t, me, step, more, said, log, most=24):
     """The compiler names the lines. So the model gets only those, with a line around them, and writes them anew. Returns True when it builds."""
-    if made_twice(t, step, said, log) or no_such_argument(t, step, said, log) | set_later(t, step, said, log):
+    if misnamed(t, step, said, log) or made_twice(t, step, said, log) or no_such_argument(t, step, said, log) | set_later(t, step, said, log):
         said = t.builds()
         if not t.built[1]:
             return True

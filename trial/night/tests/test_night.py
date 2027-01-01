@@ -983,6 +983,19 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual(was.replace("nw = w * scale", "nw = w"), planned.miscopied(was, now, "Take the scaling of nw out."))
         self.assertEqual(now, planned.miscopied(was, now, "Work out vy with the other one, and take the scaling of nw out."))
 
+    def test_the_name_from_the_plan(self):
+        from night import planned
+        class T:
+            ws = types.SimpleNamespace(read=lambda f: "a\nval titles = x + listOf(STOP_TITLE)")
+            def put(self, f, edits):
+                self.edits = edits
+                return True, "Saved"
+        t, said = T(), "e: x/A.kt:2:25 Unresolved reference 'STOP_TITLE'."
+        self.assertTrue(planned.misnamed(t, {"file": "x/A.kt", "change": "Add RAIL_STOP at its end when onStop is not null."}, said, []))
+        self.assertEqual([(2, 2, "val titles = x + listOf(RAIL_STOP)")], t.edits)
+        self.assertFalse(planned.misnamed(t, {"file": "x/A.kt", "change": "Add RAIL_STOP or RAIL_GO."}, said, []))
+        self.assertEqual(["RAIL_STOP"], planned.missing("Add RAIL_STOP at its end when onStop is not null.", "x")[0][1])
+
     def test_the_same_line_twice_goes_once(self):
         from night import planned
         class T:
