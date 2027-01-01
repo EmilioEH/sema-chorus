@@ -956,6 +956,46 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual(code, planned.put_in(None, Me(), code, "Add the same 40.dp Box again."))
         self.assertEqual(1, len(said))
 
+    def test_a_copied_example_goes(self):
+        from night import planned
+        was = "LaunchedEffect(editor.drawing) {\n    close()\n}"
+        block = "Chrome(Modifier.padding(12.dp)) {\n    Row(\n        Modifier\n            .clickable(role = Role.Button) {\n                editor.finishEditing()\n            }\n            .padding(horizontal = 18.dp),\n    )\n}"
+        self.assertEqual(was, planned.copied(was, was + "\n" + block, "x.kt, lines 1-9:\n" + block, "1. In LaunchedEffect(editor.drawing), close it."))
+        self.assertIn("Chrome", planned.copied(was, was + "\n" + block, block, "1. Put a Chrome under it."))
+
+    def test_a_value_goes_with_its_get_and_set(self):
+        from night import planned
+        now = "    companion {\n    }\n\n    var left: Boolean by some(K)\n        get() = a\n\n        set(v) {\n            a = v\n        }\n    val other = 1"
+        self.assertEqual("    companion {\n    }\n\n    val other = 1", planned.without_made(now, [], ["left"]))
+
+    def test_a_constant_with_its_value_is_written_by_code(self):
+        from night import written
+        text = 'object A {\n    private const val K_JPG = "jpg"\n    private const val K_SNAP = "snap"\n}'
+        now, left = written.do(text, 1, 'Its key is a new constant K_LEFT with the value "arc_left", and it starts as false.')
+        self.assertIn('    private const val K_SNAP = "snap"\n    private const val K_LEFT = "arc_left"\n}', now)
+        self.assertEqual("Its key is K_LEFT, which is made already, and it starts as false.", left)
+        self.assertEqual("", written.do(text, 1, 'Add a new constant K_LEFT with the value "arc_left".')[1])
+
+    def test_a_line_that_was_copied_wrong_is_as_it_was(self):
+        from night import planned
+        was = "val c = cos(r)\nval s = sin(r)\nval vx = (px - ox) * c - (py - oy) * s\nval vy = (px - ox) * s + (py - oy) * c\nnw = w * scale"
+        now = was.replace("+ (py - oy) * c", "+ (py - oy) * s").replace("nw = w * scale", "nw = w")
+        self.assertEqual(was.replace("nw = w * scale", "nw = w"), planned.miscopied(was, now, "Take the scaling of nw out."))
+        self.assertEqual(now, planned.miscopied(was, now, "Work out vy with the other one, and take the scaling of nw out."))
+
+    def test_the_name_from_the_plan(self):
+        from night import planned
+        class T:
+            ws = types.SimpleNamespace(read=lambda f: "a\nval titles = x + listOf(STOP_TITLE)")
+            def put(self, f, edits):
+                self.edits = edits
+                return True, "Saved"
+        t, said = T(), "e: x/A.kt:2:25 Unresolved reference 'STOP_TITLE'."
+        self.assertTrue(planned.misnamed(t, {"file": "x/A.kt", "change": "Add RAIL_STOP at its end when onStop is not null."}, said, []))
+        self.assertEqual([(2, 2, "val titles = x + listOf(RAIL_STOP)")], t.edits)
+        self.assertFalse(planned.misnamed(t, {"file": "x/A.kt", "change": "Add RAIL_STOP or RAIL_GO."}, said, []))
+        self.assertEqual(["RAIL_STOP"], planned.missing("Add RAIL_STOP at its end when onStop is not null.", "x")[0][1])
+
     def test_the_same_line_twice_goes_once(self):
         from night import planned
         class T:

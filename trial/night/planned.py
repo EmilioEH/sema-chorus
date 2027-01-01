@@ -172,7 +172,7 @@ def missing(change, code):
     [(the sentence, the names)]"""
     out, flat = [], re.sub(r"\s+", "", code)
     for s in points(change).split("\n"):
-        if re.search(r"\b(don't|do not|never|without|instead of|not|stays?|already)\b", s, re.I):
+        if re.search(r"\b(don't|do not|never|without|instead of|not|stays?|already)\b", re.sub(r"\b(?:is|are|isn't) not (?:null|empty)\b", "", s), re.I):
             continue  # it says what not to do, or names something that is there
         if re.search(AWAY, s, re.I):  # what goes away is named too: only what comes instead of it counts
             whole, also = s, re.search(r"\band (?:make|put|add|give|show|use|let)\b.*", s, re.I)
@@ -353,6 +353,11 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         return "" if ok else told
     if not step.get("insert"):
         code = [coder_kt.same_ends(coder_kt.without_copies(c, o, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5]), o) for c, o, (lo, hi) in zip(code, old, at)]
+        if step.get("change"):
+            right = [miscopied(o, c, step["change"]) for c, o in zip(code, old)]
+            if right != code:
+                log.append({"tool": "Edit", "args": {"by": "code, copied wrong"}, "told": "As it was: " + " / ".join(x.strip() for r_, c in zip(right, code) for x in r_.split("\n") if x not in c.split("\n"))})
+                code = right
     if step.get("insert"):
         code = [textwrap.indent(textwrap.dedent(code[0]), step.get("dent", re.match(r"\s*", old[0])[0]))]  # as deep as the line it stands in front of
         new = edges(code[0], rows[max(0, at[0][0] - 61):at[0][0] - 1], rows[at[0][0] - 1:at[0][0] + 20])
@@ -420,6 +425,21 @@ def no_such_argument(t, step, said, log):
     return ok
 
 
+def misnamed(t, step, said, log):
+    """A constant that the plan names, written with another name: when the plan has just one that could be meant, code puts the right one in."""
+    rows, edits, names = t.ws.read(step["file"]).split("\n"), {}, set(re.findall(r"\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\b", step.get("all", step.get("change", ""))))
+    for n, x in re.findall(re.escape(step["file"].rsplit("/", 1)[-1]) + r":(\d+):\d+[: ]+Unresolved reference '([A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+)'", said):
+        line = edits.get(int(n), rows[int(n) - 1])
+        could = [y for y in names if y not in line]
+        if x not in names and len(could) == 1:
+            edits[int(n)] = re.sub(rf"\b{x}\b", could[0], line)
+    if not edits:
+        return False
+    ok, _ = t.put(step["file"], [(n, n, line) for n, line in edits.items()])
+    log.append({"tool": "Edit", "args": {"by": "code, the name from the plan"}, "told": " / ".join(x.strip() for x in edits.values())})
+    return ok
+
+
 def made_twice(t, step, said, log):
     """Two lines that make the same thing in the same words: one of them goes."""
     rows, seen, out = t.ws.read(step["file"]).split("\n"), {}, []
@@ -438,7 +458,7 @@ def made_twice(t, step, said, log):
 
 def mend_lines(t, me, step, more, said, log, most=24):
     """The compiler names the lines. So the model gets only those, with a line around them, and writes them anew. Returns True when it builds."""
-    if made_twice(t, step, said, log) or no_such_argument(t, step, said, log) | set_later(t, step, said, log):
+    if misnamed(t, step, said, log) or made_twice(t, step, said, log) or no_such_argument(t, step, said, log) | set_later(t, step, said, log):
         said = t.builds()
         if not t.built[1]:
             return True
@@ -812,6 +832,74 @@ def again_made(was, now, outside, made=()):
 COMMON = {"null", "true", "false", "unit", "modifier", "when", "else", "this", "with", "then", "that", "from", "only", "last", "first", "given"}
 
 
+TOKEN = re.compile(r"\w+|[^\w\s]")
+
+
+def miscopied(was, now, change):
+    """The new place with the lines as they were that the model only copied, and copied wrong: one name in it became another one of the same place
+    (c became s), and the step says nothing about either of them or about what the line makes."""
+    old, rows, words = was.split("\n"), now.split("\n"), set(re.findall(r"\w+", change))
+    names = set(re.findall(r"[A-Za-z_]\w*", was))
+    gone = [x for x in old if x.strip() and x not in rows]
+    for i, x in enumerate(rows):
+        if not x.strip() or x in old or x.strip().startswith(("//", "*", "/*")):
+            continue
+        a = TOKEN.findall(x)
+        if len(a) < 6:
+            continue
+        like = []
+        for o in gone:
+            b = TOKEN.findall(o)
+            off = [(p, q) for p, q in zip(a, b) if p != q] if len(a) == len(b) else []
+            if len(off) == 1 and re.fullmatch(r"[A-Za-z_]\w*", off[0][0]) and re.fullmatch(r"[A-Za-z_]\w*", off[0][1]) and off[0][0] in names and not {"true", "false", "null"} & set(off[0]):
+                made = re.match(r"\s*(?:\w+ )*?(?:va[lr] )?(\w+)\s*(?::[^=]+)?[-+*/]?=(?!=)", o)
+                if made and not ({*off[0], made[1]} & words):
+                    like.append(o)
+        if len(like) == 1:
+            rows[i] = like[0]
+    return "\n".join(rows)
+
+
+def without_made(now, had, names):
+    """The new place without the values of these names, each with its get() and set(): they are made at another place."""
+    out, rows, i = [], now.split("\n"), 0
+    while i < len(rows):
+        x = rows[i]
+        m = re.match(r"(\s*)(?:\w+ )*va[lr] (\w+)\b", x)
+        i += 1
+        if x in had or not m or m[2] not in names or coder_kt.open_ends(x) != ("", ""):
+            out.append(x)
+            continue
+        while i < len(rows):
+            j = i
+            while j < len(rows) and not rows[j].strip():
+                j += 1
+            if j == len(rows) or not re.match(rf"{m[1]}\s+(?:private )?[gs]et\b", rows[j]):
+                break
+            end = next((k for k in range(j, len(rows)) if coder_kt.open_ends("\n".join(rows[j:k + 1])) == ("", "")), None)
+            if end is None:
+                break
+            i = end + 1
+    return "\n".join(out)
+
+
+def copied(was, now, shown, mine):
+    """The new place without a block that was copied from an example, when the points don't name what it calls."""
+    seen, old = {x.strip() for x in shown.split("\n")}, {x.strip() for x in was.split("\n")}
+    rows, i = now.split("\n"), 0
+    if coder_kt.open_ends(now) != coder_kt.open_ends(was):
+        return now
+    while i < len(rows):
+        m = re.match(r"\s*([A-Z]\w*)\s*[({]", rows[i])
+        if m and rows[i].strip() in seen - old and not re.search(rf"\b{m[1]}\b", mine) and not rows[i].rstrip().endswith((")", "}", ",")):
+            end = next((j for j in range(i + 1, len(rows)) if coder_kt.open_ends("\n".join(rows[i:j + 1])) == ("", "")), None)
+            block = [x.strip() for x in rows[i:end + 1] if len(x.strip()) > 3] if end else []
+            if len(block) > 3 and sum(x in seen for x in block) >= 0.7 * len(block) and not any(x in old for x in block):
+                return copied(was, "\n".join(rows[:i] + rows[end + 1:]), shown, mine)
+        i += 1
+    return now
+
+
 def unasked(was, now, mine):
     """The new place without a whole block that is new and has nothing to do with what was asked for: not one word of the points stands in it,
     and it makes nothing that has a name. A small model goes on writing with something like the examples it saw."""
@@ -900,7 +988,10 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
             part = {**step, "lines": f"{a}-{b}", "change": ""}  # what the whole step asks for can't be held against one place
             lo, _ = places(t.ws, start_text, part)[0]
             rows = t.ws.read(step["file"]).split("\n")
-            tell = lambda **k: ask(**{**k, "todo": mine + ONE.format(n=len(spans), others=(OTHERS.format(names=", ".join(theirs)) if theirs else "") + "".join(f" Know about them: {x.strip()}." for x in begins if theirs) + ("\nMade already, outside of this place, so just use it: " + ", ".join(f"`{x.strip().rstrip(',')}`" for x in made[-8:]) + "." if made else ""), names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
+            # Only what this place is about: a small model copies an example that belongs to another place right into this one.
+            also = [x for x in step.get("also", []) if (w := x.split("(")[0].split(".")[-1]) in mine or w not in step.get("change", "")]
+            local = helps(t, {**step, "goal": "", "also": also, "change": mine.split("\nGood to know:")[0]}, [(lo, places(t.ws, start_text, part)[0][1])]) if step.get("change", "").strip() else more
+            tell = lambda **k: ask(**{**k, "more": local, "todo": mine + ONE.format(n=len(spans), others=(OTHERS.format(names=", ".join(theirs)) if theirs else "") + "".join(f" Know about them: {x.strip()}." for x in begins if theirs) + ("\nMade already, outside of this place, so just use it: " + ", ".join(f"`{x.strip().rstrip(',')}`" for x in made[-8:]) + "." if made else ""), names=f", in {name}" if (name := coder_kt.around(rows, lo)) else "")})
             outside = "\n".join(rows[:lo - 1] + rows[places(t.ws, start_text, part)[0][1]:])
             there = [x.strip() for w in dict.fromkeys(re.findall(r"`(\w+)`|\b([a-z]\w*[A-Z]\w*)\b", mine)) for w in w if w for x in re.findall(rf"^[ \t]+(?:private )?va[lr] {w}\b.*", outside, re.M)[:1]]
             made = [x for x in there if x not in made] + made
@@ -918,7 +1009,7 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                 now = "\n".join(t.ws.read(step["file"]).split("\n")[lo - 1:end])
                 if not bad and (twice := [w for w in remade(now, theirs) if w not in remade(was, theirs)]):  # made at another place: on one line, code takes it out
                     had = was.split("\n")
-                    less = "\n".join(x for x in now.split("\n") if x in had or not (m := re.match(r"\s*(?:\w+ )*va[lr] (\w+)\b", x)) or m[1] not in twice or coder_kt.open_ends(x) != ("", ""))
+                    less = without_made(now, had, twice)
                     if less != now and not remade(less, twice):
                         t.put(step["file"], [(lo, lo + now.count("\n"), less)])
                         log.append({"tool": "Edit", "args": {"by": "code, made at another place"}, "told": "Taken out: " + ", ".join(twice)})
@@ -930,7 +1021,7 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                     t.put(step["file"], [(lo, lo + now.count("\n"), again)])
                     log.append({"tool": "Edit", "args": {"by": "code, made twice"}, "told": "Taken out: " + " / ".join(x.strip() for x in now.split("\n") if x not in again.split("\n"))})
                     now = again
-                if not bad and (same := as_it_was(was, now, step["change"])) != now:
+                if not bad and (same := miscopied(was, as_it_was(was, now, step["change"]), step["change"])) != now:
                     t.put(step["file"], [(lo, lo + now.count("\n"), same)])
                     log.append({"tool": "Edit", "args": {"by": "code, stays as it was"}, "told": "As it was: " + " / ".join(x.strip() for x in same.split("\n") if x not in now.split("\n"))})
                     now = same
@@ -938,7 +1029,7 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                     t.put(step["file"], [(lo, lo + now.count("\n"), same)])
                     log.append({"tool": "Edit", "args": {"by": "code, turned around for nothing"}, "told": "As it was: " + " / ".join(x.strip() for x in same.split("\n") if x not in now.split("\n"))})
                     now = same
-                if not bad and (less := unasked(was, now, mine)) != now:
+                if not bad and (less := unasked(was, copied(was, now, local, mine), mine)) != now:
                     t.put(step["file"], [(lo, lo + now.count("\n"), less)])
                     log.append({"tool": "Edit", "args": {"by": "code, not asked for"}, "told": "Taken out: " + " / ".join(x.strip() for x in now.split("\n") if x not in less.split("\n"))})
                     now = less
@@ -1041,6 +1132,12 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
     return bad
 
 
+def helps(t, step, shown):
+    """What a step gets to see next to its place: the code of the names it needs, the names of icons, and how the app writes such things."""
+    more = "\n" + draft.look_up(t.repo, step["also"]) + "\n" if step.get("also") else ""
+    return more + icons(t.repo, step["goal"] + " " + step.get("change", "")) + used(t.repo, step, shown)
+
+
 def telling(brief):
     """The places with the lines that do it, from the map: [(file, first, last)]. Of a long one only the part around those lines."""
     out = []
@@ -1053,7 +1150,7 @@ def telling(brief):
     return out[:3]
 
 
-def mend(t, llms, job, plan, first, said, log, near=()):
+def mend(t, llms, job, plan, first, said, log, near=(), think=2000):
     """The whole change is in, and something in the app is not right: the bigger model finds the reason and says what to change, then that is
     a step like the others. Returns what is still wrong, or ''."""
     at = [(s["file"], *coder_kt.whole(t.ws.read(s["file"]), lo, hi)) for s in job["steps"] for lo, hi in places(t.ws, first[s["file"]], s)]
@@ -1082,7 +1179,7 @@ def mend(t, llms, job, plan, first, said, log, near=()):
         never += [f"- {x} Not in any new line: {', '.join(ns)}" for x, names in missing(s.get("change", ""), fresh) if (ns := [n for n in names if n not in first[s["file"]] or re.fullmatch(r"[\d.]+\.dp", n)])]
     if never:
         said = said[:4000] + "\n\nThe plan names these, and the new code doesn't have them. That may be the reason:\n" + "\n".join(never[:4])
-    d = M.load(llms[-1]().chat([{"role": "user", "content": REPAIR.format(wish=job["wish"], plan="\n".join(f"{i}. {s['goal']} {s.get('change', '')}" for i, s in enumerate(job["steps"], 1)), said=said[:5000], code=code, others=", and others that run when he does this" if len(at) > changed else "")}], schema=REPAIR_SCHEMA, max_tokens=900, think=2000,
+    d = M.load(llms[-1]().chat([{"role": "user", "content": REPAIR.format(wish=job["wish"], plan="\n".join(f"{i}. {s['goal']} {s.get('change', '')}" for i, s in enumerate(job["steps"], 1)), said=said[:5000], code=code, others=", and others that run when he does this" if len(at) > changed else "")}], schema=REPAIR_SCHEMA, max_tokens=900, think=think,
                                role="reason", temperature=0.6, effort="low")["content"])
     if not isinstance(d, dict) or not 1 <= d.get("place", 0) <= len(at):
         return "Nobody found the reason."
@@ -1090,7 +1187,7 @@ def mend(t, llms, job, plan, first, said, log, near=()):
     step = {"goal": d["why"], "file": f, "lines": f"{lo}-{hi}", "change": d["change"]}
     more = used(t.repo, step, [(lo, hi)])
     ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]) + 1, plan=plan + f"\n{len(job['steps']) + 1}. Put right what is still wrong.", k=len(job["steps"]) + 1,
-                                    goal=d["why"], more=more, **{"todo": points(d["change"]), **here})
+                                    goal=d["why"], **{"more": more, "todo": points(d["change"]), **here})
     return one_step(t, llms, ask, log, step, t.ws.read(f), more, fixes=2)
 
 
@@ -1104,10 +1201,8 @@ def carry_out(job, t, llms, log, skip=False, enough=None):
     later = []
 
     def do(k, s, **how):
-        more = "\n" + draft.look_up(t.repo, s["also"]) + "\n" if s.get("also") else ""
-        more += icons(t.repo, s["goal"] + " " + s.get("change", ""))
-        more += used(t.repo, s, places(t.ws, first[s["file"]], s))
-        ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], more=more, **{"todo": points(s.get("change", "")), **here})
+        more = helps(t, s, places(t.ws, first[s["file"]], s))
+        ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]), plan=plan, k=k, goal=s["goal"], **{"more": more, "todo": points(s.get("change", "")), **here})
         return one_step(t, llms, ask, log, s, first[s["file"]], more, **how)
 
     for k, s in enumerate(job["steps"], 1):
@@ -1158,7 +1253,7 @@ def work(job, task, ws, start, llms, old, log, out, most=6, repairs=2):
                 best = (fine, ws.snapshot())
             if r == repairs:
                 break
-            if mend(t, llms, job, plan, first, said, log):
+            if mend(t, llms, job, plan, first, said, log, think=1000 * r):  # at first without long thinking: on the phone that takes minutes, and often the reason is plain
                 ws.restore(best[1])  # a repair that doesn't build is thrown away
         rec["diff"] = ws.diff()[:9000]
     if best[1]:
