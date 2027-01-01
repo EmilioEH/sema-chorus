@@ -132,7 +132,7 @@ def check(e, new, old):
             return None if same else f"{name} is {now}, it should be {e['is']}"
         a, b = _number(was), _number(now)
         if a is None or b is None:
-            return f"the app saved no {name}"
+            return f"the app saved nothing for {name}, so it did not change"
         way = e.get("now", "the same")
         fine = {"the same": abs(a - b) < 0.51, "more": b > a + 0.5, "less": b < a - 0.5}.get(way)
         return None if fine else f"{name} went from {a:g} to {b:g}, it should be {way}" + (" as before" if way == "the same" else " than before")
@@ -185,16 +185,22 @@ def closer(job, new, old):
     """When every test holds: what whoever wrote them may not have thought of. What should go like before has to do so the other way around too,
     a drag has to change something by more than a hair, and nothing that was there once is there twice. Returns what is odd as text, or ''.
     These are only signs: a version that is right by the tests stays right."""
-    turned, moved = [], []
+    turned, moved, slipped = [], [], []
     for t in job["tests"]:
         drags = [s for s in t.get("do") or [] if s.get("do") == "drag"]
         if len(drags) == 1 and any("like_before" in e for e in t["then"]):
             turned.append({**t, "name": f"{t.get('name') or 'The same'} (the other way around)", "do": [{**s, "dx": -s.get("dx", 0), "dy": -s.get("dy", 0)} if s is drags[0] else s for s in t["do"]], "then": [{"like_before": True}]})
         if drags and t["do"][-1] is drags[-1] and any(e.get("now") in ("more", "less") for e in t["then"]):
             moved.append(t)
-    got, wrong = app.play(new, [[]] + [_ways(t) for t in turned + moved], timeout=900)
+            d = drags[-1]
+            dx, dy = d.get("dx", 0), d.get("dy", 0)
+            if bool(dx) != bool(dy):  # no finger goes perfectly straight
+                slip = {**d, "dx": dx or round(abs(dy) / 3), "dy": dy or round(abs(dx) / 3)}
+                then = [e for e in t["then"] if "saved" in e and (f := e["saved"].rsplit(".", 1)[-1]) not in (("y", "h") if dx else ("x", "w"))]
+                slipped.append({**t, "name": f"{t.get('name') or 'The same'} (with a finger that slips a little)", "do": t["do"][:-1] + [slip], "then": then})
+    got, wrong = app.play(new, [[]] + [_ways(t) for t in turned + moved + slipped], timeout=900)
     was, _ = app.play(old, [[]] + [_ways(t) for t in turned], timeout=900)
-    if wrong or len(got) != 1 + len(turned) + len(moved) or len(was) != 1 + len(turned):
+    if wrong or len(got) != 1 + len(turned) + len(moved) + len(slipped) or len(was) != 1 + len(turned):
         return ""
     out, before, now = [], _labels(was[0][0]), _labels(got[0][0])
     twice = [k for k, n in before.items() if n == 1 and now.get(k, 0) > 1]
@@ -203,6 +209,9 @@ def closer(job, new, old):
     say = lambda t, bad: out.append(f"- {t.get('name') or 'A test'}\n  How: {' > '.join(app.step_words(s) for s in t['do'])}\n" + "\n".join(f"  Wrong: {b}" for b in bad))
     for t, shots, o in zip(turned, got[1:], was[1:]):
         if all(x.get("ok", True) for x in o) and (bad := [b for e in t["then"] if (b := check(e, shots, o))]):
+            say(t, bad)
+    for t, shots in zip(slipped, got[1 + len(turned) + len(moved):]):
+        if bad := [b for e in t["then"] if (b := check(e, shots, shots))]:
             say(t, bad)
     for t, shots in zip(moved, got[1 + len(turned):]):
         bad, d = [], t["do"][-1]

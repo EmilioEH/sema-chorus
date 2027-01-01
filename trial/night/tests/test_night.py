@@ -1014,6 +1014,7 @@ class PlannedTest(unittest.TestCase):
         self.assertIn("A sticky (the other way around)", odd)
         self.assertIn("t1.w went only from 150 to 149, and the finger went 30 far", odd)
         self.assertEqual(-40, played[0][1][1][0]["dx"])
+        self.assertEqual((-30, 10), tuple(played[0][1][3][1][k] for k in ("dx", "dy")))
 
     def test_the_same_line_twice_goes_once(self):
         from night import planned
