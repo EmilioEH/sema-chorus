@@ -35,6 +35,8 @@ class Model:
         kwargs = dict(self.cfg.get("kwargs") or {})
         if not think:
             kwargs.update(enable_thinking=False)
+            if self.cfg.get("keep_effort"):  # Qwen4's own form refuses "no thinking" next to an effort
+                kwargs.pop("reasoning_effort", None)
         if effort and "reasoning_effort" in kwargs and not self.cfg.get("keep_effort"):
             kwargs["reasoning_effort"] = effort
         self.calls += 1
