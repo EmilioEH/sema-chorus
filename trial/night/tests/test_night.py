@@ -1023,6 +1023,13 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual([["B"], ["} else {", "x = 1"]], [n for _, n in got])
         self.assertEqual([((2, 2, "b\nc"), [])], planned.pieces("a\nb\nc", "a\nc"))
 
+    def test_a_function_from_further_down_isnt_made_again(self):
+        from night import planned
+        was = "    val a = 1\n    val half = 2"
+        now = "    val a = 1 + x\n    val half = 2\n\n    @Composable\n    fun Rail() {\n        Style(\n            a = a,\n        )\n    }"
+        self.assertEqual("    val a = 1 + x\n    val half = 2", planned.again_made(was, now, "    @Composable\n    fun Rail() {\n    }\n"))
+        self.assertEqual(now, planned.again_made(was, now, "    fun Other() {\n    }\n"))
+
     def test_the_same_line_twice_goes_once(self):
         from night import planned
         class T:
