@@ -819,9 +819,28 @@ def put_back(was, now, gone):
     return "\n".join(new)
 
 
+def no_second_fun(was, now, outside):
+    """The new place without functions that stand somewhere else in the file already: the model went on writing what it knows comes later."""
+    rows, old, i = now.split("\n"), {x.strip() for x in was.split("\n")}, 0
+    while i < len(rows):
+        m = re.match(r"\s*(?:@\w+ )*(?:(?:private|internal|public|override|inline|suspend) )*fun (?:<[^>]*> )?(\w+)\s*\(", rows[i])
+        if m and not re.search(rf"\bfun (?:<[^>]*> )?{m[1]}\s*\(", was) and re.search(rf"^[ \t]*(?:\w+ )*fun (?:<[^>]*> )?{m[1]}\s*\(", outside, re.M):
+            end = next((j for j in range(i, len(rows)) if coder_kt.open_ends("\n".join(rows[i:j + 1])) == ("", "") and ("{" in "\n".join(rows[i:j + 1]) or "=" in rows[j])), None)
+            if end is not None:
+                while i and re.match(r"\s*(@\w+|//|/\*|\*)", rows[i - 1]) and rows[i - 1].strip() not in old:
+                    i -= 1
+                del rows[i:end + 1]
+                while i and i <= len(rows) and not rows[i - 1].strip():
+                    del rows[i - 1]
+                    i -= 1
+                continue
+        i += 1
+    return "\n".join(rows)
+
+
 def again_made(was, now, outside, made=()):
     """The new place without lines that make a value that the file makes elsewhere, in the same depth or less: the model wrote it because it didn't see it."""
-    out, rows, known = [], now.split("\n"), {x.strip() for x in made} - {x.strip() for x in was.split("\n")}
+    out, rows, known = [], no_second_fun(was, now, outside).split("\n"), {x.strip() for x in made} - {x.strip() for x in was.split("\n")}
     while rows and (not rows[0].strip() or rows[0].strip() in known) and any(r.strip() in known for r in rows):  # it began with the lines it was only shown
         rows.pop(0)
     for line in rows:
