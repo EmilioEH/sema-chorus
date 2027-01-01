@@ -196,6 +196,14 @@ class PlainSentences(unittest.TestCase):
         new = planned.only_new(t, {"file": "f", "lines": "2-3"}, planned.points(said), 2, 3)
         self.assertEqual((new["lines"], new["dent"]), ("4-4", "    "))
 
+    def test_slips_and_only_the_function_that_was_asked_for(self):
+        from night import planned
+        code = "fun tapped(x: Float) {\n    when {\n        a -> return\n        else {\n            close()\n        }\n    }\n}\nModifier.clickable { tapped(1f) }"
+        fine = planned.slips(code)
+        self.assertIn("else -> {", fine); self.assertNotIn("clickable", fine)
+        self.assertEqual(planned.slips("Row(\n    Modifier.size(3.dp)\n)"), "Row(\n    Modifier.size(3.dp)\n)")
+        self.assertEqual(planned.only_made("fun tapped(x: Float) {\n    close()\n}\nBox(y) {\n}", "Add a local function fun tapped(x: Float)."), "fun tapped(x: Float) {\n    close()\n}")
+
     def test_work_out_is_something_to_do_and_leave_alone_is_not(self):
         from night import planned
         self.assertFalse(planned.idle("1. In nudge, work out v from the number, then the same coerceIn as now."))

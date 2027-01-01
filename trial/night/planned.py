@@ -211,6 +211,30 @@ def built_again(was, now, outside):
     return "\n".join(out)
 
 
+def slips(code):
+    """Small slips that are never right: "else {" in a when, and a Modifier that stands on its own and belongs to nothing."""
+    rows, out = code.split("\n"), []
+    for i, r in enumerate(rows):
+        last = next((x.strip() for x in reversed(out) if x.strip()), "")
+        if re.fullmatch(r"\s*else \{\s*", r) and " -> " in last and not last.endswith("{"):
+            r = r.replace("else {", "else -> {")
+        if re.match(r"\s*Modifier\.\w+.*\S$", r) and (not last or last == "}") and coder_kt.open_ends(r) == ("", "") and any(x.strip() for x in rows[:i]) and not (rows[i + 1:] and rows[i + 1].strip().startswith((".", ")", ","))):
+            continue
+        out.append(r)
+    return "\n".join(out)
+
+
+def only_made(code, change):
+    """New lines for "add a function X": just that function, when nothing else that the step names is lost with the rest."""
+    names = re.findall(r"\badd (?:a |an |the |one )?(?:\w+ ){0,3}function `?(?:private )?(?:fun )?(\w+)\(", change, re.I)
+    rows = code.split("\n")
+    got = [next((d for d in coder_kt.declarations(textwrap.dedent(code)) if d["kind"] == "fun" and d["name"] == n), None) for n in names]
+    if not names or not all(got):
+        return code
+    less = "\n\n".join("\n".join(rows[d["start"] - 1:d["end"]]) for d in got)
+    return less if coder_kt.open_ends(less) == ("", "") and not [n for n in missing(change, less) if n not in missing(change, code)] else code
+
+
 def same_head(was, now, mine):
     """The line that begins a function stays as it was when nobody asked for other parameters."""
     if re.search(r"\b(parameters?|returns?|rename|type)\b", mine.split("\nGood to know:")[0], re.I):
@@ -377,6 +401,9 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         answer = "only your new lines, in one ```kotlin block. Don't write any line again that stands there already, not above them and not below them"
     r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=min(4500, int(len(where) / 2.5) + 1200), think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
     code = [re.sub(r"[ \t]*// <- your new lines.*", "", c) for c in fenced(r["content"])]
+    code = [slips(c) for c in code]
+    if step.get("insert") and len(code) == 1:
+        code = [only_made(code[0], step["change"])]
     if r["finish"] == "length":
         return "It was much too long. Write only what was asked for, no imports and nothing of the rest of the file."
     if r["finish"] == "loop" or not code:
