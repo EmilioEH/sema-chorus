@@ -73,8 +73,9 @@ def _number(v):
 
 
 def _boxes(shots):
-    """The boxes that are drawn at the end and weren't when it started."""
-    return [l.removeprefix("a box is drawn around ") for l in app.drawn_changes(shots[0], shots[-1]) if l.startswith("a box is drawn around ")]
+    """The boxes that are drawn at the end and weren't when it started. After unfolding the picture has another size, so the start is the first look of that size."""
+    first = next(s for s in shots if s.get("width") == shots[-1].get("width"))
+    return [l.removeprefix("a box is drawn around ") for l in app.drawn_changes(first, shots[-1]) if l.startswith("a box is drawn around ")]
 
 
 def _unlike(new, old):

@@ -120,6 +120,15 @@ class OneLine(unittest.TestCase):
         self.assertTrue(said("around 673"))
 
 
+class Unfolded(unittest.TestCase):
+    def test_a_box_is_looked_for_from_the_first_look_of_the_same_size(self):
+        from unittest import mock
+        from night import jobs
+        shots = [{"width": 416}, {"width": 711, "n": 1}, {"width": 711, "n": 2}]
+        with mock.patch.object(jobs.app, "drawn_changes", side_effect=lambda a, b: ["a box is drawn around s1 and p1 together"] if a["width"] == b["width"] else []):
+            self.assertEqual(jobs._boxes(shots), ["s1 and p1 together"])
+
+
 class Commas(unittest.TestCase):
     def test_a_comma_too_much_at_the_end_does_not_stop_an_edit(self):
         t = coder.Try({"request": "x"}, project(), None, [])
