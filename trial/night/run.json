@@ -1,17 +1,14 @@
 {
-  "name": "step1-qwen9",
-  "parallel": 3,
+  "name": "closed-no",
+  "parallel": 2,
   "options": {
     "series": true,
-    "rounds": 3,
+    "rounds": 0,
     "checker": "qwen",
-    "past": true,
-    "atlas": true,
-    "drafts": 3,
-    "plan": true,
     "limit": 22000,
-    "try_minutes": 100,
-    "tries": 1
+    "try_minutes": 180,
+    "tries": 1,
+    "job": "night/planned_jobs/map-pill.json"
   },
   "parts": [
     {
@@ -19,32 +16,10 @@
         "qwen"
       ],
       "tasks": [
-        "cudo-frame-fill"
+        "cudo-map-pill"
       ],
-      "minutes": 320,
-      "first_seed": 1,
-      "jobs": 1
-    },
-    {
-      "models": [
-        "qwen"
-      ],
-      "tasks": [
-        "cudo-font-search"
-      ],
-      "minutes": 320,
-      "first_seed": 1,
-      "jobs": 1
-    },
-    {
-      "models": [
-        "qwen"
-      ],
-      "tasks": [
-        "cudo-double-line"
-      ],
-      "minutes": 320,
-      "first_seed": 1,
+      "minutes": 200,
+      "first_seed": 7,
       "jobs": 1
     }
   ]
