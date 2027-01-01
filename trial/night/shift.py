@@ -1,6 +1,7 @@
 """What a GitHub job runs: starts the model it needs, one at a time like the phone, and works until the time is up."""
 import json
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -25,6 +26,14 @@ class Server:
         self.stop()
         m = self.models[name]
         log = open(f"server-{name}.log", "a")
+        for _ in range(60):  # right after the app was closed the old one may still be letting go of its place
+            with socket.socket() as door:
+                door.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                try:
+                    door.bind(("127.0.0.1", PORT))
+                    break
+                except OSError:
+                    time.sleep(1)
         self.proc = subprocess.Popen([self.binary, "-m", os.path.join(self.folder, m["file"]), "--host", "127.0.0.1", "--port", str(PORT), "-c", str(ctx),
                                       "-np", "1", "-t", os.environ.get("NIGHT_THREADS", "4"), "--jinja", "--reasoning-format", "deepseek", "--no-mmproj", "--cache-ram", "0", "--ctx-checkpoints", "4", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", *m.get("args", "").split()], stdout=log, stderr=log)
         for _ in range(300):
