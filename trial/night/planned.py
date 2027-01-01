@@ -934,6 +934,12 @@ def only_new(t, step, said, lo):
     return {**step, "insert": True, "lines": f"{spot[0]}-{spot[0]}", "dent": spot[1], "show": min(60, max(12, spot[0] - lo)), "change": " ".join(work), "all": step.get("change", "")} if spot and spot[0] >= lo else None
 
 
+def fresh_all(base, now):
+    """The lines that came new, also when the same line stands somewhere else already."""
+    old, rows = base.split("\n"), now.split("\n")
+    return [x for tag, _, _, a, b in difflib.SequenceMatcher(None, old, rows, autojunk=False).get_opcodes() if tag in ("insert", "replace") for x in rows[a:b]]
+
+
 def put_new(t, me, ask, new, log, note="", theirs=()):
     """Has the new lines written and puts them in. Returns what is wrong, or ''."""
     base, here, wrong, bad = t.ws.read(new["file"]), t.ws.snapshot(), note, ""
@@ -949,6 +955,7 @@ def put_new(t, me, ask, new, log, note="", theirs=()):
                 continue
             twice = [w for w in remade(fresh, theirs)]
             again = [w for w in re.findall(r'"([^"\n]{3,})"', fresh) if w in had and w.lower() not in (new["change"] + " " + new["goal"]).lower()]
+            doubled = [x.strip() for x in fresh_all(base, t.ws.read(new["file"])) if re.search(r'contentDescription = "[^"]{3,}"', x) and any(x.strip() == o.strip() for o in old)]
             no = forbidden(new.get("all", new["change"]), fresh, base)
             for w in no:  # such a line of a modifier can go by itself
                 now = t.ws.read(new["file"]).split("\n")
@@ -957,10 +964,10 @@ def put_new(t, me, ask, new, log, note="", theirs=()):
                     log.append({"tool": "Edit", "args": {"by": "code, not to be used"}, "told": f"Taken out: {w}"})
                     fresh = "\n".join(x for x in t.ws.read(new["file"]).split("\n") if x not in old and not x.startswith("import "))
             no = forbidden(new.get("all", new["change"]), fresh, base)
-            if not twice and not again and not no or go == 2 and not twice:
+            if not doubled and (not twice and not again and not no or go == 2 and not twice):
                 return ""
             t.ws.restore(here)
-            bad = f"The step says not to use {', '.join(no)}, and it is in there." if no else f"It makes {', '.join(twice)}. That is done at another place, leave it out here." if twice else \
+            bad = f"The step says not to use {', '.join(no)}, and it is in there." if no else f"These lines stand there already, and it writes them once more: {' / '.join(doubled[:3])}. Write only what is new, nothing around it." if doubled else f"It makes {', '.join(twice)}. That is done at another place, leave it out here." if twice else \
                 f"It writes {', '.join(chr(34) + w + chr(34) for w in dict.fromkeys(again))} once more, but that stands there already. Write only what is new."
         wrong = note + f"\n\nAn earlier answer could not be used. {bad[:1500]}"
     t.ws.restore(here)
@@ -1232,7 +1239,7 @@ def work(job, task, ws, start, llms, old, log, out, most=6, repairs=2):
         ws.restore(start)
         rec = {"n": n + 1, "steps": "", "tests": []}
         out["rounds"].append(rec)
-        t = coder.Try(task, ws, None, log, old=old)
+        t, good = coder.Try(task, ws, None, log, old=old), None
         stuck, first, plan = carry_out(job, t, llms, log)
         rec["steps"] = stuck or "done"
         for r in range(repairs + 1):
@@ -1244,11 +1251,24 @@ def work(job, task, ws, start, llms, old, log, out, most=6, repairs=2):
                 if passed:
                     log.append({"tool": "job tests", "args": {"hold": fine, "of": all_}, "told": "all hold"})
                     rec["tests"].append([fine, all_, ""])
-                    out["works"] = True
-                    return True
+                    odd = jobs.closer(job, ws.work, old) if r < repairs else ""
+                    log.append({"tool": "closer look", "args": {}, "told": odd or "nothing odd"})
+                    if not odd:
+                        out["works"] = True
+                        return True
+                    good = ws.snapshot()
+                    if mend(t, llms, job, plan, first, odd, log, think=1000 * r):
+                        ws.restore(good)
+                        out["works"], out["odd"] = True, odd[:1500]
+                        return True
+                    continue
                 said = report[:3000]
             log.append({"tool": "job tests", "args": {"hold": fine, "of": all_}, "told": said})
             rec["tests"].append([fine, all_, said[:2000]])
+            if good:  # what should have made it better made it worse
+                ws.restore(good)
+                out["works"], out["odd"] = True, odd[:1500]
+                return True
             if fine > best[0]:
                 best = (fine, ws.snapshot())
             if r == repairs:

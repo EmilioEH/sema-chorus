@@ -171,3 +171,47 @@ def run(job, new, old):
         else:
             fine += 1
     return fine, len(tests), "\n".join(out)
+
+
+def _labels(shot):
+    out = {}
+    for n in shot.get("screen", []):
+        if n.get("desc") and n["desc"] != "Board":
+            out[n["desc"]] = out.get(n["desc"], 0) + 1
+    return out
+
+
+def closer(job, new, old):
+    """When every test holds: what whoever wrote them may not have thought of. What should go like before has to do so the other way around too,
+    a drag has to change something by more than a hair, and nothing that was there once is there twice. Returns what is odd as text, or ''.
+    These are only signs: a version that is right by the tests stays right."""
+    turned, moved = [], []
+    for t in job["tests"]:
+        drags = [s for s in t.get("do") or [] if s.get("do") == "drag"]
+        if len(drags) == 1 and any("like_before" in e for e in t["then"]):
+            turned.append({**t, "name": f"{t.get('name') or 'The same'} (the other way around)", "do": [{**s, "dx": -s.get("dx", 0), "dy": -s.get("dy", 0)} if s is drags[0] else s for s in t["do"]], "then": [{"like_before": True}]})
+        if drags and t["do"][-1] is drags[-1] and any(e.get("now") in ("more", "less") for e in t["then"]):
+            moved.append(t)
+    got, wrong = app.play(new, [[]] + [_ways(t) for t in turned + moved], timeout=900)
+    was, _ = app.play(old, [[]] + [_ways(t) for t in turned], timeout=900)
+    if wrong or len(got) != 1 + len(turned) + len(moved) or len(was) != 1 + len(turned):
+        return ""
+    out, before, now = [], _labels(was[0][0]), _labels(got[0][0])
+    twice = [k for k, n in before.items() if n == 1 and now.get(k, 0) > 1]
+    if twice:
+        out.append("- When the app opens\n" + "\n".join(f"  Wrong: {k!r} is on the screen {now[k]} times, and before it was there once" for k in twice[:4]))
+    say = lambda t, bad: out.append(f"- {t.get('name') or 'A test'}\n  How: {' > '.join(app.step_words(s) for s in t['do'])}\n" + "\n".join(f"  Wrong: {b}" for b in bad))
+    for t, shots, o in zip(turned, got[1:], was[1:]):
+        if all(x.get("ok", True) for x in o) and (bad := [b for e in t["then"] if (b := check(e, shots, o))]):
+            say(t, bad)
+    for t, shots in zip(moved, got[1 + len(turned):]):
+        bad, d = [], t["do"][-1]
+        for e in t["then"]:
+            far = abs(d.get("dx" if e.get("saved", "").rsplit(".", 1)[-1] in ("x", "w") else "dy", 0)) if e.get("saved", "").rsplit(".", 1)[-1] in ("x", "y", "w", "h") else 0
+            if e.get("now") in ("more", "less") and far >= 20 and len(shots) > 1:
+                a, b = _number(_value(shots[-2], e["saved"])), _number(_value(shots[-1], e["saved"]))
+                if a is not None and b is not None and abs(a - b) < far / 5:
+                    bad.append(f"{e['saved']} went only from {a:g} to {b:g}, and the finger went {far:g} far")
+        if bad:
+            say(t, bad)
+    return "\n".join(out)
