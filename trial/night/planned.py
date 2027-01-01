@@ -290,8 +290,11 @@ def bare(code, above, below, old):
         return "\n".join(out).strip("\n")
 
     less, whole = without(lambda run: True), lambda c: coder_kt.open_ends(c) == ("", "")
-    if whole(code) and not whole(less):  # the "}" lines in a new function look like those around it, but they are its own
-        less = without(lambda run: whole("\n".join(run)) and any(re.search(r"\w", r) for r in run))
+    if less != code and not whole(less) and whole(old):  # the "}" lines in a new function look like those around it, but they are its own
+        ends = lambda run: code.strip("\n").startswith("\n".join(run).strip("\n")) or code.strip("\n").endswith("\n".join(run).strip("\n"))
+        for fits in (ends, lambda run: whole("\n".join(run)) and any(re.search(r"\w", r) for r in run)):
+            if whole(some := without(fits)):
+                return some
     return less
 
 
@@ -979,16 +982,19 @@ def unasked(was, now, mine):
     return now
 
 
-def only_new(t, step, said, lo):
+def only_new(t, step, said, lo, hi=None):
     """When all that is to do at a place is new lines at one spot, that spot is known: the model writes only the new lines, and nothing that
     stands there can get lost or come twice. said: the points. lo: the first line of the place. Returns the step for that, or None."""
     work = [re.sub(r"^\d+\. ", "", x) for x in said.split("\nGood to know:")[0].split("\n") if x.strip() and not idle(x)]
     changes = r"\b(instead|replace|change|rename|move|swap|take out|take away|remove|delete|no longer|wrap)\b|\bmake `?\w+`? (?:a|an|the|start|read)\b"
     talk = [x for x in work if re.search(r"\bcomment\b", x, re.I) and not re.search(r"\b(and|then)\b", x)]  # a comment that says more is nice to have, and not a new line here
     work = [x for x in work if x not in talk]
-    if not work or any(re.search(changes, re.sub(r"\bchange nothing else\b[^.]*", "", x, flags=re.I), re.I) for x in work):
+    if not work or any(re.search(changes, re.sub(r"\bchange nothing else\b[^.]*|\b(?:doesn't|don't|does not|do not) (?:change|move|replace|remove)\b[^.,;]*", "", x, flags=re.I), re.I) for x in work):
         return None
     spot = written.below(t.ws.read(step["file"]), work[0])
+    if not spot and hi and hi - lo < 12 and re.match(r"(?:right |directly |just )?(?:after|below|under|behind) (?:the|these|those) [^,]*\blines?\b[^,]*, (?:add|put|write|insert)\b", work[0], re.I):
+        rows = t.ws.read(step["file"]).split("\n")  # "Right after the three BackHandler lines, add ...": the place is what it names
+        spot = (hi + 1, re.match(r"\s*", rows[lo - 1])[0]) if hi < len(rows) and coder_kt.open_ends("\n".join(rows[lo - 1:hi])) == ("", "") else None
     return {**step, "insert": True, "lines": f"{spot[0]}-{spot[0]}", "dent": spot[1], "show": min(60, max(12, spot[0] - lo)), "change": " ".join(work), "all": step.get("change", "")} if spot and spot[0] >= lo else None
 
 
@@ -1167,7 +1173,7 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
         whole_ask, ready = ask, "\n\nDone already, so don't make it again, just use it: " + ", ".join(f"`{x.rstrip(',')}`" for x in step["made"][-8:]) + "."
         ask = lambda **k: whole_ask(**{**k, "todo": (k.get("todo") or points(step["change"])) + ("" if "Made already, outside" in (k.get("todo") or "") else ready)})
     here = places(t.ws, start_text, step)
-    new = only_new(t, step, points(step["change"]), here[0][0]) if len(here) == 1 and not step.get("insert") and step.get("change", "").strip() else None
+    new = only_new(t, step, points(step["change"]), *here[0]) if len(here) == 1 and not step.get("insert") and step.get("change", "").strip() else None
     if new:
         for _ in range(2):
             if not put_new(t, llms[-1](), lambda **k: ask(**{"todo": points(step["change"]), **k}), new, log, note):

@@ -175,6 +175,14 @@ class PlainSentences(unittest.TestCase):
         self.assertEqual(planned.bare(code, ["        open = false", "    }", "}"], [""], "BackHandler(b)"), code)
         self.assertEqual(planned.bare("val a = 1\nval b = 2\nval c = 3", ["val a = 1", "val b = 2"], [""], "val d = 4"), "val c = 3")
 
+    def test_new_lines_may_follow_the_whole_place(self):
+        import types
+        from night import planned
+        t = types.SimpleNamespace(ws=types.SimpleNamespace(read=lambda f: "a()\n    Back(x)\n    Back(y)\n\n    b()"))
+        said = "1. Right after the two Back lines, add a local function fun tapped(). 2. It doesn't change what is picked, and the Back lines stay."
+        new = planned.only_new(t, {"file": "f", "lines": "2-3"}, planned.points(said), 2, 3)
+        self.assertEqual((new["lines"], new["dent"]), ("4-4", "    "))
+
     def test_work_out_is_something_to_do_and_leave_alone_is_not(self):
         from night import planned
         self.assertFalse(planned.idle("1. In nudge, work out v from the number, then the same coerceIn as now."))
