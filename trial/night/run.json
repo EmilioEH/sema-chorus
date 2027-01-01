@@ -1,6 +1,6 @@
 {
-  "name": "planned-score",
-  "parallel": 1,
+  "name": "planned-score-2",
+  "parallel": 2,
   "options": {
     "series": true,
     "rounds": 0,
@@ -15,13 +15,27 @@
         "qwen"
       ],
       "tasks": [
-        "cudo-menu-group"
+        "cudo-step-by-one"
       ],
       "minutes": 300,
       "first_seed": 1,
       "jobs": 1,
       "options": {
-        "job": "night/planned_jobs/menu-group.json"
+        "job": "night/planned_jobs/step-by-one.json"
+      }
+    },
+    {
+      "models": [
+        "qwen"
+      ],
+      "tasks": [
+        "cudo-tap-closes"
+      ],
+      "minutes": 300,
+      "first_seed": 1,
+      "jobs": 1,
+      "options": {
+        "job": "night/planned_jobs/tap-closes.json"
       }
     }
   ]
