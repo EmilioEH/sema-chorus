@@ -135,9 +135,11 @@ class Cut(unittest.TestCase):
         from night import jobs
         with tempfile.TemporaryDirectory() as d:
             f = pathlib.Path(d) / "app/src/main/A.kt"; f.parent.mkdir(parents=True); f.write_text('Text("A long hint")')
-            self.assertTrue(jobs._always("A long hint", [{"screen": [{"text": "Other"}]}], d))
-            self.assertFalse(jobs._always("A long hint", [{"screen": [{"text": "A long hint"}]}], d))
-            self.assertFalse(jobs._always("A new hint", [{"screen": []}], d))
+            at = lambda text, w: [{"screen": [{"text": text, "w": w}]}]
+            self.assertTrue(jobs._always("A long hint", at("A long hint", 300), at("Other", 9), d))
+            self.assertTrue(jobs._always("A long hint", at("A long hint", 300), at("A long hint", 280), d))
+            self.assertFalse(jobs._always("A long hint", at("A long hint", 200), at("A long hint", 280), d))
+            self.assertFalse(jobs._always("A new hint", at("A new hint", 200), at("Other", 9), d))
 
 
 class PlainSentences(unittest.TestCase):

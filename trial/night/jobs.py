@@ -152,10 +152,13 @@ def check(e, new, old):
     return "this line of the test can't be read"
 
 
-def _always(text, shots, old):
-    """Words of the old app that it doesn't show after the same steps: that they don't fit says nothing about the change."""
-    if any(text in (n.get("text") or "", n.get("desc") or "") for s in shots for n in s.get("screen") or []):
-        return False
+def _always(text, new, shots, old):
+    """Words of the old app that don't fit are only a fault when there was more room for them after the same steps. With a panel closed they may
+    stand in another place and never have fitted there."""
+    wide = lambda ss: [n["w"] for s in ss for n in s.get("screen") or [] if text in (n.get("text"), n.get("desc"))]
+    here, there = wide(new[-1:]), wide(shots[-1:])
+    if here and there:
+        return min(here) >= min(there)
     return any(json.dumps(text, ensure_ascii=False) in f.read_text(errors="replace") for f in pathlib.Path(old).glob("app/src/main/**/*.kt"))
 
 
@@ -174,7 +177,7 @@ def run(job, new, old):
         bad = [lost["note"]] if lost else [w for e in t["then"] if (w := check(e, shots, was.get(i, shots)))]
         if not lost:
             bad += [f"the words {c['text']!r} don't fit, he only reads {c['seen']!r}" for c in shots[-1].get("cut") or []
-                    if c["text"] not in {b["text"] for o in was.get(i) or [] for b in o.get("cut") or []} and not _always(c["text"], was.get(i) or [], old)][:2]  # not his change when it was so before
+                    if c["text"] not in {b["text"] for o in was.get(i) or [] for b in o.get("cut") or []} and not _always(c["text"], shots, was.get(i) or [], old)][:2]  # not his change when it was so before
         if bad:
             out.append(f"- {t.get('name') or way}\n  How: {way}\n" + "\n".join(f"  Wrong: {b}" for b in bad))
         else:
