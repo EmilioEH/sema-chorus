@@ -621,6 +621,7 @@ def by_name(said, code, got):
 def idle(line):
     """A point that only says what stays or what is there: good to know, nothing to do."""
     doing = r"\b(build|make|makes|add|adds|put|puts|take|remove|change|give|set|sets|pass|call|calls|write|move|replace|show|shows|use|turn|rename|work out|works out|compute|calculate|round|draw|draws|save|saves|hide|hides|remember)\b"
+    line = re.sub(r"(?<!don't )(?<!not )\bleave out\b", "remove", line, flags=re.I)
     if re.match(r"(?:\d+\. )?(?:Leave (?!out\b)|Keep\b|Nothing else\b)", line, re.I) and not re.search(r"\b(?:but|and|then) (?:\w+ )?" + doing, line, re.I):
         return True
     rest = re.sub(r"\b(?:don't|do not|never|without|nothing)\b[^,;.]*", "", line, flags=re.I)
