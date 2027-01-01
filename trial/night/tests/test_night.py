@@ -1046,6 +1046,10 @@ class PlannedTest(unittest.TestCase):
         self.assertTrue(planned.set_later(t, {"file": "x/A.kt"}, "e: x/A.kt:3:9 'val' cannot be reassigned.", []))
         self.assertEqual([(2, 2, "    var open by remember { mutableStateOf(false) }")], t.edits)
         self.assertFalse(planned.set_later(t, {"file": "x/A.kt"}, "e: x/A.kt:3:9 Unresolved reference 'open'.", []))
+        T.text = "fun a() {\n    val titles = all.map { it.title }\n    if (x) {\n        titles += STOP\n    }\n}"
+        self.assertTrue(planned.set_later(t, {"file": "x/A.kt"}, "e: x/A.kt:4:9 'val' cannot be reassigned.", []))
+        self.assertEqual([(2, 2, "    var titles = all.map { it.title }")], t.edits)
+        self.assertTrue(planned.lazy("Box {\n    // existing icon rendering logic here\n}", ""))
 
     def test_a_condition_that_is_gone_is_told(self):
         from night import planned

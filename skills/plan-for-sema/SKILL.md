@@ -55,6 +55,7 @@ Sema is a pair of small AI models that run on a phone. They cost nothing to use,
 - Say where in words that code can find: "Under X", "Where X is made", "Where MyRail is called", "In MapPill, ...".
 - With several places, begin the sentence with the place: "In MapPill, ...". One sentence for one place.
 - Name things exactly: the function, the setting's key, the icon, the color. If the app has done the same kind of thing before, point there with `also` and say "do it like X".
+- When something is taken out, say what stands there afterwards, not only what goes: "the branch is only `font = fontSize`", not "take the scaling out".
 - Say what must stay. Say it when a size must not be fixed or must not fill the screen.
 - Imports are added by themselves. Never mention them.
 
@@ -80,7 +81,7 @@ Sema is a pair of small AI models that run on a phone. They cost nothing to use,
 2. that it does its job, and that there is a way back,
 3. on the small and on the big screen,
 4. if he said remember or stay: the same after `reopen`,
-5. one `like_before` for the closest thing that must not change.
+5. one `like_before` for the closest thing that must not change. When your step touches a piece of code with a branch for each kind (`if`, `when`), test one other kind too, pulled bigger and pushed smaller. Small models like to add an `else` there.
 
 ## Two real cases
 
