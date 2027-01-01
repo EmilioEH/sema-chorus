@@ -31,7 +31,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
-class FreshBHiddenTest {
+class FreshAHiddenTest {
     @get:Rule val compose = createComposeRule()
     private var saved: List<Item> = emptyList()
 
@@ -59,59 +59,26 @@ class FreshBHiddenTest {
         try { compose.waitUntil(5_000) { ok() } } catch (e: Throwable) { throw AssertionError(what + ". Saved: " + saved, e) }
     }
 
-    private fun openPanel() {
-        tap("Style, arrange and align")
-        val folded = SemanticsMatcher("folded section") { n ->
-            n.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.startsWith("Open ") && it.endsWith(" section") } == true
-        }
-        repeat(12) {
-            if (compose.onAllNodes(folded).fetchSemanticsNodes().isEmpty()) return
-            compose.onAllNodes(folded)[0].performClick()
-            compose.waitForIdle()
-        }
+    private val two = listOf(Item("b1", ItemKind.Box, 100f, 120f, 80f, 80f), Item("b2", ItemKind.Box, 220f, 120f, 80f, 80f))
+    private fun grouped() = find("b1").group.isNotEmpty() && find("b1").group == find("b2").group
+
+    private fun groupFromMenu() {
+        board(two, listOf("b1", "b2"))
+        menu()
+        assertTrue("Group is not in the menu for picked items", shows("Group"))
+        tap("Group")
+        until("Group did not put both items in one group") { grouped() }
     }
 
-    private fun step(d: String) {
-        val n = compose.onNodeWithContentDescription(d)
-        runCatching { n.performScrollTo() }
-        n.performClick()
-        compose.waitForIdle()
-    }
+    @Config(qualifiers = COVER) @Test fun groupFromTheMenuCover() = groupFromMenu()
+    @Config(qualifiers = INNER) @Test fun groupFromTheMenuInner() = groupFromMenu()
 
-    private fun changes(name: String, by: Float, get: (Item) -> Float) {
-        val before = get(find("i"))
-        step((if (by > 0) "More " else "Less ") + name)
-        until("$name did not change by $by from $before") { kotlin.math.abs(get(find("i")) - before - by) < 0.01f }
-    }
-
-    private val theBox = Item("i", ItemKind.Box, 210f, 133f, 123f, 87f)
-
-    private fun sizes() {
-        board(listOf(theBox), listOf("i"))
-        openPanel()
-        changes("width", 1f) { it.w }
-        changes("width", 1f) { it.w }
-        changes("height", -1f) { it.h }
-    }
-
-    @Config(qualifiers = INNER) @Test fun sizeStepsByOneInner() = sizes()
-    @Config(qualifiers = COVER) @Test fun sizeStepsByOneCover() = sizes()
-
-    @Config(qualifiers = INNER) @Test fun placeAndAngleStepByOne() {
-        // The left edge sits at 149 and the top at 90, whole numbers.
-        board(listOf(theBox.copy(x = 210f, w = 122f, y = 133f, h = 86f)), listOf("i"))
-        openPanel()
-        changes("left", 1f) { it.x - it.w / 2f }
-        changes("top", -1f) { it.y - it.h / 2f }
-        changes("angle", 1f) { it.rotation }
-    }
-
-    @Config(qualifiers = INNER) @Test fun textSizeStepsByOne() {
-        board(listOf(Item("i", ItemKind.Text, 210f, 133f, 200f, 40f, text = "Hello", fontSize = 20f)), listOf("i"))
-        openPanel()
-        changes("text size", 1f) { it.fontSize }
-        changes("text size", -1f) { it.fontSize }
-        changes("text size", -1f) { it.fontSize }
+    @Config(qualifiers = COVER) @Test fun aGroupCanBeTakenApartFromTheMenu() {
+        board(two.map { it.copy(group = "g") }, listOf("b1", "b2"))
+        menu()
+        assertTrue("Ungroup is not in the menu for a picked group", shows("Ungroup"))
+        tap("Ungroup")
+        until("Ungroup did not let the items go") { saved.all { it.group.isEmpty() } }
     }
 }
 
