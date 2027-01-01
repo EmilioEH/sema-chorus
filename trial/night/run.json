@@ -1,5 +1,5 @@
 {
-  "name": "planned-check-10",
+  "name": "planned-check-11",
   "parallel": 5,
   "options": {
     "series": true,
@@ -18,7 +18,7 @@
         "cudo-text-box"
       ],
       "minutes": 300,
-      "first_seed": 11,
+      "first_seed": 9,
       "jobs": 1,
       "options": {
         "job": "night/planned_jobs/text-box.json"
@@ -32,7 +32,7 @@
         "cudo-text-box"
       ],
       "minutes": 300,
-      "first_seed": 9,
+      "first_seed": 12,
       "jobs": 1,
       "options": {
         "job": "night/planned_jobs/text-box.json"
@@ -74,7 +74,7 @@
         "cudo-menu-side"
       ],
       "minutes": 300,
-      "first_seed": 12,
+      "first_seed": 13,
       "jobs": 1,
       "options": {
         "job": "night/planned_jobs/menu-side.json"
