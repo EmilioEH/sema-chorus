@@ -198,6 +198,19 @@ def forbidden(change, code, old):
     return out
 
 
+def built_again(was, now, outside):
+    """New lines that build something that stands outside of this place already, by its own words ("Less corners"), go away with the piece they are in."""
+    call = re.compile(r'\b([A-Z]\w+)\(.*?"([^"\n]{5,})"')
+    there = {m.groups() for l in outside.split("\n") for m in call.finditer(l)}
+    a, b, out = was.split("\n"), now.split("\n"), []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        piece = b[j1:j2]
+        if tag == "insert" and coder_kt.open_ends("\n".join(piece)) == ("", "") and any(m.groups() in there for l in piece for m in call.finditer(l)):
+            continue
+        out += piece
+    return "\n".join(out)
+
+
 def same_head(was, now, mine):
     """The line that begins a function stays as it was when nobody asked for other parameters."""
     if re.search(r"\b(parameters?|returns?|rename|type)\b", mine.split("\nGood to know:")[0], re.I):
@@ -1022,7 +1035,7 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
         return False
     log.append({"tool": "share", "args": {}, "told": "\n---\n".join(x or "nothing" for x in shares)})
     for n in range(rounds):
-        bad, made = "", list(step.get("made", []))
+        bad, made = "", [x for x in step.get("made", []) if re.match(r"\s*(?:(?:\w+ )*(?:val|var|fun)\b|\w+: .*,$)", x)]
         for (a, b), mine in zip(spans, shares):
             if not mine:
                 continue
@@ -1069,6 +1082,10 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                     t.put(step["file"], [(lo, lo + now.count("\n"), again)])
                     log.append({"tool": "Edit", "args": {"by": "code, made twice"}, "told": "Taken out: " + " / ".join(x.strip() for x in now.split("\n") if x not in again.split("\n"))})
                     now = again
+                if not bad and (less := built_again(was, now, outside)) != now and less.strip():
+                    t.put(step["file"], [(lo, lo + now.count("\n"), less)])
+                    log.append({"tool": "Edit", "args": {"by": "code, stands at another place"}, "told": "Taken out: " + " / ".join(x.strip() for x in now.split("\n") if x not in less.split("\n"))})
+                    now = less
                 if not bad and (same := same_head(was, now, mine)) != now:
                     t.put(step["file"], [(lo, lo + now.count("\n"), same)])
                     log.append({"tool": "Edit", "args": {"by": "code, stays as it was"}, "told": "As it was: " + " / ".join(x.strip() for x in same.split("\n") if x not in now.split("\n"))})

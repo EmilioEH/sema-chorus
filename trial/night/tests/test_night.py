@@ -162,6 +162,13 @@ class PlainSentences(unittest.TestCase):
         self.assertEqual(planned.forbidden(mine.split("\n")[0], now, was), ["prop.step"])
         self.assertEqual(planned.same_head(was, now, "Give nudge a parameter by of type Int."), now)
 
+    def test_what_stands_at_another_place_is_not_built_again(self):
+        from night import planned
+        was = "fun nudge() {\n    a()\n}"
+        now = was + "\nif (x) {\n    StepTap(Minus, \"Less corners\") { nudge() }\n}"
+        self.assertEqual(planned.built_again(was, now, "StepTap(Minus, \"Less corners\", enabled = y) { nudge() }"), was)
+        self.assertEqual(planned.built_again(was, now, "Other(\"Less corners\")"), now)
+
     def test_work_out_is_something_to_do_and_leave_alone_is_not(self):
         from night import planned
         self.assertFalse(planned.idle("1. In nudge, work out v from the number, then the same coerceIn as now."))
