@@ -129,6 +129,37 @@ class Unfolded(unittest.TestCase):
             self.assertEqual(jobs._boxes(shots), ["s1 and p1 together"])
 
 
+class PlainSentences(unittest.TestCase):
+    BOARD = "fun Board(a: Int, modifier: Modifier = Modifier) {\n    val density = 1\n    when (how) {\n        Start.Tap -> editor.tap(start.x, start.y)\n        else -> Unit\n    }\n    Plus { nudge(prop.step) }\n    Minus { nudge(-prop.step) }\n}\n\nfun Other() {\n    val density = 2\n}\n"
+
+    def do(self, *said):
+        from night import written
+        text = self.BOARD
+        for s in said:
+            text, left = written.do(text, 1, s)
+            self.assertEqual(left, "", s)
+        return text
+
+    def test_code_without_ticks_is_written_by_code(self):
+        t = self.do("In the function line of Board, add a last parameter onTap: (Float, Float) -> Unit = { _, _ -> } after modifier.",
+                    "In the lines below it, next to val density, add val latest by rememberUpdatedState(onTap), because the block keeps old values.",
+                    "In the when branch Start.Tap, first call latest(start.x, start.y) and then editor.tap(start.x, start.y) as now.",
+                    "In the Plus button, call nudge(1f) instead of nudge(prop.step).")
+        self.assertIn("modifier: Modifier = Modifier, onTap: (Float, Float) -> Unit = { _, _ -> }) {\n    val density = 1\n    val latest by rememberUpdatedState(onTap)\n", t)
+        self.assertIn("        Start.Tap -> {\n            latest(start.x, start.y)\n            editor.tap(start.x, start.y)\n        }\n", t)
+        self.assertIn("Plus { nudge(1f) }\n    Minus { nudge(-prop.step) }", t)
+
+    def test_what_stands_there_twice_is_left_to_the_model(self):
+        from night import written
+        self.assertEqual(written.do("a(x)\na(x)\n", 1, "Call b(x) instead of a(x).")[1], "Call b(x) instead of a(x).")
+
+    def test_work_out_is_something_to_do_and_leave_alone_is_not(self):
+        from night import planned
+        self.assertFalse(planned.idle("1. In nudge, work out v from the number, then the same coerceIn as now."))
+        self.assertTrue(planned.idle("5. Leave the class and all the places that make one alone."))
+        self.assertFalse(planned.idle("5. Leave out the second row."))
+
+
 class Commas(unittest.TestCase):
     def test_a_comma_too_much_at_the_end_does_not_stop_an_edit(self):
         t = coder.Try({"request": "x"}, project(), None, [])

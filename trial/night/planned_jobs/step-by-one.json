@@ -1,0 +1,228 @@
+{
+ "wish": "When I tap plus or minus I expect the number to change by 1.",
+ "repo": "EmilioEH/cudo",
+ "commit": "6010720a50973b140a3344d4b79179ddf917294c",
+ "steps": [
+  {
+   "goal": "One tap on plus or minus in the side panel changes any number by exactly 1.",
+   "file": "app/src/main/java/com/emilioeh/cudo/ui/ItemPanel.kt",
+   "lines": "468-472, 487-487, 543-543",
+   "change": "In nudge (inside NumberRowView), work out v from the whole number that is shown, without prop.step: start.roundToInt() plus by, then the same coerceIn(prop.low, prop.high) as now. In the StepTap with ToolIcons.Minus, call nudge(-1f) instead of nudge(-prop.step). In the StepTap with ToolIcons.Plus, call nudge(1f) instead of nudge(prop.step). The return for a missing value, the editor.restyle line, and the descriptions and enabled conditions of both StepTaps stay as they are. Leave the NumberProp class and all the places that make a NumberProp alone.",
+   "also": [
+    "NumberProp"
+   ]
+  }
+ ],
+ "tests": [
+  {
+   "name": "Plus makes the corners 1 more",
+   "do": [
+    {
+     "do": "tap",
+     "target": "b1"
+    },
+    {
+     "do": "tap",
+     "target": "Style, arrange and align"
+    },
+    {
+     "do": "tap",
+     "target": "Set corners to 8"
+    },
+    {
+     "do": "tap",
+     "target": "More corners"
+    }
+   ],
+   "then": [
+    {
+     "see": "Corners 9"
+    }
+   ]
+  },
+  {
+   "name": "Minus makes the corners 1 less",
+   "do": [
+    {
+     "do": "tap",
+     "target": "b1"
+    },
+    {
+     "do": "tap",
+     "target": "Style, arrange and align"
+    },
+    {
+     "do": "tap",
+     "target": "Set corners to 8"
+    },
+    {
+     "do": "tap",
+     "target": "Less corners"
+    }
+   ],
+   "then": [
+    {
+     "see": "Corners 7"
+    }
+   ]
+  },
+  {
+   "name": "Three taps on plus make it 3 more",
+   "do": [
+    {
+     "do": "tap",
+     "target": "b1"
+    },
+    {
+     "do": "tap",
+     "target": "Style, arrange and align"
+    },
+    {
+     "do": "tap",
+     "target": "Set corners to 8"
+    },
+    {
+     "do": "tap",
+     "target": "More corners"
+    },
+    {
+     "do": "tap",
+     "target": "More corners"
+    },
+    {
+     "do": "tap",
+     "target": "More corners"
+    }
+   ],
+   "then": [
+    {
+     "see": "Corners 11"
+    }
+   ]
+  },
+  {
+   "name": "Plus makes the text size 1 more, on the big screen",
+   "do": [
+    {
+     "do": "unfold"
+    },
+    {
+     "do": "tap",
+     "target": "t1"
+    },
+    {
+     "do": "tap",
+     "target": "Style, arrange and align"
+    },
+    {
+     "do": "tap",
+     "target": "Fold Position section"
+    },
+    {
+     "do": "tap",
+     "target": "Fold Layout section"
+    },
+    {
+     "do": "tap",
+     "target": "Set text size to M"
+    },
+    {
+     "do": "tap",
+     "target": "More text size"
+    }
+   ],
+   "then": [
+    {
+     "saved": "t1.fontSize",
+     "is": 21
+    },
+    {
+     "see": "Text size 21"
+    }
+   ]
+  },
+  {
+   "name": "From 0 up and down again it ends at 0, and minus is grey there",
+   "do": [
+    {
+     "do": "tap",
+     "target": "b1"
+    },
+    {
+     "do": "tap",
+     "target": "Style, arrange and align"
+    },
+    {
+     "do": "tap",
+     "target": "Set corners to 0"
+    },
+    {
+     "do": "tap",
+     "target": "More corners"
+    },
+    {
+     "do": "tap",
+     "target": "Less corners"
+    }
+   ],
+   "then": [
+    {
+     "see": "Corners 0"
+    },
+    {
+     "see": "Less corners",
+     "enabled": false
+    }
+   ]
+  },
+  {
+   "name": "Plus still makes a sticky wider",
+   "do": [
+    {
+     "do": "tap",
+     "target": "s1"
+    },
+    {
+     "do": "tap",
+     "target": "Style, arrange and align"
+    },
+    {
+     "do": "tap",
+     "target": "Open Layout section"
+    },
+    {
+     "do": "tap",
+     "target": "More width"
+    }
+   ],
+   "then": [
+    {
+     "saved": "s1.w",
+     "now": "more"
+    }
+   ]
+  },
+  {
+   "name": "The one-tap sizes still work as before",
+   "do": [
+    {
+     "do": "tap",
+     "target": "b1"
+    },
+    {
+     "do": "tap",
+     "target": "Style, arrange and align"
+    },
+    {
+     "do": "tap",
+     "target": "Set corners to 16"
+    }
+   ],
+   "then": [
+    {
+     "like_before": true
+    }
+   ]
+  }
+ ]
+}
