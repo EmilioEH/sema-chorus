@@ -129,6 +129,17 @@ class Unfolded(unittest.TestCase):
             self.assertEqual(jobs._boxes(shots), ["s1 and p1 together"])
 
 
+class Cut(unittest.TestCase):
+    def test_old_words_that_the_old_app_does_not_show_there_are_no_fault(self):
+        import pathlib, tempfile
+        from night import jobs
+        with tempfile.TemporaryDirectory() as d:
+            f = pathlib.Path(d) / "app/src/main/A.kt"; f.parent.mkdir(parents=True); f.write_text('Text("A long hint")')
+            self.assertTrue(jobs._always("A long hint", [{"screen": [{"text": "Other"}]}], d))
+            self.assertFalse(jobs._always("A long hint", [{"screen": [{"text": "A long hint"}]}], d))
+            self.assertFalse(jobs._always("A new hint", [{"screen": []}], d))
+
+
 class PlainSentences(unittest.TestCase):
     BOARD = "fun Board(a: Int, modifier: Modifier = Modifier) {\n    val density = 1\n    when (how) {\n        Start.Tap -> editor.tap(start.x, start.y)\n        else -> Unit\n    }\n    Plus { nudge(prop.step) }\n    Minus { nudge(-prop.step) }\n}\n\nfun Other() {\n    val density = 2\n}\n"
 
@@ -179,7 +190,7 @@ class PlainSentences(unittest.TestCase):
         import types
         from night import planned
         t = types.SimpleNamespace(ws=types.SimpleNamespace(read=lambda f: "a()\n    Back(x)\n    Back(y)\n\n    b()"))
-        said = "1. Right after the two Back lines, add a local function fun tapped(). 2. It doesn't change what is picked, and the Back lines stay."
+        said = "Right after the two Back lines, add a local function fun tapped(). It doesn't change what is picked, and the Back lines stay."
         new = planned.only_new(t, {"file": "f", "lines": "2-3"}, planned.points(said), 2, 3)
         self.assertEqual((new["lines"], new["dent"]), ("4-4", "    "))
 
