@@ -976,6 +976,26 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual("Its key is K_LEFT, which is made already, and it starts as false.", left)
         self.assertEqual("", written.do(text, 1, 'Add a new constant K_LEFT with the value "arc_left".')[1])
 
+    def test_a_line_that_was_copied_wrong_is_as_it_was(self):
+        from night import planned
+        was = "val c = cos(r)\nval s = sin(r)\nval vx = (px - ox) * c - (py - oy) * s\nval vy = (px - ox) * s + (py - oy) * c\nnw = w * scale"
+        now = was.replace("+ (py - oy) * c", "+ (py - oy) * s").replace("nw = w * scale", "nw = w")
+        self.assertEqual(was.replace("nw = w * scale", "nw = w"), planned.miscopied(was, now, "Take the scaling of nw out."))
+        self.assertEqual(now, planned.miscopied(was, now, "Work out vy with the other one, and take the scaling of nw out."))
+
+    def test_the_name_from_the_plan(self):
+        from night import planned
+        class T:
+            ws = types.SimpleNamespace(read=lambda f: "a\nval titles = x + listOf(STOP_TITLE)")
+            def put(self, f, edits):
+                self.edits = edits
+                return True, "Saved"
+        t, said = T(), "e: x/A.kt:2:25 Unresolved reference 'STOP_TITLE'."
+        self.assertTrue(planned.misnamed(t, {"file": "x/A.kt", "change": "Add RAIL_STOP at its end when onStop is not null."}, said, []))
+        self.assertEqual([(2, 2, "val titles = x + listOf(RAIL_STOP)")], t.edits)
+        self.assertFalse(planned.misnamed(t, {"file": "x/A.kt", "change": "Add RAIL_STOP or RAIL_GO."}, said, []))
+        self.assertEqual(["RAIL_STOP"], planned.missing("Add RAIL_STOP at its end when onStop is not null.", "x")[0][1])
+
     def test_the_same_line_twice_goes_once(self):
         from night import planned
         class T:
