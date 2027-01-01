@@ -1135,7 +1135,7 @@ def telling(brief):
     return out[:3]
 
 
-def mend(t, llms, job, plan, first, said, log, near=()):
+def mend(t, llms, job, plan, first, said, log, near=(), think=2000):
     """The whole change is in, and something in the app is not right: the bigger model finds the reason and says what to change, then that is
     a step like the others. Returns what is still wrong, or ''."""
     at = [(s["file"], *coder_kt.whole(t.ws.read(s["file"]), lo, hi)) for s in job["steps"] for lo, hi in places(t.ws, first[s["file"]], s)]
@@ -1164,7 +1164,7 @@ def mend(t, llms, job, plan, first, said, log, near=()):
         never += [f"- {x} Not in any new line: {', '.join(ns)}" for x, names in missing(s.get("change", ""), fresh) if (ns := [n for n in names if n not in first[s["file"]] or re.fullmatch(r"[\d.]+\.dp", n)])]
     if never:
         said = said[:4000] + "\n\nThe plan names these, and the new code doesn't have them. That may be the reason:\n" + "\n".join(never[:4])
-    d = M.load(llms[-1]().chat([{"role": "user", "content": REPAIR.format(wish=job["wish"], plan="\n".join(f"{i}. {s['goal']} {s.get('change', '')}" for i, s in enumerate(job["steps"], 1)), said=said[:5000], code=code, others=", and others that run when he does this" if len(at) > changed else "")}], schema=REPAIR_SCHEMA, max_tokens=900, think=2000,
+    d = M.load(llms[-1]().chat([{"role": "user", "content": REPAIR.format(wish=job["wish"], plan="\n".join(f"{i}. {s['goal']} {s.get('change', '')}" for i, s in enumerate(job["steps"], 1)), said=said[:5000], code=code, others=", and others that run when he does this" if len(at) > changed else "")}], schema=REPAIR_SCHEMA, max_tokens=900, think=think,
                                role="reason", temperature=0.6, effort="low")["content"])
     if not isinstance(d, dict) or not 1 <= d.get("place", 0) <= len(at):
         return "Nobody found the reason."
@@ -1238,7 +1238,7 @@ def work(job, task, ws, start, llms, old, log, out, most=6, repairs=2):
                 best = (fine, ws.snapshot())
             if r == repairs:
                 break
-            if mend(t, llms, job, plan, first, said, log):
+            if mend(t, llms, job, plan, first, said, log, think=1000 * r):  # at first without long thinking: on the phone that takes minutes, and often the reason is plain
                 ws.restore(best[1])  # a repair that doesn't build is thrown away
         rec["diff"] = ws.diff()[:9000]
     if best[1]:
