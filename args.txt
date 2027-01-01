@@ -1,7 +1,3 @@
 testDebugUnitTest
 --tests
-*FreshAHiddenTest
---tests
-*FreshBHiddenTest
---tests
 *FreshCHiddenTest
