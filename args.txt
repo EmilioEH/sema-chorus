@@ -1,3 +1,2 @@
+assembleDebug
 testDebugUnitTest
---tests
-*FreshCHiddenTest

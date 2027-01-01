@@ -31,7 +31,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35])
-class FreshCHiddenTest {
+class FreshBHiddenTest {
     @get:Rule val compose = createComposeRule()
     private var saved: List<Item> = emptyList()
 
@@ -59,50 +59,59 @@ class FreshCHiddenTest {
         try { compose.waitUntil(5_000) { ok() } } catch (e: Throwable) { throw AssertionError(what + ". Saved: " + saved, e) }
     }
 
-    private val one = listOf(Item("b1", ItemKind.Box, 300f, 100f, 80f, 60f))
+    private fun openPanel() {
+        tap("Style, arrange and align")
+        val folded = SemanticsMatcher("folded section") { n ->
+            n.config.getOrNull(SemanticsProperties.ContentDescription)?.any { it.startsWith("Open ") && it.endsWith(" section") } == true
+        }
+        repeat(12) {
+            if (compose.onAllNodes(folded).fetchSemanticsNodes().isEmpty()) return
+            compose.onAllNodes(folded)[0].performClick()
+            compose.waitForIdle()
+        }
+    }
 
-    /** A tap on the board itself, well away from the item, the panels, the map and the menu. */
-    private fun tapBoard(x: Int, y: Int) {
-        compose.onRoot().performTouchInput { click(Offset(x.dp.toPx(), y.dp.toPx())) }
-        compose.mainClock.advanceTimeBy(1_000)
+    private fun step(d: String) {
+        val n = compose.onNodeWithContentDescription(d)
+        runCatching { n.performScrollTo() }
+        n.performClick()
         compose.waitForIdle()
     }
 
-    @Config(qualifiers = INNER) @Test fun aTapOnTheBoardClosesTheLeftPanel() {
-        board(one)
-        tap("Frames and layers")
-        assertTrue("The left panel did not open", shows("Hide frames and layers"))
-        tapBoard(450, 380)
-        assertTrue("The left panel is still open", !shows("Hide frames and layers"))
-        assertTrue("The way back in is gone", shows("Frames and layers"))
+    private fun changes(name: String, by: Float, get: (Item) -> Float) {
+        val before = get(find("i"))
+        step((if (by > 0) "More " else "Less ") + name)
+        until("$name did not change by $by from $before") { kotlin.math.abs(get(find("i")) - before - by) < 0.01f }
     }
 
-    @Config(qualifiers = INNER) @Test fun aTapOnTheBoardClosesTheRightPanel() {
-        val far = one.map { it.copy(x = -178f, y = -138f) } // at the top left, far from the panel and the tap
-        board(far, listOf("b1"))
-        tap("Style, arrange and align")
-        assertTrue("The right panel did not open", shows("Hide style panel"))
-        tapBoard(330, 430)
-        assertTrue("The right panel is still open", !shows("Hide style panel"))
-        assertEquals("The tap changed the board", far, saved)
+    private val theBox = Item("i", ItemKind.Box, 210f, 133f, 123f, 87f)
+
+    private fun sizes() {
+        board(listOf(theBox), listOf("i"))
+        openPanel()
+        changes("width", 1f) { it.w }
+        changes("width", 1f) { it.w }
+        changes("height", -1f) { it.h }
     }
 
-    private fun arc(x: Int, y: Int) {
-        board(one)
-        tap("Open menu")
-        assertTrue("The menu did not open", shows("Add items"))
-        tapBoard(x, y)
-        assertTrue("The menu is still open", !shows("Add items") && shows("Open menu"))
-        assertEquals("The tap changed the board", one, saved)
+    @Config(qualifiers = INNER) @Test fun sizeStepsByOneInner() = sizes()
+    @Config(qualifiers = COVER) @Test fun sizeStepsByOneCover() = sizes()
+
+    @Config(qualifiers = INNER) @Test fun placeAndAngleStepByOne() {
+        // The left edge sits at 149 and the top at 90, whole numbers.
+        board(listOf(theBox.copy(x = 210f, w = 122f, y = 133f, h = 86f)), listOf("i"))
+        openPanel()
+        changes("left", 1f) { it.x - it.w / 2f }
+        changes("top", -1f) { it.y - it.h / 2f }
+        changes("angle", 1f) { it.rotation }
     }
 
-    @Config(qualifiers = COVER) @Test fun aTapOnTheBoardClosesTheMenuCover() = arc(90, 260)
-    @Config(qualifiers = INNER) @Test fun aTapOnTheBoardClosesTheMenuInner() = arc(400, 250)
-
-    @Config(qualifiers = INNER) @Test fun aTapOnAnItemStillPicksIt() {
-        board(one.map { it.copy(x = 30f, y = 20f, w = 160f, h = 120f, filled = true) }) // an outlined box lets a tap inside it through
-        tapBoard(408, 308)
-        assertTrue("The item was not picked", shows("Delete"))
+    @Config(qualifiers = INNER) @Test fun textSizeStepsByOne() {
+        board(listOf(Item("i", ItemKind.Text, 210f, 133f, 200f, 40f, text = "Hello", fontSize = 20f)), listOf("i"))
+        openPanel()
+        changes("text size", 1f) { it.fontSize }
+        changes("text size", -1f) { it.fontSize }
+        changes("text size", -1f) { it.fontSize }
     }
 }
 
