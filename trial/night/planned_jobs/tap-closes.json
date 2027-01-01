@@ -1,0 +1,258 @@
+{
+ "wish": "Right now, left or right panel or arc - to exit I tap the canvas, but that doesn't work.",
+ "repo": "EmilioEH/cudo",
+ "commit": "6010720a50973b140a3344d4b79179ddf917294c",
+ "steps": [
+  {
+   "goal": "BoardCanvas tells the screen around it about every tap on the board.",
+   "file": "app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt",
+   "lines": "52-55, 108-108",
+   "change": "In the function line of BoardCanvas, add a last parameter onTap: (Float, Float) -> Unit = { _, _ -> } after modifier. In the lines below it, next to val density, add val latestTap by rememberUpdatedState(onTap), because the pointerInput block keeps running with old values. In the when branch Start.Tap, first call latestTap(start.x, start.y) and then editor.tap(start.x, start.y) as now. Long press, drag, two fingers and the color picker above stay as they are and don't call it.",
+   "also": []
+  },
+  {
+   "goal": "The screen has a function boardTapped that closes the open side panels and the corner menu.",
+   "file": "app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt",
+   "lines": "525-527",
+   "change": "Right after the three BackHandler lines, add a local function fun boardTapped(x: Float, y: Float). It returns at once when editor.editingId or editor.croppingId is not null, because the panels are hidden then. It works out val empty = editor.placing != null || editor.itemAt(x, y) == null. It always sets layersOpen = false. If empty or wide == WidePanel.Icons, it calls closeWide() and sets rightOpen = false; if empty, it also calls arc.close(). It doesn't change what is picked, and the BackHandler lines stay.",
+   "also": [
+    "closeWide",
+    "ArcState",
+    "itemAt"
+   ]
+  },
+  {
+   "goal": "A tap on the board runs boardTapped.",
+   "file": "app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt",
+   "lines": "673-673",
+   "change": "In the call of BoardCanvas, add the argument onTap = { x, y -> boardTapped(x, y) } after Modifier.fillMaxSize(). boardTapped is the local function boardTapped(x: Float, y: Float) made earlier in this same composable. Nothing else changes there.",
+   "also": [
+    "BoardCanvas",
+    "boardTapped"
+   ]
+  }
+ ],
+ "tests": [
+  {
+   "name": "A tap on the board closes the corner menu (a locked photo counts as empty board)",
+   "do": [
+    {
+     "do": "tap",
+     "target": "p1"
+    },
+    {
+     "do": "tap",
+     "target": "Lock"
+    },
+    {
+     "do": "tap",
+     "target": "p1"
+    },
+    {
+     "do": "tap",
+     "target": "Open menu"
+    },
+    {
+     "do": "tap",
+     "target": "p1"
+    }
+   ],
+   "then": [
+    {
+     "gone": "Add items"
+    },
+    {
+     "gone": "Close menu"
+    },
+    {
+     "see": "Open menu"
+    }
+   ]
+  },
+  {
+   "name": "The same on the big screen",
+   "do": [
+    {
+     "do": "unfold"
+    },
+    {
+     "do": "tap",
+     "target": "p1"
+    },
+    {
+     "do": "tap",
+     "target": "Lock"
+    },
+    {
+     "do": "tap",
+     "target": "p1"
+    },
+    {
+     "do": "tap",
+     "target": "Open menu"
+    },
+    {
+     "do": "tap",
+     "target": "p1"
+    }
+   ],
+   "then": [
+    {
+     "gone": "Add items"
+    },
+    {
+     "gone": "Close menu"
+    },
+    {
+     "see": "Open menu"
+    }
+   ]
+  },
+  {
+   "name": "It also closes the corner menu while Select more is on",
+   "do": [
+    {
+     "do": "tap",
+     "target": "p1"
+    },
+    {
+     "do": "tap",
+     "target": "Lock"
+    },
+    {
+     "do": "tap",
+     "target": "Select more"
+    },
+    {
+     "do": "tap",
+     "target": "p1"
+    }
+   ],
+   "then": [
+    {
+     "gone": "Close menu"
+    },
+    {
+     "see": "Open menu"
+    }
+   ]
+  },
+  {
+   "name": "A tap on the board closes the left panel",
+   "do": [
+    {
+     "do": "unfold"
+    },
+    {
+     "do": "tap",
+     "target": "p1"
+    },
+    {
+     "do": "tap",
+     "target": "Close menu"
+    },
+    {
+     "do": "tap",
+     "target": "Frames and layers"
+    },
+    {
+     "do": "tap",
+     "target": "p1"
+    }
+   ],
+   "then": [
+    {
+     "gone": "Hide frames and layers"
+    },
+    {
+     "see": "Frames and layers"
+    }
+   ]
+  },
+  {
+   "name": "A tap on the board closes the right panel, also with the pencil out",
+   "do": [
+    {
+     "do": "unfold"
+    },
+    {
+     "do": "tap",
+     "target": "p1"
+    },
+    {
+     "do": "tap",
+     "target": "Style, arrange and align"
+    },
+    {
+     "do": "tap",
+     "target": "Lock"
+    },
+    {
+     "do": "tap",
+     "target": "p1"
+    },
+    {
+     "do": "tap",
+     "target": "Open menu"
+    },
+    {
+     "do": "tap",
+     "target": "Draw with the pencil"
+    },
+    {
+     "do": "tap",
+     "target": "p1"
+    }
+   ],
+   "then": [
+    {
+     "gone": "Hide style panel"
+    },
+    {
+     "see": "Style, arrange and align"
+    },
+    {
+     "see": "Put the pencil away"
+    }
+   ]
+  },
+  {
+   "name": "A tap on an item still picks it and opens its menu",
+   "do": [
+    {
+     "do": "tap",
+     "target": "p1"
+    }
+   ],
+   "then": [
+    {
+     "like_before": true
+    },
+    {
+     "see": "Close menu"
+    },
+    {
+     "see": "Delete"
+    }
+   ]
+  },
+  {
+   "name": "A second tap on a text still starts typing",
+   "do": [
+    {
+     "do": "tap",
+     "target": "t1"
+    },
+    {
+     "do": "tap",
+     "target": "t1"
+    }
+   ],
+   "then": [
+    {
+     "like_before": true
+    }
+   ]
+  }
+ ]
+}

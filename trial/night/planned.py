@@ -193,9 +193,84 @@ def forbidden(change, code, old):
     new = "\n".join(l for l in code.split("\n") if l.strip() not in had and not l.strip().startswith(("//", "*", "/*")))
     out, wanted = [], " ".join(s for s in re.split(r"(?<=[\w)\"}][.!?])\s+", change) if not re.search(r"\b(don't|do not|never|without)\b", s, re.I))
     # "Do not set nameBy to NameBy.YOU" is about a case, only "don't use X" is about the word.
-    for part in re.findall(r"\b(?:(?:don't|do not|never) (?:use|call|add)|without(?: using| calling)?) ([^.:;]+)", change, re.I):
-        out += [w for w in re.findall(r"\b[a-z]+[A-Z]\w*\b|\b[A-Z]\w*[a-z]\w*[A-Z]\w*\b", part) if re.search(rf"\b{w}", new) and w not in out and not re.search(rf"\b{w}\b", wanted)]
+    for part in re.findall(r"\b(?:(?:don't|do not|never) (?:use|call|add)|without(?: using| calling)?) ((?:[^.:;]|\.(?=\w))+)", change, re.I):
+        out += [w for w in re.findall(r"\b[a-z]\w*(?:\.[a-zA-Z]\w*)+\b(?!\()|\b[a-z]+[A-Z]\w*\b|\b[A-Z]\w*[a-z]\w*[A-Z]\w*\b", part) if re.search(rf"\b{re.escape(w)}", new) and w not in out and not re.search(rf"\b{re.escape(w)}\b", wanted)]
     return out
+
+
+def built_again(was, now, outside):
+    """New lines that build something that stands outside of this place already, by its own words ("Less corners"), go away with the piece they are in."""
+    call = re.compile(r'\b([A-Z]\w+)\(.*?"([^"\n]{5,})"')
+    there = {m.groups() for l in outside.split("\n") for m in call.finditer(l)}
+    a, b, out = was.split("\n"), now.split("\n"), []
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        piece = b[j1:j2]
+        if tag == "insert" and coder_kt.open_ends("\n".join(piece)) == ("", "") and any(m.groups() in there for l in piece for m in call.finditer(l)):
+            continue
+        out += piece
+    return "\n".join(out)
+
+
+def slips(code):
+    """Small slips that are never right: "else {" in a when, and a Modifier that stands on its own and belongs to nothing."""
+    rows, out = code.split("\n"), []
+    for i, r in enumerate(rows):
+        last = next((x.strip() for x in reversed(out) if x.strip()), "")
+        if re.fullmatch(r"\s*else \{\s*", r) and " -> " in last and not last.endswith("{"):
+            r = r.replace("else {", "else -> {")
+        if re.match(r"\s*Modifier\.\w+.*\S$", r) and (not last or last == "}") and coder_kt.open_ends(r) == ("", "") and any(x.strip() for x in rows[:i]) and not (rows[i + 1:] and rows[i + 1].strip().startswith((".", ")", ","))):
+            continue
+        out.append(r)
+    return "\n".join(out)
+
+
+def only_made(code, change):
+    """New lines for "add a function X": just that function, when nothing else that the step names is lost with the rest."""
+    names = re.findall(r"\badd (?:a |an |the |one )?(?:\w+ ){0,3}function `?(?:private )?(?:fun )?(\w+)\(", change, re.I)
+    rows = code.split("\n")
+    got = [next((d for d in coder_kt.declarations(textwrap.dedent(code)) if d["kind"] == "fun" and d["name"] == n), None) for n in names]
+    if not names or not all(got):
+        return code
+    less = "\n\n".join("\n".join(rows[d["start"] - 1:d["end"]]) for d in got)
+    return less if coder_kt.open_ends(less) == ("", "") and not [n for n in missing(change, less) if n not in missing(change, code)] else code
+
+
+def own_function(was, now, names=()):
+    """When the place is one whole function, the answer is that function, or None when it isn't in there. What a small model writes before or after it is made up, or stands in
+    the file already. names: what the step asks for, in case something new belongs beside it."""
+    flat = lambda c: coder_kt.declarations(textwrap.dedent(c.strip("\n")))
+    had = flat(was)
+    if len(had) != 1 or had[0]["kind"] != "fun" or had[0]["end"] - had[0]["start"] + 1 < len(was.strip("\n").split("\n")):
+        return now
+    rows = now.strip("\n").split("\n")
+    heads = [i for i, r in enumerate(rows) if re.match(rf"\s*(?:\w+ )*fun (?:<[^>]*> )?(?:\w+\.)?{re.escape(had[0]['name'])}\s*\(", r)]
+    if not heads:
+        return None
+    if len(heads) > 1:
+        return now
+    for end in range(heads[0] + 1, len(rows) + 1):
+        piece = "\n".join(rows[heads[0]:end])
+        if coder_kt.open_ends(piece) == ("", "") and "{" in piece:
+            break
+    else:
+        return now
+    rest = "\n".join(rows[:heads[0]] + rows[end:])
+    if any(re.search(rf"\b(?:fun|val|var) {re.escape(n)}\b", rest) for n in names):
+        return now
+    return "\n".join([r for r in rows[:heads[0]] if r.strip().startswith(("@", "//", "/*", "*"))] + [piece])
+
+
+def same_head(was, now, mine):
+    """The line that begins a function stays as it was when nobody asked for other parameters."""
+    if re.search(r"\b(parameters?|returns?|rename|type)\b", mine.split("\nGood to know:")[0], re.I):
+        return now
+    rows = now.split("\n")
+    for old in was.split("\n"):
+        if (m := re.match(r"\s*(?:\w+ )*fun (?:\w+\.)?(\w+)\(.*[{=]\s*$", old)) and coder_kt.open_ends(old)[0] == "":
+            hits = [i for i, r in enumerate(rows) if re.match(rf"\s*(?:\w+ )*fun (?:\w+\.)?{m[1]}\(.*[{{=]\s*$", r)]
+            if len(hits) == 1 and rows[hits[0]][-1:] == old[-1:]:
+                rows[hits[0]] = old
+    return "\n".join(rows)
 
 
 def lines_kept(change, code, start_text):
@@ -245,20 +320,31 @@ def by_code(change, rows, first, last):
 
 def bare(code, above, below, old):
     """The answer without the lines around the place: a small model likes to copy them, two or more in a row. They are in the file already."""
-    near, own, out, run = {l.strip() for l in above + below}, {l.strip() for l in old.split("\n")}, [], []
-    for l in code.split("\n") + [None]:
-        if l is not None and l.strip() and l.strip() in near and l.strip() not in own:
-            run.append(l)
-            continue
-        if l is not None and not l.strip() and run:
-            run.append(l)
-            continue
-        if len([r for r in run if r.strip()]) < 2:
-            out += run
-        run = []
-        if l is not None:
-            out.append(l)
-    return "\n".join(out).strip("\n")
+    near, own = {l.strip() for l in above + below}, {l.strip() for l in old.split("\n")}
+
+    def without(fits):
+        out, run = [], []
+        for l in code.split("\n") + [None]:
+            if l is not None and l.strip() and l.strip() in near and l.strip() not in own:
+                run.append(l)
+                continue
+            if l is not None and not l.strip() and run:
+                run.append(l)
+                continue
+            if len([r for r in run if r.strip()]) < 2 or not fits(run):
+                out += run
+            run = []
+            if l is not None:
+                out.append(l)
+        return "\n".join(out).strip("\n")
+
+    less, whole = without(lambda run: True), lambda c: coder_kt.open_ends(c) == ("", "")
+    if less != code and not whole(less) and whole(old):  # the "}" lines in a new function look like those around it, but they are its own
+        ends = lambda run: code.strip("\n").startswith("\n".join(run).strip("\n")) or code.strip("\n").endswith("\n".join(run).strip("\n"))
+        for fits in (ends, lambda run: whole("\n".join(run)) and any(re.search(r"\w", r) for r in run)):
+            if whole(some := without(fits)):
+                return some
+    return less
 
 
 def edges(code, above, below):
@@ -340,6 +426,14 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         answer = "only your new lines, in one ```kotlin block. Don't write any line again that stands there already, not above them and not below them"
     r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=min(4500, int(len(where) / 2.5) + 1200), think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
     code = [re.sub(r"[ \t]*// <- your new lines.*", "", c) for c in fenced(r["content"])]
+    code = [slips(c) for c in code]
+    if step.get("insert") and len(code) == 1:
+        code = [only_made(code[0], step["change"])]
+    if not step.get("insert") and len(code) == many:
+        code = [own_function(o, c, re.findall(r"\w+", step.get("all", "") + step.get("change", ""))) for o, c in zip(old, code)]
+        if None in code:
+            head = next(r.strip() for r in old[code.index(None)].split("\n") if re.search(r"\bfun\b", r))
+            return f"The place is only this function: `{head}`. Write this function anew, from that line to its last bracket, and nothing else."
     if r["finish"] == "length":
         return "It was much too long. Write only what was asked for, no imports and nothing of the rest of the file."
     if r["finish"] == "loop" or not code:
@@ -444,6 +538,21 @@ def misnamed(t, step, said, log):
     return ok
 
 
+def own_place(t, step, said, log):
+    """StyleRail.RAIL_STOP, when RAIL_STOP stands outside of everything in one of the app's files: the name in front of it goes."""
+    rows, edits = t.ws.read(step["file"]).split("\n"), {}
+    for n, x in re.findall(re.escape(step["file"].rsplit("/", 1)[-1]) + r":(\d+):\d+[: ]+Unresolved reference '(\w+)'", said):
+        line = edits.get(int(n), rows[int(n) - 1])
+        top = re.compile(rf"^(?:(?:internal|public|const) )*(?:val|var|fun) {x}\b", re.M)
+        if re.search(rf"\b[A-Z]\w*\.{x}\b", line) and any(top.search(t.ws.read(f)) for f in t.repo.kotlin(True)):
+            edits[int(n)] = re.sub(rf"\b(?:[A-Z]\w*\.)+{x}\b", x, line)
+    if not edits:
+        return False
+    ok, _ = t.put(step["file"], [(n, n, line) for n, line in edits.items()])
+    log.append({"tool": "Edit", "args": {"by": "code, stands outside of everything"}, "told": " / ".join(x.strip() for x in edits.values())})
+    return ok
+
+
 def made_twice(t, step, said, log):
     """Two lines that make the same thing in the same words: one of them goes."""
     rows, seen, out = t.ws.read(step["file"]).split("\n"), {}, []
@@ -462,7 +571,7 @@ def made_twice(t, step, said, log):
 
 def mend_lines(t, me, step, more, said, log, most=24):
     """The compiler names the lines. So the model gets only those, with a line around them, and writes them anew. Returns True when it builds."""
-    if misnamed(t, step, said, log) or made_twice(t, step, said, log) or no_such_argument(t, step, said, log) | set_later(t, step, said, log):
+    if misnamed(t, step, said, log) or own_place(t, step, said, log) or made_twice(t, step, said, log) or no_such_argument(t, step, said, log) | set_later(t, step, said, log):
         said = t.builds()
         if not t.built[1]:
             return True
@@ -620,7 +729,10 @@ def by_name(said, code, got):
 
 def idle(line):
     """A point that only says what stays or what is there: good to know, nothing to do."""
-    doing = r"\b(build|make|makes|add|adds|put|puts|take|remove|change|give|set|sets|pass|call|calls|write|move|replace|show|shows|use|turn|rename)\b"
+    doing = r"\b(build|make|makes|add|adds|put|puts|take|remove|change|give|set|sets|pass|call|calls|write|move|replace|show|shows|use|turn|rename|work out|works out|compute|calculate|round|draw|draws|save|saves|hide|hides|remember)\b"
+    line = re.sub(r"(?<!don't )(?<!not )\bleave out\b", "remove", line, flags=re.I)
+    if re.match(r"(?:\d+\. )?(?:Leave (?!out\b)|Keep\b|Nothing else\b)", line, re.I) and not re.search(r"\b(?:but|and|then) (?:\w+ )?" + doing, line, re.I):
+        return True
     rest = re.sub(r"\b(?:don't|do not|never|without|nothing)\b[^,;.]*", "", line, flags=re.I)
     return bool(re.search(r"\b(stays?|keeps?|don't|do not|leave|never|already|same)\b", line, re.I)) and not re.search(doing, rest, re.I)
 
@@ -942,16 +1054,19 @@ def unasked(was, now, mine):
     return now
 
 
-def only_new(t, step, said, lo):
+def only_new(t, step, said, lo, hi=None):
     """When all that is to do at a place is new lines at one spot, that spot is known: the model writes only the new lines, and nothing that
     stands there can get lost or come twice. said: the points. lo: the first line of the place. Returns the step for that, or None."""
     work = [re.sub(r"^\d+\. ", "", x) for x in said.split("\nGood to know:")[0].split("\n") if x.strip() and not idle(x)]
     changes = r"\b(instead|replace|change|rename|move|swap|take out|take away|remove|delete|no longer|wrap)\b|\bmake `?\w+`? (?:a|an|the|start|read)\b"
     talk = [x for x in work if re.search(r"\bcomment\b", x, re.I) and not re.search(r"\b(and|then)\b", x)]  # a comment that says more is nice to have, and not a new line here
     work = [x for x in work if x not in talk]
-    if not work or any(re.search(changes, re.sub(r"\bchange nothing else\b[^.]*", "", x, flags=re.I), re.I) for x in work):
+    if not work or any(re.search(changes, re.sub(r"\bchange nothing else\b[^.]*|\b(?:doesn't|don't|does not|do not) (?:change|move|replace|remove)\b[^.,;]*", "", x, flags=re.I), re.I) for x in work):
         return None
     spot = written.below(t.ws.read(step["file"]), work[0])
+    if not spot and hi and hi - lo < 12 and re.match(r"(?:right |directly |just )?(?:after|below|under|behind) (?:the|these|those) [^,]*\blines?\b[^,]*, (?:add|put|write|insert)\b", work[0], re.I):
+        rows = t.ws.read(step["file"]).split("\n")  # "Right after the three BackHandler lines, add ...": the place is what it names
+        spot = (hi + 1, re.match(r"\s*", rows[lo - 1])[0]) if hi < len(rows) and coder_kt.open_ends("\n".join(rows[lo - 1:hi])) == ("", "") else None
     return {**step, "insert": True, "lines": f"{spot[0]}-{spot[0]}", "dent": spot[1], "show": min(60, max(12, spot[0] - lo)), "change": " ".join(work), "all": step.get("change", "")} if spot and spot[0] >= lo else None
 
 
@@ -1006,7 +1121,7 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
         return False
     log.append({"tool": "share", "args": {}, "told": "\n---\n".join(x or "nothing" for x in shares)})
     for n in range(rounds):
-        bad, made = "", list(step.get("made", []))
+        bad, made = "", [x for x in step.get("made", []) if re.match(r"\s*(?:(?:\w+ )*(?:val|var|fun)\b|\w+: .*,$)", x)]
         for (a, b), mine in zip(spans, shares):
             if not mine:
                 continue
@@ -1053,6 +1168,17 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                     t.put(step["file"], [(lo, lo + now.count("\n"), again)])
                     log.append({"tool": "Edit", "args": {"by": "code, made twice"}, "told": "Taken out: " + " / ".join(x.strip() for x in now.split("\n") if x not in again.split("\n"))})
                     now = again
+                if not bad and (less := built_again(was, now, outside)) != now and less.strip():
+                    t.put(step["file"], [(lo, lo + now.count("\n"), less)])
+                    log.append({"tool": "Edit", "args": {"by": "code, stands at another place"}, "told": "Taken out: " + " / ".join(x.strip() for x in now.split("\n") if x not in less.split("\n"))})
+                    now = less
+                if not bad and (same := same_head(was, now, mine)) != now:
+                    t.put(step["file"], [(lo, lo + now.count("\n"), same)])
+                    log.append({"tool": "Edit", "args": {"by": "code, stays as it was"}, "told": "As it was: " + " / ".join(x.strip() for x in same.split("\n") if x not in now.split("\n"))})
+                    now = same
+                if not bad and go < 2 and (no := forbidden(mine.split("\nGood to know:")[0], now, was)):
+                    t.ws.restore(here)
+                    bad = f"The step says to do it without {', '.join(no)}. Leave that out of the lines you change."
                 if not bad and (same := miscopied(was, as_it_was(was, now, step["change"]), step["change"])) != now:
                     t.put(step["file"], [(lo, lo + now.count("\n"), same)])
                     log.append({"tool": "Edit", "args": {"by": "code, stays as it was"}, "told": "As it was: " + " / ".join(x.strip() for x in same.split("\n") if x not in now.split("\n"))})
@@ -1119,7 +1245,7 @@ def one_step(t, llms, ask, log, step, start_text, more="", fixes=5, think=0):
         whole_ask, ready = ask, "\n\nDone already, so don't make it again, just use it: " + ", ".join(f"`{x.rstrip(',')}`" for x in step["made"][-8:]) + "."
         ask = lambda **k: whole_ask(**{**k, "todo": (k.get("todo") or points(step["change"])) + ("" if "Made already, outside" in (k.get("todo") or "") else ready)})
     here = places(t.ws, start_text, step)
-    new = only_new(t, step, points(step["change"]), here[0][0]) if len(here) == 1 and not step.get("insert") and step.get("change", "").strip() else None
+    new = only_new(t, step, points(step["change"]), *here[0]) if len(here) == 1 and not step.get("insert") and step.get("change", "").strip() else None
     if new:
         for _ in range(2):
             if not put_new(t, llms[-1](), lambda **k: ask(**{"todo": points(step["change"]), **k}), new, log, note):

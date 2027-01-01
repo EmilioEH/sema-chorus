@@ -1,0 +1,235 @@
+{
+ "wish": "Selected item menu should have group.",
+ "repo": "EmilioEH/cudo",
+ "commit": "6010720a50973b140a3344d4b79179ddf917294c",
+ "steps": [
+  {
+   "goal": "The corner menu for picked items has a Group choice, which turns into Ungroup when the picked items are one whole group.",
+   "file": "app/src/main/java/com/emilioeh/cudo/ui/BoardArc.kt",
+   "lines": "164-173",
+   "change": "In itemActions, add one more ArcItem to the listOf, right after \"Select more\" and before \"Duplicate\", written as an if/else inside the list like the Lock and Unlock pair further down. When editor.pickedGroup is null, it is ArcItem(\"Group\", ToolIcons.Group, \"Group\", enabled = editor.canGroup) and its tap calls editor.group(). Otherwise it is ArcItem(\"Ungroup\", ToolIcons.Ungroup, \"Ungroup\") and its tap calls editor.ungroup(). Group is always in the list, also with one item picked, where canGroup makes it grey; don't leave it out. The menu stays open after a tap, so don't call arc.close(), and all the other choices stay as they are. Add group to the comment above the function.",
+   "also": [
+    "canGroup",
+    "pickedGroup",
+    "panelHeader"
+   ]
+  }
+ ],
+ "tests": [
+  {
+   "name": "With one item picked, Group is in the menu but grey, and it fits in the ring",
+   "do": [
+    {
+     "do": "tap",
+     "target": "p1"
+    }
+   ],
+   "then": [
+    {
+     "see": "Group",
+     "enabled": false,
+     "min_w": 30,
+     "max_w": 48,
+     "max_h": 64,
+     "clear_of": [
+      "Close menu"
+     ]
+    },
+    {
+     "see": "Select more"
+    },
+    {
+     "see": "Duplicate"
+    },
+    {
+     "see": "Delete",
+     "enabled": true
+    }
+   ]
+  },
+  {
+   "name": "With two items picked, Group can be tapped, on the big screen",
+   "do": [
+    {
+     "do": "unfold"
+    },
+    {
+     "do": "tap",
+     "target": "p1"
+    },
+    {
+     "do": "tap",
+     "target": "Select more"
+    },
+    {
+     "do": "tap",
+     "target": "s1"
+    }
+   ],
+   "then": [
+    {
+     "see": "Group",
+     "enabled": true,
+     "min_w": 30,
+     "max_w": 48,
+     "max_h": 64,
+     "clear_of": [
+      "Close menu"
+     ]
+    },
+    {
+     "gone": "Ungroup"
+    }
+   ]
+  },
+  {
+   "name": "After Group, the menu stays open and offers Ungroup",
+   "do": [
+    {
+     "do": "unfold"
+    },
+    {
+     "do": "tap",
+     "target": "p1"
+    },
+    {
+     "do": "tap",
+     "target": "Select more"
+    },
+    {
+     "do": "tap",
+     "target": "s1"
+    },
+    {
+     "do": "tap",
+     "target": "Group"
+    }
+   ],
+   "then": [
+    {
+     "see": "Ungroup",
+     "enabled": true,
+     "min_w": 30,
+     "max_w": 48,
+     "max_h": 64
+    },
+    {
+     "gone": "Group"
+    },
+    {
+     "box_around": [
+      "p1",
+      "s1"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Grouped items are picked together, also after the app was closed",
+   "do": [
+    {
+     "do": "unfold"
+    },
+    {
+     "do": "tap",
+     "target": "p1"
+    },
+    {
+     "do": "tap",
+     "target": "Select more"
+    },
+    {
+     "do": "tap",
+     "target": "s1"
+    },
+    {
+     "do": "tap",
+     "target": "Group"
+    },
+    {
+     "do": "reopen"
+    },
+    {
+     "do": "tap",
+     "target": "s1"
+    }
+   ],
+   "then": [
+    {
+     "box_around": [
+      "p1",
+      "s1"
+     ]
+    },
+    {
+     "see": "Ungroup"
+    }
+   ]
+  },
+  {
+   "name": "Ungroup lets them go again",
+   "do": [
+    {
+     "do": "unfold"
+    },
+    {
+     "do": "tap",
+     "target": "p1"
+    },
+    {
+     "do": "tap",
+     "target": "Select more"
+    },
+    {
+     "do": "tap",
+     "target": "s1"
+    },
+    {
+     "do": "tap",
+     "target": "Group"
+    },
+    {
+     "do": "tap",
+     "target": "Ungroup"
+    },
+    {
+     "do": "reopen"
+    },
+    {
+     "do": "tap",
+     "target": "s1"
+    }
+   ],
+   "then": [
+    {
+     "no_box_around": [
+      "p1",
+      "s1"
+     ]
+    },
+    {
+     "see": "Group",
+     "enabled": false
+    }
+   ]
+  },
+  {
+   "name": "Duplicate in the same menu still works as before",
+   "do": [
+    {
+     "do": "tap",
+     "target": "p1"
+    },
+    {
+     "do": "tap",
+     "target": "Duplicate"
+    }
+   ],
+   "then": [
+    {
+     "like_before": true
+    }
+   ]
+  }
+ ]
+}

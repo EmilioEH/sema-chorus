@@ -43,9 +43,11 @@ def _brackets(text, at):
     return None
 
 
-def made_at(text, name):
-    """The only line that makes this name, all of it on one line: (line number from 0, line), or None."""
+def made_at(text, name, near=0):
+    """The only line that makes this name, all of it on one line: (line number from 0, line), or None. near: with several, the one in the piece of the file around that line."""
     hits = [(i, r) for i, r in enumerate(text.split("\n")) if re.match(rf"\s*(?:@\w+(?:\([^)]*\))? )*{DECL.replace('(' + chr(92) + 'w+)', re.escape(name))}", r)]
+    if len(hits) > 1 and near and (d := next((d for d in kt.declarations(text) if not d["in"] and d["start"] <= near <= d["end"]), None)):
+        hits = [h for h in hits if d["start"] <= h[0] + 1 <= d["end"]]
     return hits[0] if len(hits) == 1 and kt.open_ends(hits[0][1]) == ("", "") and not hits[0][1].rstrip().endswith((",", "=", "by", "?:", "(")) else None
 
 
@@ -103,9 +105,9 @@ def add_argument(text, call, code):
     return text[:spot[0]] + spot[1] + code + spot[2] + text[spot[0]:] if spot else None
 
 
-def add_beside(text, name, code, above=False):
+def add_beside(text, name, code, above=False, near=0):
     """A line that makes something, right under or above the line that makes [name], as deep as that one."""
-    at, new = made_at(text, name), re.match(DECL, code)
+    at, new = made_at(text, name, near), re.match(DECL, code)
     if not at or not new or not _balanced(code) or made_at(text, new[1]):
         return None
     rows, i = text.split("\n"), at[0]
@@ -175,6 +177,74 @@ def _clause(text, line, s):
     return None
 
 
+def _code_at(s, i):
+    """Where a piece of code that begins at i ends: a name with its dots, brackets and the block behind it."""
+    m = re.compile(r"-?[A-Za-z_\d][\w.]*").match(s, i)
+    if not m:
+        return None
+    end = m.end() - (s[m.end() - 1] == ".")
+    while end < len(s):
+        k = end + 1 if s[end:end + 2] in (" {",) else end
+        if s[k:k + 1] in ("(", "[", "{"):
+            deep = 0
+            for j in range(k, len(s)):
+                deep += (s[j] in "([{") - (s[j] in ")]}")
+                if not deep:
+                    break
+            if deep:
+                return None
+            end = j + 1
+        elif m := re.compile(r"\??\.[A-Za-z_]\w*").match(s, end):
+            end = m.end()
+        else:
+            break
+    return end
+
+
+def _once(text, code):
+    """Where this code stands, when it stands there only once: (from, to), or None."""
+    hits = list(re.finditer(r"(?<![\w.])" + re.escape(code) + (r"(?!\w)" if code[-1:].isalnum() else ""), text))
+    return hits[0].span() if len(hits) == 1 else None
+
+
+IN = r"(?:in (?:the )?[^,;]+, )?"
+
+
+def _plain(text, s, line=0):
+    """A whole sentence that gives its code without any ticks: one thing instead of another, one call before another, a parameter, an argument,
+    a line next to another. Returns the new text or None."""
+    s = re.sub(r",? (?:because|since) [^`]*$", "", re.sub(r"`", "", s).strip().rstrip("."))
+    if m := re.match(IN + r"(?:call|use|write|put|show|pass|set) (?=\S)", s, re.I):
+        a = _code_at(s, m.end())
+        if a and (k := re.compile(r" instead of (?=\S)").match(s, a)) and (b := _code_at(s, k.end())) and re.fullmatch(r"(?: as now)?", s[b:]):
+            new, old = s[m.end():a], s[k.end():b]
+            at = _once(text, old) if re.search(r"[(.]", old) else None
+            return text[:at[0]] + new + text[at[1]:] if at else None
+    if m := re.match(IN + r"first call (?=\S)", s, re.I):
+        a = _code_at(s, m.end())
+        if a and (k := re.compile(r",? and then (?:call )?(?=\S)").match(s, a)) and (b := _code_at(s, k.end())) and re.fullmatch(r"(?: as (?:now|before|today))?", s[b:]):
+            new, old = s[m.end():a], s[k.end():b]
+            at = _once(text, old) if "(" in old and "(" in new else None
+            if not at:
+                return None
+            begin, end = text.rfind("\n", 0, at[0]) + 1, (text + "\n").index("\n", at[1])
+            line = text[begin:end]
+            dent = re.match(r"\s*", line)[0]
+            if line.strip() == old:
+                return text[:begin] + dent + new + "\n" + text[begin:]
+            if re.fullmatch(r"\s*[^{}]+ -> " + re.escape(old), line):
+                head = line[:-len(old)]
+                return text[:begin] + f"{head}{{\n{dent}    {new}\n{dent}    {old}\n{dent}}}" + text[end:]
+            return None
+    if (m := re.fullmatch(r"in the (?:function )?(?:line|head|signature) of (\w+), add (?:a |the )?(?:new )?(?:last )?parameter (\w+: .+?)(?: after \w+)?", s, re.I)) and _balanced(m[2]):
+        return add_parameter(text, m[1], m[2])
+    if (m := re.fullmatch(r"in the call of (\w+), (?:add|pass) (?:the |an )?(?:argument )?(\w+ = .+?)(?: after [\w.]+(?:\([^()]*\))?)?", s, re.I)) and _balanced(m[2]):
+        return add_argument(text, m[1], m[2])
+    if m := re.fullmatch(IN + r"(?:right |just )?(?:next to|under|below|after) (?:the )?(?:line )?(?:val |var )?(\w+), add ((?:val|var) \w+ .+)", s, re.I):
+        return add_beside(text, m[1], m[2], near=line)
+    return None
+
+
 CONST = re.compile(r"(?:the |a )?new (?:private |String |Int )?const(?:ant)? `?([A-Z][A-Z0-9]*_[A-Z0-9_]+)`?,? with the value `?(\"[^\"\n]*\"|-?\d[\w.]*)`?", re.I)
 
 
@@ -189,6 +259,8 @@ def do(text, line, sentence):
             rows.insert(same[-1] + 1, re.match(r"(.*const val )", rows[same[-1]])[1] + f"{m[1]} = {m[2]}")
             rest = sentence[:m.start()] + f"{m[1]}, which is made already" + sentence[m.end():]
             return "\n".join(rows), rest if len(re.findall(r"\w+", sentence[:m.start()] + sentence[m.end():])) > 3 else ""
+    if (whole := _plain(text, sentence, line)) and kt.open_ends(whole) == kt.open_ends(text):
+        return whole, ""
     held = re.sub(r"`[^`\n]*`|\"[^\"\n]*\"", lambda m: re.sub(r"\s", "\0", m[0]), sentence)
     parts = [p.replace("\0", " ") for p in re.split(r",? and (?=(?:add|put|give|pass|make|write|set|call|use|show|let|take|change)\b)", held)]
     left = []
@@ -254,8 +326,14 @@ def spots(text, sentence):
             out += [(text.count("\n", 0, got[0].start()) + 1, line_of(end))] if end else []
         else:
             out += [(d["start"], d["end"]) for d in fun(m[1])]
+            if not out and len(got := [x for x in re.finditer(rf"^[ \t]+(?:private )?fun {re.escape(m[1])}\s*\(", bare, re.M)]) == 1:  # a function inside another one
+                end = _brackets(text, bare.index("{", got[0].end())) if "{" in bare[got[0].end():] else None
+                out += [(line_of(got[0].end()), line_of(end))] if end else []
     if not out and (spot := below(text, sentence)):  # "After the loop over sections, ..."
         out.append((spot[0] - 1,) * 2)
+    if not out and (m := re.match(r"in (?:the )?[^,;]+", s, re.I)):  # "In the StepTap with ToolIcons.Minus, ..."
+        for code in re.findall(r"\b[A-Z]\w+\.[A-Z]\w+\b", m[0]):
+            out += [(line_of(at[0]),) * 2] if (at := _once(text, code)) else []
     return out
 
 
