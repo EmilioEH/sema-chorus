@@ -106,7 +106,7 @@ def fenced(text):
 def lazy(code, had):
     """Does it leave lines out and only say so?"""
     had = {l.strip() for l in had.split("\n")}
-    return any(re.match(r"(//\s*)?(\.\.\.|…)|//.*\b(rest of|existing code|unchanged|as before|remaining)\b", l.strip(), re.I) for l in code.split("\n") if l.strip() not in had)
+    return any(re.match(r"(//\s*)?(\.\.\.|…)|//.*\b(rest of|existing (?:\w+ ){0,3}(?:code|logic|here)|unchanged|as before|remaining)\b", l.strip(), re.I) for l in code.split("\n") if l.strip() not in had)
 
 
 def icons(repo, text):
@@ -338,8 +338,10 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         lo, hi = at[0]
         where = INSERT.format(file=step["file"], above="\n".join(rows[max(0, lo - 1 - step.get("show", 12)):lo - 1]), line=rows[lo - 1], below="\n".join(rows[lo:lo + 6]))
         answer = "only your new lines, in one ```kotlin block. Don't write any line again that stands there already, not above them and not below them"
-    r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=4500, think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
-    code = fenced(r["content"])
+    r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=min(4500, int(len(where) / 2.5) + 1200), think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
+    code = [re.sub(r"[ \t]*// <- your new lines.*", "", c) for c in fenced(r["content"])]
+    if r["finish"] == "length":
+        return "It was much too long. Write only what was asked for, no imports and nothing of the rest of the file."
     if r["finish"] == "loop" or not code:
         return "It said the same words over and over." if code else "There was no code in it."
     if len(code) != many:
@@ -347,7 +349,7 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
     if any(lazy(c, t.ws.read(step["file"])) for c in code):
         return "It leaves lines out and only says so in a comment. Write every line."
     code = code if step.get("insert") else [bare(c, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5], o) or c for c, o, (lo, hi) in zip(code, old, at)]
-    if step.get("insert") and (more := coder_kt.typed_again(rows, at[0][0], step.get("show", 12), fenced(r["content"])[0])):
+    if step.get("insert") and (more := coder_kt.typed_again(rows, at[0][0], step.get("show", 12), code[0])):
         ok, told = t.put(step["file"], [more])  # it wrote the whole piece with the new lines in it, and nothing got lost
         log.append({"tool": "Edit", "args": {"file_path": step["file"], "edits": [more]}, "told": told[:3000]})
         return "" if ok else told
@@ -400,7 +402,9 @@ def set_later(t, step, said, log):
     for n in re.findall(re.escape(step["file"].rsplit("/", 1)[-1]) + r":(\d+):\d+[: ]+'val' cannot be reassigned", said):
         for w in re.findall(r"\b(\w+) (?:[-+]?=)(?!=)", rows[int(n) - 1])[:2]:
             made = re.findall(rf"^[ \t]*(?:private )?val {w}\b.* by (?:remember|mutable\w*StateOf).*$", now, re.M)
-            if len(made) == 1:
+            if not made:  # a plain value of the same function, a few lines further up
+                made = [x for x in rows[max(0, int(n) - 30):int(n) - 1] if re.match(rf"[ \t]+val {w}\b[^=]* = ", x)]
+            if len(made) == 1 and now.count(made[0]) == 1:
                 now = now.replace(made[0], made[0].replace("val ", "var ", 1))
     if now == text:
         return False
@@ -837,9 +841,8 @@ TOKEN = re.compile(r"\w+|[^\w\s]")
 
 def miscopied(was, now, change):
     """The new place with the lines as they were that the model only copied, and copied wrong: one name in it became another one of the same place
-    (c became s), and the step says nothing about either of them or about what the line makes."""
+    (c became s), and the step says nothing about either of them."""
     old, rows, words = was.split("\n"), now.split("\n"), set(re.findall(r"\w+", change))
-    names = set(re.findall(r"[A-Za-z_]\w*", was))
     gone = [x for x in old if x.strip() and x not in rows]
     for i, x in enumerate(rows):
         if not x.strip() or x in old or x.strip().startswith(("//", "*", "/*")):
@@ -851,9 +854,8 @@ def miscopied(was, now, change):
         for o in gone:
             b = TOKEN.findall(o)
             off = [(p, q) for p, q in zip(a, b) if p != q] if len(a) == len(b) else []
-            if len(off) == 1 and re.fullmatch(r"[A-Za-z_]\w*", off[0][0]) and re.fullmatch(r"[A-Za-z_]\w*", off[0][1]) and off[0][0] in names and not {"true", "false", "null"} & set(off[0]):
-                made = re.match(r"\s*(?:\w+ )*?(?:va[lr] )?(\w+)\s*(?::[^=]+)?[-+*/]?=(?!=)", o)
-                if made and not ({*off[0], made[1]} & words):
+            if len(off) == 1 and re.fullmatch(r"[A-Za-z_]\w*", off[0][0]) and re.fullmatch(r"[A-Za-z_]\w*", off[0][1]) and off[0][0] and not {"true", "false", "null"} & set(off[0]):
+                if re.match(r"\s*(?:\w+ )*?(?:va[lr] )?\w+\s*(?::[^=]+)?[-+*/]?=(?!=)", o) and not set(off[0]) & words:
                     like.append(o)
         if len(like) == 1:
             rows[i] = like[0]
@@ -934,6 +936,12 @@ def only_new(t, step, said, lo):
     return {**step, "insert": True, "lines": f"{spot[0]}-{spot[0]}", "dent": spot[1], "show": min(60, max(12, spot[0] - lo)), "change": " ".join(work), "all": step.get("change", "")} if spot and spot[0] >= lo else None
 
 
+def fresh_all(base, now):
+    """The lines that came new, also when the same line stands somewhere else already."""
+    old, rows = base.split("\n"), now.split("\n")
+    return [x for tag, _, _, a, b in difflib.SequenceMatcher(None, old, rows, autojunk=False).get_opcodes() if tag in ("insert", "replace") for x in rows[a:b]]
+
+
 def put_new(t, me, ask, new, log, note="", theirs=()):
     """Has the new lines written and puts them in. Returns what is wrong, or ''."""
     base, here, wrong, bad = t.ws.read(new["file"]), t.ws.snapshot(), note, ""
@@ -949,6 +957,7 @@ def put_new(t, me, ask, new, log, note="", theirs=()):
                 continue
             twice = [w for w in remade(fresh, theirs)]
             again = [w for w in re.findall(r'"([^"\n]{3,})"', fresh) if w in had and w.lower() not in (new["change"] + " " + new["goal"]).lower()]
+            doubled = [x.strip() for x in fresh_all(base, t.ws.read(new["file"])) if re.search(r'contentDescription = "[^"]{3,}"', x) and any(x.strip() == o.strip() for o in old)]
             no = forbidden(new.get("all", new["change"]), fresh, base)
             for w in no:  # such a line of a modifier can go by itself
                 now = t.ws.read(new["file"]).split("\n")
@@ -957,10 +966,10 @@ def put_new(t, me, ask, new, log, note="", theirs=()):
                     log.append({"tool": "Edit", "args": {"by": "code, not to be used"}, "told": f"Taken out: {w}"})
                     fresh = "\n".join(x for x in t.ws.read(new["file"]).split("\n") if x not in old and not x.startswith("import "))
             no = forbidden(new.get("all", new["change"]), fresh, base)
-            if not twice and not again and not no or go == 2 and not twice:
+            if not doubled and (not twice and not again and not no or go == 2 and not twice):
                 return ""
             t.ws.restore(here)
-            bad = f"The step says not to use {', '.join(no)}, and it is in there." if no else f"It makes {', '.join(twice)}. That is done at another place, leave it out here." if twice else \
+            bad = f"The step says not to use {', '.join(no)}, and it is in there." if no else f"These lines stand there already, and it writes them once more: {' / '.join(doubled[:3])}. Write only what is new, nothing around it." if doubled else f"It makes {', '.join(twice)}. That is done at another place, leave it out here." if twice else \
                 f"It writes {', '.join(chr(34) + w + chr(34) for w in dict.fromkeys(again))} once more, but that stands there already. Write only what is new."
         wrong = note + f"\n\nAn earlier answer could not be used. {bad[:1500]}"
     t.ws.restore(here)
@@ -1007,6 +1016,10 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                 bad = one_answer(t, me, tell, part, start_text, log, wrong)
                 lo, end = places(t.ws, start_text, part)[0]
                 now = "\n".join(t.ws.read(step["file"]).split("\n")[lo - 1:end])
+                had, asked_ = was.count("\n") + 1, len([x for x in mine.split("\nGood to know:")[0].split("\n") if x.strip()])
+                if not bad and go < 2 and now.count("\n") + 1 > 3 * had + 8 + 6 * asked_:
+                    t.ws.restore(here)
+                    bad = f"It writes much more than this place. The place has {had} lines, and there is {'one thing' if asked_ == 1 else str(asked_) + ' things'} to do. Leave out everything that wasn't asked for."
                 if not bad and (twice := [w for w in remade(now, theirs) if w not in remade(was, theirs)]):  # made at another place: on one line, code takes it out
                     had = was.split("\n")
                     less = without_made(now, had, twice)
@@ -1222,17 +1235,65 @@ def carry_out(job, t, llms, log, skip=False, enough=None):
     return "", first, plan
 
 
+def pieces(was, now):
+    """What changed in a file, piece by piece: [(the edit that puts the old lines back, the new lines)]. Without comments and imports."""
+    a, b, out = was.split("\n"), now.split("\n"), []
+    code = lambda rows: [x for x in rows if x.strip() and not x.strip().startswith(("//", "*", "/*", "import "))]
+    for tag, i, j, k, l in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if tag == "equal" or not code(a[i:j]) and not code(b[k:l]):
+            continue
+        if k == l:  # lines went: they come back in front of the line that stands there now
+            if k < len(b):
+                out.append(((k + 1, k + 1, "\n".join(a[i:j] + [b[k]])), []))
+        else:
+            out.append(((k + 1, l, "\n".join(a[i:j])), b[k:l]))
+    return out
+
+
+def undo(t, job, first, old, log, left, most=5):
+    """Something that always went right goes wrong now, so a new piece of code breaks it. Code takes each piece out alone and uses the app again:
+    when everything holds without a piece, nobody asked for it. Returns what is still odd then ('' is best), or None when no piece helps.
+    left: how many things were wrong before."""
+    here, asked = t.ws.snapshot(), set(re.findall(r"[A-Za-z_]\w{2,}", " ".join(s["goal"] + " " + s.get("change", "") for s in job["steps"]))) - COMMON
+    every = [(f, e, new) for f in dict.fromkeys(s["file"] for s in job["steps"]) for e, new in pieces(first[f], t.ws.read(f))]
+    # First the pieces that are only new and have the fewest words of the plan in them.
+    every.sort(key=lambda x: (bool(x[1][2]), len(asked & set(re.findall(r"[A-Za-z_]\w{2,}", "\n".join(x[2])))) / (len(x[2]) + 1)))
+    best = None
+    for f, edit, new in every[:most]:
+        t.ws.restore(here)
+        if not t.put(f, [edit])[0]:
+            continue
+        t.builds()
+        if t.built[1]:
+            continue
+        fine, all_, _ = jobs.run(job, t.ws.work, old)
+        if fine < all_ or not t.check()[0]:
+            continue
+        odd = jobs.closer(job, t.ws.work, old)
+        n = len(re.findall(r"^- ", odd, re.M))
+        if n < (best[0] if best else left):
+            best = (n, odd, t.ws.snapshot(), new)
+        if not n:
+            break
+    if not best:
+        t.ws.restore(here)
+        return None
+    t.ws.restore(best[2])
+    log.append({"tool": "Edit", "args": {"by": "code, nobody asked for it"}, "told": "Taken out: " + " / ".join(x.strip() for x in best[3])[:1500]})
+    return best[1]
+
+
 def work(job, task, ws, start, llms, old, log, out, most=6, repairs=2):
     """Returns True when every test of the job holds and the app's own tests too."""
     wrong = jobs.problems(job)
     if wrong:
         raise ValueError("The job can't be done like this: " + " ".join(wrong))
-    out["rounds"], best = [], (-1, None)
+    out["rounds"], best, spare = [], (-1, None), None
     for n in range(most):
         ws.restore(start)
         rec = {"n": n + 1, "steps": "", "tests": []}
         out["rounds"].append(rec)
-        t = coder.Try(task, ws, None, log, old=old)
+        t, good, tried = coder.Try(task, ws, None, log, old=old), None, False
         stuck, first, plan = carry_out(job, t, llms, log)
         rec["steps"] = stuck or "done"
         for r in range(repairs + 1):
@@ -1244,18 +1305,45 @@ def work(job, task, ws, start, llms, old, log, out, most=6, repairs=2):
                 if passed:
                     log.append({"tool": "job tests", "args": {"hold": fine, "of": all_}, "told": "all hold"})
                     rec["tests"].append([fine, all_, ""])
-                    out["works"] = True
-                    return True
+                    odd = jobs.closer(job, ws.work, old)
+                    log.append({"tool": "closer look", "args": {}, "told": odd or "nothing odd"})
+                    if odd and not tried:
+                        tried, less = True, undo(t, job, first, old, log, len(re.findall(r"^- ", odd, re.M)))
+                        odd = odd if less is None else less
+                    if not odd:
+                        out["works"] = True
+                        return True
+                    count = len(re.findall(r"^- ", odd, re.M))
+                    if not spare or count < spare[0]:
+                        spare = (count, ws.snapshot(), odd)
+                    good = ws.snapshot()
+                    if r == repairs or mend(t, llms, job, plan, first, odd, log, think=1000 * r):
+                        ws.restore(good)
+                        break
+                    continue
                 said = report[:3000]
             log.append({"tool": "job tests", "args": {"hold": fine, "of": all_}, "told": said})
             rec["tests"].append([fine, all_, said[:2000]])
+            if good:  # what should have made it better made it worse
+                ws.restore(good)
+                break
             if fine > best[0]:
                 best = (fine, ws.snapshot())
+            if not tried and all("like in the old app" in x for x in re.split(r"^- ", said, flags=re.M)[1:]) and fine < all_ and said.startswith("- "):
+                tried, less = True, undo(t, job, first, old, log, 99)
+                if less is not None:
+                    continue
             if r == repairs:
                 break
             if mend(t, llms, job, plan, first, said, log, think=1000 * r):  # at first without long thinking: on the phone that takes minutes, and often the reason is plain
                 ws.restore(best[1])  # a repair that doesn't build is thrown away
         rec["diff"] = ws.diff()[:9000]
+        if spare and n:  # right by every test, only a closer look finds something: one fresh start is worth a try, more isn't
+            break
+    if spare:
+        ws.restore(spare[1])
+        out["works"], out["odd"] = True, spare[2][:1500]
+        return True
     if best[1]:
         ws.restore(best[1])
     out["works"] = False

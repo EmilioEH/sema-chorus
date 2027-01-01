@@ -754,7 +754,7 @@ class PlannedTest(unittest.TestCase):
         out = {}
         with mock.patch.object(planned.coder, "Try", Paper), mock.patch.object(planned.draft, "put_in", put_in), \
                 mock.patch.object(planned.jobs, "problems", lambda j: []), mock.patch.object(planned, "used", lambda *a: ""), \
-                mock.patch.object(planned.jobs, "run", side_effect=[(1, 2, "- a wrong"), (2, 2, "")]):
+                mock.patch.object(planned.jobs, "run", side_effect=[(1, 2, "- a wrong"), (2, 2, "")]), mock.patch.object(planned.jobs, "closer", lambda *a: ""):
             self.assertTrue(planned.work(job, {}, Ws, {path: base}, [Me], "/old", [], out))
         self.assertIn("```kotlin\nline 20\nline 21\nline 22\n```", asked[0])
         self.assertIn("new 4\nline 22\nline 23", files[path])
@@ -981,7 +981,7 @@ class PlannedTest(unittest.TestCase):
         was = "val c = cos(r)\nval s = sin(r)\nval vx = (px - ox) * c - (py - oy) * s\nval vy = (px - ox) * s + (py - oy) * c\nnw = w * scale"
         now = was.replace("+ (py - oy) * c", "+ (py - oy) * s").replace("nw = w * scale", "nw = w")
         self.assertEqual(was.replace("nw = w * scale", "nw = w"), planned.miscopied(was, now, "Take the scaling of nw out."))
-        self.assertEqual(now, planned.miscopied(was, now, "Work out vy with the other one, and take the scaling of nw out."))
+        self.assertEqual(now, planned.miscopied(was, now, "Work out vy with s, and take the scaling of nw out."))
 
     def test_the_name_from_the_plan(self):
         from night import planned
@@ -995,6 +995,33 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual([(2, 2, "val titles = x + listOf(RAIL_STOP)")], t.edits)
         self.assertFalse(planned.misnamed(t, {"file": "x/A.kt", "change": "Add RAIL_STOP or RAIL_GO."}, said, []))
         self.assertEqual(["RAIL_STOP"], planned.missing("Add RAIL_STOP at its end when onStop is not null.", "x")[0][1])
+
+    def test_the_closer_look(self):
+        from night import jobs
+        def shot(w, labels, **k):
+            return {"ok": True, "width": 400, "height": 800, "screen": [{"desc": l, "x": 0, "y": 0, "w": 40, "h": 40} for l in labels], "saved": {}, "t1.w": w, **k}
+        played = []
+        def play(work, scripts, timeout=0):
+            played.append((work, scripts))
+            new = work == "new"
+            out = [[shot(150, ["Fit", "Fit"] if new else ["Fit"])]]
+            return out + [[shot(150, []), shot(150, []), shot(149 if new else 120, [])] for _ in scripts[1:]], None
+        job = {"tests": [{"name": "Narrower", "do": [{"do": "tap", "target": "t1"}, {"do": "drag", "target": "t1", "dx": -30, "dy": 0}], "then": [{"saved": "t1.w", "now": "less"}]},
+                         {"name": "A sticky", "do": [{"do": "drag", "target": "s1", "dx": 40, "dy": 40}], "then": [{"like_before": True}]}]}
+        with mock.patch.object(jobs.app, "play", play), mock.patch.object(jobs, "_value", lambda s, n: s[n]), mock.patch.object(jobs, "_unlike", lambda n, o: ["it saves less"] if n[-1]["t1.w"] != o[-1]["t1.w"] else []):
+            odd = jobs.closer(job, "new", "old")
+        self.assertIn("'Fit' is on the screen 2 times", odd)
+        self.assertIn("A sticky (the other way around)", odd)
+        self.assertIn("t1.w went only from 150 to 149, and the finger went 30 far", odd)
+        self.assertEqual(-40, played[0][1][1][0]["dx"])
+        self.assertEqual((-30, 10), tuple(played[0][1][3][1][k] for k in ("dx", "dy")))
+
+    def test_pieces_go_back_alone(self):
+        from night import planned
+        was, now = "a\nb\nc\nd", "a\nB\nc\n} else {\nx = 1\nd\n// only words"
+        got = planned.pieces(was, now)
+        self.assertEqual([["B"], ["} else {", "x = 1"]], [n for _, n in got])
+        self.assertEqual([((2, 2, "b\nc"), [])], planned.pieces("a\nb\nc", "a\nc"))
 
     def test_the_same_line_twice_goes_once(self):
         from night import planned
@@ -1019,6 +1046,10 @@ class PlannedTest(unittest.TestCase):
         self.assertTrue(planned.set_later(t, {"file": "x/A.kt"}, "e: x/A.kt:3:9 'val' cannot be reassigned.", []))
         self.assertEqual([(2, 2, "    var open by remember { mutableStateOf(false) }")], t.edits)
         self.assertFalse(planned.set_later(t, {"file": "x/A.kt"}, "e: x/A.kt:3:9 Unresolved reference 'open'.", []))
+        T.text = "fun a() {\n    val titles = all.map { it.title }\n    if (x) {\n        titles += STOP\n    }\n}"
+        self.assertTrue(planned.set_later(t, {"file": "x/A.kt"}, "e: x/A.kt:4:9 'val' cannot be reassigned.", []))
+        self.assertEqual([(2, 2, "    var titles = all.map { it.title }")], t.edits)
+        self.assertTrue(planned.lazy("Box {\n    // existing icon rendering logic here\n}", ""))
 
     def test_a_condition_that_is_gone_is_told(self):
         from night import planned
