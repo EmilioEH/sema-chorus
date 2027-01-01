@@ -110,6 +110,16 @@ class Editing(unittest.TestCase):
         self.assertIn("Icons has no Folded. It has: Fold, Map", self.p.explain(f"e: {self.f}:13:20 Unresolved reference 'Folded'."))
 
 
+class OneLine(unittest.TestCase):
+    def test_a_place_may_be_a_single_line(self):
+        from night import jobs, planned
+        self.assertEqual(planned._spans("52-55, 108"), [(52, 55), (108, 108)])
+        job = lambda lines: {"wish": "x", "steps": [{"goal": "g", "file": "f", "lines": lines}], "tests": [{"name": "t", "do": []}]}
+        said = lambda lines: [p for p in jobs.problems(job(lines)) if "lines" in p]
+        self.assertEqual([said("673"), said("52-55, 108"), said("120-148")], [[], [], []])
+        self.assertTrue(said("around 673"))
+
+
 class Commas(unittest.TestCase):
     def test_a_comma_too_much_at_the_end_does_not_stop_an_edit(self):
         t = coder.Try({"request": "x"}, project(), None, [])
