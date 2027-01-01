@@ -33,7 +33,7 @@ class Model:
         kwargs = dict(self.cfg.get("kwargs") or {})
         if not think:
             kwargs.update(enable_thinking=False)
-        if effort and "reasoning_effort" in kwargs:
+        if effort and "reasoning_effort" in kwargs and not self.cfg.get("keep_effort"):
             kwargs["reasoning_effort"] = effort
         self.calls += 1
         body = {"messages": messages, "max_tokens": max_tokens + (think or 0), "cache_prompt": True,
