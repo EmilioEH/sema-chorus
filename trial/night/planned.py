@@ -353,6 +353,11 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         return "" if ok else told
     if not step.get("insert"):
         code = [coder_kt.same_ends(coder_kt.without_copies(c, o, rows[max(0, lo - 6):lo - 1], rows[hi:hi + 5]), o) for c, o, (lo, hi) in zip(code, old, at)]
+        if step.get("change"):
+            right = [miscopied(o, c, step["change"]) for c, o in zip(code, old)]
+            if right != code:
+                log.append({"tool": "Edit", "args": {"by": "code, copied wrong"}, "told": "As it was: " + " / ".join(x.strip() for r_, c in zip(right, code) for x in r_.split("\n") if x not in c.split("\n"))})
+                code = right
     if step.get("insert"):
         code = [textwrap.indent(textwrap.dedent(code[0]), step.get("dent", re.match(r"\s*", old[0])[0]))]  # as deep as the line it stands in front of
         new = edges(code[0], rows[max(0, at[0][0] - 61):at[0][0] - 1], rows[at[0][0] - 1:at[0][0] + 20])
@@ -812,6 +817,34 @@ def again_made(was, now, outside, made=()):
 COMMON = {"null", "true", "false", "unit", "modifier", "when", "else", "this", "with", "then", "that", "from", "only", "last", "first", "given"}
 
 
+TOKEN = re.compile(r"\w+|[^\w\s]")
+
+
+def miscopied(was, now, change):
+    """The new place with the lines as they were that the model only copied, and copied wrong: one name in it became another one of the same place
+    (c became s), and the step says nothing about either of them or about what the line makes."""
+    old, rows, words = was.split("\n"), now.split("\n"), set(re.findall(r"\w+", change))
+    names = set(re.findall(r"[A-Za-z_]\w*", was))
+    gone = [x for x in old if x.strip() and x not in rows]
+    for i, x in enumerate(rows):
+        if not x.strip() or x in old or x.strip().startswith(("//", "*", "/*")):
+            continue
+        a = TOKEN.findall(x)
+        if len(a) < 6:
+            continue
+        like = []
+        for o in gone:
+            b = TOKEN.findall(o)
+            off = [(p, q) for p, q in zip(a, b) if p != q] if len(a) == len(b) else []
+            if len(off) == 1 and re.fullmatch(r"[A-Za-z_]\w*", off[0][0]) and re.fullmatch(r"[A-Za-z_]\w*", off[0][1]) and off[0][0] in names and not {"true", "false", "null"} & set(off[0]):
+                made = re.match(r"\s*(?:\w+ )*?(?:va[lr] )?(\w+)\s*(?::[^=]+)?[-+*/]?=(?!=)", o)
+                if made and not ({*off[0], made[1]} & words):
+                    like.append(o)
+        if len(like) == 1:
+            rows[i] = like[0]
+    return "\n".join(rows)
+
+
 def without_made(now, had, names):
     """The new place without the values of these names, each with its get() and set(): they are made at another place."""
     out, rows, i = [], now.split("\n"), 0
@@ -973,7 +1006,7 @@ def by_places(t, me, ask, step, start_text, log, more="", rounds=2):
                     t.put(step["file"], [(lo, lo + now.count("\n"), again)])
                     log.append({"tool": "Edit", "args": {"by": "code, made twice"}, "told": "Taken out: " + " / ".join(x.strip() for x in now.split("\n") if x not in again.split("\n"))})
                     now = again
-                if not bad and (same := as_it_was(was, now, step["change"])) != now:
+                if not bad and (same := miscopied(was, as_it_was(was, now, step["change"]), step["change"])) != now:
                     t.put(step["file"], [(lo, lo + now.count("\n"), same)])
                     log.append({"tool": "Edit", "args": {"by": "code, stays as it was"}, "told": "As it was: " + " / ".join(x.strip() for x in same.split("\n") if x not in now.split("\n"))})
                     now = same

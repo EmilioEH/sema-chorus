@@ -976,6 +976,13 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual("Its key is K_LEFT, which is made already, and it starts as false.", left)
         self.assertEqual("", written.do(text, 1, 'Add a new constant K_LEFT with the value "arc_left".')[1])
 
+    def test_a_line_that_was_copied_wrong_is_as_it_was(self):
+        from night import planned
+        was = "val c = cos(r)\nval s = sin(r)\nval vx = (px - ox) * c - (py - oy) * s\nval vy = (px - ox) * s + (py - oy) * c\nnw = w * scale"
+        now = was.replace("+ (py - oy) * c", "+ (py - oy) * s").replace("nw = w * scale", "nw = w")
+        self.assertEqual(was.replace("nw = w * scale", "nw = w"), planned.miscopied(was, now, "Take the scaling of nw out."))
+        self.assertEqual(now, planned.miscopied(was, now, "Work out vy with the other one, and take the scaling of nw out."))
+
     def test_the_same_line_twice_goes_once(self):
         from night import planned
         class T:
