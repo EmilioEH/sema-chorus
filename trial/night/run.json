@@ -1,5 +1,5 @@
 {
-  "name": "closed-yes",
+  "name": "closed-often",
   "parallel": 2,
   "options": {
     "series": true,
@@ -7,8 +7,7 @@
     "checker": "qwen",
     "limit": 22000,
     "try_minutes": 180,
-    "tries": 1,
-    "job": "night/planned_jobs/map-pill.json"
+    "tries": 1
   },
   "parts": [
     {
@@ -18,14 +17,34 @@
       "tasks": [
         "cudo-map-pill"
       ],
-      "minutes": 201,
-      "first_seed": 7,
+      "minutes": 200,
+      "first_seed": 8,
       "jobs": 1,
       "options": {
-        "closes": 5,
+        "job": "night/planned_jobs/map-pill.json",
+        "closes": 9,
         "closes_s": [
-          200,
-          700
+          60,
+          240
+        ]
+      }
+    },
+    {
+      "models": [
+        "qwen"
+      ],
+      "tasks": [
+        "cudo-zoom-percent"
+      ],
+      "minutes": 200,
+      "first_seed": 8,
+      "jobs": 1,
+      "options": {
+        "job": "night/planned_jobs/zoom-percent.json",
+        "closes": 9,
+        "closes_s": [
+          60,
+          240
         ]
       }
     }
