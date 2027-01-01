@@ -204,6 +204,16 @@ class PlainSentences(unittest.TestCase):
         self.assertEqual(planned.slips("Row(\n    Modifier.size(3.dp)\n)"), "Row(\n    Modifier.size(3.dp)\n)")
         self.assertEqual(planned.only_made("fun tapped(x: Float) {\n    close()\n}\nBox(y) {\n}", "Add a local function fun tapped(x: Float)."), "fun tapped(x: Float) {\n    close()\n}")
 
+    def test_a_place_that_is_one_function_gets_only_that_function(self):
+        from night import planned
+        was = "    fun nudge(by: Float) {\n        a()\n    }"
+        now = "    fun nudge(by: Float) {\n        b()\n    }"
+        self.assertEqual(planned.own_function(was, now + "\n    Row(x) {\n        c()\n    }\n}"), now)
+        self.assertIsNone(planned.own_function(was, "    Row(x) {\n    }"))
+        self.assertEqual(planned.own_function("    a()\n    b()", "    c()"), "    c()")
+        both = now + "\n    fun helper() {\n    }"
+        self.assertEqual(planned.own_function(was, both, ["helper"]), both)
+
     def test_work_out_is_something_to_do_and_leave_alone_is_not(self):
         from night import planned
         self.assertFalse(planned.idle("1. In nudge, work out v from the number, then the same coerceIn as now."))

@@ -235,6 +235,31 @@ def only_made(code, change):
     return less if coder_kt.open_ends(less) == ("", "") and not [n for n in missing(change, less) if n not in missing(change, code)] else code
 
 
+def own_function(was, now, names=()):
+    """When the place is one whole function, the answer is that function, or None when it isn't in there. What a small model writes before or after it is made up, or stands in
+    the file already. names: what the step asks for, in case something new belongs beside it."""
+    flat = lambda c: coder_kt.declarations(textwrap.dedent(c.strip("\n")))
+    had = flat(was)
+    if len(had) != 1 or had[0]["kind"] != "fun" or had[0]["end"] - had[0]["start"] + 1 < len(was.strip("\n").split("\n")):
+        return now
+    rows = now.strip("\n").split("\n")
+    heads = [i for i, r in enumerate(rows) if re.match(rf"\s*(?:\w+ )*fun (?:<[^>]*> )?(?:\w+\.)?{re.escape(had[0]['name'])}\s*\(", r)]
+    if not heads:
+        return None
+    if len(heads) > 1:
+        return now
+    for end in range(heads[0] + 1, len(rows) + 1):
+        piece = "\n".join(rows[heads[0]:end])
+        if coder_kt.open_ends(piece) == ("", "") and "{" in piece:
+            break
+    else:
+        return now
+    rest = "\n".join(rows[:heads[0]] + rows[end:])
+    if any(re.search(rf"\b(?:fun|val|var) {re.escape(n)}\b", rest) for n in names):
+        return now
+    return "\n".join([r for r in rows[:heads[0]] if r.strip().startswith(("@", "//", "/*", "*"))] + [piece])
+
+
 def same_head(was, now, mine):
     """The line that begins a function stays as it was when nobody asked for other parameters."""
     if re.search(r"\b(parameters?|returns?|rename|type)\b", mine.split("\nGood to know:")[0], re.I):
@@ -404,6 +429,11 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
     code = [slips(c) for c in code]
     if step.get("insert") and len(code) == 1:
         code = [only_made(code[0], step["change"])]
+    if not step.get("insert") and len(code) == many:
+        code = [own_function(o, c, re.findall(r"\w+", step.get("all", "") + step.get("change", ""))) for o, c in zip(old, code)]
+        if None in code:
+            head = next(r.strip() for r in old[code.index(None)].split("\n") if re.search(r"\bfun\b", r))
+            return f"The place is only this function: `{head}`. Write this function anew, from that line to its last bracket, and nothing else."
     if r["finish"] == "length":
         return "It was much too long. Write only what was asked for, no imports and nothing of the rest of the file."
     if r["finish"] == "loop" or not code:
