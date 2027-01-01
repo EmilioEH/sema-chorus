@@ -99,7 +99,7 @@ class FreshCHiddenTest {
     @Config(qualifiers = INNER) @Test fun aTapOnTheBoardClosesTheMenuInner() = arc(400, 250)
 
     @Config(qualifiers = INNER) @Test fun aTapOnAnItemStillPicksIt() {
-        board(one)
+        board(one.map { it.copy(filled = true) }) // an outlined box lets a tap inside it through
         tapBoard(330, 120)
         assertTrue("The item was not picked", shows("Delete"))
     }
