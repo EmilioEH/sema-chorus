@@ -11,6 +11,8 @@ import zlib
 
 from sema_trial import checks
 
+from . import saved
+
 HERE = pathlib.Path(__file__).resolve().parent / "android"
 
 
@@ -24,6 +26,10 @@ def needs_ai(request):
 
 def play(work, scripts, timeout=600, trace=False):
     """Runs each list of steps in a freshly opened app. Returns (results, build error or None)."""
+    return tuple(saved.once("play", [saved.code_of(work), scripts, trace, AI] if saved.os.environ.get("NIGHT_SAVED") else None, lambda: _play(work, scripts, timeout, trace)))
+
+
+def _play(work, scripts, timeout, trace):
     work = pathlib.Path(work)
     dest = work / "app/src/testDebug/java/com/emilioeh/cudo/NightHandsTest.kt"
     dest.parent.mkdir(parents=True, exist_ok=True)

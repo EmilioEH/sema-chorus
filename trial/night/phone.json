@@ -1,0 +1,14 @@
+{
+  "about": "Speeds of Emilio's Fold 8 (12 GB) for the pretend phone in phone.py. Words = tokens. 'from' says what was measured and what is a guess. Replace the guesses when Spark Test 8 comes back.",
+  "models": {
+    "qwen": {"read": [1972, 800], "write": [12.6, 6.0], "wake_s": 8, "needs_gb": 6.5,
+      "from": "cool: measured on his Fold, AI chip, 4096 read (docs/fold8-test-results.md). warm: a guess, no long run measured"},
+    "qwen4": {"read": [250, 169], "write": [22.0, 9.0], "wake_s": 20, "needs_gb": null,
+      "from": "quoted from hexagalaxy-81, a Fold 8 Ultra, short runs; never run on his Fold. wake_s is a guess"},
+    "spark": {"read": [1945, 900], "write": [25.9, 12.0], "wake_s": 3.3, "needs_gb": null,
+      "from": "cool: measured on his Fold, Dec 31. warm: a guess"}
+  },
+  "heat": {"up_min": 12, "down_min": 8, "from": "a guess: most of the way to warm after about 25 minutes of steady work, cool again after about 20 minutes of rest"},
+  "github": {"start_s": 60, "from": "a guess: what a free GitHub computer needs to start, on top of each build or test. The phone rests meanwhile"},
+  "no_clock_wait_s": 90
+}

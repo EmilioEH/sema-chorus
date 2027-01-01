@@ -8,6 +8,8 @@ import time
 import urllib.error
 import urllib.request
 
+from . import saved
+
 
 class OutOfTime(Exception):
     pass
@@ -51,7 +53,7 @@ class Model:
         if kept and kept.is_file():
             r = json.loads(kept.read_text())
         else:
-            r = self._stream(body, left, blocks) if (schema or watch) and not tools else self._post(body, left)
+            r = saved.once("answer", [self.name, body, blocks], lambda: self._stream(body, left, blocks) if (schema or watch) and not tools else self._post(body, left))
             if kept:
                 kept.write_text(json.dumps(r))
         ch, u, tm = r["choices"][0], r.get("usage") or {}, r.get("timings") or {}
@@ -68,7 +70,7 @@ class Model:
         self.cached += cached
         self.read += max(0, u.get("prompt_tokens", 0) - cached)
         self.log.append({"model": self.name, "role": role, "seconds": round(secs, 1), "wrote": u.get("completion_tokens", 0),
-                         "read": max(0, u.get("prompt_tokens", 0) - cached), "cached": cached, "finish": out["finish"],
+                         "read": max(0, u.get("prompt_tokens", 0) - cached), "cached": cached, "letters": sum(len(str(m.get("content"))) for m in messages), "at": round(t0), "finish": out["finish"],
                          "asked": str(messages[-1].get("content"))[-4000:], "thoughts": out["thoughts"][:12000], "said": out["content"][:12000],
                          "calls": [[c["function"]["name"], c["function"]["arguments"]] for c in out["tool_calls"]]})
         return out

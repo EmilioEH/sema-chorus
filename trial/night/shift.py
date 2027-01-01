@@ -96,9 +96,37 @@ def series_job(job, server):
     return 0
 
 
+def closed_by_android(job):
+    """Runs the job the way a phone does it: every now and then the app is closed without a word, and started again."""
+    import pathlib
+    import random
+    import shutil
+    dice, left, n = random.Random(job["seed"]), int(job["options"]["closes"]), 0
+    env = {**os.environ, "NIGHT_SAVED": os.path.abspath("saved"), "JOB": json.dumps({**job, "options": {k: v for k, v in job["options"].items() if k not in ("closes", "closes_s")}})}
+    lo, hi = job["options"].get("closes_s", [60, 600])
+    while True:
+        n += 1
+        t0, have = time.time(), len(list(pathlib.Path("saved").glob("*.json")))
+        p = subprocess.Popen([sys.executable, "-m", "night.shift"], env=env, start_new_session=True)
+        try:
+            code = p.wait(timeout=dice.uniform(lo, hi) if left > 0 else None)
+            print(f"start {n}: {have} things were saved before, finished after {time.time() - t0:.0f} s, closed {n - 1} times", flush=True)
+            return code
+        except subprocess.TimeoutExpired:
+            os.killpg(p.pid, 9)
+            p.wait()
+            if os.environ.get("GITHUB_ACTIONS"):  # there nothing else runs; a builder that hangs on would keep files of the old folder open
+                subprocess.run(["pkill", "-9", "-f", "GradleDaemon"])
+            left -= 1
+            print(f"start {n}: {have} things were saved before, closed after {time.time() - t0:.0f} s", flush=True)
+            shutil.rmtree("work", ignore_errors=True)  # nothing of it is needed, and it may be half written
+
+
 def main():
     from . import run
     job = json.loads(os.environ["JOB"])
+    if job["options"].get("closes"):
+        return closed_by_android(job)
     server = Server(os.environ["SERVER"], "../model", run.MODELS)
     try:
         if job["options"].get("eval_tester"):

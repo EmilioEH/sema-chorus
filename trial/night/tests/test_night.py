@@ -1270,5 +1270,35 @@ class PlannedTest(unittest.TestCase):
         self.assertEqual(["Show map", "ToolIcons.Map"], planned.missing('Take out the "Zoom" Text and make it a button with "Show map" and ToolIcons.Map.', "x")[0][1])
 
 
+class PhoneTest(unittest.TestCase):
+    def test_slower_when_warm_and_rested_again(self):
+        from night import phone
+        p = phone.Phone()
+        first = p.answer("qwen", 2000, 600)
+        for _ in range(30):
+            last = p.answer("qwen", 2000, 600)
+        self.assertGreater(last, first * 1.3)
+        p.wait(3600)
+        self.assertLess(p.answer("qwen", 2000, 600), last * 0.75)
+
+    def test_record_says_what_came_of_an_answer(self):
+        from night import phone
+        said = {"model": "qwen", "role": "step", "seconds": 60, "wrote": 100, "read": 0, "cached": 0, "letters": 3300, "finish": "stop", "asked": "x", "at": 1000}
+        rows, p = phone.records({"task": "t", "log": [said, {"tool": "Edit", "args": {"edits": [[1, 2, "x"]]}, "told": "Saved a.kt."}, {"tool": "builds", "args": {}, "told": "e: a.kt:3:4 Unresolved reference 'foo'"},
+                                                      {**said, "at": 1200}, {"tool": "job tests", "args": {"hold": 2, "of": 2}, "told": "all hold"}]})
+        self.assertEqual([(r["came_of_it"], r["why"]) for r in rows], [("doesn't build", "a name that doesn't exist"), ("tests 2 of 2", "")])
+        self.assertEqual(rows[0]["read"], 1000)
+        self.assertEqual(round(p.rest), 200)
+
+    def test_saved_things_are_not_done_twice(self):
+        import os, tempfile
+        from night import saved
+        done = []
+        with tempfile.TemporaryDirectory() as d, unittest.mock.patch.dict(os.environ, {"NIGHT_SAVED": d}):
+            for _ in range(2):
+                self.assertEqual(saved.once("build", "a", lambda: done.append(1) or [0, "x"]), [0, "x"])
+        self.assertEqual(done, [1])
+
+
 if __name__ == "__main__":
     unittest.main()

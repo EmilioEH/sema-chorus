@@ -5,7 +5,7 @@ import time
 
 from sema_trial import checks
 
-from . import app, glossary, model as M
+from . import app, glossary, model as M, saved
 from .repo import Project
 
 SYSTEM = """You are Sema. You change Emilio's Android app for him, alone, on his phone. He writes one short request in everyday words and can't answer questions now.
@@ -478,6 +478,9 @@ class Try:
         self.stats["edits" if ok else "refused_edits"] += 1
         return told
 
+    def _now(self):
+        return saved.code_of(self.ws.work) if saved.os.environ.get("NIGHT_SAVED") else None
+
     def builds(self):
         """Only compiles, about 20 seconds. Code does it by itself when the model looks around after an edit."""
         gradlew = self.ws.work / "gradlew"
@@ -486,7 +489,7 @@ class Try:
             return "Saved."
         errors = ""
         for _ in range(3):
-            code, out, err = checks._run([str(gradlew), "-p", str(self.ws.work), ":app:compileDebugKotlin", "--console=plain", *checks.SMALL_GRADLE], 600, env=checks._android_env())
+            code, out, err = saved.once("build", self._now(), lambda: checks._run([str(gradlew), "-p", str(self.ws.work), ":app:compileDebugKotlin", "--console=plain", *checks.SMALL_GRADLE], 600, env=checks._android_env()))
             errors = "" if code == 0 else self.repo.explain(checks._shorten_gradle_error(out + "\n" + err, self.ws.work))
             if not errors or not self.repo.fix_imports(errors):
                 break
@@ -504,12 +507,12 @@ class Try:
         if self.checked and self.checked[0] == now:
             return self.checked[1], self.checked[2]
         self.stats["checks"] += 1
-        passed, report = checks.visible(self.task, self.ws.work)
+        passed, report = saved.once("check", self._now(), lambda: checks.visible(self.task, self.ws.work))
         for _ in range(2):
             added = self.repo.fix_imports(str(report)) if not passed else []
             if not added:
                 break
-            passed, report = checks.visible(self.task, self.ws.work)
+            passed, report = saved.once("check", self._now(), lambda: checks.visible(self.task, self.ws.work))
             report = "Imports added for you: " + ", ".join(sorted(set(added))) + "\n" + str(report)
         report = str(report)
         if "It does not compile" in report:
