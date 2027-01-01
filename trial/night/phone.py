@@ -68,6 +68,7 @@ def why(told):
 def records(result, run=""):
     """One row for each answer: who, for what, what came of it, words, real seconds and phone seconds."""
     log, phone, out, end = result["log"], Phone(), [], None
+    timed = any("at" in e for e in log if "tool" not in e)
     files = len(re.findall(r"^\+\+\+ ", "\n".join(t.get("diff") or "" for t in result.get("tries") or []), re.M))
     for e in log:
         if "tool" not in e:
@@ -87,7 +88,7 @@ def records(result, run=""):
             continue
         r, told = out[-1], str(e.get("told") or "")
         by = (e.get("args") or {}).get("by", "")
-        if e["tool"] in ("builds", "job tests", "tour", "quick tour") and "at" not in (log[0] if "tool" not in log[0] else {"at": 1}):
+        if e["tool"] in ("builds", "job tests", "tour", "quick tour") and not timed:
             phone.wait(phone.s["no_clock_wait_s"] + phone.s["github"]["start_s"])
         if e["tool"] == "Edit":
             edits = (e.get("args") or {}).get("edits") or []
