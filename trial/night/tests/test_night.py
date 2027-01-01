@@ -981,7 +981,7 @@ class PlannedTest(unittest.TestCase):
         was = "val c = cos(r)\nval s = sin(r)\nval vx = (px - ox) * c - (py - oy) * s\nval vy = (px - ox) * s + (py - oy) * c\nnw = w * scale"
         now = was.replace("+ (py - oy) * c", "+ (py - oy) * s").replace("nw = w * scale", "nw = w")
         self.assertEqual(was.replace("nw = w * scale", "nw = w"), planned.miscopied(was, now, "Take the scaling of nw out."))
-        self.assertEqual(now, planned.miscopied(was, now, "Work out vy with the other one, and take the scaling of nw out."))
+        self.assertEqual(now, planned.miscopied(was, now, "Work out vy with s, and take the scaling of nw out."))
 
     def test_the_name_from_the_plan(self):
         from night import planned
@@ -1015,6 +1015,13 @@ class PlannedTest(unittest.TestCase):
         self.assertIn("t1.w went only from 150 to 149, and the finger went 30 far", odd)
         self.assertEqual(-40, played[0][1][1][0]["dx"])
         self.assertEqual((-30, 10), tuple(played[0][1][3][1][k] for k in ("dx", "dy")))
+
+    def test_pieces_go_back_alone(self):
+        from night import planned
+        was, now = "a\nb\nc\nd", "a\nB\nc\n} else {\nx = 1\nd\n// only words"
+        got = planned.pieces(was, now)
+        self.assertEqual([["B"], ["} else {", "x = 1"]], [n for _, n in got])
+        self.assertEqual([((2, 2, "b\nc"), [])], planned.pieces("a\nb\nc", "a\nc"))
 
     def test_the_same_line_twice_goes_once(self):
         from night import planned

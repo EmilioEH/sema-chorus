@@ -837,9 +837,8 @@ TOKEN = re.compile(r"\w+|[^\w\s]")
 
 def miscopied(was, now, change):
     """The new place with the lines as they were that the model only copied, and copied wrong: one name in it became another one of the same place
-    (c became s), and the step says nothing about either of them or about what the line makes."""
+    (c became s), and the step says nothing about either of them."""
     old, rows, words = was.split("\n"), now.split("\n"), set(re.findall(r"\w+", change))
-    names = set(re.findall(r"[A-Za-z_]\w*", was))
     gone = [x for x in old if x.strip() and x not in rows]
     for i, x in enumerate(rows):
         if not x.strip() or x in old or x.strip().startswith(("//", "*", "/*")):
@@ -851,9 +850,8 @@ def miscopied(was, now, change):
         for o in gone:
             b = TOKEN.findall(o)
             off = [(p, q) for p, q in zip(a, b) if p != q] if len(a) == len(b) else []
-            if len(off) == 1 and re.fullmatch(r"[A-Za-z_]\w*", off[0][0]) and re.fullmatch(r"[A-Za-z_]\w*", off[0][1]) and off[0][0] in names and not {"true", "false", "null"} & set(off[0]):
-                made = re.match(r"\s*(?:\w+ )*?(?:va[lr] )?(\w+)\s*(?::[^=]+)?[-+*/]?=(?!=)", o)
-                if made and not ({*off[0], made[1]} & words):
+            if len(off) == 1 and re.fullmatch(r"[A-Za-z_]\w*", off[0][0]) and re.fullmatch(r"[A-Za-z_]\w*", off[0][1]) and off[0][0] and not {"true", "false", "null"} & set(off[0]):
+                if re.match(r"\s*(?:\w+ )*?(?:va[lr] )?\w+\s*(?::[^=]+)?[-+*/]?=(?!=)", o) and not set(off[0]) & words:
                     like.append(o)
         if len(like) == 1:
             rows[i] = like[0]
@@ -1229,17 +1227,65 @@ def carry_out(job, t, llms, log, skip=False, enough=None):
     return "", first, plan
 
 
+def pieces(was, now):
+    """What changed in a file, piece by piece: [(the edit that puts the old lines back, the new lines)]. Without comments and imports."""
+    a, b, out = was.split("\n"), now.split("\n"), []
+    code = lambda rows: [x for x in rows if x.strip() and not x.strip().startswith(("//", "*", "/*", "import "))]
+    for tag, i, j, k, l in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
+        if tag == "equal" or not code(a[i:j]) and not code(b[k:l]):
+            continue
+        if k == l:  # lines went: they come back in front of the line that stands there now
+            if k < len(b):
+                out.append(((k + 1, k + 1, "\n".join(a[i:j] + [b[k]])), []))
+        else:
+            out.append(((k + 1, l, "\n".join(a[i:j])), b[k:l]))
+    return out
+
+
+def undo(t, job, first, old, log, left, most=5):
+    """Something that always went right goes wrong now, so a new piece of code breaks it. Code takes each piece out alone and uses the app again:
+    when everything holds without a piece, nobody asked for it. Returns what is still odd then ('' is best), or None when no piece helps.
+    left: how many things were wrong before."""
+    here, asked = t.ws.snapshot(), set(re.findall(r"[A-Za-z_]\w{2,}", " ".join(s["goal"] + " " + s.get("change", "") for s in job["steps"]))) - COMMON
+    every = [(f, e, new) for f in dict.fromkeys(s["file"] for s in job["steps"]) for e, new in pieces(first[f], t.ws.read(f))]
+    # First the pieces that are only new and have the fewest words of the plan in them.
+    every.sort(key=lambda x: (bool(x[1][2]), len(asked & set(re.findall(r"[A-Za-z_]\w{2,}", "\n".join(x[2])))) / (len(x[2]) + 1)))
+    best = None
+    for f, edit, new in every[:most]:
+        t.ws.restore(here)
+        if not t.put(f, [edit])[0]:
+            continue
+        t.builds()
+        if t.built[1]:
+            continue
+        fine, all_, _ = jobs.run(job, t.ws.work, old)
+        if fine < all_ or not t.check()[0]:
+            continue
+        odd = jobs.closer(job, t.ws.work, old)
+        n = len(re.findall(r"^- ", odd, re.M))
+        if n < (best[0] if best else left):
+            best = (n, odd, t.ws.snapshot(), new)
+        if not n:
+            break
+    if not best:
+        t.ws.restore(here)
+        return None
+    t.ws.restore(best[2])
+    log.append({"tool": "Edit", "args": {"by": "code, nobody asked for it"}, "told": "Taken out: " + " / ".join(x.strip() for x in best[3])[:1500]})
+    return best[1]
+
+
 def work(job, task, ws, start, llms, old, log, out, most=6, repairs=2):
     """Returns True when every test of the job holds and the app's own tests too."""
     wrong = jobs.problems(job)
     if wrong:
         raise ValueError("The job can't be done like this: " + " ".join(wrong))
-    out["rounds"], best = [], (-1, None)
+    out["rounds"], best, spare = [], (-1, None), None
     for n in range(most):
         ws.restore(start)
         rec = {"n": n + 1, "steps": "", "tests": []}
         out["rounds"].append(rec)
-        t, good = coder.Try(task, ws, None, log, old=old), None
+        t, good, tried = coder.Try(task, ws, None, log, old=old), None, False
         stuck, first, plan = carry_out(job, t, llms, log)
         rec["steps"] = stuck or "done"
         for r in range(repairs + 1):
@@ -1251,31 +1297,45 @@ def work(job, task, ws, start, llms, old, log, out, most=6, repairs=2):
                 if passed:
                     log.append({"tool": "job tests", "args": {"hold": fine, "of": all_}, "told": "all hold"})
                     rec["tests"].append([fine, all_, ""])
-                    odd = jobs.closer(job, ws.work, old) if r < repairs else ""
+                    odd = jobs.closer(job, ws.work, old)
                     log.append({"tool": "closer look", "args": {}, "told": odd or "nothing odd"})
+                    if odd and not tried:
+                        tried, less = True, undo(t, job, first, old, log, len(re.findall(r"^- ", odd, re.M)))
+                        odd = odd if less is None else less
                     if not odd:
                         out["works"] = True
                         return True
+                    count = len(re.findall(r"^- ", odd, re.M))
+                    if not spare or count < spare[0]:
+                        spare = (count, ws.snapshot(), odd)
                     good = ws.snapshot()
-                    if mend(t, llms, job, plan, first, odd, log, think=1000 * r):
+                    if r == repairs or mend(t, llms, job, plan, first, odd, log, think=1000 * r):
                         ws.restore(good)
-                        out["works"], out["odd"] = True, odd[:1500]
-                        return True
+                        break
                     continue
                 said = report[:3000]
             log.append({"tool": "job tests", "args": {"hold": fine, "of": all_}, "told": said})
             rec["tests"].append([fine, all_, said[:2000]])
             if good:  # what should have made it better made it worse
                 ws.restore(good)
-                out["works"], out["odd"] = True, odd[:1500]
-                return True
+                break
             if fine > best[0]:
                 best = (fine, ws.snapshot())
+            if not tried and all("like in the old app" in x for x in re.split(r"^- ", said, flags=re.M)[1:]) and fine < all_ and said.startswith("- "):
+                tried, less = True, undo(t, job, first, old, log, 99)
+                if less is not None:
+                    continue
             if r == repairs:
                 break
             if mend(t, llms, job, plan, first, said, log, think=1000 * r):  # at first without long thinking: on the phone that takes minutes, and often the reason is plain
                 ws.restore(best[1])  # a repair that doesn't build is thrown away
         rec["diff"] = ws.diff()[:9000]
+        if spare and n:  # right by every test, only a closer look finds something: one fresh start is worth a try, more isn't
+            break
+    if spare:
+        ws.restore(spare[1])
+        out["works"], out["odd"] = True, spare[2][:1500]
+        return True
     if best[1]:
         ws.restore(best[1])
     out["works"] = False
