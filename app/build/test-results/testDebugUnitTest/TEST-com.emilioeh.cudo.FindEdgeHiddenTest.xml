@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="com.emilioeh.cudo.FindEdgeHiddenTest" tests="9" skipped="0" failures="0" errors="0" timestamp="2027-01-02T16:46:32.217Z" hostname="runnervmtxfie" time="4.21">
+  <properties/>
+  <testcase name="bottomEdge" classname="com.emilioeh.cudo.FindEdgeHiddenTest" time="0.661"/>
+  <testcase name="rightEdge" classname="com.emilioeh.cudo.FindEdgeHiddenTest" time="0.659"/>
+  <testcase name="topEdge" classname="com.emilioeh.cudo.FindEdgeHiddenTest" time="0.529"/>
+  <testcase name="draggingEmptyBoardStillMovesItPlainly" classname="com.emilioeh.cudo.FindEdgeHiddenTest" time="0.107"/>
+  <testcase name="awayFromTheEdgeTheBoardStays" classname="com.emilioeh.cudo.FindEdgeHiddenTest" time="0.349"/>
+  <testcase name="leftEdgeCover" classname="com.emilioeh.cudo.FindEdgeHiddenTest" time="0.495"/>
+  <testcase name="rightEdgeCover" classname="com.emilioeh.cudo.FindEdgeHiddenTest" time="0.467"/>
+  <testcase name="leftEdge" classname="com.emilioeh.cudo.FindEdgeHiddenTest" time="0.473"/>
+  <testcase name="theBoardStopsWhenTheFingerLifts" classname="com.emilioeh.cudo.FindEdgeHiddenTest" time="0.469"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
