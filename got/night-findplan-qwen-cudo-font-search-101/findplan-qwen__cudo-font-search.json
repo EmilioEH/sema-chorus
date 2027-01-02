@@ -1,0 +1,167 @@
+[
+ {
+  "task": "cudo-font-search",
+  "seed": 101,
+  "model": "qwen",
+  "find_s": 1363,
+  "rounds": 6,
+  "today": "FontPickerDialog shows built-in fonts in a separate section when plain, but when searching it displays all matching fonts without prioritizing built-in ones. The Fonts.search function needs to sort results with built-in fonts first, and FontPickerDialog needs to split search results into built-in and downloaded sections.",
+  "places": [
+   [
+    "Fonts.kt",
+    116,
+    118,
+    "Fonts.search needs to sort results with built-in fonts first, then downloaded fonts"
+   ],
+   [
+    "Pickers.kt",
+    161,
+    172,
+    "When showing search results, split into built-in and downloaded fonts with built-in first"
+   ]
+  ],
+  "hit": [
+   true
+  ],
+  "plan_s": 2294,
+  "asked": false,
+  "plan": {
+   "wish": "Show the built in fonts first when I search fonts",
+   "sees": "When searching fonts, built-in fonts appear first in a dedicated 'Built in' section. Downloaded fonts appear below in a 'Downloaded' section. If no fonts match the search, a message appears.",
+   "steps": [
+    {
+     "goal": "Fonts.search returns a sorted list with built-in fonts first.",
+     "file": "app/src/main/java/com/emilioeh/cudo/ui/Fonts.kt",
+     "lines": "115-119",
+     "change": "Replace the filter with a sorted version. Keep the filter condition for category and query. Add .sortedBy { !Fonts.isBuiltIn(it.name) } after the filter. This puts built-in fonts at the start of the list."
+    },
+    {
+     "goal": "FontPickerDialog splits the sorted search results into two sections.",
+     "file": "app/src/main/java/com/emilioeh/cudo/ui/Pickers.kt",
+     "lines": "161-172",
+     "change": "Add val builtIn = shown.filter { Fonts.isBuiltIn(it.name) } and val downloaded = shown.filter { !Fonts.isBuiltIn(it.name) }. Replace the single items(shown) block with two items blocks: one for builtIn and one for downloaded. Keep the 'No fonts match' logic at the top of the if chain."
+    },
+    {
+     "goal": "Handle the empty search state correctly when split into two sections.",
+     "file": "app/src/main/java/com/emilioeh/cudo/ui/Pickers.kt",
+     "lines": "161-169",
+     "change": "Add val builtIn = shown.filter { Fonts.isBuiltIn(it.name) } and val downloaded = shown.filter { !Fonts.isBuiltIn(it.name) } before the if chain. Change the 'No fonts match' condition to if (builtIn.isEmpty() && downloaded.isEmpty()). Remove the separate if (shown.isEmpty()) block since it is now handled by checking the two split lists."
+    }
+   ]
+  },
+  "plan_hit": [
+   true
+  ],
+  "calls": 9,
+  "wrote": 13222,
+  "read": 13333
+ },
+ {
+  "task": "cudo-font-search",
+  "seed": 102,
+  "model": "qwen",
+  "find_s": 1905,
+  "rounds": 6,
+  "today": "The FontPickerDialog shows built-in fonts first only in the 'Plain' section (Pickers.kt lines 149-153), but when a search query is active, the search results are displayed without prioritizing built-in fonts (Pickers.kt lines 170-175). The Fonts.search function (Fonts.kt lines 116-119) filters by query and category but doesn't sort by built-in status. The isBuiltIn function (Fonts.kt line 49) exists to check if a font is built-in, and can be used for sorting. To show built-in fonts first during search, I need to modify either the search function or the display logic in Pickers.kt to sort by is",
+  "places": [
+   [
+    "Pickers.kt",
+    170,
+    172,
+    "Displays search results directly from 'shown' without sorting; needs to sort 'shown' by isBuiltIn before displaying."
+   ],
+   [
+    "Fonts.kt",
+    116,
+    119,
+    "Search function filters fonts; needs to add sorting by isBuiltIn status to prioritize built-in fonts in results."
+   ],
+   [
+    "Fonts.kt",
+    49,
+    49,
+    "isBuiltIn function checks if a font is built-in; this is needed for sorting logic."
+   ]
+  ],
+  "hit": [
+   true
+  ],
+  "plan_s": 960,
+  "asked": false,
+  "plan": {
+   "wish": "Show the built in fonts first when I search fonts",
+   "sees": "When I type a search query, the list of results starts with the built-in fonts, followed by the non-built-in ones. The 'Plain' section (no query) already works correctly.",
+   "steps": [
+    {
+     "goal": "Fonts.search returns a list sorted by built-in status.",
+     "file": "app/src/main/java/com/emilioeh/cudo/ui/Fonts.kt",
+     "lines": "116-119",
+     "change": "Keep the existing filter logic. Add a sort block at the end of the return statement: .sortedByDescending { Fonts.isBuiltIn(it.name) }. This puts true (built-in) before false (downloaded). The rest of the function stays."
+    },
+    {
+     "goal": "Pickers.kt displays the sorted search results.",
+     "file": "app/src/main/java/com/emilioeh/cudo/ui/Pickers.kt",
+     "lines": "170-172",
+     "change": "The items loop already uses 'shown'. Since Fonts.search now sorts internally, no change to the loop body is needed. The order is fixed by the data source. Keep the existing code."
+    }
+   ]
+  },
+  "plan_hit": [
+   true
+  ],
+  "calls": 7,
+  "wrote": 10119,
+  "read": 13386
+ },
+ {
+  "task": "cudo-font-search",
+  "seed": 103,
+  "model": "qwen",
+  "find_s": 1742,
+  "rounds": 6,
+  "today": "Symbols.search already sorts results by common icons first, then by query match. Fonts.search needs the same sorting behavior - built-in fonts first, then non-built-in. The isBuiltIn function exists and can be used for sorting.",
+  "places": [
+   [
+    "Fonts.kt",
+    115,
+    119,
+    "The search function needs to sort results by built-in status, putting built-in fonts first before non-built-in fonts."
+   ],
+   [
+    "Pickers.kt",
+    119,
+    119,
+    "The shown list uses the search function results and needs to be sorted by built-in status when displaying search results."
+   ],
+   [
+    "Fonts.kt",
+    49,
+    49,
+    "The isBuiltIn function is needed to check if a font is built-in for the sorting logic."
+   ]
+  ],
+  "hit": [
+   true
+  ],
+  "plan_s": 915,
+  "asked": false,
+  "plan": {
+   "wish": "Show the built in fonts first when I search fonts",
+   "sees": "When searching fonts, built-in fonts appear first in the results list, then non-built-in fonts. This matches how Icons.search works.",
+   "steps": [
+    {
+     "goal": "Search results sorted by built-in status, built-in fonts first.",
+     "file": "app/src/main/java/com/emilioeh/cudo/ui/Fonts.kt",
+     "lines": "115-119",
+     "change": "Update the comment to mention sorting by built-in status. After the filter chain ends, add .sortedBy { isBuiltIn(it.name) }. This puts built-in fonts (isBuiltIn returns true) before non-built-in fonts. Keep the filter logic exactly the same, just add the sort at the end of the return statement."
+    }
+   ]
+  },
+  "plan_hit": [
+   true
+  ],
+  "calls": 7,
+  "wrote": 9313,
+  "read": 14721
+ }
+]
