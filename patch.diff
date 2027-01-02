@@ -1,83 +1,110 @@
+diff --git a/app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt b/app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt
+index 455cd41..1a7f0b9 100644
+--- a/app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt
++++ b/app/src/main/java/com/emilioeh/cudo/edit/BoardEditor.kt
+@@ -1048,6 +1048,8 @@ class BoardEditor(
+         return span < PINCH_INK_DP * density
+     }
+ 
++    val movingItem: Boolean get() = drag is Drag.Move
++
+     /** Two fingers: move and zoom the board. Ends any one-finger drag first. */
+     fun transform(cx: Float, cy: Float, panX: Float, panY: Float, zoom: Float) {
+         if (drag != null) dragCancel()
+@@ -1776,7 +1778,7 @@ class BoardEditor(
+         val moves = HashMap<String, Pair<Float, Float>>()
+         for (it in group) {
+             if (it.locked) continue
+-            val b = it.bounds()
++            val b = com.emilioeh.cudo.model.itemsBounds(if (it.group.isEmpty()) listOf(it) else group.filter { o -> o.group == it.group }) ?: continue
+             moves[it.id] = when (how) {
+                 Align.Left -> (all[0] - b[0]) to 0f
+                 Align.Center -> ((all[0] + all[2]) / 2 - (b[0] + b[2]) / 2) to 0f
+diff --git a/app/src/main/java/com/emilioeh/cudo/ui/BoardArc.kt b/app/src/main/java/com/emilioeh/cudo/ui/BoardArc.kt
+index 4e9190c..2cb1a5c 100644
+--- a/app/src/main/java/com/emilioeh/cudo/ui/BoardArc.kt
++++ b/app/src/main/java/com/emilioeh/cudo/ui/BoardArc.kt
+@@ -82,11 +82,7 @@ fun arcItems(arc: ArcState, editor: BoardEditor, hooks: ArcHooks): List<ArcItem>
+     fun drawing(kind: ItemKind) = editor.placing == kind
+     return when (arc.ring) {
+         Ring.Top -> listOf(
+-            if (editor.panMode) {
+-                ArcItem("Move", ToolIcons.Move, "Move mode, tap for select") { editor.panMode = false }
+-            } else {
+-                ArcItem("Select", ToolIcons.Select, "Select mode, tap for move", on = true) { editor.panMode = true }
+-            },
++            ArcItem("Add", ToolIcons.Plus, "Add items") { arc.go(Ring.Add) },
+             // One tap drops a square note in the last note color, ready to type; the panel changes its shape and color.
+             ArcItem("Sticky", ToolIcons.Sticky, "Add a sticky note") {
+                 editor.stickyWide = false
+@@ -98,7 +94,12 @@ fun arcItems(arc: ArcState, editor: BoardEditor, hooks: ArcHooks): List<ArcItem>
+                 editor.startDrawing()
+                 close()
+             },
+-            ArcItem("Add", ToolIcons.Plus, "Add items") { arc.go(Ring.Add) },
++            ArcItem("Frame", ToolIcons.Frame, "Frames", on = drawing(ItemKind.Frame)) { arc.go(Ring.Frames) },
++            if (editor.panMode) {
++                ArcItem("Move", ToolIcons.Move, "Move mode, tap for select") { editor.panMode = false }
++            } else {
++                ArcItem("Select", ToolIcons.Select, "Select mode, tap for move", on = true) { editor.panMode = true }
++            },
+         )
+         Ring.Add -> listOf(
+             ArcItem("Picture", ToolIcons.Photo, "Pictures") { arc.go(Ring.Picture) },
+@@ -114,7 +115,6 @@ fun arcItems(arc: ArcState, editor: BoardEditor, hooks: ArcHooks): List<ArcItem>
+                 close()
+                 hooks.icons()
+             },
+-            ArcItem("Frame", ToolIcons.Frame, "Frames", on = drawing(ItemKind.Frame)) { arc.go(Ring.Frames) },
+         )
+         Ring.Picture -> listOf(
+             ArcItem("Photo", ToolIcons.Photo, "Add photos") {
 diff --git a/app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt b/app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt
-index 87cdeaf..4f38917 100644
+index 87cdeaf..8bf33e6 100644
 --- a/app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt
 +++ b/app/src/main/java/com/emilioeh/cudo/ui/BoardCanvas.kt
-@@ -1,5 +1,7 @@
- package com.emilioeh.cudo.ui
- 
-+import androidx.compose.runtime.getValue
-+import androidx.compose.runtime.rememberUpdatedState
- import androidx.compose.ui.graphics.luminance
- import androidx.compose.material3.MaterialTheme
- import androidx.compose.foundation.Canvas
-@@ -49,10 +51,11 @@ private enum class Start { Tap, Drag, Multi, LongPress }
-  * item, locked ones too.
-  */
- @Composable
--fun BoardCanvas(editor: BoardEditor, painter: ItemPainter, modifier: Modifier = Modifier) {
-+fun BoardCanvas(editor: BoardEditor, painter: ItemPainter, modifier: Modifier = Modifier, onTap: (Float, Float) -> Unit = { _, _ -> }) {
+@@ -53,6 +53,22 @@ fun BoardCanvas(editor: BoardEditor, painter: ItemPainter, modifier: Modifier =
      val colors = LocalCanvasColors.current
      val density = LocalDensity.current.density
      val labels = rememberTextMeasurer(cacheSize = 8)
-+    val latestTap by rememberUpdatedState(onTap)
++    val finger = remember { androidx.compose.runtime.mutableStateOf<Offset?>(null) }
++    val held = finger.value != null
++    androidx.compose.runtime.LaunchedEffect(held) {
++        while (held) {
++            androidx.compose.runtime.withFrameNanos { }
++            val p = finger.value ?: break
++            if (!editor.movingItem) continue
++            val e = 28f * density
++            val s = 6f * density
++            val dx = if (p.x < e) s else if (p.x > editor.width - e) -s else 0f
++            val dy = if (p.y < e) s else if (p.y > editor.height - e) -s else 0f
++            if (dx == 0f && dy == 0f) continue
++            editor.camera.value = editor.camera.value.panBy(dx, dy, density)
++            editor.dragTo(p.x, p.y, 0f, 0f)
++        }
++    }
      Canvas(
          modifier
              .clipToBounds()
-@@ -105,7 +108,20 @@ fun BoardCanvas(editor: BoardEditor, painter: ItemPainter, modifier: Modifier =
-                     } ?: Start.LongPress
- 
-                     when (how) {
--                        Start.Tap -> editor.tap(start.x, start.y)
-+                        Start.Tap -> {
-+                            latestTap(start.x, start.y)
-+                            editor.tap(start.x, start.y)
-+                            if (editor.isSelectingMore) {
-+                                editor.closeMenu()
-+                                onChange { rightOpen = false }
-+                            } else if (arc?.isOpen == false) {
-+                                onChange { rightOpen = false }
-+                            } else if (editor.widePanel != WidePanel.Icons) {
-+                                onChange { rightOpen = false }
-+                            }
-+                            onChange { layersOpen = false }
-+                            boardTapped(start.x, start.y)
-+                        }
-                         Start.LongPress -> {
-                             editor.longPress(start.x, start.y)
-                             waitForAllUp()
-diff --git a/app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt b/app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt
-index cfd4245..fd54081 100644
---- a/app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt
-+++ b/app/src/main/java/com/emilioeh/cudo/ui/BoardScreen.kt
-@@ -526,6 +526,16 @@ fun BoardScreen(
-     BackHandler(enabled = rightOpen) { if (wide != null) closeWide() else rightOpen = false }
-     BackHandler(enabled = arc.open) { arc.back() }
- 
-+    fun boardTapped(x: Float, y: Float) {
-+        if (editor.editingId != null || editor.croppingId != null) return
-+        val empty = editor.placing == null || editor.itemAt(x, y) == null
-+        layersOpen = false
-+        if (empty || wide == WidePanel.Icons) {
-+            closeWide()
-+        if (empty) arc.close()
-+    }
-+    }
-+
-     TypingRoom(editor)
-     BoxWithConstraints(Modifier.fillMaxSize().background(LocalCanvasColors.current.background)) {
-         val openScreen = maxWidth >= WIDE_LAYOUT
-@@ -670,7 +680,13 @@ fun BoardScreen(
-         }
-         val topRoom = 76.dp
-         Box(Modifier.fillMaxSize()) {
--            BoardCanvas(editor, painter, Modifier.fillMaxSize())
-+            val boardTapped = { x: Float, y: Float -> }
-+            BoardCanvas(
-+                editor,
-+                painter,
-+                Modifier.fillMaxSize(),
-+                onTap = { x, y -> boardTapped(x, y) }
-+            )
-             EditOverlay(editor, painter)
-             if (showHint) EmptyHint(Modifier.align(Alignment.Center).padding(horizontal = if (openScreen) 96.dp else 32.dp))
-             if (editor.colorPick != null) {
+@@ -116,18 +132,21 @@ fun BoardCanvas(editor: BoardEditor, painter: ItemPainter, modifier: Modifier =
+                             while (true) {
+                                 val ev = awaitPointerEvent()
+                                 if (ev.changes.count { it.pressed } >= 2) {
++                                    finger.value = null
+                                     editor.dragCancel()
+                                     transformLoop(editor)
+                                     break
+                                 }
+                                 val c = ev.changes.firstOrNull { it.id == down.id }
+                                 if (c == null || !c.pressed) {
++                                    finger.value = null
+                                     editor.dragEnd()
+                                     break
+                                 }
+                                 val delta = c.position - last
+                                 last = c.position
+                                 c.consume()
++                                finger.value = c.position
+                                 editor.dragTo(c.position.x, c.position.y, delta.x, delta.y)
+                             }
+                         }
