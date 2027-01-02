@@ -235,6 +235,16 @@ def pick(a, request, llm):
     return d
 
 
+def touching(a, places, most=3):
+    """The ways on which the lines that will change run, the ones where they say the most first. [] when no way in the map comes there."""
+    want, out = {(p["file"], n) for p in places for n in range(p["first"], p["last"] + 1)}, []
+    for i, (steps, _, ran) in enumerate(a.ways):
+        hit = want & ran
+        if hit:
+            out.append((-sum(1 / a.often[x] for x in hit), len(steps), i))
+    return [i for _, _, i in sorted(out)[:most]]
+
+
 def scripts(a, d, most=8):
     """The few ways that show his change: the touch he talks about, the same touch done otherwise, and what follows on it."""
     out = []
