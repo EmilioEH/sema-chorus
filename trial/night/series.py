@@ -156,7 +156,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
             for round_ in range(rounds):
                 try:
                     found = tester.look_around(ws.work, options.get("old"), log)
-                    v = tester.test({**task, "request": task["request"] + ("\n\n" + spec if spec else "")}, ws.work, llm(checker), log, rec["summary"], old=options.get("old"), found=found)
+                    v = tester.test({**task, "request": task["request"] + ("\n\n" + spec if spec else "")}, ws.work, llm(checker), log, rec["summary"], old=options.get("old"), found=found, diff=ws.diff() if options.get("find") else "")
                 except M.OutOfTime:
                     break
                 rec["verdicts"].append({k: v[k] for k in ("works", "problems", "asked_for")} | {"by": checker, "round": round_})
@@ -181,7 +181,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
         if good and not options.get("checker") and stop - time.time() > 15 * 60:
             # A second look by the other pair of eyes, because one yes is easily wrong.
             try:
-                v = tester.test({**task, "request": task["request"] + ("\n\n" + spec if spec else "")}, ws.work, llm(maker if maker != checker else names[0], 5), log, rec["summary"], old=options.get("old"), found=found)
+                v = tester.test({**task, "request": task["request"] + ("\n\n" + spec if spec else "")}, ws.work, llm(maker if maker != checker else names[0], 5), log, rec["summary"], old=options.get("old"), found=found, diff=ws.diff() if options.get("find") else "")
                 rec["verdicts"].append({k: v[k] for k in ("works", "problems", "asked_for")} | {"by": maker, "round": "second look"})
             except M.OutOfTime:
                 pass

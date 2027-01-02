@@ -101,10 +101,23 @@ This is about one part of it: {part}
 
 A programmer made the change. Code used the old app and the new app in every way. This went differently, everything else is the same in both:
 {told}
-
+{code}
 Is this part there in the new app, as he would mean it? Fill in, short:
 "shows": Emilio tries this part in the new app. What happens, from first to last? One or two sentences in your own words, only from the facts above. Say it when something doesn't stay or doesn't come back.
 "verdict": what follows from that. "it works" if the new app does what he means by this part. "it fails" if it doesn't, doesn't stay, or does only half of it. "not seen" if no fact above is about it."""
+
+# A line, a color, a space or the order of a list has no words of its own, so the facts can't name it. Then the code has to say it.
+CODE = """
+This is the change in the code. Lines, colors, spaces and the order in a list have no words on them: when they come, go or change, the facts above don't name them, at most something next to them moved. That alone is no mistake. For such things go by the code. - is what stood there before, + is what stands there now:
+{diff}
+"""
+
+
+def code_of(diff, most=3500):
+    """A change without what nobody sees in the app: comments and imports."""
+    rows = [l for l in (diff or "").split("\n") if not re.match(r"[-+ ]\s*(import |//|\*|/\*)|--- |@@|[-+]\s*$", l)]
+    text = "\n".join(rows)
+    return CODE.format(diff=text[:most]) if re.search(r"^[-+]", text, re.M) else ""
 
 PART_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["shows", "verdict"], "properties": {
     "shows": {"type": "string", "minLength": 15, "maxLength": 350}, "verdict": {"type": "string", "enum": ["it works", "it fails", "not seen"]}}}
@@ -156,24 +169,24 @@ def _most(ask, good, llm, votes, looks=None, **kw):
 _judged = {}  # the last verdict, by the exact words it was about
 
 
-def judge_each(task, told, llm, most=10, think=0, votes=3):
+def judge_each(task, told, llm, most=10, think=0, votes=3, diff=""):
     """The verdict in small steps: each thing he wants, against everything that was seen, and each difference alone for what got lost.
     The very same facts are not judged twice, that only costs time and lets a chance no throw away a right version."""
-    key = (task["request"], told)
+    key = (task["request"], told, diff)
     if key not in _judged:
-        v = _judge_each(task, told, llm, most, think, votes)
+        v = _judge_each(task, told, llm, most, think, votes, code_of(diff))
         _judged.clear()
         _judged[key] = v
     return _judged[key]
 
 
-def _judge_each(task, told, llm, most, think, votes):
+def _judge_each(task, told, llm, most, think, votes, code=""):
     board = " ".join(re.findall(r"[\w-]+(?: and [\w-]+)+ are a group\.", next((l for l in told.splitlines() if l.startswith("On the board: ")), "")))
     board = "\n".join([board] * bool(board) + [l for l in told.splitlines() if l == tour.NO_AI or l == tour.WRAPS])
     wanted, bad, parts, rows = [], [], [], []
 
     def part_of(part, votes, looks):
-        return _most(PART.format(request=task["request"], part=part, told="\n".join(rows_of(told)) + "\n" + board), lambda d: d.get("verdict") != "it fails", llm, votes, looks, think=think, schema=PART_SCHEMA)
+        return _most(PART.format(request=task["request"], part=part, told=("\n".join(rows_of(told)) or "(Nothing. No way that code tried comes to this place in the app, so only the change itself can tell.)") + "\n" + board, code=code), lambda d: d.get("verdict") != "it fails", llm, votes, looks, think=think, schema=PART_SCHEMA)
 
     def one(row, votes, looks):
         return _most(ONE.format(request=task["request"], board=board, row=re.sub(r"^\d+\. ", "", row)), lambda d: d.get("kind") in ("asked", "harmless"), llm, votes, looks, think=think, schema=ONE_SCHEMA)
@@ -228,16 +241,19 @@ def look_around(work, old, log=None):
     return told, len(t.rows)
 
 
-def test(task, work, llm, log, summary="", rounds=4, old=None, found=None):
+def test(task, work, llm, log, summary="", rounds=4, old=None, found=None, diff=""):
     """Returns {works, problems, asked_for, seen}. works is None when no verdict came.
     First plain code tries everything, and the model judges each difference. It uses the app itself only when none of them is what he asked for."""
     told, n = found if found else look_around(work, old, log)
     seen, v = [], None
     if n:
         seen = [{"steps": [], "told": told}]
-        v = judge_each(task, told, llm)
+        v = judge_each(task, told, llm, diff=diff)
     if not v or not (v["works"] or v["problems"]):
         more, differs = use(task, work, llm, log, rounds, old, hint=told + "\n\n" if told else "")
+        if old and not n and differs is False and diff:
+            v = judge_each(task, "", llm, diff=diff)
+            return {"works": v["works"], "problems": v["problems"], "asked_for": "only read, nobody came to this place in the app", "seen": more}
         if old and not n and differs is False:
             return {"works": False, "problems": ["Whatever was tried, the app did exactly the same as before the change. He can't see any difference."], "asked_for": "", "seen": more}
         seen += more[1:]
