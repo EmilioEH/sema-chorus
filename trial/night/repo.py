@@ -551,10 +551,15 @@ class Project:
             if m and path.endswith(".kt") and "/test/" not in path and "override" not in l:
                 new.append((path, m.group(1), m.group(2)))
         whole = {f: kt.blank(self.ws.read(f)) for f in self.kotlin(True)}
+        # A name for a place in a list (const val GREEN = 7) is used by nobody when the list itself grew: whoever goes through the list has it.
+        numbers = set(re.findall(r"^\+.*\bconst val (\w+)(?:: Int)? = \d+\s*(?://.*)?$", diff, re.M))
+        size = lambda sign: {m[0]: m[1].count(",") for m in re.findall(rf"^\{sign}\s*(?:\w+ )*va[lr] (\w+)\b.*?= \w*(?:[aA]rray|[lL]ist)Of\((.*)\)\s*$", diff, re.M)}
+        was = size("-")
+        grown = any(n in was and k > was[n] for n, k in size("+").items())
         out = []
         for path, kind, name in dict.fromkeys(new):
             if kind:
-                if sum(len(re.findall(r"\b" + name + r"\b", t)) for t in whole.values()) <= 1:
+                if sum(len(re.findall(r"\b" + name + r"\b", t)) for t in whole.values()) <= 1 and not (name in numbers and grown):
                     out.append(f"{name} (in {path}) is not used anywhere yet")
             else:
                 owner = next((d["name"] for d in self.decls(path) if d["kind"] in ("fun", "class") and re.search(r"\b" + name + r":", d["sig"])), "")
@@ -595,8 +600,11 @@ class Project:
                     if kind == "state" and on and not spots[flag]:
                         out.append(f"{flag} never changes, so nothing he does turns it on or off. Put a tap that sets it to true in the part that shows while it is false, and one that sets it to false in the part that shows while it is true"
                                    + self._where(path, d, body, max(b for _, b in on)))
+                    shut = lambda at: all(any(a <= x < b for a, b in on) for x in at)
+                    if any(at and not shut(at) for at in spots.values()):  # one of them stands outside: that is the way in, the others are the way back
+                        continue
                     for n, at in spots.items():
-                        if at and on and all(any(a <= x < b for a, b in on) for x in at):
+                        if at and on and shut(at):
                             what = f"{n} is only used" if n != flag else f"{flag} is only changed"
                             out.append(f"{what} inside if ({flag}) in {d['name']}. {flag} is false at first, so he sees the other part, and nothing there turns {flag} on. "
                                        f"Put a button in the part that shows while {flag} is false, too" + (f", with onClick = {n}" if n != flag else "")

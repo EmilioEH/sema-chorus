@@ -120,12 +120,12 @@ class Version:
         self.yes, self.problems = False, []
 
 
-def _try_out(t, old, ways, log, reads=False):
+def _try_out(t, old, ways, log, reads=False, quiet=()):
     """Builds the change and does the touches. Returns (ok, what to tell the model, what was seen)."""
     said = t.builds()
     if t.built[1]:
         return False, said, ""
-    loose = t.repo.loose_ends(t.change())
+    loose = [x for x in t.repo.loose_ends(t.change()) if not any(x in q for q in quiet)]
     if loose:
         return False, "It builds, but it is not finished: " + "; ".join(loose[:5]) + ".", ""
     if not ways:  # no way in the map comes there: that it builds is all that can be said here, the rest of the app is looked at later
@@ -160,18 +160,19 @@ def by_plan(task, ws, start, llms, checker_for, brief, ways, old, log, out, most
                     judge.closer(t, v)
                 return v.yes
 
+            quiet = []
             stuck, first, text = planned.carry_out(job, t, llms, log, skip=True, enough=enough)
             said = stuck
             if v.yes:
                 v.rounds, v.files, v.diff, v.problems = 1, ws.snapshot(), ws.diff(), []
             for r in range(fixes + 1 if not stuck and not v.yes else 0):
                 v.rounds = r + 1
-                v.ok, said, v.told = _try_out(t, old, ways, log, bool(look))
+                v.ok, said, v.told = _try_out(t, old, ways, log, bool(look), quiet)
                 if v.ok:
                     said = judge.closer(t, v)
                 v.files, v.diff = ws.snapshot(), ws.diff()
                 lessons += [p for p in v.problems if p not in lessons]
-                if v.yes or r == fixes or planned.mend(t, llms, job, text, first, said, log, near):
+                if v.yes or r == fixes or planned.mend(t, llms, job, text, first, said, log, near, quiet=quiet):
                     break
             if not v.yes and not v.problems:  # the next plan has to be another one
                 lessons.append(f"This was tried: {' '.join(s['goal'] for s in job['steps'])[:500]} It ended with: {said[:500]}")
