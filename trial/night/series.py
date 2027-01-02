@@ -70,7 +70,20 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
         # Code uses the app as it is and draws a map of it, a model points at the place he means, and the coder starts there.
         chart = atlas.draw(ws.work, options["old"], log, options.get("chart"))
         if chart:
-            out["picked_ways"] = d = options.get("ways") or atlas.pick(chart, task["request"], llm(options.get("checker") or names[0]))
+            out["picked_ways"] = d = {"ways": [], "part": ""} if options.get("find") else options.get("ways") or atlas.pick(chart, task["request"], llm(options.get("checker") or names[0]))
+            brief, ways = atlas.brief(chart, d), atlas.scripts(chart, d)
+    look = None
+    if options.get("find") and not job:  # a search through all the code finds the place, the map only says how to get there in the app
+        from . import finder
+        from .repo import Project
+        ws.original = dict(start)
+        places, look, today = finder.find(Project(ws), task["request"], llm(options.get("checker") or names[0]), log)
+        out["found"] = places
+        if places:
+            near = atlas.touching(chart, places) if options.get("atlas") and options.get("old") and chart else []
+            brief, ways = finder.brief(Project(ws), places, today), atlas.scripts(chart, {"ways": near}) if near else []
+        elif options.get("atlas") and options.get("old") and chart:
+            d = atlas.pick(chart, task["request"], llm(options.get("checker") or names[0]))
             brief, ways = atlas.brief(chart, d), atlas.scripts(chart, d)
     past = examples.Past(task["bare"], task["start_commit"]) if options.get("past") and task.get("bare") else None
     failed = []
@@ -107,7 +120,7 @@ def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
                 rec["end"] = "every test of the job holds" if fine else "some tests of the job fail"
             elif options.get("drafts") and brief[0]:
                 if options.get("plan"):
-                    v = draft.by_plan(task, ws, start, [lambda: llm(maker, minutes=60), lambda: llm(checker, minutes=60)], lambda: llm(checker), brief, ways, options["old"], log, rec, most=options["drafts"],
+                    v = draft.by_plan(task, ws, start, [lambda: llm(maker, minutes=60), lambda: llm(checker, minutes=60)], lambda: llm(checker), brief, ways, options["old"], log, rec, most=options["drafts"], look=look,
                                       given=json.loads(pathlib.Path(options["given"]).read_text()) if options.get("given") else None)
                 else:
                     v = draft.write(task, ws, start, lambda: llm(maker, minutes=60), lambda: llm(checker), brief, ways, options["old"], log, rec, most=options["drafts"])

@@ -128,6 +128,8 @@ def _try_out(t, old, ways, log):
     loose = t.repo.loose_ends(t.change())
     if loose:
         return False, "It builds, but it is not finished: " + "; ".join(loose[:5]) + ".", ""
+    if not ways:  # no way in the map comes there: that it builds is all that can be said here, the rest of the app is looked at later
+        return True, "", ""
     try:
         r = tour.run(t.ws.work, old, only=ways)
     except ValueError as e:
@@ -191,7 +193,7 @@ class Judge:
 
     def closer(self, t, v):
         """What is wrong with it: the touch itself, the app's own tests, then everything else in the app. Sets v.yes and v.problems."""
-        got = self(v.told)
+        got = self(v.told) if v.told else {"works": True, "problems": []}
         if got["works"]:
             passed, report = t.check()
             if not passed:
