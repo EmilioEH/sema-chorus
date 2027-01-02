@@ -1,18 +1,9 @@
 {
-  "name": "whole-qwen9",
-  "parallel": 2,
+  "name": "find-frames-qwen9",
+  "parallel": 1,
   "options": {
-    "series": true,
-    "find": true,
-    "rounds": 3,
-    "checker": "qwen",
-    "past": true,
-    "atlas": true,
-    "drafts": 3,
-    "plan": true,
-    "limit": 22000,
-    "try_minutes": 100,
-    "tries": 1
+    "findplan": 3,
+    "findonly": true
   },
   "parts": [
     {
@@ -20,12 +11,10 @@
         "qwen"
       ],
       "tasks": [
-        "cudo-font-search",
-        "cudo-double-line",
         "cudo-frame-fill"
       ],
       "minutes": 320,
-      "first_seed": 2,
+      "first_seed": 1,
       "jobs": 1
     }
   ]
