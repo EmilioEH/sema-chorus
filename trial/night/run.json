@@ -1,8 +1,18 @@
 {
-  "name": "find-qwen9",
-  "parallel": 5,
+  "name": "whole-qwen9",
+  "parallel": 2,
   "options": {
-    "findplan": 3
+    "series": true,
+    "find": true,
+    "rounds": 3,
+    "checker": "qwen",
+    "past": true,
+    "atlas": true,
+    "drafts": 3,
+    "plan": true,
+    "limit": 22000,
+    "try_minutes": 100,
+    "tries": 1
   },
   "parts": [
     {
@@ -11,35 +21,12 @@
       ],
       "tasks": [
         "cudo-font-search",
-        "cudo-frame-fill",
-        "cudo-double-line"
+        "cudo-double-line",
+        "cudo-frame-fill"
       ],
       "minutes": 320,
-      "first_seed": 1,
+      "first_seed": 2,
       "jobs": 1
-    },
-    {
-      "models": [
-        "qwen"
-      ],
-      "tasks": [
-        "cudo-blank-name",
-        "cudo-group-box",
-        "cudo-map-pill",
-        "cudo-menu-group",
-        "cudo-step-by-one",
-        "cudo-tap-closes",
-        "cudo-text-box",
-        "cudo-menu-side",
-        "cudo-zoom-percent",
-        "cudo-draw-rail"
-      ],
-      "minutes": 320,
-      "first_seed": 1,
-      "jobs": 1,
-      "options": {
-        "findplan": 2
-      }
     }
   ]
 }
