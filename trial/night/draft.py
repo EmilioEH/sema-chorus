@@ -154,8 +154,8 @@ def by_plan(task, ws, start, llms, checker_for, brief, ways, old, log, out, most
         job = given if given and not n else planner.make(t, task, brief, llms[-1](), lessons, memory=memory, look=look)  # given: a plan of an earlier run, to test what comes after it
         if job:
             v.sees = job["sees"]
-            def enough():
-                v.ok, _, v.told = _try_out(t, old, ways, log, bool(look))
+            def enough():  # halfway a change that nobody can see is never enough
+                v.ok, _, v.told = _try_out(t, old, ways, log) if ways else (False, "", "")
                 if v.ok:
                     judge.closer(t, v)
                 return v.yes
