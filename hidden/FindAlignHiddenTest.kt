@@ -65,7 +65,19 @@ class FindAlignHiddenTest {
     private val a = Item("a", ItemKind.Box, -70f, -60f, 40f, 30f, group = "g")
     private val b = Item("b", ItemKind.Sticky, 0f, -10f, 60f, 60f, group = "g")
 
-    private fun panel() { if (!shows("Align left")) tap("Style, arrange and align") }
+    /** Opens the panel for what's picked, with its folded sections open. */
+    private fun panel() {
+        if (shows("Align left")) return
+        tap("Style, arrange and align")
+        val folded = SemanticsMatcher("folded section") { n ->
+            n.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith("Open ") && it.endsWith(" section") }
+        }
+        repeat(12) {
+            if (compose.onAllNodes(folded).fetchSemanticsNodes().isEmpty()) return
+            compose.onAllNodes(folded)[0].performScrollTo().performClick()
+            compose.waitForIdle()
+        }
+    }
     private fun align(how: String) {
         panel()
         compose.onNodeWithContentDescription(how).performScrollTo().performClick()
