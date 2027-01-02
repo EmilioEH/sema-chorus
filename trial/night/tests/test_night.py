@@ -1300,5 +1300,31 @@ class PhoneTest(unittest.TestCase):
         self.assertEqual(done, [1])
 
 
+class FinderTest(unittest.TestCase):
+    def setUp(self):
+        from night import finder
+        from night.repo import Project
+        files = {"app/src/main/java/a/Fonts.kt": 'package a\n\nobject Fonts {\n    /** Fonts that match what he types. */\n    fun search(q: String): List<String> {\n        return all.filter { q in it }\n    }\n}\n',
+                 "app/src/main/java/a/Board.kt": 'package a\n\nfun board() {\n    Fonts.search("x")\n}\n'}
+
+        class Ws:
+            def __init__(self): self.original = files
+            def files(self): return list(files)
+            def read(self, f): return files[f]
+            def clean(self, f): return files.get(f)
+        self.finder, self.look = finder, finder.Look(Project(Ws()))
+
+    def test_words_find_code_that_is_on_no_screen(self):
+        best = self.look.finder.search(self.finder.wish_words("Show the built in fonts first when I search fonts"))[0][1]
+        self.assertEqual(best["name"], "Fonts.search")
+
+    def test_places_have_to_be_read_first(self):
+        place = [{"file": "Fonts.kt", "first": 5, "last": 7, "why": "x"}]
+        self.assertIn("haven't read", self.look.good(place)[1][0])
+        self.assertIn("Board.kt 4", self.look.open("Fonts.search"))
+        self.assertEqual(self.look.good(place)[0][0]["file"], "app/src/main/java/a/Fonts.kt")
+        self.assertIn("nothing called Nothing", self.look.open("Nothing"))
+
+
 if __name__ == "__main__":
     unittest.main()

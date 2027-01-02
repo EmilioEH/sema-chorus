@@ -141,6 +141,9 @@ def main():
         if job["options"].get("eval_tester"):
             from . import eval_tester
             return eval_tester.main(job, server)
+        if job["options"].get("findplan"):
+            from . import findplan
+            return findplan.main(job, server)
         if job["options"].get("series"):
             return series_job(job, server)
         url = server.use(job["model"].split("+")[0])

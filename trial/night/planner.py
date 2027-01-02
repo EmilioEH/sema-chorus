@@ -16,7 +16,7 @@ First decide, for yourself: What does he see and do today, and what then? Which 
 
 Then write the plan as JSON:
 "today": the way through the code today, from his touch to what he sees: which function calls which, and the line that decides it, with its number. Two or three short sentences, only what stands above.
-"sees": what he sees and can do when it is done. One or two sentences.
+{missing}"sees": what he sees and can do when it is done. One or two sentences.
 "steps": 1 to 6 steps, as few as it takes, often one is enough, in an order in which the app builds after each one. Every step changes code. Leave out what only checks or keeps something, code does that afterwards. Names that a later step uses are made in an earlier one.
   "goal": what is different after this step. One sentence.
   "file": as it is written above.
@@ -46,6 +46,13 @@ SCHEMA = {"type": "object", "additionalProperties": False, "required": ["today",
     "steps": {"type": "array", "maxItems": 6, "items": {"type": "object", "additionalProperties": False, "required": ["goal", "file", "first", "last", "change"], "properties": {
         "goal": {"type": "string", "minLength": 10, "maxLength": 300}, "file": {"type": "string", "maxLength": 120}, "first": {"type": "integer"}, "last": {"type": "integer"},
         "change": {"type": "string", "minLength": 20, "maxLength": 1200}}}}}}
+
+
+# Only when code can look things up for it: then a planner that misses something says so instead of taking the next best place.
+MISSING = """"missing": code that you need and that doesn't stand above: names like BoardEditor.addItem, lines like "Fonts.kt 100-160", or words to search for. Then leave "steps" empty: it is shown to you, and you plan after that. Empty when what has to change stands above.
+"""
+SCHEMA_MISSING = {**SCHEMA, "required": ["today", "missing", "sees", "steps"], "properties": {"today": SCHEMA["properties"]["today"], "missing": {"type": "array", "maxItems": 4, "items": {"type": "string", "maxLength": 80}},
+                                                                                             **{k: SCHEMA["properties"][k] for k in ("sees", "steps")}}}
 
 
 def _made(repo):
@@ -194,8 +201,9 @@ def as_job(task, d):
     return {"wish": task["request"], "sees": d["sees"], "steps": [{"goal": s["goal"], "file": s["file"], "lines": f"{s['first']}-{s['last']}", "change": s["change"], **({"insert": True} if s.get("insert") else {})} for s in ordered(d["steps"])]}
 
 
-def make(t, task, brief, llm, lessons=(), think=3000, memory=None):
-    """Returns a job like jobs.py wants it, only without tests, or None. memory: keeps what was looked up for the next plan."""
+def make(t, task, brief, llm, lessons=(), think=3000, memory=None, look=None):
+    """Returns a job like jobs.py wants it, only without tests, or None. memory: keeps what was looked up for the next plan.
+    look: a finder.Look, then it may ask for code it misses, twice."""
     where, memory = "".join(brief), {} if memory is None else memory
     if "more" not in memory:
         names = wanted(t.repo, where)
@@ -205,15 +213,29 @@ def make(t, task, brief, llm, lessons=(), think=3000, memory=None):
             memory["more"] += "\n" + shown(t.repo, [w], where + "\n" + memory["more"], 1500, uses=0)
     if memory["more"]:
         where += "\n\nMore code that this has to do with:\n" + memory["more"]
-    ask = ASK.format(example=json.dumps(EXAMPLE, ensure_ascii=False, indent=1), request=task["request"], facts=t.facts(), where=where)
-    if lessons:
-        ask += "\n\nEarlier plans were carried out. Someone used the app then and said:\n" + "\n".join("- " + p for p in lessons[-5:]) + "\nThink of that in your plan."
-    note, sent_back, anew = "", False, False
-    for _ in range(5):
-        r = llm.chat([{"role": "user", "content": ask + note}], schema=SCHEMA, max_tokens=3000, think=think, role="plan", temperature=0.6, effort="low")
+
+    def asking():
+        text = ASK.format(example=json.dumps({"today": EXAMPLE["today"], "missing": [], **EXAMPLE} if look else EXAMPLE, ensure_ascii=False, indent=1), request=task["request"], facts=t.facts(),
+                          where=where + memory.get("asked", ""), missing=MISSING if look else "")
+        if lessons:
+            text += "\n\nEarlier plans were carried out. Someone used the app then and said:\n" + "\n".join("- " + p for p in lessons[-5:]) + "\nThink of that in your plan."
+        return text
+
+    if look:  # what the one who searched has read isn't in front of this one
+        look.seen.clear()
+        for f, body in re.findall(r"^(?:\w+ is used in )?(\S+\.kt), lines? [\d-]+:\n((?:(?!\S+\.kt, lines? ).*\n?)*)", where + memory.get("asked", ""), re.M):
+            look.seen[f] |= {int(n) for n in re.findall(r"^\s*(\d+)>?\t", body, re.M)}
+    ask, note, sent_back, anew, looks = asking(), "", False, False, 0
+    for _ in range(7 if look else 5):
+        r = llm.chat([{"role": "user", "content": ask + note}], schema=SCHEMA_MISSING if look else SCHEMA, max_tokens=3000, think=think, role="plan", temperature=0.6, effort="low")
         d = M.load(r["content"])
         if not isinstance(d, dict):
             note = "\n\n" + draft.AGAIN
+        elif look and d.get("missing") and looks < 2:
+            looks += 1
+            told = [look.open(x) if re.search(r"\.|[a-z][A-Z]|^[A-Z]", x) else f"Found for {x}:\n" + look.found([x], 6) for x in d["missing"]]
+            memory["asked"] = memory.get("asked", "") + "\n\nYou asked to see this too:\n" + "\n".join(told)[:9000]
+            ask, note = asking(), "" if looks < 2 else "\n\nThere is nothing more to see now. Write the steps."
         elif not d.get("steps"):
             note = f"\n\nYou already thought about it:\n{r['thoughts'][-3000:]}\n\nThat is enough thinking. Write the steps now."
         else:
