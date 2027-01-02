@@ -113,6 +113,9 @@ This is the change in the code. Lines, colors, spaces and the order in a list ha
 """
 
 
+SAME = "(Nothing that code can see went differently. It used the app in ways that come to this place, but what is drawn by hand may look different without it knowing.)"
+
+
 def code_of(diff, most=3500):
     """A change without what nobody sees in the app: comments and imports."""
     rows = [l for l in (diff or "").split("\n") if not re.match(r"[-+ ]\s*(import |//|\*|/\*)|--- |@@|[-+]\s*$", l)]
@@ -186,7 +189,7 @@ def _judge_each(task, told, llm, most, think, votes, code=""):
     wanted, bad, parts, rows = [], [], [], []
 
     def part_of(part, votes, looks):
-        return _most(PART.format(request=task["request"], part=part, told=("\n".join(rows_of(told)) or "(Nothing. No way that code tried comes to this place in the app, so only the change itself can tell.)") + "\n" + board, code=code), lambda d: d.get("verdict") != "it fails", llm, votes, looks, think=think, schema=PART_SCHEMA)
+        return _most(PART.format(request=task["request"], part=part, told=("\n".join(rows_of(told)) or told.startswith("(") and told or "(Nothing. No way that code tried comes to this place in the app, so only the change itself can tell.)") + "\n" + board, code=code), lambda d: d.get("verdict") != "it fails", llm, votes, looks, think=think, schema=PART_SCHEMA)
 
     def one(row, votes, looks):
         return _most(ONE.format(request=task["request"], board=board, row=re.sub(r"^\d+\. ", "", row)), lambda d: d.get("kind") in ("asked", "harmless"), llm, votes, looks, think=think, schema=ONE_SCHEMA)

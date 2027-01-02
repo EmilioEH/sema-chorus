@@ -120,7 +120,7 @@ class Version:
         self.yes, self.problems = False, []
 
 
-def _try_out(t, old, ways, log):
+def _try_out(t, old, ways, log, reads=False):
     """Builds the change and does the touches. Returns (ok, what to tell the model, what was seen)."""
     said = t.builds()
     if t.built[1]:
@@ -136,6 +136,8 @@ def _try_out(t, old, ways, log):
         return False, "It does not build: " + str(e)[:1500], ""
     told = tour.words(r)
     log.append({"tool": "quick tour", "args": {"scripts": r.count, "differences": len(r.rows)}, "told": told})
+    if reads and not r.rows:  # nothing that code can see: then whoever checks it reads the change
+        return True, "", tester.SAME
     odd = ODD.search(told)
     return not odd and bool(r.rows), told + t.hints(told, len(r.rows)), told
 
@@ -153,7 +155,7 @@ def by_plan(task, ws, start, llms, checker_for, brief, ways, old, log, out, most
         if job:
             v.sees = job["sees"]
             def enough():
-                v.ok, _, v.told = _try_out(t, old, ways, log)
+                v.ok, _, v.told = _try_out(t, old, ways, log, bool(look))
                 if v.ok:
                     judge.closer(t, v)
                 return v.yes
@@ -164,7 +166,7 @@ def by_plan(task, ws, start, llms, checker_for, brief, ways, old, log, out, most
                 v.rounds, v.files, v.diff, v.problems = 1, ws.snapshot(), ws.diff(), []
             for r in range(fixes + 1 if not stuck and not v.yes else 0):
                 v.rounds = r + 1
-                v.ok, said, v.told = _try_out(t, old, ways, log)
+                v.ok, said, v.told = _try_out(t, old, ways, log, bool(look))
                 if v.ok:
                     said = judge.closer(t, v)
                 v.files, v.diff = ws.snapshot(), ws.diff()

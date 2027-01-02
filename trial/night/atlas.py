@@ -235,14 +235,22 @@ def pick(a, request, llm):
     return d
 
 
-def touching(a, places, most=3):
-    """The ways on which the lines that will change run, the ones where they say the most first. [] when no way in the map comes there."""
+def touching(a, places, most=6):
+    """The ways on which the lines that will change run, the ones where they say the most first, each on another thing: a box that is in a group
+    shows what a photo doesn't. [] when no way in the map comes there."""
     want, out = {(p["file"], n) for p in places for n in range(p["first"], p["last"] + 1)}, []
     for i, (steps, _, ran) in enumerate(a.ways):
         hit = want & ran
         if hit:
             out.append((-sum(1 / a.often[x] for x in hit), len(steps), i))
-    return [i for _, _, i in sorted(out)[:most]]
+    best, had = [], set()
+    for score, n, i in sorted(out):
+        last = a.ways[i][0][-1]
+        what = (last["do"], str(last.get("target")))
+        if what not in had and (not best or score <= 0.3 * sorted(out)[0][0]):
+            had.add(what)
+            best.append(i)
+    return best[:most]
 
 
 def scripts(a, d, most=8):
