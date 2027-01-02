@@ -1,13 +1,8 @@
 {
-  "name": "closed-often-2",
-  "parallel": 2,
+  "name": "find-qwen9",
+  "parallel": 5,
   "options": {
-    "series": true,
-    "rounds": 0,
-    "checker": "qwen",
-    "limit": 22000,
-    "try_minutes": 180,
-    "tries": 1
+    "findplan": 3
   },
   "parts": [
     {
@@ -15,37 +10,35 @@
         "qwen"
       ],
       "tasks": [
-        "cudo-map-pill"
+        "cudo-font-search",
+        "cudo-frame-fill",
+        "cudo-double-line"
       ],
-      "minutes": 200,
-      "first_seed": 8,
-      "jobs": 1,
-      "options": {
-        "job": "night/planned_jobs/map-pill.json",
-        "closes": 9,
-        "closes_s": [
-          60,
-          240
-        ]
-      }
+      "minutes": 320,
+      "first_seed": 1,
+      "jobs": 1
     },
     {
       "models": [
         "qwen"
       ],
       "tasks": [
-        "cudo-zoom-percent"
+        "cudo-blank-name",
+        "cudo-group-box",
+        "cudo-map-pill",
+        "cudo-menu-group",
+        "cudo-step-by-one",
+        "cudo-tap-closes",
+        "cudo-text-box",
+        "cudo-menu-side",
+        "cudo-zoom-percent",
+        "cudo-draw-rail"
       ],
-      "minutes": 200,
-      "first_seed": 8,
+      "minutes": 320,
+      "first_seed": 1,
       "jobs": 1,
       "options": {
-        "job": "night/planned_jobs/zoom-percent.json",
-        "closes": 9,
-        "closes_s": [
-          60,
-          240
-        ]
+        "findplan": 2
       }
     }
   ]
