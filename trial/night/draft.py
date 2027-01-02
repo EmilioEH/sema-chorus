@@ -138,7 +138,7 @@ def _try_out(t, old, ways, log):
     return not odd and bool(r.rows), told + t.hints(told, len(r.rows)), told
 
 
-def by_plan(task, ws, start, llms, checker_for, brief, ways, old, log, out, most=4, fixes=3, given=None):
+def by_plan(task, ws, start, llms, checker_for, brief, ways, old, log, out, most=4, fixes=3, given=None, look=None):
     """Like write, but the bigger model plans, the faster one writes the steps, and the bigger one finds the reason when something is wrong."""
     from . import planned, planner
     versions, judge, lessons, memory, near = [], Judge(task, ws, old, log, checker_for), [], {}, planned.telling("".join(brief))
@@ -147,7 +147,7 @@ def by_plan(task, ws, start, llms, checker_for, brief, ways, old, log, out, most
         v = Version(n + 1)
         ws.restore(start)
         t = coder.Try(task, ws, None, log, brief=brief, old=old)
-        job = given if given and not n else planner.make(t, task, brief, llms[-1](), lessons, memory=memory)  # given: a plan of an earlier run, to test what comes after it
+        job = given if given and not n else planner.make(t, task, brief, llms[-1](), lessons, memory=memory, look=look)  # given: a plan of an earlier run, to test what comes after it
         if job:
             v.sees = job["sees"]
             def enough():
