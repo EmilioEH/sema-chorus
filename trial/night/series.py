@@ -7,7 +7,7 @@ import pathlib
 import re
 import time
 
-from . import app, atlas, coder, draft, examples, model as M, planned, tester
+from . import app, atlas, coder, draft, examples, guide, model as M, planned, tester
 from .run import Live
 
 SPEC_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["now", "after", "same"], "properties": {
@@ -44,6 +44,7 @@ def understand(task, work, llm):
 def run(task, ws, start, server, names, seconds, seed, options, on_try=None):
     """Returns {tries, picked, spec, log}. Stops early when a try holds up twice."""
     t0, log = time.time(), Live(options.get("live"))
+    guide.use(options.get("guide"))
     stop = t0 + seconds
     calls = 0
 
