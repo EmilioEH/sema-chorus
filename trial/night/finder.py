@@ -143,6 +143,12 @@ class Look:
         fs = self.repo.kotlin(True)
         return next((f for f in fs if f == name), None) or next((f for f in fs if f.rsplit("/", 1)[-1] == name.rsplit("/", 1)[-1]), None)
 
+    def known(self, what):
+        """Lines that it has read already: a small model likes to ask for them again and again."""
+        m = re.search(r"\.kt\D*(\d+)\s*-\s*(\d+)", what)
+        f = self.file(what) if m else None
+        return bool(f) and all(n in self.seen[f] for n in range(int(m[1]), min(int(m[2]), self.repo.ws.read(f).count("\n") + 1) + 1))
+
     def open(self, what):
         f = self.file(what) if ".kt" in what else None
         ns = [int(n) for n in re.findall(r"\d+", what.split(".kt", 1)[1])] if f else []
@@ -202,7 +208,7 @@ def find(repo, request, llm, log=None, rounds=6, room=52_000, think=900, look=No
         ok, bad = look.good(d["places"])
         best = ok or best
         new = [w for w in d["search"] if w.lower() not in asked]
-        opens = [o for o in d["open"] if o not in asked]
+        opens = [o for o in d["open"] if o not in asked and not look.known(o)]
         asked |= {w.lower() for w in new} | set(opens)
         if log is not None:
             log.append({"tool": "find", "args": {"search": new, "open": opens, "places": d["places"]}, "told": today[:600]})

@@ -1323,6 +1323,8 @@ class FinderTest(unittest.TestCase):
         self.assertIn("haven't read", self.look.good(place)[1][0])
         self.assertIn("Board.kt 4", self.look.open("Fonts.search"))
         self.assertEqual(self.look.good(place)[0][0]["file"], "app/src/main/java/a/Fonts.kt")
+        self.assertTrue(self.look.known("ui/Fonts.kt 5-7"))
+        self.assertFalse(self.look.known("Board.kt 1-4"))
         self.assertIn("nothing called Nothing", self.look.open("Nothing"))
 
 
