@@ -186,21 +186,21 @@ class Judge:
     def __init__(self, task, ws, old, log, checker_for):
         self.task, self.ws, self.old, self.log, self.checker_for, self.judged = task, ws, old, log, checker_for, {}
 
-    def __call__(self, told):
-        if told not in self.judged:
-            self.judged[told] = tester.judge_each(self.task, told, self.checker_for())
-        return self.judged[told]
+    def __call__(self, told, diff=""):
+        if (told, diff) not in self.judged:
+            self.judged[(told, diff)] = tester.judge_each(self.task, told, self.checker_for(), diff=diff)
+        return self.judged[(told, diff)]
 
     def closer(self, t, v):
         """What is wrong with it: the touch itself, the app's own tests, then everything else in the app. Sets v.yes and v.problems."""
-        got = self(v.told) if v.told else {"works": True, "problems": []}
+        got = self(v.told, self.ws.diff())
         if got["works"]:
             passed, report = t.check()
             if not passed:
                 return report
             told, n = tester.look_around(self.ws.work, self.old, self.log)
             if n:
-                v.told, got = told, self(told)
+                v.told, got = told, self(told, self.ws.diff())
         v.problems = got["problems"]
         if got["works"]:
             v.yes = True
