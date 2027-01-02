@@ -5,7 +5,7 @@ import json
 import math
 import re
 
-from . import glossary, guide, model as M
+from . import glossary, model as M
 
 LONG = 60  # a longer piece is searched in parts of this many lines
 STOP = set("""a an the and or but if when then i me my we you it its it's this that these those is are was were be been do does don't shouldn't should would could can can't will just not no
@@ -197,7 +197,7 @@ class Look:
 def find(repo, request, llm, log=None, rounds=6, room=52_000, think=900, look=None):
     """Returns (places, look, what it said about today). room: letters of code it may read in all."""
     look = look or Look(repo)
-    talk = [{"role": "user", "content": ASK.format(request=request, glossary=glossary.words(request), map=repo.map(), found=look.found(wish_words(request))) + guide.add("find")}]
+    talk = [{"role": "user", "content": ASK.format(request=request, glossary=glossary.words(request), map=repo.map(), found=look.found(wish_words(request)))}]
     best, today, asked = [], "", set()
     for n in range(rounds):
         r = llm.chat(talk, max_tokens=1100, think=think, schema=SCHEMA, role="find", temperature=0.4, effort="low")

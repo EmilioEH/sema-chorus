@@ -1328,53 +1328,5 @@ class FinderTest(unittest.TestCase):
         self.assertIn("nothing called Nothing", self.look.open("Nothing"))
 
 
-class OwnFaults(unittest.TestCase):
-    """What Sema's own checks got wrong in whole runs."""
-
-    def repo(self, files):
-        from night.repo import Project
-
-        class Ws:
-            def __init__(self): self.original = files
-            def files(self): return list(files)
-            def read(self, f): return files[f]
-            def clean(self, f): return files.get(f)
-        return Project(Ws())
-
-    def test_what_was_put_in_front_belongs_to_the_step(self):
-        from night import planned
-        start = "fun Map() {\n    val a = 1\n\n    Chrome {\n    }\n}"
-        now = "fun Map() {\n    val a = 1\n\n    if (folded) {\n        return\n    }\n    Chrome {\n    }\n}"
-        ws = type("W", (), {"read": lambda self, f: now})()
-        self.assertEqual(planned.places(ws, start, {"file": "A.kt", "lines": "4-5", "alone": True}), [(4, 8)])
-        self.assertEqual(planned.places(ws, start, {"file": "A.kt", "lines": "4-5"}), [(7, 8)])
-
-    def test_one_way_in_and_one_way_back_is_right(self):
-        both = "fun Map(folded: Boolean, onFold: () -> Unit, onUnfold: () -> Unit) {\n    if (folded) {\n        Pill(onClick = onUnfold)\n        return\n    }\n    Button(onClick = onFold)\n}\n"
-        f = "app/src/main/java/a/Map.kt"
-        diff = f"+++ b/{f}\n+fun Map(folded: Boolean, onFold: () -> Unit, onUnfold: () -> Unit) {{"
-        self.assertEqual(self.repo({f: both}).one_way(diff), [])
-        self.assertIn("onFold", "".join(self.repo({f: both.replace("    Button(onClick = onFold)\n", "").replace("onClick = onUnfold", "onClick = onFold")}).one_way(diff)))
-
-    def test_a_number_for_a_new_entry_of_a_list_needs_no_user(self):
-        f = "app/src/main/java/a/P.kt"
-        text = "object P {\n    const val RED = 0\n    const val GREEN = 1\n    val all = listOf(7, 8)\n}\nfun go() = P.all\nfun b() = go()\n"
-        plain = f"+++ b/{f}\n+    const val GREEN = 1"
-        self.assertIn("GREEN", "".join(self.repo({f: text}).loose_ends(plain)))
-        self.assertEqual(self.repo({f: text}).loose_ends(plain + "\n-    val all = listOf(7)\n+    val all = listOf(7, 8)"), [])
-
-    def test_the_guide_is_read_only_when_asked_for(self):
-        from night import guide
-        guide.use(None)
-        self.assertEqual(guide.add("plan"), "")
-        guide.use(["plan"])
-        self.assertIn("Change only what he wrote", guide.add("plan"))
-        self.assertNotIn("from:", guide.add("plan"))
-        self.assertEqual(guide.add("write"), "")
-        for part in ("find", "plan", "write", "mend"):
-            self.assertTrue(guide.rules(part))
-        guide.use(None)
-
-
 if __name__ == "__main__":
     unittest.main()

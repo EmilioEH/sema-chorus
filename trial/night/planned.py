@@ -7,7 +7,7 @@ import difflib
 import re
 import textwrap
 
-from . import coder, draft, guide, jobs, model as M, kt as coder_kt, written
+from . import coder, draft, jobs, model as M, kt as coder_kt, written
 
 SYSTEM = """You change Kotlin code of an Android app made with Jetpack Compose. You do exactly what the step says, with the names it gives, and nothing else. You write only functions that really exist. Kotlin has no "a ? b : c", it is "if (a) b else c". In Compose the outermost thing of a function gets the function's own modifier, and what can be tapped has Modifier.clickable { }: Row, Icon and Text take no onClick. Look at how the app already does such things and do it the same way. Code adds the imports, never write any."""
 
@@ -63,9 +63,6 @@ Find the reason in the code first: which lines make the app do that? Then say wh
 "place": the number of the one place that has to change.
 "change": what to do there, 1 to 4 short sentences, with the exact names and values. It has to fit what was planned. Don't write the finished code."""
 
-ALARM = """
-"false_alarm", first of all: code only read the change, it didn't try it, and it can be wrong. true when the lines above do already what it misses, then nothing is changed. Else false."""
-
 REPAIR_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["why", "place", "change"], "properties": {
     "why": {"type": "string", "minLength": 10, "maxLength": 600}, "place": {"type": "integer"}, "change": {"type": "string", "minLength": 10, "maxLength": 900}}}
 
@@ -89,7 +86,7 @@ def places(ws, start_text, step, room=0):
     text, out = ws.read(step["file"]), []
     for a, b in sorted(_spans(step["lines"])):
         lo = max(1, moved(start_text, text, a) - room, out[-1][1] + 1 if out else 1)
-        if (step.get("insert") or step.get("alone")) and a > 1:  # what was put in front belongs to it
+        if step.get("insert") and a > 1:  # what was put in front belongs to it
             lo = moved(start_text, text, a - 1) + 1
         # Lines that were put in behind the last one belong to it too.
         after = start_text.split("\n")[b:b + 1]
@@ -399,7 +396,7 @@ def put_in(t, me, code, change, there=(), rounds=2):
         # "The same divider again" can only be written by who sees the rest.
         if not left or any(re.search(r"\b(same|again|like|another|one more)\b", x, re.I) for x, _ in left) or sum(len(ns) for _, ns in left) > 3 or len(code.split("\n")) > 60:
             break
-        r = me.chat([{"role": "system", "content": SYSTEM + guide.add("write")}, {"role": "user", "content": PUT_IN.format(code=code, todo="\n".join(f"- {x} Not in it yet: {', '.join(ns)}" for x, ns in left))}],
+        r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": PUT_IN.format(code=code, todo="\n".join(f"- {x} Not in it yet: {', '.join(ns)}" for x, ns in left))}],
                     max_tokens=3000, think=0, role="put in", temperature=0.6, effort="low", watch=True)
         got = fenced(r["content"])
         if len(got) == 1 and len(open_(got[0])) < len(left) and coder_kt.open_ends(got[0]) == coder_kt.open_ends(code) and \
@@ -427,7 +424,7 @@ def one_answer(t, me, ask, step, start_text, log, wrong="", think=0, strict=Fals
         lo, hi = at[0]
         where = INSERT.format(file=step["file"], above="\n".join(rows[max(0, lo - 1 - step.get("show", 12)):lo - 1]), line=rows[lo - 1], below="\n".join(rows[lo:lo + 6]))
         answer = "only your new lines, in one ```kotlin block. Don't write any line again that stands there already, not above them and not below them"
-    r = me.chat([{"role": "system", "content": SYSTEM + guide.add("write")}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=min(4500, int(len(where) / 2.5) + 1200), think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
+    r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": ask(where=where, answer=answer, wrong=wrong)}], max_tokens=min(4500, int(len(where) / 2.5) + 1200), think=think, role="step", temperature=0.6, effort="low", watch=True, blocks=many)
     code = [re.sub(r"[ \t]*// <- your new lines.*", "", c) for c in fenced(r["content"])]
     code = [slips(c) for c in code]
     if step.get("insert") and len(code) == 1:
@@ -585,7 +582,7 @@ def mend_lines(t, me, step, more, said, log, most=24):
         rows = t.ws.read(step["file"]).split("\n")
         lo, hi = max(1, at[0] - 2), min(len(rows), at[-1] + 2)
         old = "\n".join(rows[lo - 1:hi])
-        r = me.chat([{"role": "system", "content": SYSTEM + guide.add("write")}, {"role": "user", "content": MEND.format(file=step["file"], code=old, said=said[:2500], goal=step["goal"] + ("\nThey are a part of this:\n" + points(step["change"])[:1500] if step.get("change") else ""), more=more)}],
+        r = me.chat([{"role": "system", "content": SYSTEM}, {"role": "user", "content": MEND.format(file=step["file"], code=old, said=said[:2500], goal=step["goal"] + ("\nThey are a part of this:\n" + points(step["change"])[:1500] if step.get("change") else ""), more=more)}],
                     max_tokens=1200, think=0, role="lines", temperature=0.6, effort="low", watch=True, blocks=1)
         code = fenced(r["content"])
         if len(code) != 1 or code[0] == old or lazy(code[0], old):
@@ -1311,11 +1308,9 @@ def telling(brief):
     return out[:3]
 
 
-def mend(t, llms, job, plan, first, said, log, near=(), think=2000, quiet=None):
+def mend(t, llms, job, plan, first, said, log, near=(), think=2000):
     """The whole change is in, and something in the app is not right: the bigger model finds the reason and says what to change, then that is
-    a step like the others. Returns what is still wrong, or ''.
-    quiet: what code noticed by reading only. It can be a false alarm, and then it goes in there instead of into the code."""
-    maybe = quiet is not None and "mend" in guide.ON and said.startswith("It builds, but it is not finished: ")
+    a step like the others. Returns what is still wrong, or ''."""
     at = [(s["file"], *coder_kt.whole(t.ws.read(s["file"]), lo, hi)) for s in job["steps"] for lo, hi in places(t.ws, first[s["file"]], s)]
     at = [x for i, x in enumerate(at) if x not in at[:i]]
     changed = len(at)
@@ -1342,15 +1337,12 @@ def mend(t, llms, job, plan, first, said, log, near=(), think=2000, quiet=None):
         never += [f"- {x} Not in any new line: {', '.join(ns)}" for x, names in missing(s.get("change", ""), fresh) if (ns := [n for n in names if n not in first[s["file"]] or re.fullmatch(r"[\d.]+\.dp", n)])]
     if never:
         said = said[:4000] + "\n\nThe plan names these, and the new code doesn't have them. That may be the reason:\n" + "\n".join(never[:4])
-    d = M.load(llms[-1]().chat([{"role": "user", "content": REPAIR.format(wish=job["wish"], plan="\n".join(f"{i}. {s['goal']} {s.get('change', '')}" for i, s in enumerate(job["steps"], 1)), said=said[:5000], code=code, others=", and others that run when he does this" if len(at) > changed else "") + (ALARM if maybe else "") + guide.add("mend")}], schema={**REPAIR_SCHEMA, "required": ["false_alarm", *REPAIR_SCHEMA["required"]], "properties": {"false_alarm": {"type": "boolean"}, **REPAIR_SCHEMA["properties"]}} if maybe else REPAIR_SCHEMA, max_tokens=900, think=think,
+    d = M.load(llms[-1]().chat([{"role": "user", "content": REPAIR.format(wish=job["wish"], plan="\n".join(f"{i}. {s['goal']} {s.get('change', '')}" for i, s in enumerate(job["steps"], 1)), said=said[:5000], code=code, others=", and others that run when he does this" if len(at) > changed else "")}], schema=REPAIR_SCHEMA, max_tokens=900, think=think,
                                role="reason", temperature=0.6, effort="low")["content"])
-    if isinstance(d, dict) and maybe and d.get("false_alarm"):
-        quiet.append(said)
-        return ""
     if not isinstance(d, dict) or not 1 <= d.get("place", 0) <= len(at):
         return "Nobody found the reason."
     f, lo, hi = at[d["place"] - 1]
-    step = {"goal": d["why"], "file": f, "lines": f"{lo}-{hi}", "change": d["change"], "alone": True}
+    step = {"goal": d["why"], "file": f, "lines": f"{lo}-{hi}", "change": d["change"]}
     more = used(t.repo, step, [(lo, hi)])
     ask = lambda **here: ASK.format(wish=f"His wish: {job['wish']}", n=len(job["steps"]) + 1, plan=plan + f"\n{len(job['steps']) + 1}. Put right what is still wrong.", k=len(job["steps"]) + 1,
                                     goal=d["why"], **{"more": more, "todo": points(d["change"]), **here})
@@ -1364,8 +1356,6 @@ def carry_out(job, t, llms, log, skip=False, enough=None):
     plan = "\n".join(f"{i}. {s['goal']}" for i, s in enumerate(job["steps"], 1))
     first, lost = {s["file"]: t.ws.read(s["file"]) for s in job["steps"]}, []
     job = {**job, "steps": [s if s.get("insert") else {**s, "lines": ", ".join(f"{a}-{b}" for a, b in sorted({coder_kt.whole(first[s["file"]], *x) for x in _spans(s["lines"])}))} for s in job["steps"]]}
-    for s in job["steps"]:  # no other step ends right above it, so what is new there is its own
-        s["alone"] = not any(a <= lo - 1 <= b for o in job["steps"] if o is not s and o["file"] == s["file"] for lo, _ in _spans(s["lines"]) for a, b in _spans(o["lines"]))
     later = []
 
     def do(k, s, **how):
