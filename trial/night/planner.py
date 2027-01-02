@@ -3,7 +3,7 @@ else's plan does (jobs.py). The faster one writes them (planned.py)."""
 import json
 import re
 
-from . import draft, glossary, guide, model as M
+from . import draft, glossary, model as M
 
 ASK = """Emilio wrote about his Android app:
 {request}
@@ -216,7 +216,7 @@ def make(t, task, brief, llm, lessons=(), think=3000, memory=None, look=None):
 
     def asking():
         text = ASK.format(example=json.dumps({"today": EXAMPLE["today"], "missing": [], **EXAMPLE} if look else EXAMPLE, ensure_ascii=False, indent=1), request=task["request"], facts=t.facts(),
-                          where=where + memory.get("asked", ""), missing=MISSING if look else "") + guide.add("plan")
+                          where=where + memory.get("asked", ""), missing=MISSING if look else "")
         if lessons:
             text += "\n\nEarlier plans were carried out. Someone used the app then and said:\n" + "\n".join("- " + p for p in lessons[-5:]) + "\nThink of that in your plan."
         return text
